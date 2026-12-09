@@ -186,14 +186,6 @@ class _RasanayAppState extends State<RasanayApp> {
         elevation: 0,
       ),
       dividerColor: const Color(0xFFE2E9E5),
-      cardTheme: CardTheme(
-        color: Colors.white,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFE2E9E5)),
-        ),
       ),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(),
     );
@@ -210,14 +202,6 @@ class _RasanayAppState extends State<RasanayApp> {
         elevation: 0,
       ),
       dividerColor: const Color(0xFF26312B),
-      cardTheme: CardTheme(
-        color: const Color(0xFF121915),
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFF26312B)),
-        ),
       ),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(
         ThemeData.dark().textTheme,
@@ -459,7 +443,7 @@ class _AppShellState extends State<AppShell> {
                     ? NetworkImage(widget.api.imageUrl(txt(user['avatar'])))
                     : null,
                 child: txt(user['avatar']).isEmpty
-                    ? Text(txt(user['n'], 'ر').characters.first)
+                    ? Text(txt(user['n'], 'ر').substring(0, 1))
                     : null,
               ),
               onSelected: (value) {

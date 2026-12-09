@@ -10,14 +10,6 @@ const apiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://afghanrasanay.kesug.com/api.php',
 );
 
-class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode});
-  final String message;
-  final int? statusCode;
-  @override
-  String toString() => message;
-}
-
 class RasanayApi {
   RasanayApi._(this._dio, this._cookies);
 

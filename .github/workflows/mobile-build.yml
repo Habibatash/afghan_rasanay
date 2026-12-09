@@ -89,6 +89,19 @@ jobs:
           project = pbx.read_text()
           project = re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.afghanrasanay.app;', project)
           pbx.write_text(project)
+
+          # Use Google's public mirror before Maven Central to avoid transient 429 responses.
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          for gradle_file in [Path("android/settings.gradle.kts"), Path("android/build.gradle.kts")]:
+              if gradle_file.exists():
+                  gradle_source = gradle_file.read_text()
+                  if "maven-central.storage-download.googleapis.com" not in gradle_source:
+                      gradle_source = gradle_source.replace(
+                          "repositories {",
+                          "repositories {\\n        google()\\n        " + mirror,
+                          1,
+                      )
+                      gradle_file.write_text(gradle_source)
           PY
 
       - name: کتابتونونه او د اپ Icon

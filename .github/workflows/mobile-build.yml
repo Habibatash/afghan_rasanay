@@ -197,7 +197,7 @@ jobs:
           set -euo pipefail
           mkdir -p mobile-build
           cd mobile-build
-          flutter create --platforms=ios --org com.afghanrasanay --project-name afghan_rasanay_app .
+          flutter create --platforms=android,ios --org com.afghanrasanay --project-name afghan_rasanay_app .
           cp ../mobile/pubspec.yaml ./pubspec.yaml
           cp ../mobile/analysis_options.yaml ./analysis_options.yaml
           rm -rf lib test assets

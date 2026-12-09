@@ -44,8 +44,9 @@ String relativeTime(dynamic value) {
 
 Future<String> compressImage(XFile file) async {
   final bytes = await file.readAsBytes();
-  var image = img.decodeImage(bytes);
-  if (image == null) throw const ApiException('انځور د لوستلو وړ نه دی.');
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) throw const ApiException('انځور د لوستلو وړ نه دی.');
+  img.Image image = decoded;
   if (image.width > 1600 || image.height > 1600) {
     image = img.copyResize(
       image,

@@ -133,13 +133,13 @@ class _RasanayAppState extends State<RasanayApp> {
     }
   }
 
-  Future<void> openLogin({bool signup = false}) async {
+  Future<void> openLogin({bool? signup}) async {
     final client = api;
     if (client == null) return;
     final result = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
-        builder: (_) => AuthPage(api: client, initialSignup: signup),
+        builder: (_) => AuthPage(api: client, initialSignup: signup ?? false),
       ),
     );
     if (result != null && mounted) {
@@ -295,7 +295,7 @@ class StartupError extends StatelessWidget {
   );
 }
 
-typedef LoginAction = Future<void> Function({bool signup});
+typedef LoginAction = Future<void> Function({bool? signup});
 
 class AppShell extends StatefulWidget {
   const AppShell({

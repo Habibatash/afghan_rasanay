@@ -1,0 +1,403 @@
+import 'dart:io';
+
+import 'package:cookie_jar/cookie_jar.dart';
+import 'package:dio/dio.dart';
+import 'package:dio_cookie_manager/dio_cookie_manager.dart';
+import 'package:path_provider/path_provider.dart';
+
+const apiBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'https://afghanrasanay.kesug.com/api.php',
+);
+
+class RasanayException implements Exception {
+  const RasanayException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+class RasanayApi {
+  RasanayApi._(this._dio, this._cookies);
+
+  final Dio _dio;
+  final PersistCookieJar _cookies;
+  String? _csrf;
+
+  static Future<RasanayApi> create() async {
+    final dir = await getApplicationSupportDirectory();
+    final cookiePath = '${dir.path}/rasanay-session-cookies';
+    await Directory(cookiePath).create(recursive: true);
+    final jar = PersistCookieJar(
+      storage: FileStorage(cookiePath),
+      ignoreExpires: false,
+    );
+    final dio = Dio(BaseOptions(
+      baseUrl: apiBaseUrl,
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 30),
+      sendTimeout: const Duration(seconds: 45),
+      headers: const {
+        'Accept': 'application/json',
+        'X-Requested-With': 'fetch',
+      },
+      responseType: ResponseType.json,
+    ));
+    dio.interceptors.add(CookieManager(jar));
+    return RasanayApi._(dio, jar);
+  }
+
+  Uri _url(String route, [Map<String, dynamic>? query]) {
+    final params = <String, String>{'r': route};
+    query?.forEach((key, value) {
+      if (value != null && value.toString().isNotEmpty) {
+        params[key] = value.toString();
+      }
+    });
+    return Uri.parse(apiBaseUrl).replace(queryParameters: params);
+  }
+
+  Future<dynamic> get(String route, [Map<String, dynamic>? query]) async {
+    try {
+      final response = await _dio.getUri<dynamic>(_url(route, query));
+      return response.data;
+    } on DioException catch (error) {
+      throw _error(error);
+    }
+  }
+
+  Future<dynamic> send(String route, [Map<String, dynamic>? body]) async {
+    try {
+      final token = await csrfToken();
+      final response = await _dio.postUri<dynamic>(
+        _url(route),
+        data: body ?? <String, dynamic>{},
+        options: Options(headers: {
+          'X-Requested-With': 'fetch',
+          'X-CSRF-Token': token,
+          'Content-Type': 'application/json',
+        }),
+      );
+      return response.data;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 403) _csrf = null;
+      throw _error(error);
+    }
+  }
+
+  Future<String> csrfToken() async {
+    if (_csrf != null) return _csrf!;
+    final result = await get('csrf');
+    if (result is! Map || result['token'] is! String) {
+      throw const RasanayException('د امنیت نښه ترلاسه نه شوه.');
+    }
+    _csrf = result['token'] as String;
+    return _csrf!;
+  }
+
+  Future<dynamic> session() => get('session');
+  Future<dynamic> login(String handle, String password) =>
+      send('login', {'h': handle, 'pw': password});
+
+  Future<dynamic> sendSignupCode({
+    required String name,
+    required String handle,
+    required String email,
+    required String password,
+  }) =>
+      send('sendSignupCode', {
+        'n': name,
+        'h': handle,
+        'email': email,
+        'pw': password,
+        'terms_accepted': true,
+      });
+
+  Future<dynamic> signup(String code) => send('signup', {'code': code});
+  Future<dynamic> forgotPassword(String identifier) =>
+      send('forgotPassword', {'identifier': identifier});
+  Future<dynamic> resetPassword(
+    String identifier,
+    String code,
+    String newPassword,
+  ) =>
+      send('resetPassword', {
+        'identifier': identifier,
+        'code': code,
+        'new_password': newPassword,
+      });
+
+  Future<void> logout() async {
+    try {
+      await send('logout');
+    } finally {
+      _csrf = null;
+      await _cookies.deleteAll();
+    }
+  }
+
+  Future<Map<String, dynamic>> feed({
+    String tab = 'fy',
+    String? cursor,
+  }) async =>
+      map(await get('feedPage', {'tab': tab, 'cursor': cursor}));
+
+  Future<Map<String, dynamic>> feedNew({
+    required String tab,
+    required int since,
+  }) async =>
+      map(await get('feed_new', {'tab': tab, 'since': since}));
+
+  Future<Map<String, dynamic>> createPost(
+    String text,
+    List<String> images,
+  ) async =>
+      map(await send('post', {'text': text, 'images': images}));
+
+  Future<Map<String, dynamic>> react(String postId, String kind) async =>
+      map(await send('react', {'pid': postId, 'kind': kind}));
+
+  Future<Map<String, dynamic>> editPost(String postId, String text) async =>
+      map(await send('editPost', {'pid': postId, 'text': text}));
+
+  Future<void> deletePost(String postId) async {
+    await send('del', {'pid': postId});
+  }
+
+  Future<void> pinPost(String postId, bool pin) async {
+    await send('pinPost', {'pid': postId, 'pin': pin});
+  }
+
+  Future<Map<String, dynamic>> quotePost(String postId, String text) async =>
+      map(await send('quotePost', {'pid': postId, 'text': text}));
+
+  Future<Map<String, dynamic>> postDetail(String postId) async =>
+      map(await get('getPost', {'pid': postId}));
+
+  Future<Map<String, dynamic>> comments(String postId, {String? cursor}) async =>
+      map(await get('commentsPage', {'pid': postId, 'cursor': cursor}));
+
+  Future<void> comment(
+    String postId,
+    String text, {
+    String? parentId,
+  }) async {
+    await send('comment', {
+      'pid': postId,
+      'text': text,
+      if (parentId != null) 'parent_id': parentId,
+    });
+  }
+
+  Future<void> deleteComment(String id) async {
+    await send('deleteComment', {'id': id});
+  }
+
+  Future<Map<String, dynamic>> profile(String handle) async =>
+      map(await get('profile', {'h': handle}));
+
+  Future<Map<String, dynamic>> profileTab(String handle, String tab) async =>
+      map(await get('profileTab', {'h': handle, 'tab': tab}));
+
+  Future<dynamic> follow(String userId) => send('follow', {'id': userId});
+
+  Future<Map<String, dynamic>> search(
+    String term,
+    String type, {
+    String? cursor,
+  }) async =>
+      map(await get('searchPage', {
+        'q': term,
+        'type': type,
+        'cursor': cursor,
+      }));
+
+  Future<List<dynamic>> trends() async =>
+      list(await get('trendingTags'));
+
+  Future<List<dynamic>> bookmarks() async =>
+      list(await get('bookmarks'));
+
+  Future<Map<String, dynamic>> notifications({
+    String? cursor,
+    String tab = 'all',
+  }) async =>
+      map(await get('notifsPage', {'cursor': cursor, 'tab': tab}));
+
+  Future<void> markNotificationsRead([List<String>? ids]) async {
+    await send('markNotifsRead', {
+      if (ids != null && ids.isNotEmpty) 'ids': ids,
+    });
+  }
+
+  Future<Map<String, dynamic>> unreadCounts() async =>
+      map(await get('unreadCounts'));
+
+  Future<List<dynamic>> chats() async => list(await get('chats'));
+
+  Future<Map<String, dynamic>> thread(String userId) async =>
+      map(await get('thread', {'uid': userId}));
+
+  Future<void> sendMessage(String userId, String text) async {
+    await send('send', {'uid': userId, 'text': text});
+  }
+
+  Future<Map<String, dynamic>> settings() async =>
+      map(await get('settings'));
+
+  Future<void> saveSettings(Map<String, dynamic> settings) async {
+    await send('saveSettings', settings);
+  }
+
+  Future<Map<String, dynamic>> updateProfile(
+    Map<String, dynamic> values,
+  ) async =>
+      map(await send('update', values));
+
+  Future<Map<String, dynamic>> updateAccount({
+    required String name,
+    required String handle,
+    String? email,
+    bool clearEmail = false,
+  }) async =>
+      map(await send('updateAccount', {
+        'name': name,
+        'handle': handle,
+        if (email != null) 'email': email,
+        'clear_email': clearEmail,
+      }));
+
+  Future<Map<String, dynamic>> changePassword(
+    String current,
+    String next,
+  ) async =>
+      map(await send('changePassword', {
+        'current_password': current,
+        'new_password': next,
+      }));
+
+  Future<Map<String, dynamic>> deleteAccount(String password) async =>
+      map(await send('deleteAccount', {
+        'password': password,
+        'confirm': 'DELETE',
+      }));
+
+  Future<Map<String, dynamic>> exportData() async =>
+      map(await get('export'));
+
+  Future<List<dynamic>> sessions() async =>
+      list(await get('sessions'));
+
+  Future<void> revokeSession(String id) async {
+    await send('revokeSession', {'id': id});
+  }
+
+  Future<void> logoutAll() async {
+    await send('logoutAll');
+    _csrf = null;
+    await _cookies.deleteAll();
+  }
+
+  Future<List<dynamic>> followRequests() async =>
+      list(await get('followRequests'));
+
+  Future<void> reviewFollow(String id, bool approve) async {
+    await send('reviewFollow', {
+      'id': id,
+      'action': approve ? 'approve' : 'reject',
+    });
+  }
+
+  Future<Map<String, dynamic>> blockLists() async =>
+      map(await get('blockLists'));
+
+  Future<void> relation(String route, String id) async {
+    await send(route, {'id': id});
+  }
+
+  Future<void> report(
+    String type,
+    String id,
+    String reason,
+    String note,
+  ) async {
+    await send('report', {
+      'target_type': type,
+      'target_id': id,
+      'reason': reason,
+      'note': note,
+    });
+  }
+
+  Future<dynamic> verificationStatus() => get('verificationStatus');
+
+  Future<void> requestVerification(
+    String name,
+    String category,
+    String links,
+  ) async {
+    await send('requestVerification', {
+      'full_name': name,
+      'category': category,
+      'proof_links': links,
+    });
+  }
+
+  String imageUrl(String? path) {
+    if (path == null || path.isEmpty) return '';
+    final parsed = Uri.tryParse(path);
+    if (parsed != null && parsed.hasScheme) return path;
+    final base = Uri.parse(apiBaseUrl);
+    return base.resolve(path.startsWith('/') ? path.substring(1) : path).toString();
+  }
+
+  void close() => _dio.close(force: true);
+
+  ApiException _error(DioException error) {
+    final status = error.response?.statusCode;
+    final body = error.response?.data;
+    if (body is Map && body['error'] is String) {
+      return ApiException(body['error'] as String, statusCode: status);
+    }
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout) {
+      return const ApiException('د سرور ځواب ځنډېږي؛ بیا هڅه وکړئ.');
+    }
+    if (error.type == DioExceptionType.connectionError ||
+        error.error is SocketException) {
+      return const ApiException('انټرنېټ یا د سرور اړیکه وګورئ.');
+    }
+    return ApiException('د سرور ستونزه ده. (HTTP ${status ?? '—'})',
+        statusCode: status);
+  }
+
+  static Map<String, dynamic> map(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) {
+      return value.map((key, val) => MapEntry(key.toString(), val));
+    }
+    return <String, dynamic>{};
+  }
+
+  static List<dynamic> list(dynamic value) =>
+      value is List ? value : const [];
+
+  static String str(dynamic value, [String fallback = '']) =>
+      value == null ? fallback : value.toString();
+
+  static int integer(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+
+  static bool boolean(dynamic value) =>
+      value == true || value == 1 || value == '1';
+}
+
+class ApiException implements Exception {
+  const ApiException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}

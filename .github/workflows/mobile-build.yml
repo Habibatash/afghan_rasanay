@@ -31,6 +31,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Gradle dependency cache فعالول
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Flutter نصب
         uses: subosito/flutter-action@v2
         with:

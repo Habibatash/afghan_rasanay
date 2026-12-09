@@ -186,7 +186,6 @@ class _RasanayAppState extends State<RasanayApp> {
         elevation: 0,
       ),
       dividerColor: const Color(0xFFE2E9E5),
-      ),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(),
     );
     final dark = ThemeData(
@@ -202,7 +201,6 @@ class _RasanayAppState extends State<RasanayApp> {
         elevation: 0,
       ),
       dividerColor: const Color(0xFF26312B),
-      ),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(
         ThemeData.dark().textTheme,
       ),

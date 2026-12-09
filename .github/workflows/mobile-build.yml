@@ -166,7 +166,6 @@ jobs:
 
   ios:
     name: iPhone — unsigned iOS build
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios == true }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

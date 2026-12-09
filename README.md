@@ -15,7 +15,7 @@
 ۴. ZIP خلاص او `app-debug.apk` په Android موبایل کې نصب کړئ.
 
 ## د iPhone جوړول
-په workflow کې `Run workflow` ووهئ او `build_ios` فعال کړئ. جوړېدونکی iOS فایل unsigned دی؛ د TestFlight یا App Store لپاره Apple Developer حساب، Certificate او Provisioning Profile ته اړتیا ده.
+د هر Push سره workflow د iOS بې‌لاسلیکه نسخه هم جوړوي. جوړېدونکی iOS فایل unsigned دی؛ د TestFlight یا App Store لپاره Apple Developer حساب، Certificate او Provisioning Profile ته اړتیا ده.
 
 ## امنیت
 `config.php`، د Database/SMTP رمزونه، Android keystore، Apple certificates او provisioning profiles مه Commit کوئ. د Android رسمي Release AAB یوازې وروسته له دې جوړېږي چې د لاسلیک کیلي د GitHub Actions Secrets کې خوندي تنظیم شي.

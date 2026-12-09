@@ -1,0 +1,29 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+coverage/
+
+# Android build outputs and signing material
+android/.gradle/
+android/app/build/
+*.jks
+*.keystore
+key.properties
+
+# iOS generated files and signing material
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+ios/Pods/
+ios/.symlinks/
+*.mobileprovision
+*.p12
+*.cer
+
+# Local environment files
+.env
+.env.*
+config.php

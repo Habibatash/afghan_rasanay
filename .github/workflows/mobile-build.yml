@@ -50,7 +50,7 @@ jobs:
           cp -R ../mobile/lib ./lib
           cp -R ../mobile/test ./test
           mkdir -p assets
-          curl --fail --location --retry 3 --output assets/icon.png https://afghanrasanay.kesug.com/icons/icon-512.png
+          cp ../mobile/assets/icon.png assets/icon.png
           python3 - <<'PY'
           from pathlib import Path
           import re, plistlib

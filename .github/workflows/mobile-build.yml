@@ -98,7 +98,7 @@ jobs:
                   if "maven-central.storage-download.googleapis.com" not in gradle_source:
                       gradle_source = gradle_source.replace(
                           "repositories {",
-                          "repositories {\\n        google()\\n        " + mirror,
+                          "repositories {\n        google()\n        " + mirror,
                           1,
                       )
                       gradle_file.write_text(gradle_source)

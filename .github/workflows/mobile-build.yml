@@ -1,0 +1,230 @@
+name: Afghan Rasanay Mobile Builds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-build.yml"
+  workflow_dispatch:
+    inputs:
+      build_ios:
+        description: "د iPhone بې لاسلیکه Build هم جوړ کړه"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android — APK او اختیاري AAB
+    runs-on: ubuntu-latest
+    steps:
+      - name: د Repository کوډ ښکته کول
+        uses: actions/checkout@v4
+
+      - name: Java 17 نصب
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Flutter نصب
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: د Flutter او Android اصلي پروژه جوړول
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p mobile-build
+          cd mobile-build
+          flutter create --platforms=android,ios --org com.afghanrasanay --project-name afghan_rasanay_app .
+          cp ../mobile/pubspec.yaml ./pubspec.yaml
+          cp ../mobile/analysis_options.yaml ./analysis_options.yaml
+          rm -rf lib test assets
+          cp -R ../mobile/lib ./lib
+          cp -R ../mobile/test ./test
+          mkdir -p assets
+          curl --fail --location --retry 3 --output assets/icon.png https://afghanrasanay.kesug.com/icons/icon-512.png
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, plistlib
+
+          gradle = Path("android/app/build.gradle.kts")
+          source = gradle.read_text()
+          source = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "com.afghanrasanay.app"', source, count=1)
+          source = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "com.afghanrasanay.app"', source, count=1)
+          gradle.write_text(source)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          m = manifest.read_text()
+          m = re.sub(r'android:label="[^"]+"', 'android:label="افغان رسنۍ"', m, count=1)
+          manifest.write_text(m)
+
+          kotlin = Path("android/app/src/main/kotlin")
+          for old in list(kotlin.rglob("MainActivity.kt")):
+              code = old.read_text()
+              code = re.sub(r'^package\\s+[^\\n]+', 'package com.afghanrasanay.app', code, count=1, flags=re.M)
+              new = kotlin / "com/afghanrasanay/app/MainActivity.kt"
+              new.parent.mkdir(parents=True, exist_ok=True)
+              new.write_text(code)
+              if old != new:
+                  old.unlink()
+
+          plist = Path("ios/Runner/Info.plist")
+          data = plistlib.loads(plist.read_bytes())
+          data["CFBundleDisplayName"] = "افغان رسنۍ"
+          data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
+          data["NSCameraUsageDescription"] = "د پوسټ لپاره د انځور اخیستلو اجازه."
+          plist.write_bytes(plistlib.dumps(data))
+          pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
+          project = pbx.read_text()
+          project = re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.afghanrasanay.app;', project)
+          pbx.write_text(project)
+          PY
+
+      - name: کتابتونونه او د اپ Icon
+        working-directory: mobile-build
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: د Dart او Flutter کتنه
+        working-directory: mobile-build
+        run: |
+          dart format lib test
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+          flutter test --no-pub
+
+      - name: د Android ازمایښتي APK جوړول
+        working-directory: mobile-build
+        run: flutter build apk --debug --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+
+      - name: د Android APK د Artifact په توګه ساتل
+        uses: actions/upload-artifact@v4
+        with:
+          name: afghan-rasanay-android-debug
+          path: mobile-build/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: د رسمي Release Key په وسیله AAB/APK جوړول (اختیاري)
+        id: release
+        working-directory: mobile-build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "د Release Key Secrets لا نه دي برابر شوي؛ یوازې Debug APK جوړ شو."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          if 'create("release")' not in s:
+              block = '''
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("upload-keystore.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                  }
+              }
+          '''
+              s = s.replace("    buildTypes {", block + "\\n    buildTypes {", 1)
+              s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")', 1)
+              p.write_text(s)
+          PY
+          flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+          flutter build appbundle --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: لاسلیک شوی APK او AAB ساتل
+        if: steps.release.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: afghan-rasanay-android-release
+          path: |
+            mobile-build/build/app/outputs/flutter-apk/app-release.apk
+            mobile-build/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: iPhone — unsigned iOS build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios == true }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: د iOS پروژه جوړول
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p mobile-build
+          cd mobile-build
+          flutter create --platforms=ios --org com.afghanrasanay --project-name afghan_rasanay_app .
+          cp ../mobile/pubspec.yaml ./pubspec.yaml
+          cp ../mobile/analysis_options.yaml ./analysis_options.yaml
+          rm -rf lib test assets
+          cp -R ../mobile/lib ./lib
+          cp -R ../mobile/test ./test
+          mkdir -p assets
+          curl --fail --location --retry 3 --output assets/icon.png https://afghanrasanay.kesug.com/icons/icon-512.png
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, plistlib
+          plist = Path("ios/Runner/Info.plist")
+          data = plistlib.loads(plist.read_bytes())
+          data["CFBundleDisplayName"] = "افغان رسنۍ"
+          data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
+          data["NSCameraUsageDescription"] = "د پوسټ لپاره د انځور اخیستلو اجازه."
+          plist.write_bytes(plistlib.dumps(data))
+          pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
+          source = pbx.read_text()
+          source = re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.afghanrasanay.app;', source)
+          pbx.write_text(source)
+          PY
+
+      - name: د iOS کتابتونونه او د کوډ کتنه
+        working-directory: mobile-build
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+          dart format lib test
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+          flutter test --no-pub
+
+      - name: د iPhone unsigned App جوړول
+        working-directory: mobile-build
+        run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+
+      - name: د iPhone App ZIP کول
+        run: |
+          cd mobile-build/build/ios/iphoneos
+          zip -qr "$GITHUB_WORKSPACE/afghan-rasanay-ios-unsigned.zip" Runner.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: afghan-rasanay-ios-unsigned
+          path: afghan-rasanay-ios-unsigned.zip
+          retention-days: 14

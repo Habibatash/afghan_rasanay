@@ -10,8 +10,8 @@ const apiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://afghanrasanay.kesug.com/api.php',
 );
 
-class RasanayException implements Exception {
-  const RasanayException(this.message, {this.statusCode});
+class ApiException implements Exception {
+  const ApiException(this.message, {this.statusCode});
   final String message;
   final int? statusCode;
   @override
@@ -90,7 +90,7 @@ class RasanayApi {
     if (_csrf != null) return _csrf!;
     final result = await get('csrf');
     if (result is! Map || result['token'] is! String) {
-      throw const RasanayException('د امنیت نښه ترلاسه نه شوه.');
+      throw const ApiException('د امنیت نښه ترلاسه نه شوه.');
     }
     _csrf = result['token'] as String;
     return _csrf!;

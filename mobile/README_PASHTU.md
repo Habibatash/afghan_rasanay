@@ -8,7 +8,7 @@
 - Android package / iOS bundle ID: `com.afghanrasanay.app`
 - API: `https://afghanrasanay.kesug.com/api.php`
 - تخنیک: Flutter
-- ژبې: پښتو RTL، دري RTL او انګلیسي LTR
+- د اپ اوسنی UI: پښتو RTL؛ ناتکمیله دري/انګلیسي انتخابونه نه ښودل کېږي
 
 ## په اپ کې شته برخې
 
@@ -23,7 +23,30 @@
 - د خلکو، پوسټونو او هشتګونو لټون
 - خبرتیاوې او شخصي پیغامونه
 - امستنې، محرمیت، فعالې ناستې، بلاک/خاموشول
-- د حساب تایید غوښتنه، د معلوماتو Export او د حساب حذفول
+- د حساب تایید غوښتنه، تفصیلي وضاحت او د ادارې ځواب
+- د ثبت پر مهال د زېږون نېټه او لږ تر لږه ۱۶ کلن شرط
+- د محدود شوي حساب لپاره د بیاکتنې/Appeal غوښتنه او د اډمین ارزونه
+- د خوندي شوي څو حسابونو ترمنځ اوښتل، له هر حساب سره جلا سروري ناسته
+- د Firebase Push خبرتیاوو ملاتړ؛ د Firebase تنظیم ته اړتیا لري
+
+## د سرور د ۱۱ غوښتنو مهاجرتونه
+
+د تازه PHP API لپاره د ډیټابېس دوه نوي مهاجرتونه د backup وروسته په ترتیب اجرا کړئ:
+
+- `database_migrations/06_appeals_dob_verification_details.sql`
+- `database_migrations/07_push_devices.sql`
+
+دا فایلونه یو ځل اجرا کړئ؛ د 06 مهاجرت تکراري اجرا مه کوئ. نوی `api.php) د موجود ویب‌سایټ د `config.php` او پخوانیو uploads ځای نه نیسي. د Firebase Service Account فایل یوازې د سرور په `private_uploads` کې وساتئ، او د هغه عامه لاسرسی د هماغه فولډر د `.htaccess` له لارې بند وساتئ.
+
+## Firebase Push خبرتیاوې
+
+د Push کلاینټ د Firebase تنظیم پرته اپ نه خرابوي، خو Push تر هغه وخته غیرفعال وي چې لاندې معلومات برابر شي:
+
+- GitHub Actions Secrets: `FCM_ENABLED=true`، `FIREBASE_API_KEY`، `FIREBASE_PROJECT_ID`، `FIREBASE_MESSAGING_SENDER_ID`، `FIREBASE_ANDROID_APP_ID` او `FIREBASE_IOS_APP_ID`.
+- د سرور `private_uploads/firebase-service-account.json) کې د Firebase Admin Service Account JSON؛ د `config.php) په موجود فایل کې د `FIREBASE_SERVICE_ACCOUNT_PATH` تعریف.
+- د iOS لپاره د Firebase/APNs تنظیمات او APNs Auth Key.
+
+د Service Account JSON، Firebase private key، keystore یا رمزونه په Repository یا Chat کې مه شریکوئ. د Push بشپړ ژوندی ازموینه یوازې د دغو حسابي تنظیماتو له لګېدو وروسته کېږي.
 
 ## امنیت او Backend
 
@@ -77,9 +100,9 @@ keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -
 - د دوو حسابونو ترمنځ تعقیب، خبرتیاوې او پیغامونه ازمویل.
 - په ۳۶۰px موبایل کې RTL، رڼا/تیاره بڼه او اپ شا تڼۍ ازمویل.
 
-## د ازموینې محدودیت
+## د Build او نصب یادونه
 
-په دې کاري چاپېریال کې Flutter SDK، Android SDK او Xcode نصب نه دي. له همدې امله محلي APK یا iOS App نه دی جوړ شوی. GitHub Actions به د Dart format، Flutter analyze، ازموینې او Build پایله ورکړي. تر هغه چې workflow شین نه وي، اپ بشپړ جوړ شوی مه ګڼئ.
+Android Debug APK او رسمي Release APK/AAB د GitHub Actions له لارې جوړېږي. Release APK د Android لپاره نصبېدونکی signed فایل دی؛ AAB د Google Play Console لپاره دی. د iPhone unsigned ZIP یوازې د Xcode/App Store لاسلیک شوي فایل بدیل نه دی او په عادي ډول مستقیم په iPhone کې نه نصبېږي.
 
 ## د Google Play رسمي Release Key
 

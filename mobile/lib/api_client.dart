@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cookie_jar/cookie_jar.dart';
@@ -53,7 +54,7 @@ class RasanayApi {
   Future<dynamic> get(String route, [Map<String, dynamic>? query]) async {
     try {
       final response = await _dio.getUri<dynamic>(_url(route, query));
-      return response.data;
+      return decodeResponse(response.data);
     } on DioException catch (error) {
       throw _error(error);
     }
@@ -75,9 +76,9 @@ class RasanayApi {
             'Content-Type': 'application/json',
           }),
         );
-        return response.data;
+        return decodeResponse(response.data);
       } on DioException catch (error) {
-        final responseBody = error.response?.data;
+        final responseBody = decodeResponse(error.response?.data);
         final serverMessage = responseBody is Map
             ? responseBody['error']?.toString() ?? ''
             : '';
@@ -482,7 +483,7 @@ class RasanayApi {
 
   ApiException _error(DioException error) {
     final status = error.response?.statusCode;
-    final body = error.response?.data;
+    final body = decodeResponse(error.response?.data);
     if (body is Map && body['error'] is String) {
       return ApiException(body['error'] as String, statusCode: status);
     }
@@ -499,7 +500,61 @@ class RasanayApi {
         statusCode: status);
   }
 
+  /// Dio may return a JSON response as String when a shared host sends
+  /// an incorrect/missing Content-Type header. Decode JSON text before any
+  /// route handler inspects it. The legacy endpoint may also return the raw
+  /// 64-character PHP CSRF hex token as plain text.
+  static dynamic decodeResponse(dynamic value) {
+    dynamic current = value;
+    for (var depth = 0; depth < 3 && current is String; depth++) {
+      var source = current.trim();
+      if (source.startsWith('\uFEFF')) source = source.substring(1).trimLeft();
+      if (source.isEmpty) return null;
+      try {
+        current = jsonDecode(source);
+      } on FormatException {
+        current = source;
+        break;
+      }
+    }
+    if (current is String) {
+      final token = current.trim();
+      if (RegExp(r'^[a-fA-F0-9]{64}
+    if (value is Map) {
+      return value.map((key, val) => MapEntry(key.toString(), val));
+    }
+    return <String, dynamic>{};
+  }
+
+  static List<dynamic> list(dynamic value) =>
+      value is List ? value : const [];
+
+  static String str(dynamic value, [String fallback = '']) =>
+      value == null ? fallback : value.toString();
+
+  static int integer(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+
+  static bool boolean(dynamic value) =>
+      value == true || value == 1 || value == '1';
+}
+
+class ApiException implements Exception {
+  const ApiException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+).hasMatch(token)) {
+        return <String, dynamic>{'token': token};
+      }
+    }
+    return current;
+  }
+
   static Map<String, dynamic> map(dynamic value) {
+    value = decodeResponse(value);
     if (value is Map<String, dynamic>) return value;
     if (value is Map) {
       return value.map((key, val) => MapEntry(key.toString(), val));

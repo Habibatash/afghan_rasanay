@@ -132,7 +132,7 @@ jobs:
 
       - name: د Android ازمایښتي APK جوړول
         working-directory: mobile-build
-        run: flutter build apk --debug --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+        run: flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
 
       - name: د Android APK د Artifact په توګه ساتل
         uses: actions/upload-artifact@v4

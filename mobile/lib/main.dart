@@ -299,10 +299,14 @@ class _RasanayAppState extends State<RasanayApp> {
                       api: api!,
                       onAuthenticated: (user) {
                         setState(() => me = user);
-                        api!.settings().then(applySettings).catchError((_) {});
+                        if (!yes(user['_restricted'])) {
+                          api!.settings().then(applySettings).catchError((_) {});
+                        }
                       },
                     )
-                  : AppShell(
+                  : yes(me!['_restricted'])
+                      ? AppealPage(api: api!, user: me!)
+                      : AppShell(
                       api: api!,
                       me: me,
                       language: language,
@@ -319,6 +323,117 @@ class _RasanayAppState extends State<RasanayApp> {
     api?.close();
     super.dispose();
   }
+}
+
+class AppealPage extends StatefulWidget {
+  const AppealPage({super.key, required this.api, required this.user});
+  final RasanayApi api;
+  final Map<String, dynamic> user;
+  @override
+  State<AppealPage> createState() => _AppealPageState();
+}
+
+class _AppealPageState extends State<AppealPage> {
+  final text = TextEditingController();
+  Map<String, dynamic> state = {};
+  bool loading = true;
+  bool sending = false;
+  String? error;
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    try {
+      final value = await widget.api.myAppeal();
+      if (mounted) setState(() { state = value; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = '$e'; });
+    }
+  }
+
+  Future<void> submit() async {
+    if (text.text.trim().length < 20) {
+      setState(() => error = 'وضاحت باید لږ تر لږه ۲۰ توري ولري.');
+      return;
+    }
+    setState(() { sending = true; error = null; });
+    try {
+      await widget.api.submitAppeal(text.text.trim());
+      text.clear();
+      await load();
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appeal = obj(state['appeal']);
+    final pending = txt(appeal['status']) == 'pending';
+    return Scaffold(
+      appBar: AppBar(title: const Text('د حساب د بیاکتنې غوښتنه')),
+      body: loading
+        ? const Center(child: CircularProgressIndicator())
+        : ListView(
+            padding: const EdgeInsets.all(18),
+            children: [
+              const Icon(Icons.lock_person_outlined, size: 54),
+              const SizedBox(height: 12),
+              Text(txt(widget.user['_moderation_reason'], txt(state['moderation_reason'], 'ستاسې حساب محدود شوی دی.')),
+                textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 18),
+              if (appeal.isNotEmpty) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('د بیا غوښتنې حالت: ${txt(appeal['status'])}'),
+                      const SizedBox(height: 8),
+                      Text(txt(appeal['appeal_text'])),
+                      if (txt(appeal['staff_note']).isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text('د ادارې ځواب: ${txt(appeal['staff_note'])}'),
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
+              if (!pending) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: text,
+                  minLines: 5,
+                  maxLines: 10,
+                  maxLength: 3000,
+                  decoration: const InputDecoration(
+                    labelText: 'د بیا غوښتنې وضاحت',
+                    hintText: 'د پرېکړې په اړه خپل وضاحت او اړوند معلومات ولیکئ (لږ تر لږه ۲۰ توري).',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: sending ? null : submit,
+                  child: sending ? const CircularProgressIndicator() : const Text('بیا غوښتنه ولېږئ'),
+                ),
+              ] else
+                const Text('ستاسې غوښتنه د ادارې تر ارزونې لاندې ده.'),
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                Text(error!, style: const TextStyle(color: Colors.red)),
+                TextButton(onPressed: load, child: const Text('بیا هڅه')),
+              ],
+            ],
+          ),
+    );
+  }
+
+  @override
+  void dispose() { text.dispose(); super.dispose(); }
 }
 
 class LaunchScreen extends StatelessWidget {

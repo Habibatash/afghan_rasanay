@@ -100,11 +100,40 @@ class RasanayApi {
   Future<String> csrfToken() async {
     if (_csrf != null) return _csrf!;
     final result = await get('csrf');
-    if (result is! Map || result['token'] is! String) {
-      throw const ApiException('د امنیت نښه ترلاسه نه شوه.');
+    if (result is Map) {
+      // The PHP API returns {"token":"..."}. Also accept a wrapped response
+      // from a hosting proxy; never print or log the token itself.
+      final nested = result['data'] is Map
+          ? RasanayApi.map(result['data'])
+          : <String, dynamic>{};
+      final candidates = [
+        result['token'],
+        result['csrf'],
+        result['csrf_token'],
+        nested['token'],
+        nested['csrf'],
+        nested['csrf_token'],
+      ];
+      for (final candidate in candidates) {
+        if (candidate is String && candidate.trim().isNotEmpty) {
+          _csrf = candidate.trim();
+          return _csrf!;
+        }
+      }
+      final serverError = result['error'];
+      if (serverError is String && serverError.trim().isNotEmpty) {
+        throw ApiException(serverError.trim());
+      }
+      final fields = result.keys.map((key) => key.toString()).join(', ');
+      throw ApiException(
+        'د سرور د امنیت لارې ځواب ناسم دی؛ token ونه موندل شو. '
+        'د ځواب ساحې: ${fields.isEmpty ? 'تش' : fields}',
+      );
     }
-    _csrf = result['token'] as String;
-    return _csrf!;
+    final kind = result == null ? 'تش ځواب' : result.runtimeType.toString();
+    throw ApiException(
+      'د امنیت لاره JSON نقشه نه راګرځوي؛ د ځواب ډول: $kind',
+    );
   }
 
   Future<dynamic> session() => get('session');

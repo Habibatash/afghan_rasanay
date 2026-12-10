@@ -58,6 +58,20 @@ String relativeTime(dynamic value) {
   return '${fa('${d.day}')}/${fa('${d.month}')}/${fa('${d.year}')}';
 }
 
+String reportReasonLabel(dynamic value) {
+  const labels = <String, String>{
+    'spam': 'سپم',
+    'harassment': 'ځورونه',
+    'hate': 'کرکه',
+    'violence': 'تاوتریخوالی',
+    'fake_account': 'جعلي حساب',
+    'child_safety': 'د ماشومانو خوندیتوب',
+    'other': 'نور',
+  };
+  final key = txt(value);
+  return labels[key] ?? (key.isEmpty ? 'نامعلوم' : key);
+}
+
 Future<ImageSource?> chooseImageSource(
   BuildContext context, {
   String title = 'انځور له کومې لارې واخلئ؟',
@@ -537,8 +551,14 @@ class _AppShellState extends State<AppShell> {
         api: widget.api,
         onOpenPost: openPost,
         onProfile: openProfile,
+        isActive: index == 2,
+        onRead: refreshBadges,
       ),
-      ChatsPage(api: widget.api, onProfile: openProfile),
+      ChatsPage(
+        api: widget.api,
+        onProfile: openProfile,
+        onRead: refreshBadges,
+      ),
     ];
     final safeIndex = index.clamp(0, 3).toInt();
 
@@ -2197,33 +2217,108 @@ class _ComposePageState extends State<ComposePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('نوی پوسټ'), actions: [
-      TextButton(onPressed: busy ? null : submit, child: const Text('خپرول')),
-    ]),
-    body: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(children: [
-        TextField(
-          controller: text, maxLength: 280, maxLines: 7,
-          decoration: const InputDecoration(
-            hintText: 'څه خبره لرئ؟',
-            border: InputBorder.none,
+    appBar: AppBar(title: const Text('نوی پوسټ')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+        children: [
+          TextField(
+            controller: text,
+            maxLength: 280,
+            minLines: 5,
+            maxLines: 10,
+            decoration: const InputDecoration(
+              hintText: 'څه خبره لرئ؟',
+              border: InputBorder.none,
+            ),
+          ),
+          if (images.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 132,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: images.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 9),
+                itemBuilder: (context, index) => SizedBox(
+                  width: 132,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.memory(
+                          base64Decode(images[index].split(',').last),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            alignment: Alignment.center,
+                            child: const Icon(Icons.broken_image_outlined),
+                          ),
+                        ),
+                        PositionedDirectional(
+                          top: 5,
+                          end: 5,
+                          child: Material(
+                            color: Colors.black54,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => setState(() => images.removeAt(index)),
+                              child: const Padding(
+                                padding: EdgeInsets.all(5),
+                                child: Icon(Icons.close, color: Colors.white, size: 18),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(children: [
+            Icon(Icons.image_outlined, color: Theme.of(context).hintColor),
+            const SizedBox(width: 7),
+            Text('تر څلورو انځورونو پورې',
+              style: Theme.of(context).textTheme.bodySmall),
+            const Spacer(),
+            Text('${fa('${images.length}')}/۴',
+              style: Theme.of(context).textTheme.bodySmall),
+            IconButton(
+              tooltip: 'انځورونه زیاتول',
+              onPressed: images.length >= 4 || busy ? null : pickImages,
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+            ),
+          ]),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(error!, style: const TextStyle(color: Colors.red)),
+            ),
+        ],
+      ),
+    ),
+    bottomNavigationBar: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: FilledButton.icon(
+            onPressed: busy ? null : submit,
+            icon: busy
+                ? const SizedBox(width: 18, height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.send_rounded),
+            label: Text(busy ? 'خپرېږي...' : 'پوسټ خپور کړئ'),
           ),
         ),
-        Wrap(spacing: 6, children: images.asMap().entries.map((e) => Chip(
-          label: Text('انځور ${fa('${e.key + 1}')}'),
-          onDeleted: () => setState(() => images.removeAt(e.key)),
-        )).toList()),
-        if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
-        const Spacer(),
-        Row(children: [
-          IconButton(onPressed: images.length >= 4 ? null : pickImages, icon: const Icon(Icons.image_outlined)),
-          const Text('تر څلورو انځورونو پورې'),
-          const Spacer(),
-          FilledButton(onPressed: busy ? null : submit,
-            child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('خپرول')),
-        ]),
-      ]),
+      ),
     ),
   );
   @override
@@ -2509,25 +2604,33 @@ class _CommentTile extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-            GestureDetector(
-              onTap: () => onProfile(txt(user['h'])),
-              child: Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            if (yes(user['v']))
-              const Padding(
-                padding: EdgeInsetsDirectional.only(start: 3),
-                child: Icon(Icons.verified, color: verifiedBlue, size: 15),
-              ),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Text(
-                '  @${txt(user['h'])} · ${relativeTime(comment['t'])}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-            if (yes(comment['edited'])) const Text(' · سم شوی'),
-          ]),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(
+                  child: GestureDetector(
+                    onTap: () => onProfile(txt(user['h'])),
+                    child: Text(txt(user['n']),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+                if (yes(user['v']))
+                  const Padding(
+                    padding: EdgeInsetsDirectional.only(start: 3),
+                    child: Icon(Icons.verified, color: verifiedBlue, size: 15),
+                  ),
+                const SizedBox(width: 5),
+                Text(relativeTime(comment['t']),
+                  style: Theme.of(context).textTheme.bodySmall),
+                if (yes(comment['edited'])) const Text(' · سم شوی'),
+              ]),
+              if (txt(user['h']).isNotEmpty)
+                Text('@${txt(user['h'])}', textDirection: TextDirection.ltr,
+                  style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
           Text(txt(comment['text']), style: const TextStyle(height: 1.7)),
           Wrap(spacing: 3, children: [
             TextButton(
@@ -3216,10 +3319,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
 }
 
 class NotificationsPage extends StatefulWidget {
-  const NotificationsPage({super.key, required this.api, required this.onOpenPost, required this.onProfile});
+  const NotificationsPage({
+    super.key,
+    required this.api,
+    required this.onOpenPost,
+    required this.onProfile,
+    required this.isActive,
+    required this.onRead,
+  });
   final RasanayApi api;
   final ValueChanged<String> onOpenPost;
   final ValueChanged<String> onProfile;
+  final bool isActive;
+  final Future<void> Function() onRead;
   @override
   State<NotificationsPage> createState() => _NotificationsPageState();
 }
@@ -3234,7 +3346,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   void initState() {
     super.initState();
-    load(refresh: true);
+    if (widget.isActive) load(refresh: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant NotificationsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) load(refresh: true);
   }
 
   Future<void> load({bool refresh = false}) async {
@@ -3253,10 +3371,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
       for (final value in values) {
         ids.addAll(RasanayApi.list(obj(value)['ids']).map((e) => '$e'));
       }
-      if (ids.isNotEmpty) await widget.api.markNotificationsRead(ids);
+      if (widget.isActive && ids.isNotEmpty) {
+        await widget.api.markNotificationsRead(ids);
+      }
       final readValues = values.map((value) {
         final item = Map<String, dynamic>.from(obj(value));
-        item['read'] = true;
+        item['read'] = widget.isActive || yes(item['read']);
         return item;
       }).toList();
       if (!mounted) return;
@@ -3268,6 +3388,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         loading = false;
         error = null;
       });
+      if (widget.isActive) await widget.onRead();
     } catch (e) {
       if (mounted) setState(() { loading = false; error = e.toString(); });
     }
@@ -3284,6 +3405,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           return n;
         }).toList();
       });
+      await widget.onRead();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('ټولې خبرتیاوې لوستل شوې نښه شوې.')),
       );
@@ -3410,9 +3532,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
 }
 
 class ChatsPage extends StatefulWidget {
-  const ChatsPage({super.key, required this.api, required this.onProfile});
+  const ChatsPage({
+    super.key,
+    required this.api,
+    required this.onProfile,
+    required this.onRead,
+  });
   final RasanayApi api;
   final ValueChanged<String> onProfile;
+  final Future<void> Function() onRead;
   @override
   State<ChatsPage> createState() => _ChatsPageState();
 }
@@ -3445,14 +3573,36 @@ class _ChatsPageState extends State<ChatsPage> {
           final u = obj(c['user']);
           return ListTile(
             leading: _Avatar(api: widget.api, user: u),
-            title: Text(txt(u['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(txt(c['last']), maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Row(children: [
+              Flexible(
+                child: Text(txt(u['n']), style: const TextStyle(fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis),
+              ),
+              if (yes(u['v']))
+                const Padding(
+                  padding: EdgeInsetsDirectional.only(start: 4),
+                  child: Icon(Icons.verified, color: verifiedBlue, size: 16),
+                ),
+            ]),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (txt(u['h']).isNotEmpty)
+                  Text('@${txt(u['h'])}', textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.bodySmall),
+                Text(txt(c['last']), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ],
+            ),
             trailing: numOf(c['unread']) > 0
-                ? CircleAvatar(radius: 12, backgroundColor: brand,
+                ? CircleAvatar(radius: 12, backgroundColor: Colors.red,
                     child: Text(fa('${numOf(c['unread'])}'), style: const TextStyle(color: Colors.white, fontSize: 10)))
                 : null,
             onTap: () => Navigator.push(context, MaterialPageRoute(
-              builder: (_) => ThreadPage(api: widget.api, user: u),
+              builder: (_) => ThreadPage(
+                api: widget.api,
+                user: u,
+                onRead: widget.onRead,
+              ),
             )).then((_) => load()),
           );
         },
@@ -3462,9 +3612,15 @@ class _ChatsPageState extends State<ChatsPage> {
 }
 
 class ThreadPage extends StatefulWidget {
-  const ThreadPage({super.key, required this.api, required this.user});
+  const ThreadPage({
+    super.key,
+    required this.api,
+    required this.user,
+    this.onRead,
+  });
   final RasanayApi api;
   final Map<String, dynamic> user;
+  final Future<void> Function()? onRead;
   @override
   State<ThreadPage> createState() => _ThreadPageState();
 }
@@ -3473,6 +3629,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   Timer? timer;
   List<dynamic> messages = [];
   bool sending = false;
+  bool readBadgeSynced = false;
   String? error;
 
   @override
@@ -3494,6 +3651,10 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     try {
       final data = await widget.api.thread(txt(widget.user['id']));
       if (mounted) setState(() { messages = RasanayApi.list(data['msgs']); error = null; });
+      if (!readBadgeSynced && widget.onRead != null) {
+        readBadgeSynced = true;
+        await widget.onRead!();
+      }
     } catch (e) {
       if (mounted) setState(() => error = '$e');
     }
@@ -3614,7 +3775,26 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       title: Row(children: [
         _Avatar(api: widget.api, user: widget.user, size: 34),
         const SizedBox(width: 8),
-        Text(txt(widget.user['n'])),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [
+                Flexible(child: Text(txt(widget.user['n']), overflow: TextOverflow.ellipsis)),
+                if (yes(widget.user['v']))
+                  const Padding(
+                    padding: EdgeInsetsDirectional.only(start: 4),
+                    child: Icon(Icons.verified, color: verifiedBlue, size: 16),
+                  ),
+              ]),
+              if (txt(widget.user['h']).isNotEmpty)
+                Text('@${txt(widget.user['h'])}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  textDirection: TextDirection.ltr),
+            ],
+          ),
+        ),
       ]),
       actions: [
         PopupMenuButton<String>(
@@ -4016,6 +4196,13 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: () => open(AccountSettingsPage(
                 api: widget.api,
                 user: widget.me,
+                currentEmail: txt(
+                  settings['email'],
+                  txt(settings['verified_email'], txt(widget.me['email'])),
+                ),
+                emailVerified: yes(
+                  settings['email_verified'] ?? widget.me['email_verified'],
+                ),
                 onMeChanged: widget.onMeChanged,
               )),
             ),
@@ -4269,9 +4456,18 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
 }
 
 class AccountSettingsPage extends StatefulWidget {
-  const AccountSettingsPage({super.key, required this.api, required this.user, required this.onMeChanged});
+  const AccountSettingsPage({
+    super.key,
+    required this.api,
+    required this.user,
+    required this.currentEmail,
+    required this.emailVerified,
+    required this.onMeChanged,
+  });
   final RasanayApi api;
   final Map<String, dynamic> user;
+  final String currentEmail;
+  final bool emailVerified;
   final ValueChanged<Map<String, dynamic>?> onMeChanged;
   @override
   State<AccountSettingsPage> createState() => _AccountSettingsPageState();
@@ -4286,6 +4482,41 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('د حساب معلومات')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('د حساب پېژندنه',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('کارن نوم'),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text('@${txt(widget.user['h'])}',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              const SizedBox(height: 8),
+              const Text('ثبت شوی برېښنالیک'),
+              Text(
+                widget.currentEmail.isEmpty
+                    ? 'د برېښنالیک پته د سرور له خوا نه ده راګرځول شوې.'
+                    : widget.currentEmail,
+                textDirection: TextDirection.ltr,
+              ),
+              Text(
+                widget.emailVerified ? 'تایید شوی' : 'لا تایید شوی نه دی',
+                style: TextStyle(
+                  color: widget.emailVerified ? brand : Theme.of(context).hintColor,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
       TextField(controller: name, decoration: const InputDecoration(labelText: 'بشپړ نوم')),
       TextField(controller: handle, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'کارن نوم')),
       TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
@@ -4614,9 +4845,13 @@ class _VerificationPageState extends State<VerificationPage> {
       const SizedBox(height: 10),
       TextField(
         controller: links,
-        maxLines: 4,
+        minLines: 4,
+        maxLines: 10,
+        keyboardType: TextInputType.multiline,
         decoration: const InputDecoration(
-          labelText: 'د ثبوت لینکونه (هر یو په جلا کرښه)',
+          labelText: 'د ثبوت لینکونه او تفصیلي وضاحت (هر یو په جلا کرښه)',
+          hintText: 'د تایید لپاره اړوند معلومات په تفصیل ولیکئ.',
+          alignLabelWithHint: true,
           border: OutlineInputBorder(),
         ),
       ),
@@ -4818,13 +5053,43 @@ class _AdminPageState extends State<AdminPage> {
         itemBuilder: (context, index) {
           final item = obj(reports[index]);
           final target = obj(item['target']);
+          final reporterValue = item['reporter'] ??
+              item['reported_by'] ??
+              item['reporter_user'] ??
+              item['user'] ??
+              item['actor'];
+          final reporter = obj(reporterValue);
+          final reporterName = txt(
+            item['reporter_name'],
+            txt(reporter['n'], txt(reporter['name'], txt(reporterValue))),
+          );
+          final reporterHandle = txt(
+            item['reporter_handle'],
+            txt(reporter['h'], txt(reporter['handle'])),
+          );
+          const targetTypes = <String, String>{
+            'post': 'پوسټ',
+            'account': 'حساب',
+            'comment': 'تبصره',
+            'message': 'پیغام',
+          };
           return Card(
             margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('راپور: ${txt(item['target_type'])} • ${txt(item['reason'])}',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  'راپور: ${targetTypes[txt(item['target_type'])] ?? txt(item['target_type'])} • ${reportReasonLabel(item['reason'])}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                if (reporterName.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'راپور ورکوونکی: $reporterName${reporterHandle.isNotEmpty ? ' (@$reporterHandle)' : ''}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                 const SizedBox(height: 5),
                 Text(txt(target['text'], txt(target['name'], 'منځپانګه'))),
                 if (txt(item['note']).isNotEmpty) Text('یادونه: ${txt(item['note'])}'),

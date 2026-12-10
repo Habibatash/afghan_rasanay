@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
@@ -489,7 +488,6 @@ class _AppShellState extends State<AppShell> {
       ),
       ChatsPage(api: widget.api, onProfile: openProfile),
     ];
-    final titles = const ['کور', 'کشف', 'خبرتیاوې', 'پیغامونه'];
     final safeIndex = index.clamp(0, 3).toInt();
 
     return PopScope<void>(
@@ -2697,16 +2695,6 @@ class _ProfilePageState extends State<ProfilePage> {
           builder: (_) => EditProfilePage(api: widget.api, user: user),
         ));
         await load();
-      } else if (action == 'settings') {
-        Navigator.push(context, MaterialPageRoute(
-          builder: (_) => SettingsPage(
-            api: widget.api,
-            me: user,
-            onLogout: () {},
-            onMeChanged: (_) {},
-            onSettingsChanged: (_) {},
-          ),
-        ));
       } else {
         if (widget.me == null) { await widget.onLogin(); return; }
         if (action == 'follow') {

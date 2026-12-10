@@ -156,13 +156,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "د Release Key Secrets لا نه دي برابر شوي؛ یوازې Debug APK جوړ شو."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 او ANDROID_KEYSTORE_PASSWORD Secrets لا نه دي برابر شوي؛ یوازې Debug APK جوړ شو."
             echo "built=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.p12
-          keytool -list -keystore android/app/upload-keystore.p12 -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          # Read the PKCS#12 metadata without printing the private key or passwords.
+          LC_ALL=C keytool -list -v -keystore android/app/upload-keystore.p12 \
+            -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/rasanay-keystore-info.txt"
+          if [ -z "$KEY_ALIAS" ]; then
+            KEY_ALIAS="$(sed -n 's/^Alias name: //p' "$RUNNER_TEMP/rasanay-keystore-info.txt" | head -n 1)"
+          fi
+          if [ -z "$KEY_ALIAS" ]; then
+            echo "په PKCS#12 فایل کې Alias ونه موندل شو؛ د ANDROID_KEY_ALIAS Secret په لاس ورکړئ."
+            exit 1
+          fi
+          if ! grep -Fq "Alias name: $KEY_ALIAS" "$RUNNER_TEMP/rasanay-keystore-info.txt"; then
+            echo "د ANDROID_KEY_ALIAS ارزښت په کیلي کې نشته."
+            exit 1
+          fi
+          if ! grep -Fq "Entry type: PrivateKeyEntry" "$RUNNER_TEMP/rasanay-keystore-info.txt"; then
+            echo "ټاکل شوې Alias د شخصي لاسلیک کیلي نه لري (PrivateKeyEntry نشته)."
+            exit 1
+          fi
+          # PKCS#12 commonly uses the same password for the store and key.
+          # ANDROID_KEY_PASSWORD is optional when the private-key password differs.
+          if [ -z "$KEY_PASSWORD" ]; then KEY_PASSWORD="$KEYSTORE_PASSWORD"; fi
+          export KEY_ALIAS KEY_PASSWORD
           python3 - <<'PY'
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")

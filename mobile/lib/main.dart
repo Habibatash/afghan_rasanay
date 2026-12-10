@@ -58,6 +58,43 @@ String relativeTime(dynamic value) {
   return '${fa('${d.day}')}/${fa('${d.month}')}/${fa('${d.year}')}';
 }
 
+Future<ImageSource?> chooseImageSource(
+  BuildContext context, {
+  String title = 'انځور له کومې لارې واخلئ؟',
+}) {
+  return showModalBottomSheet<ImageSource>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(title, style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              )),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.camera_alt_outlined),
+            title: const Text('کمره'),
+            onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('د موبایل ګالري'),
+            onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<String> compressImage(XFile file) async {
   final bytes = await file.readAsBytes();
   final decoded = img.decodeImage(bytes);
@@ -888,8 +925,7 @@ class _AuthPageState extends State<AuthPage> {
       style: const TextStyle(fontSize: 19),
       decoration: InputDecoration(
         hintText: label,
-        semanticCounterText: label,
-        suffixIcon: suffix,
+                suffixIcon: suffix,
         filled: true,
         fillColor: Theme.of(context).brightness == Brightness.dark
             ? Theme.of(context).cardColor
@@ -1413,7 +1449,17 @@ class _StoriesStripState extends State<StoriesStrip> {
   Future<void> addStory() async {
     if (uploading) return;
     try {
-      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      final source = await chooseImageSource(
+        context,
+        title: 'د ۲۴ ساعته کیسې انځور',
+      );
+      if (source == null) return;
+      final file = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 90,
+        maxWidth: 1440,
+        maxHeight: 1440,
+      );
       if (file == null) return;
       setState(() => uploading = true);
       final data = await compressImage(file);
@@ -2112,9 +2158,25 @@ class _ComposePageState extends State<ComposePage> {
 
   Future<void> pickImages() async {
     try {
-      final files = await picker.pickMultiImage(imageQuality: 90);
-      for (final f in files.take(4 - images.length)) {
-        images.add(await compressImage(f));
+      final source = await chooseImageSource(context);
+      if (source == null) return;
+      if (source == ImageSource.camera) {
+        final file = await picker.pickImage(
+          source: ImageSource.camera,
+          imageQuality: 90,
+          maxWidth: 1440,
+          maxHeight: 1440,
+        );
+        if (file != null) images.add(await compressImage(file));
+      } else {
+        final files = await picker.pickMultiImage(
+          imageQuality: 90,
+          maxWidth: 1440,
+          maxHeight: 1440,
+        );
+        for (final file in files.take(4 - images.length)) {
+          images.add(await compressImage(file));
+        }
       }
       if (mounted) setState(() {});
     } catch (e) {
@@ -3094,10 +3156,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
   bool busy = false;
 
   Future<void> pick(bool isCover) async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final source = await chooseImageSource(
+      context,
+      title: isCover ? 'د سر انځور وټاکئ' : 'د پروفایل انځور وټاکئ',
+    );
+    if (source == null) return;
+    final file = await ImagePicker().pickImage(
+      source: source,
+      imageQuality: 90,
+      maxWidth: isCover ? 1600 : 900,
+      maxHeight: isCover ? 900 : 900,
+    );
     if (file == null) return;
     final data = await compressImage(file);
-    setState(() { if (isCover) cover = data; else avatar = data; });
+    if (mounted) {
+      setState(() { if (isCover) cover = data; else avatar = data; });
+    }
   }
 
   Future<void> save() async {
@@ -4469,7 +4543,17 @@ class _VerificationPageState extends State<VerificationPage> {
 
   Future<void> pickIdImage() async {
     try {
-      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      final source = await chooseImageSource(
+        context,
+        title: 'د پېژندپاڼې انځور وټاکئ',
+      );
+      if (source == null) return;
+      final file = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 90,
+        maxWidth: 1440,
+        maxHeight: 1440,
+      );
       if (file == null) return;
       final value = await compressImage(file);
       if (mounted) setState(() => idImage = value);

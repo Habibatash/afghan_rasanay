@@ -1275,26 +1275,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
           },
         )),
       ])
-    else
-      const Padding(
-        padding: EdgeInsets.all(13),
-        child: Text('عامه پوسټونه — د لوستلو لپاره بې له ننوتلو خلاص دي'),
-      ),
-    if (widget.me == null)
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Card(child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(children: [
-            const Text('افغان رسنۍ ته ښه راغلاست. د پوسټ او تعامل لپاره حساب ته ننوځئ.'),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, children: [
-              OutlinedButton(onPressed: () => widget.onLogin(), child: const Text('ننوتل')),
-              FilledButton(onPressed: () => widget.onLogin(signup: true), child: const Text('نوی حساب')),
-            ]),
-          ]),
-        )),
-      ),
+    if (widget.me != null)
+      StoriesStrip(api: widget.api, me: widget.me!, onProfile: widget.onProfile),
     if (newCount > 0)
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
@@ -1347,6 +1329,185 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     scroll.removeListener(_scrollListen);
     scroll.dispose();
     super.dispose();
+  }
+}
+
+class StoriesStrip extends StatefulWidget {
+  const StoriesStrip({super.key, required this.api, required this.me, required this.onProfile});
+  final RasanayApi api;
+  final Map<String, dynamic> me;
+  final ValueChanged<String> onProfile;
+
+  @override
+  State<StoriesStrip> createState() => _StoriesStripState();
+}
+
+class _StoriesStripState extends State<StoriesStrip> {
+  List<dynamic> items = [];
+  bool loading = true;
+  bool uploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final values = await widget.api.stories();
+      if (mounted) setState(() { items = values; loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> addStory() async {
+    if (uploading) return;
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      setState(() => uploading = true);
+      final data = await compressImage(file);
+      await widget.api.createStory(data);
+      await load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ستاسې ۲۴ ساعته کیسه خپره شوه.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => uploading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = items;
+    return SizedBox(
+      height: 94,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        children: [
+          SizedBox(
+            width: 72,
+            child: InkWell(
+              onTap: uploading ? null : addStory,
+              borderRadius: BorderRadius.circular(14),
+              child: Column(children: [
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    _Avatar(api: widget.api, user: widget.me, size: 54),
+                    PositionedDirectional(
+                      bottom: -2,
+                      end: -2,
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: const BoxDecoration(color: brand, shape: BoxShape.circle),
+                        child: uploading
+                            ? const Padding(padding: EdgeInsets.all(4), child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white))
+                            : const Icon(Icons.add, color: Colors.white, size: 18),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text('کیسه', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11)),
+              ]),
+            ),
+          ),
+          if (loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18),
+              child: Center(child: SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2))),
+            )
+          else
+            ...visible.map((value) {
+              final story = obj(value);
+              final user = obj(story['user']);
+              final url = widget.api.imageUrl(txt(story['image']));
+              return SizedBox(
+                width: 72,
+                child: InkWell(
+                  onTap: () => Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => StoryViewerPage(api: widget.api, story: story),
+                  )),
+                  onLongPress: () {
+                    if (txt(user['id']) == txt(widget.me['id'])) {
+                      widget.api.deleteStory(txt(story['id'])).then((_) => load());
+                    }
+                  },
+                  child: Column(children: [
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: brand, width: 2),
+                      ),
+                      child: CircleAvatar(
+                        radius: 25,
+                        backgroundImage: url.isNotEmpty ? NetworkImage(url) : null,
+                        backgroundColor: brand.withOpacity(.12),
+                        child: url.isEmpty ? const Icon(Icons.image, color: brand) : null,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(txt(user['n'], 'کیسه'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11)),
+                  ]),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+class StoryViewerPage extends StatelessWidget {
+  const StoryViewerPage({super.key, required this.api, required this.story});
+  final RasanayApi api;
+  final Map<String, dynamic> story;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = obj(story['user']);
+    final url = api.imageUrl(txt(story['image']));
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Row(children: [
+          _Avatar(api: api, user: user, size: 34),
+          const SizedBox(width: 9),
+          Text(txt(user['n'])),
+        ]),
+      ),
+      body: Center(
+        child: InteractiveViewer(
+          child: Image.network(
+            url,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white, size: 50),
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(
+            'دا کیسه تر ۲۴ ساعتونو وروسته په خپله ختمېږي.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -2299,71 +2460,180 @@ class NotificationsPage extends StatefulWidget {
 class _NotificationsPageState extends State<NotificationsPage> {
   List<dynamic> items = [];
   bool loading = true;
+  bool more = false;
+  String? cursor;
   String? error;
+  String tab = 'all';
+
   @override
-  void initState() { super.initState(); load(); }
-  Future<void> load() async {
+  void initState() {
+    super.initState();
+    load(refresh: true);
+  }
+
+  Future<void> load({bool refresh = false}) async {
+    if (refresh) {
+      cursor = null;
+      items = [];
+      loading = true;
+    }
     try {
-      final data = await widget.api.notifications();
+      final data = await widget.api.notifications(
+        cursor: cursor,
+        tab: tab,
+      );
       final values = RasanayApi.list(data['items']);
       final ids = <String>[];
-      for (final v in values) {
-        ids.addAll(RasanayApi.list(obj(v)['ids']).map((e) => '$e'));
+      for (final value in values) {
+        ids.addAll(RasanayApi.list(obj(value)['ids']).map((e) => '$e'));
       }
       if (ids.isNotEmpty) await widget.api.markNotificationsRead(ids);
-      if (mounted) setState(() { items = values; loading = false; error = null; });
+      if (!mounted) return;
+      setState(() {
+        if (refresh || cursor == null) items = values;
+        else items.addAll(values);
+        cursor = data['next_cursor']?.toString();
+        more = yes(data['has_more']);
+        loading = false;
+        error = null;
+      });
     } catch (e) {
-      if (mounted) setState(() { error = '$e'; loading = false; });
+      if (mounted) setState(() { loading = false; error = e.toString(); });
     }
   }
+
+  Future<void> markAllRead() async {
+    try {
+      await widget.api.markNotificationsRead();
+      if (!mounted) return;
+      setState(() {
+        items = items.map((v) {
+          final n = Map<String, dynamic>.from(obj(v));
+          n['read'] = true;
+          return n;
+        }).toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ټولې خبرتیاوې لوستل شوې نښه شوې.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   String line(Map<String, dynamic> n) {
     final actors = RasanayApi.list(n['actors']);
     final u = actors.isNotEmpty ? obj(actors.first) : obj(n['user']);
     final name = txt(u['n'], 'یو کارن');
-    final more = numOf(n['actor_count']) > 1 ? ' او ${fa('${numOf(n['actor_count']) - 1}')} نور' : '';
-    final verbs = {
-      'like':'ستاسې پوسټ یې خوښ کړ',
-      'repost':'ستاسې پوسټ یې بیا خپور کړ',
-      'quote':'ستاسې پوسټ یې اقتباس کړ',
-      'reply':'ستاسې پوسټ ته یې ځواب ورکړ',
-      'follow':'تاسې یې تعقیب کړل',
-      'follow_accepted':'ستاسې د تعقیب غوښتنه ومنل شوه',
-      'mention':'تاسې یې یاد کړي یاست',
-      'message':'تاسې ته یې پیغام ولېږه',
-      'welcome':'افغان رسنۍ ته ښه راغلاست',
-      'verification':'د تایید غوښتنه مو وارزول شوه',
-      'moderation':'د حساب په اړه خبرتیا',
+    final count = numOf(n['actor_count']);
+    final moreText = count > 1 ? ' او ${fa('${count - 1}')} نور' : '';
+    const verbs = {
+      'like': 'ستاسې پوسټ یې خوښ کړ',
+      'repost': 'ستاسې پوسټ یې بیا خپور کړ',
+      'quote': 'ستاسې پوسټ یې اقتباس کړ',
+      'reply': 'ستاسې پوسټ ته یې ځواب ورکړ',
+      'follow': 'تاسې یې تعقیب کړل',
+      'follow_accepted': 'ستاسې د تعقیب غوښتنه ومنل شوه',
+      'mention': 'تاسې یې یاد کړي یاست',
+      'message': 'تاسې ته یې پیغام ولېږه',
+      'welcome': 'افغان رسنۍ ته ښه راغلاست',
+      'verification': 'د حساب د تایید په اړه پرېکړه وشوه',
+      'moderation': 'د حساب په اړه مهمه خبرتیا',
     };
-    return '$name$more ${verbs[txt(n['type'])] ?? txt(n['detail'])}';
+    return '$name$moreText ${verbs[txt(n['type'])] ?? txt(n['detail'])}';
   }
+
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Center(child: CircularProgressIndicator());
-    if (error != null) return _ErrorPanel(message: error!, retry: load);
-    if (items.isEmpty) return const _EmptyPanel('لا خبرتیا نشته.');
-    return RefreshIndicator(
-      onRefresh: load,
-      child: ListView.separated(
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
-        itemBuilder: (context, i) {
-          final n = obj(items[i]);
-          final u = obj(n['user']);
-          final post = obj(n['post']);
-          return ListTile(
-            leading: _Avatar(api: widget.api, user: u, size: 40),
-            title: Text(line(n)),
-            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (post.isNotEmpty) Text(txt(post['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
-              Text(relativeTime(n['t']), style: Theme.of(context).textTheme.bodySmall),
-            ]),
-            onTap: () {
-              if (txt(n['post_id']).isNotEmpty) widget.onOpenPost(txt(n['post_id']));
-              else if (txt(u['h']).isNotEmpty) widget.onProfile(txt(u['h']));
-            },
-          );
-        },
-      ),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 9, 12, 4),
+          child: Row(
+            children: [
+              Expanded(child: _FeedTab(
+                label: 'ټول',
+                active: tab == 'all',
+                onTap: () {
+                  if (tab == 'all') return;
+                  setState(() => tab = 'all');
+                  load(refresh: true);
+                },
+              )),
+              Expanded(child: _FeedTab(
+                label: 'یادونې',
+                active: tab == 'mentions',
+                onTap: () {
+                  if (tab == 'mentions') return;
+                  setState(() => tab = 'mentions');
+                  load(refresh: true);
+                },
+              )),
+              IconButton(
+                tooltip: 'ټولې لوستل شوې نښه کول',
+                onPressed: markAllRead,
+                icon: const Icon(Icons.done_all_rounded),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: loading
+              ? const Center(child: CircularProgressIndicator())
+              : error != null
+                  ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
+                  : items.isEmpty
+                      ? const _EmptyPanel('اوس خبرتیا نشته.')
+                      : RefreshIndicator(
+                          onRefresh: () => load(refresh: true),
+                          child: ListView.separated(
+                            itemCount: items.length + (more ? 1 : 0),
+                            separatorBuilder: (_, __) => const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              if (index >= items.length) {
+                                return TextButton(
+                                  onPressed: () => load(),
+                                  child: const Text('نورې خبرتیاوې'),
+                                );
+                              }
+                              final n = obj(items[index]);
+                              final u = obj(n['user']);
+                              final post = obj(n['post']);
+                              final actors = RasanayApi.list(n['actors']).map(obj).toList();
+                              return ListTile(
+                                tileColor: yes(n['read']) ? null : brand.withOpacity(.08),
+                                leading: actors.length > 1
+                                    ? _Avatar(api: widget.api, user: actors.first, size: 42)
+                                    : _Avatar(api: widget.api, user: u, size: 42),
+                                title: Row(
+                                  children: [
+                                    Expanded(child: Text(line(n))),
+                                    if (!yes(n['read']))
+                                      Container(width: 8, height: 8,
+                                        decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
+                                  ],
+                                ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (post.isNotEmpty)
+                                      Text(txt(post['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                    Text(relativeTime(n['t']), style: Theme.of(context).textTheme.bodySmall),
+                                  ],
+                                ),
+                                onTap: () {
+                                  if (txt(n['post_id']).isNotEmpty) {
+                                    widget.onOpenPost(txt(n['post_id']));
+                                  } else if (txt(u['h']).isNotEmpty) {
+                                    widget.onProfile(txt(u['h']));
+                                  }
+                                },
+                              );
+                            },
+                          ),
+                        ),
+        ),
+      ],
     );
   }
 }

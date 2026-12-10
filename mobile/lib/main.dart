@@ -108,9 +108,16 @@ class SavedAccountStore {
       _storage.write(key: _activeKey, value: handle.toLowerCase());
   static Future<void> remove(String handle) async {
     final items = await all();
+    String sessionKey = handle.toLowerCase();
+    for (final row in items) {
+      if (txt(row['handle']).toLowerCase() == handle.toLowerCase()) {
+        sessionKey = txt(row['session_key'], handle).toLowerCase();
+        break;
+      }
+    }
     items.removeWhere((row) => txt(row['handle']).toLowerCase() == handle.toLowerCase());
     await _storage.write(key: _accountsKey, value: jsonEncode(items));
-    final wasActive = (await activeHandle())?.toLowerCase() == sessionKey.toLowerCase();
+    final wasActive = (await activeHandle())?.toLowerCase() == sessionKey;
     if (wasActive) {
       if (items.isEmpty) {
         await _storage.delete(key: _activeKey);

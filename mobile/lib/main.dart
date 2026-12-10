@@ -357,7 +357,7 @@ class WelcomeGate extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(26, 20, 26, 12),
               child: Text(
-                'عامه پوسټونه — د لوستلو لپاره بې له ننوتلو خلاص دي',
+                'د افغان رسنۍ ټولنې ته ښه راغلاست',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white.withOpacity(.88), fontSize: 17, height: 1.8),
               ),
@@ -431,10 +431,13 @@ class WelcomeGate extends StatelessWidget {
                     icon: const Icon(Icons.search_rounded, color: Colors.white70, size: 27),
                     label: const Text('کشف', style: TextStyle(color: Colors.white70)),
                   ),
-                  TextButton.icon(
-                    onPressed: () {},
-                    icon: const Icon(Icons.home_rounded, color: mint, size: 27),
-                    label: const Text('کور', style: TextStyle(color: mint)),
+                  const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.home_rounded, color: mint, size: 27),
+                      SizedBox(height: 3),
+                      Text('کور', style: TextStyle(color: mint)),
+                    ],
                   ),
                 ],
               ),

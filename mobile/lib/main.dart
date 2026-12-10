@@ -400,6 +400,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   DateTime? _lastBack;
+  bool _showTopBar = true;
 
   void _openSettings(Map<String, dynamic> user) {
     Navigator.push(context, MaterialPageRoute(
@@ -496,7 +497,7 @@ class _AppShellState extends State<AppShell> {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: _showTopBar ? AppBar(
           automaticallyImplyLeading: false,
           centerTitle: true,
           leading: Builder(
@@ -553,7 +554,7 @@ class _AppShellState extends State<AppShell> {
             ),
             const SizedBox(width: 5),
           ],
-        ),
+        ) : null,
         drawer: Drawer(
           child: SafeArea(
             child: Column(
@@ -655,7 +656,16 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
         ),
-        body: IndexedStack(index: safeIndex, children: pages),
+        body: NotificationListener<UserScrollNotification>(
+          onNotification: (notification) {
+            final show = notification.direction != ScrollDirection.reverse;
+            if (show != _showTopBar && mounted) {
+              setState(() => _showTopBar = show);
+            }
+            return false;
+          },
+          child: IndexedStack(index: safeIndex, children: pages),
+        ),
         floatingActionButton: safeIndex == 0
             ? FloatingActionButton(
                 backgroundColor: brand,
@@ -667,7 +677,10 @@ class _AppShellState extends State<AppShell> {
             : null,
         bottomNavigationBar: NavigationBar(
           selectedIndex: safeIndex,
-          onDestinationSelected: (value) => setState(() => index = value),
+          onDestinationSelected: (value) => setState(() {
+            index = value;
+            _showTopBar = true;
+          }),
           destinations: [
             const NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -1195,7 +1208,13 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);
         loading = false;
-        since = values.fold<int>(since, (m, p) => m > numOf(p['t']) ? m : numOf(p['t']));
+        since = values.fold<int>(
+          since,
+          (m, p) {
+            final stamp = numOf(p['activity_at'] ?? p['t']);
+            return m > stamp ? m : stamp;
+          },
+        );
         if (since == 0) since = DateTime.now().millisecondsSinceEpoch;
       });
       startPolling();

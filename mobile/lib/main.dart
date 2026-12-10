@@ -2400,7 +2400,12 @@ class _ProfilePageState extends State<ProfilePage> {
         final result = await widget.api.profileTab(widget.handle, tab);
         values = RasanayApi.list(result['items']);
       }
-      if (mounted) setState(() { data = profile; posts = values; loading = false; error = null; });
+      if (mounted) setState(() {
+        data = profile;
+        posts = values;
+        loading = false;
+        error = null;
+      });
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
     }
@@ -2409,71 +2414,266 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> follow() async {
     if (widget.me == null) return widget.onLogin();
     try {
-      await widget.api.follow(txt(obj(data?['user'])['id']));
+      final result = await widget.api.follow(txt(obj(data?['user'])['id']));
       await load();
+      final status = txt(obj(result)['status']);
+      if (mounted && status == 'requested') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('د تعقیب غوښتنه واستول شوه.')),
+        );
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
+  Future<void> profileMenu(String action, Map<String, dynamic> user, bool own) async {
+    final id = txt(user['id']);
+    final link = 'https://afghanrasanay.kesug.com/@${txt(user['h'])}';
+    try {
+      if (action == 'copy') {
+        await Clipboard.setData(ClipboardData(text: link));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('د پروفایل لینک کاپي شو.')),
+        );
+      } else if (action == 'share') {
+        await Share.share(link, subject: 'افغان رسنۍ — پروفایل');
+      } else if (action == 'edit') {
+        await Navigator.push(context, MaterialPageRoute(
+          builder: (_) => EditProfilePage(api: widget.api, user: user),
+        ));
+        await load();
+      } else if (action == 'settings') {
+        Navigator.push(context, MaterialPageRoute(
+          builder: (_) => SettingsPage(
+            api: widget.api,
+            me: user,
+            onLogout: () {},
+            onMeChanged: (_) {},
+            onSettingsChanged: (_) {},
+          ),
+        ));
+      } else {
+        if (widget.me == null) return widget.onLogin();
+        if (action == 'follow') {
+          await follow();
+        } else if (action == 'mute') {
+          await widget.api.relation('muteUser', id);
+        } else if (action == 'block') {
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('حساب بلاک کول'),
+              content: const Text('له بلاک وروسته به د دواړو حسابونو تعامل محدود شي.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('بلاک کول')),
+              ],
+            ),
+          );
+          if (ok == true) {
+            await widget.api.relation('blockUser', id);
+            if (mounted) Navigator.pop(context);
+            return;
+          }
+        } else if (action == 'report') {
+          await _reportAccount(id);
+        }
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('غوښتنه ثبت شوه.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _reportAccount(String userId) async {
+    const reasons = {
+      'spam': 'سپم',
+      'harassment': 'ځورونه',
+      'hate': 'کرکه',
+      'violence': 'تاوتریخوالی',
+      'fake_account': 'جعلي حساب',
+      'child_safety': 'د ماشومانو خوندیتوب',
+      'other': 'نور',
+    };
+    var reason = 'spam';
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('د حساب راپور'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: reason,
+            items: reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) => update(() => reason = v ?? 'spam'),
+          ),
+          TextField(controller: note, maxLength: 500, maxLines: 3,
+            decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('راپور ولېږئ')),
+        ],
+      )),
+    );
+    if (ok == true) await widget.api.report('account', userId, reason, note.text.trim());
+    note.dispose();
+  }
+
+  void _openFollowList(String type, String userId) {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => FollowListPage(api: widget.api, userId: userId, type: type, onProfile: widget.onProfile),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (error != null || data == null) return Scaffold(appBar: AppBar(), body: _ErrorPanel(message: error ?? 'پروفایل ونه موندل شو', retry: load));
+    if (error != null || data == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: _ErrorPanel(message: error ?? 'پروفایل ونه موندل شو', retry: load),
+      );
+    }
     final user = obj(data!['user']);
     final counts = obj(data!['counts']);
     final own = yes(data!['isMe']);
     final locked = yes(data!['locked']);
     final following = yes(data!['following']);
+    final requested = yes(data!['requested']);
     final tabs = <String, String>{
-      'posts': 'پوسټونه', 'replies': 'ځوابونه', 'media': 'رسنۍ',
+      'posts': 'پوسټونه',
+      'replies': 'ځوابونه',
+      'media': 'رسنۍ',
       if (own) 'likes': 'خوښ شوي',
     };
     return Scaffold(
-      appBar: AppBar(title: Text(txt(user['n']))),
+      appBar: AppBar(
+        title: Text(txt(user['n'])),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'د پروفایل نور انتخابونه',
+            onSelected: (action) => profileMenu(action, user, own),
+            itemBuilder: (_) => own
+                ? const [
+                    PopupMenuItem(value: 'edit', child: Text('پروفایل سمول')),
+                    PopupMenuItem(value: 'settings', child: Text('امستنې')),
+                    PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
+                    PopupMenuItem(value: 'share', child: Text('شریکول')),
+                  ]
+                : const [
+                    PopupMenuItem(value: 'follow', child: Text('تعقیبول / لغوه کول')),
+                    PopupMenuItem(value: 'mute', child: Text('خاموشول')),
+                    PopupMenuItem(value: 'block', child: Text('بلاک کول')),
+                    PopupMenuItem(value: 'report', child: Text('د حساب راپور')),
+                    PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
+                    PopupMenuItem(value: 'share', child: Text('شریکول')),
+                  ],
+          ),
+        ],
+      ),
       body: ListView(children: [
         SizedBox(
-          height: 126,
+          height: 142,
           width: double.infinity,
           child: txt(user['cover']).isEmpty
               ? Container(color: Theme.of(context).colorScheme.primaryContainer)
-              : Image.network(widget.api.imageUrl(txt(user['cover'])), fit: BoxFit.cover),
+              : Image.network(widget.api.imageUrl(txt(user['cover'])), fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(color: Theme.of(context).colorScheme.primaryContainer)),
         ),
         Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              _Avatar(api: widget.api, user: user, size: 74),
+              Container(
+                decoration: BoxDecoration(
+                  border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 4),
+                  shape: BoxShape.circle,
+                ),
+                child: _Avatar(api: widget.api, user: user, size: 76),
+              ),
               const Spacer(),
               if (own)
                 OutlinedButton.icon(
                   onPressed: () async {
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfilePage(api: widget.api, user: user)));
-                    load();
+                    await Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => EditProfilePage(api: widget.api, user: user),
+                    ));
+                    await load();
                   },
-                  icon: const Icon(Icons.edit), label: const Text('پروفایل سمول'),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('پروفایل سمول'),
                 )
               else ...[
                 OutlinedButton.icon(
-                  onPressed: widget.me == null ? () => widget.onLogin() : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ThreadPage(api: widget.api, user: user))),
-                  icon: const Icon(Icons.mail_outline), label: const Text('پیغام'),
+                  onPressed: widget.me == null
+                      ? () => widget.onLogin()
+                      : () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => ThreadPage(api: widget.api, user: user),
+                        )),
+                  icon: const Icon(Icons.mail_outline),
+                  label: const Text('پیغام'),
                 ),
-                const SizedBox(width: 5),
-                FilledButton(onPressed: follow, child: Text(following ? 'تعقیب لغوه' : yes(data!['requested']) ? 'غوښتنه لېږل شوې' : 'تعقیب')),
+                const SizedBox(width: 6),
+                FilledButton(
+                  onPressed: follow,
+                  child: Text(following ? 'تعقیب لغوه' : requested ? 'غوښتنه لېږل شوې' : 'تعقیب'),
+                ),
               ],
             ]),
             const SizedBox(height: 10),
             Row(children: [
-              Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21)),
-              if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue),
+              Flexible(child: Text(txt(user['n']),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21))),
+              if (yes(user['v']))
+                const Padding(
+                  padding: EdgeInsetsDirectional.only(start: 4),
+                  child: Icon(Icons.verified, color: verifiedBlue, size: 20),
+                ),
             ]),
-            Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
-            if (txt(user['bio']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(txt(user['bio']))),
-            const SizedBox(height: 8),
-            Wrap(spacing: 16, children: [
+            const SizedBox(height: 2),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('@${txt(user['h'])}', style: TextStyle(color: Theme.of(context).hintColor)),
+              ),
+            ),
+            if (txt(user['bio']).isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 8),
+                child: Text(txt(user['bio']), style: const TextStyle(height: 1.7))),
+            if (txt(user['location']).isNotEmpty || txt(user['website']).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Wrap(spacing: 14, runSpacing: 4, children: [
+                  if (txt(user['location']).isNotEmpty)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.location_on_outlined, size: 16),
+                      const SizedBox(width: 3),
+                      Text(txt(user['location'])),
+                    ]),
+                  if (txt(user['website']).isNotEmpty)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.link, size: 16),
+                      const SizedBox(width: 3),
+                      Text(txt(user['website']), textDirection: TextDirection.ltr),
+                    ]),
+                ]),
+              ),
+            const SizedBox(height: 11),
+            Wrap(spacing: 17, runSpacing: 6, children: [
               Text('${shortCount(counts['posts'])} پوسټونه'),
-              Text('${shortCount(counts['followers'])} تعقیبوونکي'),
-              Text('${shortCount(counts['following'])} تعقیب'),
+              InkWell(
+                onTap: () => _openFollowList('followers', txt(user['id'])),
+                child: Text('${shortCount(counts['followers'])} تعقیبوونکي'),
+              ),
+              InkWell(
+                onTap: () => _openFollowList('following', txt(user['id'])),
+                child: Text('${shortCount(counts['following'])} تعقیب'),
+              ),
             ]),
           ]),
         ),
@@ -2488,7 +2688,10 @@ class _ProfilePageState extends State<ProfilePage> {
                 setState(() { tab = e.key; loading = true; });
                 await load();
               },
-              child: Text(e.value, style: TextStyle(fontWeight: tab == e.key ? FontWeight.bold : FontWeight.normal)),
+              child: Text(e.value, style: TextStyle(
+                color: tab == e.key ? brand : null,
+                fontWeight: tab == e.key ? FontWeight.bold : FontWeight.normal,
+              )),
             )).toList()),
           ),
           ...posts.map((value) {
@@ -2497,20 +2700,90 @@ class _ProfilePageState extends State<ProfilePage> {
               return ListTile(
                 title: Text(txt(post['text'])),
                 subtitle: Text('د پوسټ مخینه: ${txt(post['post_preview'])}'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PostDetailPage(api: widget.api, postId: txt(post['post_id']), me: widget.me, onLogin: widget.onLogin, onProfile: widget.onProfile))),
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => PostDetailPage(
+                    api: widget.api,
+                    postId: txt(post['post_id']),
+                    me: widget.me,
+                    onLogin: widget.onLogin,
+                    onProfile: widget.onProfile,
+                  ),
+                )),
               );
             }
             return PostCard(
-              api: widget.api, post: post, me: widget.me,
-              onLogin: widget.onLogin, onProfile: widget.onProfile,
-              onOpen: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PostDetailPage(api: widget.api, postId: txt(post['id']), me: widget.me, onLogin: widget.onLogin, onProfile: widget.onProfile))),
-              onUpdated: (_) {},
+              api: widget.api,
+              post: post,
+              me: widget.me,
+              onLogin: widget.onLogin,
+              onProfile: widget.onProfile,
+              onOpen: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => PostDetailPage(
+                  api: widget.api,
+                  postId: txt(post['id']),
+                  me: widget.me,
+                  onLogin: widget.onLogin,
+                  onProfile: widget.onProfile,
+                ),
+              )),
+              onUpdated: (_) => load(),
             );
           }),
         ],
       ]),
     );
   }
+}
+
+class FollowListPage extends StatefulWidget {
+  const FollowListPage({super.key, required this.api, required this.userId, required this.type, required this.onProfile});
+  final RasanayApi api;
+  final String userId;
+  final String type;
+  final ValueChanged<String> onProfile;
+
+  @override
+  State<FollowListPage> createState() => _FollowListPageState();
+}
+class _FollowListPageState extends State<FollowListPage> {
+  List<dynamic> users = [];
+  bool loading = true;
+  String? error;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final result = await widget.api.followList(widget.userId, widget.type);
+      if (mounted) setState(() { users = result; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = e.toString(); });
+    }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.type == 'followers' ? 'تعقیبوونکي' : 'تعقیب شوي')),
+    body: loading
+      ? const Center(child: CircularProgressIndicator())
+      : error != null
+        ? _ErrorPanel(message: error!, retry: load)
+        : users.isEmpty
+          ? const _EmptyPanel('دا لېست تش دی.')
+          : ListView.builder(
+              itemCount: users.length,
+              itemBuilder: (context, index) {
+                final user = obj(users[index]);
+                return ListTile(
+                  leading: _Avatar(api: widget.api, user: user),
+                  title: Row(children: [
+                    Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
+                    if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
+                  ]),
+                  subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
+                  onTap: () => widget.onProfile(txt(user['h'])),
+                );
+              },
+            ),
+  );
 }
 
 class EditProfilePage extends StatefulWidget {

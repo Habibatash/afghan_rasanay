@@ -1,6 +1,11 @@
 name: Afghan Rasanay Mobile Builds
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-build.yml"
   push:
     branches: [main]
     paths:

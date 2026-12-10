@@ -4,6 +4,18 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+class AppCalendar {
+  AppCalendar._();
+  static final ValueNotifier<String> notifier =
+      ValueNotifier<String>('gregorian');
+  static String get current => notifier.value;
+  static void set(String value) {
+    notifier.value = const {'shamsi', 'gregorian', 'qamari'}.contains(value)
+        ? value
+        : 'gregorian';
+  }
+}
+
 class AppLanguage {
   AppLanguage._();
   static final ValueNotifier<String> notifier = ValueNotifier<String>('ps');
@@ -452,7 +464,7 @@ int _jalaliMarch(int jy) {
 
 String formatCalendarDate(
   dynamic value, {
-  String calendar = 'gregorian',
+  String? calendar,
   bool includeYear = true,
 }) {
   DateTime? date;
@@ -466,11 +478,12 @@ String formatCalendarDate(
     date = DateTime.tryParse(raw) ?? DateTime.tryParse(raw + 'T00:00:00Z');
   }
   if (date == null) return tr('معلومات نه دي ورکړل شوي');
+  final selectedCalendar = calendar ?? AppCalendar.current;
   late int year;
   late int month;
   late int day;
   late List<String> months;
-  if (calendar == 'shamsi') {
+  if (selectedCalendar == 'shamsi') {
     final converted = _toJalali(date);
     year = converted.year;
     month = converted.month;
@@ -480,7 +493,7 @@ String formatCalendarDate(
         : AppLanguage.current == 'fa'
             ? const ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
             : const ['وری','غویی','غبرګولی','چنګاښ','زمری','وږی','تله','لړم','لیندۍ','مرغومی','سلواغه','کب'];
-  } else if (calendar == 'qamari') {
+  } else if (selectedCalendar == 'qamari') {
     final converted = _toHijri(date);
     year = converted.year;
     month = converted.month;

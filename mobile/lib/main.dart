@@ -259,18 +259,43 @@ class _RasanayAppState extends State<RasanayApp> {
   Future<void> openLogin({bool? signup}) async {
     final client = api;
     if (client == null) return;
-    final result = await Navigator.push<Map<String, dynamic>>(
+    final result = await Navigator.push<AuthResult>(
       context,
       MaterialPageRoute(
         builder: (_) => AuthPage(api: client, initialSignup: signup ?? false),
       ),
     );
-    if (result != null && mounted) {
-      setState(() => me = result);
-      try {
-        final settings = await client.settings();
-        applySettings(settings);
-      } catch (_) {}
+    if (result != null && mounted) await acceptAccount(result);
+  }
+
+  Future<void> acceptAccount(AuthResult result) async {
+    await SavedAccountStore.save(result.user);
+    if (!identical(api, result.api)) api?.close();
+    if (!mounted) return;
+    setState(() { api = result.api; me = result.user; startupError = null; });
+    if (!yes(result.user['_restricted'])) {
+      try { applySettings(await result.api.settings()); } catch (_) {}
+    }
+  }
+
+  Future<void> switchAccount(String handle) async {
+    final client = await RasanayApi.create(accountKey: handle);
+    try {
+      final user = extractUser(await client.session());
+      if (user == null) {
+        await SavedAccountStore.remove(handle);
+        throw const ApiException('دا حساب بېرته ننوتلو ته اړتیا لري؛ بیا یې ورزیات کړئ.');
+      }
+      await SavedAccountStore.setActive(handle);
+      api?.close();
+      if (!mounted) { client.close(); return; }
+      setState(() { api = client; me = user; });
+      if (!yes(user['_restricted'])) {
+        try { applySettings(await client.settings()); } catch (_) {}
+      }
+    } catch (e) {
+      client.close();
+      rethrow;
     }
   }
 
@@ -291,9 +316,14 @@ class _RasanayAppState extends State<RasanayApp> {
   Future<void> logout() async {
     final client = api;
     if (client == null) return;
-    try {
-      await client.logout();
-    } catch (_) {}
+    final handle = txt(me?['h']);
+    try { await client.logout(); } catch (_) {}
+    if (handle.isNotEmpty) await SavedAccountStore.remove(handle);
+    final saved = await SavedAccountStore.all();
+    if (saved.isNotEmpty) {
+      await switchAccount(txt(saved.first['handle']));
+      return;
+    }
     if (mounted) setState(() => me = null);
   }
 
@@ -348,12 +378,7 @@ class _RasanayAppState extends State<RasanayApp> {
               : me == null
                   ? AuthPage(
                       api: api!,
-                      onAuthenticated: (user) {
-                        setState(() => me = user);
-                        if (!yes(user['_restricted'])) {
-                          api!.settings().then(applySettings).catchError((_) {});
-                        }
-                      },
+                      onAuthenticated: (result) { acceptAccount(result); },
                     )
                   : yes(me!['_restricted'])
                       ? AppealPage(api: api!, user: me!)

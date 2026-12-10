@@ -1,18 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
 
-const brand = Color(0xFF087A52);
+const brand = Color(0xFF2FB886);
 const verifiedBlue = Color(0xFF1D9BF0);
-const darkBg = Color(0xFF0B0F0D);
+const darkBg = Color(0xFF000000);
 
 Map<String, dynamic> obj(dynamic v) => RasanayApi.map(v);
 String txt(dynamic v, [String fallback = '']) => RasanayApi.str(v, fallback);
@@ -87,7 +89,7 @@ class _RasanayAppState extends State<RasanayApp> {
   RasanayApi? api;
   Map<String, dynamic>? me;
   String language = 'ps';
-  ThemeMode themeMode = ThemeMode.system;
+  ThemeMode themeMode = ThemeMode.dark;
   bool loading = true;
   String? startupError;
 
@@ -104,7 +106,7 @@ class _RasanayAppState extends State<RasanayApp> {
       Map<String, dynamic>? user =
           session == null ? null : RasanayApi.map(session);
       var lang = 'ps';
-      var theme = ThemeMode.system;
+      var theme = ThemeMode.dark;
       if (user != null) {
         try {
           final settings = await client.settings();
@@ -179,14 +181,14 @@ class _RasanayAppState extends State<RasanayApp> {
   Widget build(BuildContext context) {
     final light = ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: brand),
-      scaffoldBackgroundColor: const Color(0xFFF6F8F7),
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B6E4F)),
+      scaffoldBackgroundColor: Colors.white,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.white,
         foregroundColor: Color(0xFF17211D),
         elevation: 0,
       ),
-      dividerColor: const Color(0xFFE2E9E5),
+      dividerColor: const Color(0xFFEFF3F4),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(),
     );
     final dark = ThemeData(
@@ -201,7 +203,7 @@ class _RasanayAppState extends State<RasanayApp> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      dividerColor: const Color(0xFF26312B),
+      dividerColor: const Color(0xFF2F3336),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(
         ThemeData.dark().textTheme,
       ),
@@ -221,15 +223,23 @@ class _RasanayAppState extends State<RasanayApp> {
           ? const LaunchScreen()
           : api == null
               ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
-              : AppShell(
-                  api: api!,
-                  me: me,
-                  language: language,
-                  onLogin: openLogin,
-                  onLogout: logout,
-                  onMeChanged: (value) => setState(() => me = value),
-                  onSettingsChanged: applySettings,
-                ),
+              : me == null
+                  ? AuthPage(
+                      api: api!,
+                      onAuthenticated: (user) {
+                        setState(() => me = user);
+                        api!.settings().then(applySettings).catchError((_) {});
+                      },
+                    )
+                  : AppShell(
+                      api: api!,
+                      me: me,
+                      language: language,
+                      onLogin: openLogin,
+                      onLogout: logout,
+                      onMeChanged: (value) => setState(() => me = value),
+                      onSettingsChanged: applySettings,
+                    ),
     );
   }
 
@@ -548,9 +558,16 @@ class _BadgeIcon extends StatelessWidget {
 }
 
 class AuthPage extends StatefulWidget {
-  const AuthPage({super.key, required this.api, this.initialSignup = false});
+  const AuthPage({
+    super.key,
+    required this.api,
+    this.initialSignup = false,
+    this.onAuthenticated,
+  });
   final RasanayApi api;
   final bool initialSignup;
+  final ValueChanged<Map<String, dynamic>>? onAuthenticated;
+
   @override
   State<AuthPage> createState() => _AuthPageState();
 }
@@ -561,12 +578,15 @@ class _AuthPageState extends State<AuthPage> {
   final email = TextEditingController();
   final password = TextEditingController();
   final code = TextEditingController();
+
   bool signupMode = false;
   bool codeSent = false;
   bool forgotMode = false;
   bool resetCodeSent = false;
+  bool termsAccepted = false;
   bool busy = false;
   String? error;
+  String? notice;
 
   @override
   void initState() {
@@ -574,158 +594,359 @@ class _AuthPageState extends State<AuthPage> {
     signupMode = widget.initialSignup;
   }
 
+  Future<void> _openLegal(String path) async {
+    final url = Uri.parse('https://afghanrasanay.kesug.com/$path');
+    if (!await launchUrl(url, mode: LaunchMode.externalApplication) && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('دا لینک نه پرانیستل کېږي.')),
+      );
+    }
+  }
+
   Future<void> submit() async {
-    setState(() { busy = true; error = null; });
+    if (busy) return;
+    setState(() { busy = true; error = null; notice = null; });
     try {
       dynamic result;
       if (forgotMode && !resetCodeSent) {
         await widget.api.forgotPassword(handle.text.trim());
-        setState(() => resetCodeSent = true);
+        if (mounted) setState(() {
+          resetCodeSent = true;
+          notice = 'که دا حساب برېښنالیک ولري، د بیا ټاکلو کوډ ورته ولېږل شو.';
+        });
         return;
       }
       if (forgotMode && resetCodeSent) {
-        await widget.api.resetPassword(handle.text.trim(), code.text.trim(), password.text);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('پټنوم بدل شو؛ اوس ننوځئ.')),
-          );
-          setState(() {
-            forgotMode = false; resetCodeSent = false; signupMode = false;
-          });
-        }
+        await widget.api.resetPassword(
+          handle.text.trim(),
+          code.text.trim(),
+          password.text,
+        );
+        if (mounted) setState(() {
+          forgotMode = false;
+          resetCodeSent = false;
+          signupMode = false;
+          code.clear();
+          password.clear();
+          notice = 'پټنوم بدل شو. اوس له نوي پټنوم سره ننوځئ.';
+        });
         return;
       }
       if (signupMode && !codeSent) {
+        if (!termsAccepted) {
+          throw const ApiException('د کارولو شرایط او د ټولنې اصول ومنئ.');
+        }
         await widget.api.sendSignupCode(
           name: name.text.trim(),
-          handle: handle.text.trim(),
+          handle: handle.text.trim().replaceFirst(RegExp(r'^@'), ''),
           email: email.text.trim(),
           password: password.text,
+          termsAccepted: termsAccepted,
         );
-        setState(() => codeSent = true);
+        if (mounted) setState(() {
+          codeSent = true;
+          notice = 'د تایید شپږ عددي کوډ ستاسې برېښنالیک ته ولېږل شو.';
+        });
         return;
       }
       if (signupMode) {
         result = await widget.api.signup(code.text.trim());
       } else {
-        result = await widget.api.login(handle.text.trim(), password.text);
+        result = await widget.api.login(
+          handle.text.trim().replaceFirst(RegExp(r'^@'), ''),
+          password.text,
+        );
       }
-      if (mounted) Navigator.pop(context, obj(result));
+      if (!mounted) return;
+      final user = obj(result);
+      if (user.isEmpty || txt(user['id']).isEmpty) {
+        throw const ApiException('حساب تایید نه شو؛ بیا هڅه وکړئ.');
+      }
+      if (Navigator.of(context).canPop()) {
+        Navigator.pop(context, user);
+      } else {
+        widget.onAuthenticated?.call(user);
+      }
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted) setState(() => error = e.toString());
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final fields = <Widget>[];
-    if (signupMode && !codeSent) {
-      fields.add(_field(name, 'بشپړ نوم'));
-      fields.add(_field(email, 'برېښنالیک', ltr: true, keyboard: TextInputType.emailAddress));
-      fields.add(_field(handle, 'کارن نوم', ltr: true));
-      fields.add(_field(password, 'پټنوم', obscure: true));
-    } else if (signupMode && codeSent) {
-      fields.add(_field(code, '۶ عددي تایید کوډ', ltr: true, keyboard: TextInputType.number));
-    } else if (forgotMode) {
-      fields.add(_field(handle, 'کارن نوم یا برېښنالیک', ltr: true));
-      if (resetCodeSent) {
-        fields.add(_field(code, '۶ عددي کوډ', ltr: true, keyboard: TextInputType.number));
-        fields.add(_field(password, 'نوی پټنوم', obscure: true));
-      }
-    } else {
-      fields.add(_field(handle, 'کارن نوم', ltr: true));
-      fields.add(_field(password, 'پټنوم', obscure: true));
-    }
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('افغان رسنۍ')),
-      body: Center(child: SingleChildScrollView(
-        padding: const EdgeInsets.all(18),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: Card(child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              _BrandLogo(size: 76),
-              const SizedBox(height: 12),
-              Text(
-                forgotMode ? (resetCodeSent ? 'نوی پټنوم وټاکئ' : 'پټنوم هېر شوی')
-                    : signupMode ? (codeSent ? 'د تایید کوډ' : 'نوی حساب جوړ کړئ') : 'ننوتل',
-                style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              ...fields.map((f) => Padding(
-                padding: const EdgeInsets.only(bottom: 9),
-                child: f,
-              )),
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(error!, style: const TextStyle(color: Colors.red)),
-                ),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: busy ? null : submit,
-                  child: busy
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(
-                          forgotMode ? (resetCodeSent ? 'پټنوم بدلول' : 'کوډ واستوئ')
-                              : signupMode ? (codeSent ? 'حساب جوړ کړئ' : 'د تایید کوډ واستوئ')
-                                  : 'ننوځئ',
-                        ),
-                ),
-              ),
-              if (!forgotMode && !codeSent)
-                TextButton(
-                  onPressed: () => setState(() {
-                    signupMode = !signupMode; error = null;
-                  }),
-                  child: Text(signupMode ? 'حساب لرئ؟ ننوتل' : 'نوی حساب جوړ کړئ'),
-                ),
-              TextButton(
-                onPressed: () => setState(() {
-                  forgotMode = !forgotMode;
-                  signupMode = false;
-                  codeSent = false;
-                  resetCodeSent = false;
-                  error = null;
-                }),
-                child: Text(forgotMode ? 'بېرته ننوتل' : 'پټنوم مو هېر شوی؟'),
-              ),
-              const SizedBox(height: 4),
-              Text('د حساب جوړولو لپاره د برېښنالیک تایید اړین دی.',
-                style: Theme.of(context).textTheme.bodySmall),
-            ]),
-          )),
-        ),
-      )),
-    );
-  }
-
   Widget _field(
-    TextEditingController c,
+    TextEditingController controller,
     String label, {
     bool ltr = false,
     bool obscure = false,
     TextInputType? keyboard,
-  }) =>
-      TextField(
-        controller: c,
-        textDirection: ltr ? TextDirection.ltr : null,
-        keyboardType: keyboard,
-        obscureText: obscure,
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
+    Widget? suffix,
+  }) {
+    return TextField(
+      controller: controller,
+      textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+      keyboardType: keyboard,
+      obscureText: obscure,
+      autocorrect: !ltr && !obscure,
+      enableSuggestions: !obscure,
+      textInputAction: TextInputAction.next,
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: Theme.of(context).cardColor,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(17),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
         ),
-      );
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(17),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(17),
+          borderSide: const BorderSide(color: brand, width: 1.7),
+        ),
+      ),
+    );
+  }
+
+  Widget _legalLink(String label, String path) => TextButton(
+    onPressed: () => _openLegal(path),
+    style: TextButton.styleFrom(
+      minimumSize: const Size(44, 44),
+      foregroundColor: brand,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+    ),
+    child: Text(label),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final title = forgotMode
+        ? (resetCodeSent ? 'نوی پټنوم وټاکئ' : 'پټنوم مو هېر شوی؟')
+        : signupMode
+            ? (codeSent ? 'د برېښنالیک تایید' : 'نوی حساب جوړ کړئ')
+            : 'ننوتل';
+    final subtitle = forgotMode
+        ? 'خپل کارن نوم یا برېښنالیک ولیکئ.'
+        : signupMode
+            ? (codeSent
+                ? 'هغه شپږ عددي کوډ ولیکئ چې برېښنالیک ته مو راغلی.'
+                : 'د افغان رسنۍ لپاره نوی حساب جوړ کړئ.')
+            : 'خپل حساب ته ننوځئ او له ټولنې سره یوځای شئ.';
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 30),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: _BrandLogo(size: 76),
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    'افغان رسنۍ',
+                    textAlign: TextAlign.start,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: brand,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    subtitle,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).hintColor,
+                      height: 1.7,
+                    ),
+                  ),
+                  const SizedBox(height: 25),
+                  if (signupMode && !codeSent) ...[
+                    _field(name, 'بشپړ نوم'),
+                    const SizedBox(height: 13),
+                    _field(email, 'برېښنالیک', ltr: true,
+                      keyboard: TextInputType.emailAddress),
+                    const SizedBox(height: 13),
+                    _field(handle, 'کارن نوم (انګلیسي)', ltr: true),
+                    const SizedBox(height: 13),
+                    _field(password, 'پټنوم', obscure: true),
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      value: termsAccepted,
+                      onChanged: busy ? null : (v) => setState(() => termsAccepted = v ?? false),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text('ما د '),
+                          GestureDetector(
+                            onTap: () => _openLegal('terms.html'),
+                            child: const Text('کارولو شرایط', style: TextStyle(color: brand, decoration: TextDecoration.underline)),
+                          ),
+                          const Text(' او '),
+                          GestureDetector(
+                            onTap: () => _openLegal('community-rules.html'),
+                            child: const Text('د ټولنې اصول', style: TextStyle(color: brand, decoration: TextDecoration.underline)),
+                          ),
+                          const Text(' ولوستل او منم.'),
+                        ],
+                      ),
+                      activeColor: brand,
+                    ),
+                  ] else if (signupMode && codeSent) ...[
+                    _field(code, 'د تایید ۶ عددي کوډ', ltr: true,
+                      keyboard: TextInputType.number),
+                    TextButton(
+                      onPressed: busy ? null : () => setState(() {
+                        codeSent = false;
+                        code.clear();
+                        notice = null;
+                      }),
+                      child: const Text('د حساب معلومات بېرته سمول'),
+                    ),
+                  ] else if (forgotMode) ...[
+                    _field(handle, 'کارن نوم یا برېښنالیک', ltr: true,
+                      keyboard: TextInputType.emailAddress),
+                    if (resetCodeSent) ...[
+                      const SizedBox(height: 13),
+                      _field(code, 'د تایید ۶ عددي کوډ', ltr: true,
+                        keyboard: TextInputType.number),
+                      const SizedBox(height: 13),
+                      _field(password, 'نوی پټنوم', obscure: true),
+                    ],
+                  ] else ...[
+                    _field(handle, 'کارن نوم', ltr: true),
+                    const SizedBox(height: 13),
+                    _field(password, 'پټنوم', obscure: true),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: busy ? null : () => setState(() {
+                          forgotMode = true;
+                          resetCodeSent = false;
+                          notice = null;
+                          error = null;
+                        }),
+                        child: const Text('پټنوم مو هېر شوی؟'),
+                      ),
+                    ),
+                  ],
+                  if (notice != null) ...[
+                    const SizedBox(height: 9),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: brand.withOpacity(.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(notice!, style: const TextStyle(color: brand, height: 1.5)),
+                    ),
+                  ],
+                  if (error != null) ...[
+                    const SizedBox(height: 9),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withOpacity(.10),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(error!, style: const TextStyle(color: Colors.red, height: 1.5)),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    height: 56,
+                    child: FilledButton(
+                      onPressed: busy ? null : submit,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brand,
+                        foregroundColor: Colors.white,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: busy
+                          ? const SizedBox(width: 22, height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : Text(
+                              forgotMode
+                                  ? (resetCodeSent ? 'پټنوم بدلول' : 'کوډ راولېږئ')
+                                  : signupMode
+                                      ? (codeSent ? 'حساب جوړ کړئ' : 'د تایید کوډ ولېږئ')
+                                      : 'ننوځئ',
+                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (!forgotMode && !codeSent)
+                    TextButton(
+                      onPressed: busy ? null : () => setState(() {
+                        signupMode = !signupMode;
+                        termsAccepted = false;
+                        error = null;
+                        notice = null;
+                      }),
+                      child: Text(
+                        signupMode ? 'حساب لرئ؟ ننوتل' : 'نوی حساب جوړ کړئ',
+                        style: const TextStyle(color: brand, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  if (forgotMode)
+                    TextButton(
+                      onPressed: busy ? null : () => setState(() {
+                        forgotMode = false;
+                        resetCodeSent = false;
+                        error = null;
+                        notice = null;
+                      }),
+                      child: const Text('بېرته ننوتل'),
+                    ),
+                  const SizedBox(height: 20),
+                  Divider(color: Theme.of(context).dividerColor),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      _legalLink('محرمیت', 'privacy.html'),
+                      _legalLink('شرایط', 'terms.html'),
+                      _legalLink('د ټولنې اصول', 'community-rules.html'),
+                      _legalLink('حساب حذفول', 'account-deletion.html'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
-    name.dispose(); handle.dispose(); email.dispose(); password.dispose(); code.dispose();
+    name.dispose();
+    handle.dispose();
+    email.dispose();
+    password.dispose();
+    code.dispose();
     super.dispose();
   }
 }

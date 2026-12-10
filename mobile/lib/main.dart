@@ -94,7 +94,7 @@ class _RasanayAppState extends State<RasanayApp> {
   RasanayApi? api;
   Map<String, dynamic>? me;
   String language = 'ps';
-  ThemeMode themeMode = ThemeMode.dark;
+  ThemeMode themeMode = ThemeMode.light;
   bool loading = true;
   String? startupError;
 
@@ -111,7 +111,7 @@ class _RasanayAppState extends State<RasanayApp> {
       Map<String, dynamic>? user =
           session == null ? null : RasanayApi.map(session);
       var lang = 'ps';
-      var theme = ThemeMode.dark;
+      var theme = ThemeMode.light;
       if (user != null) {
         try {
           final settings = await client.settings();

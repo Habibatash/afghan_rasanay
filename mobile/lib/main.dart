@@ -1575,7 +1575,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> react(String kind) async {
-    if (widget.me == null) return widget.onLogin();
+    if (widget.me == null) { await widget.onLogin(); return; }
     if (busy) return;
     final before = Map<String, dynamic>.from(post);
     setState(() {
@@ -1716,7 +1716,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> showRepostMenu() async {
-    if (widget.me == null) return widget.onLogin();
+    if (widget.me == null) { await widget.onLogin(); return; }
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -2185,7 +2185,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
   }
 
   Future<void> sendReply() async {
-    if (widget.me == null) return widget.onLogin();
+    if (widget.me == null) { await widget.onLogin(); return; }
     if (reply.text.trim().isEmpty || sending) return;
     setState(() => sending = true);
     try {
@@ -2666,7 +2666,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> follow() async {
-    if (widget.me == null) return widget.onLogin();
+    if (widget.me == null) { await widget.onLogin(); return; }
     try {
       final result = await widget.api.follow(txt(obj(data?['user'])['id']));
       await load();
@@ -2708,7 +2708,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ));
       } else {
-        if (widget.me == null) return widget.onLogin();
+        if (widget.me == null) { await widget.onLogin(); return; }
         if (action == 'follow') {
           await follow();
         } else if (action == 'mute') {

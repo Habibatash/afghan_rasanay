@@ -80,3 +80,53 @@ keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -
 ## د ازموینې محدودیت
 
 په دې کاري چاپېریال کې Flutter SDK، Android SDK او Xcode نصب نه دي. له همدې امله محلي APK یا iOS App نه دی جوړ شوی. GitHub Actions به د Dart format، Flutter analyze، ازموینې او Build پایله ورکړي. تر هغه چې workflow شین نه وي، اپ بشپړ جوړ شوی مه ګڼئ.
+
+## د Google Play رسمي Release Key
+
+د پورته شوې کیلي فایل د PKCS#12 بڼه لري (د JKS بڼه نه ده). نو په GitHub Actions کې به د `upload-keystore.p12` په نوم وکارول شي او Workflow یې `storeType = pkcs12` سره پرانیزي.
+
+### ۱) د کیلي Alias په خپل موبایل کې معلومول
+
+۱. د Termux رسمي اپ د F-Droid له پاڼې نصب کړئ: https://f-droid.org/packages/com.termux/
+۲. Termux خلاص کړئ او دا ولیکئ:
+
+```bash
+termux-setup-storage
+pkg update
+pkg install openjdk-21
+```
+
+۳. د `afghan-rasanay-upload-keystore.p12` فایل د موبایل Download فولډر ته ښکته کړئ.
+۴. دا کمانډ وچلوئ:
+
+```bash
+keytool -list -v -storetype PKCS12 -keystore ~/storage/downloads/afghan-rasanay-upload-keystore.p12
+```
+
+۵. خپل د keystore پټنوم په Termux کې ولیکئ؛ پټنوم دلته یا په GitHub کوډ کې مه لیکئ.
+۶. د پایلې له منځه یوازې `Alias name`، `Entry type`، `Public Key Algorithm` او `Key Size` وګورئ. د Play upload key باید RSA 2048-bit یا تر هغه لوړ وي. د Entry type باید `PrivateKeyEntry` وي.
+
+### ۲) د GitHub Actions خوندي Secrets
+
+۱. Repository خلاص کړئ: https://github.com/Habibatash/afghan_rasanay
+۲. `Settings → Secrets and variables → Actions` ته لاړ شئ.
+۳. `New repository secret` ووهئ او لاندې څلور Secretونه جلا جلا جوړ کړئ:
+
+| Secret نوم | ارزښت |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | د `afghan-rasanay-upload-keystore-base64.txt` ټول یو-کرښیز متن |
+| `ANDROID_KEYSTORE_PASSWORD` | د PKCS#12 فایل پټنوم |
+| `ANDROID_KEY_ALIAS` | له `keytool` څخه Alias name |
+| `ANDROID_KEY_PASSWORD` | د Alias شخصي کیلي پټنوم |
+
+د PKCS#12 په ډېرو عادي keytool فایلونو کې د keystore او key پټنوم یو شان وي؛ خو یوازې هغه وخت یې یو شان ولیکئ چې د جوړولو پر مهال همداسې ټاکل شوي وي.
+
+**مهم:** د `.p12` فایل، Base64 متن، پټنومونه او Secretونه هېڅکله په GitHub Repository کې د عادي فایل په توګه مه Commit کوئ. یوازې د Actions Secrets برخه وکاروئ. د کیلي دوه خوندي Backupونه په جلا ځایونو کې وساتئ.
+
+### ۳) د AAB جوړول او Play App Signing
+
+کله چې څلور Secrets سم ثبت شي، په `main` کې د موبایل فایلونو د بدلون یا د `Actions → Afghan Rasanay Mobile Builds → Run workflow` له لارې نوی Build وچلوئ. Workflow لومړی د PKCS#12 پټنوم او Alias ګوري؛ بیا Release APK او `app-release.aab` جوړوي.
+
+نوی اپ د Google Play د ۲۰۲۶ شرط لپاره `targetSdk = 36` (Android 16) کاروي. د Play Console لومړی Upload د `app-release.aab` فایل وي. د نوي اپ لپاره د Play App Signing فعالول غوره کړئ، څو Google د کاروونکو لپاره وروستۍ نسخه په خپل app-signing key لاسلیک کړي؛ ستاسو شخصي کیلي upload key پاتې کېږي.
+
+د GitHub Secrets ارزښتونه هېڅکله د ChatGPT پیغام، Screenshot، Issue یا عام Repository له لارې مه شریکوئ.

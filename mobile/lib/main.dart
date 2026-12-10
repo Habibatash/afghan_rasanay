@@ -94,14 +94,14 @@ class SavedAccountStore {
         row.map((key, value) => MapEntry(key.toString(), value))).toList();
     } catch (_) { return []; }
   }
-  static Future<void> save(Map<String, dynamic> user) async {
+  static Future<void> save(Map<String, dynamic> user, {String? sessionKey}) async {
     final handle = txt(user['h']).trim().toLowerCase();
     if (handle.isEmpty) return;
     final items = await all();
     items.removeWhere((row) => txt(row['handle']).toLowerCase() == handle);
-    items.insert(0, {'handle': handle, 'name': txt(user['n'], handle)});
+    items.insert(0, {'handle': handle, 'name': txt(user['n'], handle), 'session_key': sessionKey ?? handle});
     await _storage.write(key: _accountsKey, value: jsonEncode(items));
-    await setActive(handle);
+    await setActive(sessionKey ?? handle);
   }
   static Future<void> setActive(String handle) =>
       _storage.write(key: _activeKey, value: handle.toLowerCase());
@@ -225,6 +225,9 @@ class _RasanayAppState extends State<RasanayApp> {
       final client = await RasanayApi.create(accountKey: active ?? 'default');
       final session = await client.session();
       final Map<String, dynamic>? user = extractUser(session);
+      if (active == null && user != null) {
+        await SavedAccountStore.save(user, sessionKey: 'default');
+      }
       var lang = 'ps';
       var theme = ThemeMode.light;
       if (user != null) {
@@ -279,14 +282,22 @@ class _RasanayAppState extends State<RasanayApp> {
   }
 
   Future<void> switchAccount(String handle) async {
-    final client = await RasanayApi.create(accountKey: handle);
+    final savedAccounts = await SavedAccountStore.all();
+    var sessionKey = handle;
+    for (final row in savedAccounts) {
+      if (txt(row['handle']).toLowerCase() == handle.toLowerCase()) {
+        sessionKey = txt(row['session_key'], handle);
+        break;
+      }
+    }
+    final client = await RasanayApi.create(accountKey: sessionKey);
     try {
       final user = extractUser(await client.session());
       if (user == null) {
         await SavedAccountStore.remove(handle);
         throw const ApiException('دا حساب بېرته ننوتلو ته اړتیا لري؛ بیا یې ورزیات کړئ.');
       }
-      await SavedAccountStore.setActive(handle);
+      await SavedAccountStore.setActive(sessionKey);
       api?.close();
       if (!mounted) { client.close(); return; }
       setState(() { api = client; me = user; });
@@ -1480,6 +1491,7 @@ class _AuthPageState extends State<AuthPage> {
     email.dispose();
     password.dispose();
     code.dispose();
+    _accountApi?.close();
     super.dispose();
   }
 }

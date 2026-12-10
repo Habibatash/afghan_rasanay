@@ -18,9 +18,12 @@ class RasanayApi {
   final PersistCookieJar _cookies;
   String? _csrf;
 
-  static Future<RasanayApi> create() async {
+  static Future<RasanayApi> create({String accountKey = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
-    final cookiePath = '${dir.path}/rasanay-session-cookies';
+    final safeKey = accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+    final cookiePath = safeKey == 'default'
+        ? '${dir.path}/rasanay-session-cookies'
+        : '${dir.path}/rasanay-session-cookies-$safeKey';
     await Directory(cookiePath).create(recursive: true);
     final jar = PersistCookieJar(
       storage: FileStorage(cookiePath),
@@ -175,12 +178,14 @@ class RasanayApi {
     required String email,
     required String password,
     required bool termsAccepted,
+    required String birthDate,
   }) =>
       send('sendSignupCode', {
         'n': name,
         'h': handle,
         'email': email,
         'pw': password,
+        'dob': birthDate,
         'terms_accepted': termsAccepted,
       });
 
@@ -321,6 +326,18 @@ class RasanayApi {
   Future<Map<String, dynamic>> unreadCounts() async =>
       map(await get('unreadCounts'));
 
+  Future<void> markMessagesRead() async {
+    await send('markMessagesRead');
+  }
+
+  Future<void> registerPushToken(String token, String platform) async {
+    await send('registerPushToken', {'token': token, 'platform': platform});
+  }
+
+  Future<void> unregisterPushToken(String token) async {
+    await send('unregisterPushToken', {'token': token});
+  }
+
   Future<List<dynamic>> chats() async => list(await get('chats'));
 
   Future<Map<String, dynamic>> thread(String userId) async =>
@@ -431,22 +448,41 @@ class RasanayApi {
 
   Future<dynamic> verificationStatus() => get('verificationStatus');
 
+  Future<Map<String, dynamic>> myAppeal() async => map(await get('myAppeal'));
+
+  Future<void> submitAppeal(String text) async {
+    await send('submitAppeal', {'text': text});
+  }
+
   Future<void> requestVerification(
     String name,
     String category,
     String links, {
+    String details = '',
     String? idImage,
   }) async {
     await send('requestVerification', {
       'full_name': name,
       'category': category,
       'proof_links': links,
+      'details': details,
       if (idImage != null && idImage.isNotEmpty) 'id_image': idImage,
     });
   }
 
   Future<List<dynamic>> adminReports() async =>
       list(await get('adminReports'));
+
+  Future<List<dynamic>> adminAppeals() async =>
+      list(await get('adminAppeals'));
+
+  Future<void> adminAppealAction({
+    required String id,
+    required String action,
+    String note = '',
+  }) async {
+    await send('adminAppealAction', {'id': id, 'action': action, 'note': note});
+  }
 
   Future<List<dynamic>> adminUsers(String query) async =>
       list(await get('adminUsers', {'q': query}));

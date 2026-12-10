@@ -1,0 +1,522 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material show Text;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+class AppCalendar {
+  AppCalendar._();
+  static final ValueNotifier<String> notifier =
+      ValueNotifier<String>('gregorian');
+  static String get current => notifier.value;
+  static void set(String value) {
+    notifier.value = const {'shamsi', 'gregorian', 'qamari'}.contains(value)
+        ? value
+        : 'gregorian';
+  }
+}
+
+class AppLanguage {
+  AppLanguage._();
+  static final ValueNotifier<String> notifier = ValueNotifier<String>('ps');
+  static bool selectedBeforeLogin = false;
+  static String get current => notifier.value;
+  static TextDirection get direction =>
+      current == 'en' ? TextDirection.ltr : TextDirection.rtl;
+
+  static void set(String language, {bool userInitiated = false}) {
+    notifier.value = const {'ps', 'fa', 'en'}.contains(language) ? language : 'ps';
+    if (userInitiated) selectedBeforeLogin = true;
+  }
+}
+
+const Map<String, Map<String, String>> _translations = {
+  'افغان رسنۍ': {'fa': 'رسانه افغان', 'en': 'Afghan Rasanay'},
+  'کمره': {'fa': 'دوربین', 'en': 'Camera'},
+  'د موبایل ګالري': {'fa': 'گالری موبایل', 'en': 'Phone gallery'},
+  'بیا هڅه وکړئ': {'fa': 'دوباره تلاش کنید', 'en': 'Try again'},
+  'بیا هڅه': {'fa': 'تلاش دوباره', 'en': 'Try again'},
+  'پروفایل': {'fa': 'نمایه', 'en': 'Profile'},
+  'خوندي شوي پوسټونه': {'fa': 'پست‌های ذخیره‌شده', 'en': 'Saved posts'},
+  'امستنې': {'fa': 'تنظیمات', 'en': 'Settings'},
+  'د تعقیب غوښتنې': {'fa': 'درخواست‌های دنبال‌کردن', 'en': 'Follow requests'},
+  'فعالې ناستې': {'fa': 'نشست‌های فعال', 'en': 'Active sessions'},
+  'بلاک او خاموش شوي': {'fa': 'مسدود و بی‌صداشده‌ها', 'en': 'Blocked and muted'},
+  'اداري برخه': {'fa': 'بخش مدیریت', 'en': 'Admin area'},
+  'لارښود او د ټولنې اصول': {'fa': 'راهنما و قوانین جامعه', 'en': 'Help and community rules'},
+  'له حسابه وتل': {'fa': 'خروج از حساب', 'en': 'Log out'},
+  'دا لینک نه پرانیستل کېږي.': {'fa': 'این پیوند باز نمی‌شود.', 'en': 'This link could not be opened.'},
+  'د زېږون نېټه': {'fa': 'تاریخ تولد', 'en': 'Date of birth'},
+  'کارولو شرایط': {'fa': 'شرایط استفاده', 'en': 'Terms of use'},
+  'د ټولنې اصول': {'fa': 'قوانین جامعه', 'en': 'Community rules'},
+  'پټنوم مو هېر شوی؟': {'fa': 'گذرواژه را فراموش کرده‌اید؟', 'en': 'Forgot password?'},
+  'بېرته ننوتل': {'fa': 'بازگشت به ورود', 'en': 'Back to sign in'},
+  'نوی پوسټ': {'fa': 'پست جدید', 'en': 'New post'},
+  'څه خبره لرئ؟': {'fa': 'چه چیزی می‌خواهید بگویید؟', 'en': 'What is happening?'},
+  'تر څلورو انځورونو پورې': {'fa': 'تا چهار تصویر', 'en': 'Up to four images'},
+  'انځورونه زیاتول': {'fa': 'افزودن تصویرها', 'en': 'Add images'},
+  'پوسټ خپور کړئ': {'fa': 'انتشار پست', 'en': 'Publish post'},
+  'خپرېږي...': {'fa': 'در حال انتشار...', 'en': 'Publishing...'},
+  'پوسټ سمول': {'fa': 'ویرایش پست', 'en': 'Edit post'},
+  'پوسټ ړنګول': {'fa': 'حذف پست', 'en': 'Delete post'},
+  'تعقیبول': {'fa': 'دنبال‌کردن', 'en': 'Follow'},
+  'تعقیب لغوه': {'fa': 'لغو دنبال‌کردن', 'en': 'Unfollow'},
+  'غوښتنه لېږل شوې': {'fa': 'درخواست فرستاده شد', 'en': 'Request sent'},
+  'خاموشول': {'fa': 'بی‌صدا کردن', 'en': 'Mute'},
+  'بلاک کول': {'fa': 'مسدود کردن', 'en': 'Block'},
+  'د پوسټ راپور': {'fa': 'گزارش پست', 'en': 'Report post'},
+  'د حساب راپور': {'fa': 'گزارش حساب', 'en': 'Report account'},
+  'د پیغام راپور': {'fa': 'گزارش پیام', 'en': 'Report message'},
+  'لینک کاپي کول': {'fa': 'کاپی پیوند', 'en': 'Copy link'},
+  'له نورو سره شریکول': {'fa': 'هم‌رسانی با دیگران', 'en': 'Share'},
+  'په پیغام کې لېږل': {'fa': 'فرستادن در پیام', 'en': 'Send in a message'},
+  'خوندي کول / لرې کول': {'fa': 'ذخیره / حذف ذخیره', 'en': 'Bookmark / remove bookmark'},
+  'خوندي کول': {'fa': 'ذخیره', 'en': 'Save'},
+  'شریکول': {'fa': 'هم‌رسانی', 'en': 'Share'},
+  'بیا پوسټ کول': {'fa': 'بازنشر', 'en': 'Repost'},
+  'له خپل نظر سره خپرول': {'fa': 'انتشار با دیدگاه خود', 'en': 'Quote post'},
+  'بیاپوسټ بېرته اخیستل': {'fa': 'لغو بازنشر', 'en': 'Undo repost'},
+  'پوسټ په پیغام کې ولېږل شو.': {'fa': 'پست در پیام فرستاده شد.', 'en': 'Post sent in a message.'},
+  'د پوسټ لینک کاپي شو.': {'fa': 'پیوند پست کاپی شد.', 'en': 'Post link copied.'},
+  'د پروفایل لینک کاپي شو.': {'fa': 'پیوند نمایه کاپی شد.', 'en': 'Profile link copied.'},
+  'د پروفایل لینک کاپي': {'fa': 'کاپی پیوند نمایه', 'en': 'Copy profile link'},
+  'پروفایل سمول': {'fa': 'ویرایش نمایه', 'en': 'Edit profile'},
+  'د پروفایل نور انتخابونه': {'fa': 'گزینه‌های بیشتر نمایه', 'en': 'More profile options'},
+  'د پروفایل انځور': {'fa': 'تصویر نمایه', 'en': 'Profile photo'},
+  'د سر انځور': {'fa': 'تصویر جلد', 'en': 'Cover photo'},
+  'پیغام': {'fa': 'پیام', 'en': 'Message'},
+  'پوسټونه': {'fa': 'پست‌ها', 'en': 'Posts'},
+  'ځوابونه': {'fa': 'پاسخ‌ها', 'en': 'Replies'},
+  'رسنۍ': {'fa': 'رسانه', 'en': 'Media'},
+  'خوښ شوي': {'fa': 'پسندشده‌ها', 'en': 'Likes'},
+  'خلک': {'fa': 'افراد', 'en': 'People'},
+  'هشتګونه': {'fa': 'هشتگ‌ها', 'en': 'Hashtags'},
+  'خلک، پوسټونه او هشتګونه ولټوئ': {'fa': 'افراد، پست‌ها و هشتگ‌ها را جستجو کنید', 'en': 'Search people, posts and hashtags'},
+  'د تېرو ۲۴ ساعتونو مشهور هشتګونه': {'fa': 'هشتگ‌های پرطرفدار ۲۴ ساعت گذشته', 'en': 'Trending hashtags in the last 24 hours'},
+  'څوک تعقیب کړئ': {'fa': 'چه کسانی را دنبال کنید', 'en': 'Who to follow'},
+  'تبصرې او ځوابونه': {'fa': 'نظرها و پاسخ‌ها', 'en': 'Comments and replies'},
+  'نورې تبصرې': {'fa': 'نظرهای بیشتر', 'en': 'More comments'},
+  'د تبصرې لپاره ننوځئ': {'fa': 'برای نوشتن نظر وارد شوید', 'en': 'Sign in to comment'},
+  'تبصره لېږل': {'fa': 'ارسال نظر', 'en': 'Send comment'},
+  'تبصره حذفول': {'fa': 'حذف نظر', 'en': 'Delete comment'},
+  'ځواب': {'fa': 'پاسخ', 'en': 'Reply'},
+  'راپور': {'fa': 'گزارش', 'en': 'Report'},
+  'راپور ولېږئ': {'fa': 'ارسال گزارش', 'en': 'Submit report'},
+  'د راپور لامل': {'fa': 'دلیل گزارش', 'en': 'Report reason'},
+  'راپور ثبت شو.': {'fa': 'گزارش ثبت شد.', 'en': 'Report submitted.'},
+  'یادونه (اختیاري)': {'fa': 'یادداشت (اختیاری)', 'en': 'Note (optional)'},
+  'سپم': {'fa': 'هرزنامه', 'en': 'Spam'},
+  'ځورونه': {'fa': 'آزار و اذیت', 'en': 'Harassment'},
+  'کرکه': {'fa': 'نفرت‌پراکنی', 'en': 'Hate speech'},
+  'تاوتریخوالی': {'fa': 'خشونت', 'en': 'Violence'},
+  'جعلي حساب': {'fa': 'حساب جعلی', 'en': 'Fake account'},
+  'د ماشومانو خوندیتوب': {'fa': 'ایمنی کودکان', 'en': 'Child safety'},
+  'نور': {'fa': 'سایر', 'en': 'Other'},
+  'ټول': {'fa': 'همه', 'en': 'All'},
+  'یادونې': {'fa': 'اشاره‌ها', 'en': 'Mentions'},
+  'ټولې لوستل شوې نښه کول': {'fa': 'علامت‌گذاری همه به‌عنوان خوانده‌شده', 'en': 'Mark all as read'},
+  'ټولې خبرتیاوې لوستل شوې نښه شوې.': {'fa': 'همه اعلان‌ها خوانده‌شده علامت‌گذاری شدند.', 'en': 'All notifications marked as read.'},
+  'اوس خبرتیا نشته.': {'fa': 'در حال حاضر اعلانی وجود ندارد.', 'en': 'No notifications right now.'},
+  'نورې خبرتیاوې': {'fa': 'اعلان‌های بیشتر', 'en': 'More notifications'},
+  'پیغام ولیکئ': {'fa': 'پیام بنویسید', 'en': 'Write a message'},
+  'پیغام لېږل': {'fa': 'ارسال پیام', 'en': 'Send message'},
+  'پیغامونه': {'fa': 'پیام‌ها', 'en': 'Messages'},
+  'تر اوسه پیغامونه نشته.': {'fa': 'هنوز پیامی وجود ندارد.', 'en': 'No messages yet.'},
+  'زما پیغام حذفول': {'fa': 'حذف پیام من', 'en': 'Delete my message'},
+  'لغوه': {'fa': 'لغو', 'en': 'Cancel'},
+  'حذفول': {'fa': 'حذف', 'en': 'Delete'},
+  'هو': {'fa': 'بله', 'en': 'Yes'},
+  'تایید': {'fa': 'تأیید', 'en': 'Confirm'},
+  'غوښتنه ثبت شوه.': {'fa': 'درخواست ثبت شد.', 'en': 'Action completed.'},
+  'امستنې خوندي شوې.': {'fa': 'تنظیمات ذخیره شد.', 'en': 'Settings saved.'},
+  'په امستنو کې لټون': {'fa': 'جستجو در تنظیمات', 'en': 'Search settings'},
+  'بڼه او ژبه': {'fa': 'ظاهر و زبان', 'en': 'Appearance and language'},
+  'د اپ ژبه': {'fa': 'زبان برنامه', 'en': 'App language'},
+  'پښتو — ښي لوري ته لیکدود': {'fa': 'دری — راست‌به‌چپ', 'en': 'Pashto — right-to-left'},
+  'پښتو': {'fa': 'پښتو', 'en': 'Pashto'},
+  'دري': {'fa': 'دری', 'en': 'Dari'},
+  'فارسي': {'fa': 'فارسی', 'en': 'Persian'},
+  'English': {'fa': 'انگلیسی', 'en': 'English'},
+  'د موبایل له مخې': {'fa': 'مطابق موبایل', 'en': 'System default'},
+  'روښانه': {'fa': 'روشن', 'en': 'Light'},
+  'تیاره': {'fa': 'تاریک', 'en': 'Dark'},
+  'د اپ بڼه': {'fa': 'ظاهر برنامه', 'en': 'App appearance'},
+  'محرمیت او خوندیتوب': {'fa': 'حریم خصوصی و امنیت', 'en': 'Privacy and safety'},
+  'شخصي حساب': {'fa': 'حساب خصوصی', 'en': 'Private account'},
+  'یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.': {'fa': 'فقط دنبال‌کنندگان پذیرفته‌شده پست‌ها را ببینند.', 'en': 'Only approved followers can see posts.'},
+  'په لټون کې مې مه ښکاره کوه': {'fa': 'در جستجو نمایش داده نشوم', 'en': 'Hide me from search'},
+  'هر څوک': {'fa': 'همه', 'en': 'Everyone'},
+  'یوازې تعقیبوونکي': {'fa': 'فقط دنبال‌کنندگان', 'en': 'Followers only'},
+  'هیڅوک': {'fa': 'هیچ‌کس', 'en': 'Nobody'},
+  'څوک پیغام رالېږلی شي؟': {'fa': 'چه کسان می‌توانند پیام بفرستند؟', 'en': 'Who can message you?'},
+  'خبرتیاوې': {'fa': 'اعلان‌ها', 'en': 'Notifications'},
+  'خوښونې': {'fa': 'پسندها', 'en': 'Likes'},
+  'بیاپوسټونه': {'fa': 'بازنشرها', 'en': 'Reposts'},
+  'ستاسې حساب': {'fa': 'حساب شما', 'en': 'Your account'},
+  'د حساب معلومات': {'fa': 'اطلاعات حساب', 'en': 'Account information'},
+  'د برېښنالیک تایید': {'fa': 'تأیید ایمیل', 'en': 'Email verification'},
+  'پټنوم بدلول': {'fa': 'تغییر گذرواژه', 'en': 'Change password'},
+  'زما معلومات ښکته کول': {'fa': 'دریافت اطلاعات من', 'en': 'Download my data'},
+  'حساب حذفول': {'fa': 'حذف حساب', 'en': 'Delete account'},
+  'قانوني معلومات او مرسته': {'fa': 'اطلاعات حقوقی و کمک', 'en': 'Legal information and help'},
+  'د محرمیت تګلاره': {'fa': 'سیاست حریم خصوصی', 'en': 'Privacy policy'},
+  'د حساب حذفولو معلومات': {'fa': 'اطلاعات حذف حساب', 'en': 'Account deletion information'},
+  'خوندي شوي حسابونه': {'fa': 'حساب‌های ذخیره‌شده', 'en': 'Saved accounts'},
+  'د حسابونو ترمنځ اوښتل': {'fa': 'تغییر بین حساب‌ها', 'en': 'Switch accounts'},
+  'خپل خوندي شوي حسابونه اداره کړئ.': {'fa': 'حساب‌های ذخیره‌شده خود را مدیریت کنید.', 'en': 'Manage your saved accounts.'},
+  'اوسنی حساب': {'fa': 'حساب فعلی', 'en': 'Current account'},
+  'بل حساب ورزیات کړئ': {'fa': 'افزودن حساب دیگر', 'en': 'Add another account'},
+  'کارن نوم': {'fa': 'نام کاربری', 'en': 'Username'},
+  'ثبت شوی برېښنالیک': {'fa': 'ایمیل ثبت‌شده', 'en': 'Registered email'},
+  'تایید شوی': {'fa': 'تأیید شده', 'en': 'Verified'},
+  'لا تایید شوی نه دی': {'fa': 'هنوز تأیید نشده', 'en': 'Not verified yet'},
+  'بشپړ نوم': {'fa': 'نام کامل', 'en': 'Full name'},
+  'نوی برېښنالیک': {'fa': 'ایمیل جدید', 'en': 'New email'},
+  'اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.': {'fa': 'ایمیل فعلی برای امنیت نمایش داده نمی‌شود.', 'en': 'The current email is hidden for security.'},
+  'برېښنالیک له حسابه لرې کول': {'fa': 'حذف ایمیل از حساب', 'en': 'Remove email from account'},
+  'کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ. د نوي برېښنالیک تایید به اړین وي.': {'fa': 'نام کاربری فقط هر ۳۰ روز یک‌بار تغییر می‌کند. تأیید ایمیل جدید لازم است.', 'en': 'You can change your username only every 30 days. A new email must be verified.'},
+  'د تایید نښې غوښتنه': {'fa': 'درخواست نشان تأیید', 'en': 'Request verification badge'},
+  'د خبریال، سازمان یا عامه څېرې لپاره': {'fa': 'برای خبرنگار، سازمان یا چهره عمومی', 'en': 'For journalists, organizations or public figures'},
+  'نوم': {'fa': 'نام', 'en': 'Name'},
+  'لنډه پېژندنه': {'fa': 'معرفی کوتاه', 'en': 'Bio'},
+  'وېبپاڼه': {'fa': 'وب‌سایت', 'en': 'Website'},
+  'ځای': {'fa': 'موقعیت', 'en': 'Location'},
+  'د حساب تایید': {'fa': 'تأیید حساب', 'en': 'Account verification'},
+  'بشپړ قانوني نوم': {'fa': 'نام قانونی کامل', 'en': 'Full legal name'},
+  'خبریال': {'fa': 'خبرنگار', 'en': 'Journalist'},
+  'سازمان': {'fa': 'سازمان', 'en': 'Organization'},
+  'عامه څېره': {'fa': 'چهره عمومی', 'en': 'Public figure'},
+  'منځپانګه جوړوونکی': {'fa': 'تولیدکننده محتوا', 'en': 'Content creator'},
+  'د ثبوت لینکونه او تفصیلي وضاحت (هر یو په جلا کرښه)': {'fa': 'پیوندهای مدرک و توضیح کامل (هر مورد در یک خط جداگانه)', 'en': 'Proof links and detailed explanation (one per line)'},
+  'د خپل هویت، کار او د تایید د اړتیا په اړه اړین معلومات په تفصیل ولیکئ.': {'fa': 'اطلاعات لازم درباره هویت، کار و دلیل درخواست تأیید را بنویسید.', 'en': 'Describe your identity, work and why you need verification.'},
+  'تفصیلي وضاحت': {'fa': 'توضیح کامل', 'en': 'Detailed explanation'},
+  'غوښتنه ولېږئ': {'fa': 'ارسال درخواست', 'en': 'Submit request'},
+  'ژبه': {'fa': 'زبان', 'en': 'Language'},
+  'کلیزه': {'fa': 'تقویم', 'en': 'Calendar'},
+  'شمسي هجري': {'fa': 'هجری شمسی', 'en': 'Solar Hijri'},
+  'میلادي': {'fa': 'میلادی', 'en': 'Gregorian'},
+  'قمري هجري': {'fa': 'هجری قمری', 'en': 'Lunar Hijri'},
+  'د حساب په اړه': {'fa': 'درباره این حساب', 'en': 'About this account'},
+  'حساب کله جوړ شوی': {'fa': 'تاریخ پیوستن', 'en': 'Joined'},
+  'هېواد / سیمه': {'fa': 'کشور / منطقه', 'en': 'Country / region'},
+  'د تایید نېټه': {'fa': 'تاریخ تأیید', 'en': 'Verification date'},
+  'د کارن نوم بدلونونه': {'fa': 'تعداد تغییر نام کاربری', 'en': 'Username changes'},
+  'معلومات نه دي ورکړل شوي': {'fa': 'اطلاعات ارائه نشده است', 'en': 'Not provided'},
+  'همدا اوس': {'fa': 'همین حالا', 'en': 'Just now'},
+  'دقیقې': {'fa': 'دقیقه', 'en': 'minutes'},
+  'ساعته': {'fa': 'ساعت', 'en': 'hours'},
+  'میلیونه': {'fa': 'میلیون', 'en': 'million'},
+  'زره': {'fa': 'هزار', 'en': 'thousand'},
+  'فعال': {'fa': 'فعال', 'en': 'Active'},
+  'لنډمهاله ځنډول شوی': {'fa': 'موقتاً تعلیق‌شده', 'en': 'Suspended'},
+  'دایمي بند شوی': {'fa': 'برای همیشه مسدودشده', 'en': 'Permanently banned'},
+  'تر ارزونې لاندې': {'fa': 'در حال بررسی', 'en': 'Under review'},
+  'حذف شوی': {'fa': 'حذف‌شده', 'en': 'Deleted'},
+  'ناڅرګند حالت': {'fa': 'وضعیت نامشخص', 'en': 'Unknown status'},
+  'عمومي مدیر': {'fa': 'مدیر کل', 'en': 'Administrator'},
+  'څارونکی': {'fa': 'ناظر', 'en': 'Moderator'},
+  'عادي کارن': {'fa': 'کاربر عادی', 'en': 'User'},
+  'تایید نښه ورکول': {'fa': 'دادن نشان تأیید', 'en': 'Grant verification badge'},
+  'تایید نښه لرې کول': {'fa': 'برداشتن نشان تأیید', 'en': 'Remove verification badge'},
+  'راپورونه': {'fa': 'گزارش‌ها', 'en': 'Reports'},
+  'بیا غوښتنې': {'fa': 'درخواست‌های بازبینی', 'en': 'Appeals'},
+  'کارنان': {'fa': 'کاربران', 'en': 'Users'},
+  'تایید غوښتنې': {'fa': 'درخواست‌های تأیید', 'en': 'Verification requests'},
+  'پلټنې': {'fa': 'گزارش رویدادها', 'en': 'Audit log'},
+  'اوس پرانیستی راپور نشته.': {'fa': 'گزارش بازی وجود ندارد.', 'en': 'No open reports.'},
+  'منځپانګه': {'fa': 'محتوا', 'en': 'Content'},
+  'خبرتیا': {'fa': 'اخطار', 'en': 'Warning'},
+  'منځپانګه حذف': {'fa': 'حذف محتوا', 'en': 'Delete content'},
+  'ځنډول': {'fa': 'تعلیق', 'en': 'Suspend'},
+  'بندول': {'fa': 'مسدود کردن', 'en': 'Ban'},
+  'دایمي بندول': {'fa': 'مسدودسازی دائمی', 'en': 'Permanent ban'},
+  'بېرته فعالول': {'fa': 'فعال‌سازی دوباره', 'en': 'Reactivate'},
+  'منل': {'fa': 'پذیرفتن', 'en': 'Approve'},
+  'ردول': {'fa': 'رد کردن', 'en': 'Reject'},
+  'اوس د بیا غوښتنې پرانیستې موضوع نشته.': {'fa': 'درخواست بازبینی بازی وجود ندارد.', 'en': 'No pending appeals.'},
+  'د بیا غوښتنې وضاحت': {'fa': 'توضیح درخواست بازبینی', 'en': 'Appeal explanation'},
+  'د پرېکړې په اړه خپل وضاحت او اړوند معلومات ولیکئ (لږ تر لږه ۲۰ توري).': {'fa': 'توضیح و اطلاعات مرتبط خود را درباره تصمیم بنویسید (حداقل ۲۰ نویسه).', 'en': 'Explain your appeal (at least 20 characters).'},
+  'ستاسې غوښتنه د ادارې تر ارزونې لاندې ده.': {'fa': 'درخواست شما در حال بررسی مدیران است.', 'en': 'Your appeal is under review.'},
+  'منل او حساب فعالول': {'fa': 'پذیرفتن و فعال‌سازی حساب', 'en': 'Approve and restore account'},
+  'د اقدام لامل یا یادونه': {'fa': 'دلیل اقدام یا یادداشت', 'en': 'Reason or note'},
+  'د نوم یا کارن نوم له مخې لټون': {'fa': 'جستجو بر اساس نام یا نام کاربری', 'en': 'Search by name or username'},
+  'اوسنی پټنوم': {'fa': 'گذرواژه فعلی', 'en': 'Current password'},
+  'نوی پټنوم': {'fa': 'گذرواژه جدید', 'en': 'New password'},
+  '۶ عددي کوډ': {'fa': 'کد ۶ رقمی', 'en': '6-digit code'},
+  'د تایید کوډ راولېږئ': {'fa': 'ارسال کد تأیید', 'en': 'Send verification code'},
+  'برېښنالیک تاییدول': {'fa': 'تأیید ایمیل', 'en': 'Verify email'},
+  'د حساب د بیاکتنې غوښتنه': {'fa': 'درخواست بازبینی حساب', 'en': 'Account appeal'},
+};
+
+String tr(String source, [String? language]) {
+  final lang = language ?? AppLanguage.current;
+  if (lang == 'ps') return source;
+  return _translations[source]?[lang] ?? source;
+}
+
+String localizeDigits(String value, [String? language]) {
+  if ((language ?? AppLanguage.current) == 'en') return value;
+  const digits = '۰۱۲۳۴۵۶۷۸۹';
+  return value.replaceAllMapped(
+    RegExp(r'[0-9]'),
+    (match) => digits[int.parse(match[0]!)],
+  );
+}
+
+class Text extends StatelessWidget {
+  const Text(
+    this.data, {
+    super.key,
+    this.style,
+    this.textAlign,
+    this.textDirection,
+    this.maxLines,
+    this.overflow,
+    this.softWrap,
+    this.locale,
+    this.strutStyle,
+    this.semanticsLabel,
+    this.textWidthBasis,
+    this.textHeightBehavior,
+    this.selectionColor,
+  });
+
+  final String data;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final TextDirection? textDirection;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final bool? softWrap;
+  final Locale? locale;
+  final StrutStyle? strutStyle;
+  final String? semanticsLabel;
+  final TextWidthBasis? textWidthBasis;
+  final TextHeightBehavior? textHeightBehavior;
+  final Color? selectionColor;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: AppLanguage.notifier,
+        builder: (context, language, _) => material.Text(
+          tr(data, language),
+          style: style,
+          textAlign: textAlign,
+          textDirection: textDirection,
+          maxLines: maxLines,
+          overflow: overflow,
+          softWrap: softWrap,
+          locale: locale ?? Locale(language),
+          strutStyle: strutStyle,
+          semanticsLabel: semanticsLabel,
+          textWidthBasis: textWidthBasis,
+          textHeightBehavior: textHeightBehavior,
+          selectionColor: selectionColor,
+        ),
+      );
+}
+
+class SavedAccountStore {
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const String _accountsKey = 'rasanay_saved_accounts_v1';
+  static const String _activeKey = 'rasanay_active_account_v1';
+
+  static Future<String?> activeHandle() => _storage.read(key: _activeKey);
+
+  static Future<List<Map<String, dynamic>>> all() async {
+    final raw = await _storage.read(key: _accountsKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded.whereType<Map>().map((row) =>
+          row.map((key, value) => MapEntry(key.toString(), value))).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> save(Map<String, dynamic> user, {String? sessionKey}) async {
+    final handle = (user['h'] ?? '').toString().trim().toLowerCase();
+    if (handle.isEmpty) return;
+    final items = await all();
+    items.removeWhere((row) => (row['handle'] ?? '').toString().toLowerCase() == handle);
+    items.insert(0, {
+      'handle': handle,
+      'name': (user['n'] ?? handle).toString(),
+      'session_key': sessionKey ?? handle,
+    });
+    await _storage.write(key: _accountsKey, value: jsonEncode(items));
+    await setActive(sessionKey ?? handle);
+  }
+
+  static Future<void> setActive(String sessionKey) =>
+      _storage.write(key: _activeKey, value: sessionKey.toLowerCase());
+
+  static Future<void> remove(String handle) async {
+    final items = await all();
+    var sessionKey = handle.toLowerCase();
+    for (final row in items) {
+      if ((row['handle'] ?? '').toString().toLowerCase() == handle.toLowerCase()) {
+        sessionKey = (row['session_key'] ?? handle).toString().toLowerCase();
+        break;
+      }
+    }
+    items.removeWhere((row) => (row['handle'] ?? '').toString().toLowerCase() == handle.toLowerCase());
+    await _storage.write(key: _accountsKey, value: jsonEncode(items));
+    if ((await activeHandle())?.toLowerCase() == sessionKey) {
+      if (items.isEmpty) {
+        await _storage.delete(key: _activeKey);
+      } else {
+        await setActive((items.first['session_key'] ?? items.first['handle']).toString());
+      }
+    }
+  }
+}
+
+class VerifiedName extends StatelessWidget {
+  const VerifiedName({
+    super.key,
+    required this.name,
+    required this.verified,
+    this.style,
+    this.overflow,
+  });
+  final String name;
+  final bool verified;
+  final TextStyle? style;
+  final TextOverflow? overflow;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(name, style: style, overflow: overflow)),
+          if (verified)
+            const Padding(
+              padding: EdgeInsetsDirectional.only(start: 4),
+              child: Icon(Icons.verified, color: Color(0xFF1D9BF0), size: 17),
+            ),
+        ],
+      );
+}
+
+int _gregorianToJdn(int year, int month, int day) {
+  final a = (14 - month) ~/ 12;
+  final y = year + 4800 - a;
+  final m = month + 12 * a - 3;
+  return day + ((153 * m + 2) ~/ 5) + 365 * y + (y ~/ 4) -
+      (y ~/ 100) + (y ~/ 400) - 32045;
+}
+
+int _jalaliMarch(int jy) {
+  const breaks = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181,
+    1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
+  final gy = jy + 621;
+  var leapJ = -14;
+  var jp = breaks.first;
+  var jump = 0;
+  for (var i = 1; i < breaks.length; i++) {
+    final jm = breaks[i];
+    jump = jm - jp;
+    if (jy < jm) break;
+    leapJ += (jump ~/ 33) * 8 + ((jump % 33) ~/ 4);
+    jp = jm;
+  }
+  final n = jy - jp;
+  leapJ += (n ~/ 33) * 8 + (((n % 33) + 3) ~/ 4);
+  if (jump % 33 == 4 && jump - n == 4) leapJ++;
+  final leapG = (gy ~/ 4) - ((((gy ~/ 100) + 1) * 3) ~/ 4) - 150;
+  return 20 + leapJ - leapG;
+}
+
+({int year, int month, int day}) _toJalali(DateTime value) {
+  var year = value.year - 621;
+  var start = _gregorianToJdn(year + 621, 3, _jalaliMarch(year));
+  final current = _gregorianToJdn(value.year, value.month, value.day);
+  if (current < start) {
+    year--;
+    start = _gregorianToJdn(year + 621, 3, _jalaliMarch(year));
+  }
+  var offset = current - start;
+  if (offset < 186) {
+    return (year: year, month: 1 + offset ~/ 31, day: offset % 31 + 1);
+  }
+  offset -= 186;
+  return (year: year, month: 7 + offset ~/ 30, day: offset % 30 + 1);
+}
+
+({int year, int month, int day}) _toHijri(DateTime date) {
+  final jdn = _gregorianToJdn(date.year, date.month, date.day);
+  int yearStart(int year) =>
+      1948440 + 354 * (year - 1) + ((3 + 11 * year) ~/ 30);
+  int monthStart(int year, int month) =>
+      yearStart(year) + (59 * (month - 1) + 1) ~/ 2;
+  var year = ((jdn - 1948440) * 30 ~/ 10631) + 1;
+  while (yearStart(year + 1) <= jdn) { year++; }
+  while (yearStart(year) > jdn) { year--; }
+  var month = 1;
+  for (var m = 1; m <= 12; m++) {
+    if (monthStart(year, m) <= jdn) { month = m; } else { break; }
+  }
+  return (year: year, month: month, day: jdn - monthStart(year, month) + 1);
+}
+
+String formatCalendarDate(
+  dynamic value, {
+  String? calendar,
+  bool includeYear = true,
+}) {
+  DateTime? date;
+  if (value is DateTime) {
+    date = value;
+  } else if (value is num) {
+    final raw = value.toInt();
+    date = DateTime.fromMillisecondsSinceEpoch(raw < 1000000000000 ? raw * 1000 : raw);
+  } else if (value is String && value.trim().isNotEmpty) {
+    final raw = value.trim();
+    date = DateTime.tryParse(raw) ?? DateTime.tryParse(raw + 'T00:00:00Z');
+  }
+  if (date == null) return tr('معلومات نه دي ورکړل شوي');
+  final selectedCalendar = calendar ?? AppCalendar.current;
+  late int year;
+  late int month;
+  late int day;
+  late List<String> months;
+  if (selectedCalendar == 'shamsi') {
+    final converted = _toJalali(date);
+    year = converted.year;
+    month = converted.month;
+    day = converted.day;
+    months = AppLanguage.current == 'en'
+        ? const ['Farvardin','Ordibehesht','Khordad','Tir','Mordad','Shahrivar','Mehr','Aban','Azar','Dey','Bahman','Esfand']
+        : AppLanguage.current == 'fa'
+            ? const ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
+            : const ['وری','غویی','غبرګولی','چنګاښ','زمری','وږی','تله','لړم','لیندۍ','مرغومی','سلواغه','کب'];
+  } else if (selectedCalendar == 'qamari') {
+    final converted = _toHijri(date);
+    year = converted.year;
+    month = converted.month;
+    day = converted.day;
+    months = AppLanguage.current == 'en'
+        ? const ['Muharram','Safar','Rabi I','Rabi II','Jumada I','Jumada II','Rajab','Sha’ban','Ramadan','Shawwal','Dhu al-Qadah','Dhu al-Hijjah']
+        : const ['محرم','صفر','ربیع‌الاول','ربیع‌الثاني','جمادی‌الاول','جمادی‌الثاني','رجب','شعبان','رمضان','شوال','ذوالقعده','ذوالحجه'];
+  } else {
+    year = date.year;
+    month = date.month;
+    day = date.day;
+    months = AppLanguage.current == 'en'
+        ? const ['January','February','March','April','May','June','July','August','September','October','November','December']
+        : AppLanguage.current == 'fa'
+            ? const ['جنوری','فبروری','مارچ','اپریل','می','جون','جولای','آگست','سپتمبر','اکتبر','نوامبر','دسمبر']
+            : const ['جنوري','فبروري','مارچ','اپرېل','مې','جون','جولای','اګست','سپتمبر','اکتوبر','نومبر','دسمبر'];
+  }
+  final output = localizeDigits(day.toString().padLeft(2, '0')) + ' ' + months[month - 1];
+  return includeYear ? output + ' ' + localizeDigits(year.toString()) : output;
+}
+
+void showAppSnackBar(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}

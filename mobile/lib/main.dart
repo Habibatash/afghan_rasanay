@@ -2309,7 +2309,7 @@ class _PostCardState extends State<PostCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('پوسټ سمول'),
-            content: TextField(controller: c, maxLines: 4, maxLength: 280),
+            content: TextField(controller: c, maxLines: 4, maxLength: yes(widget.me?['v']) ? 4000 : 280),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خوندي کول')),
@@ -2328,7 +2328,7 @@ class _PostCardState extends State<PostCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('له خپل نظر سره خپرول'),
-            content: TextField(controller: c, maxLines: 4, maxLength: 280),
+            content: TextField(controller: c, maxLines: 4, maxLength: yes(widget.me?['v']) ? 4000 : 280),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خپرول')),

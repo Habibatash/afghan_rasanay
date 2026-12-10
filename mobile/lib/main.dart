@@ -21,6 +21,20 @@ String txt(dynamic v, [String fallback = '']) => RasanayApi.str(v, fallback);
 int numOf(dynamic v) => RasanayApi.integer(v);
 bool yes(dynamic v) => RasanayApi.boolean(v);
 
+Map<String, dynamic>? extractUser(dynamic value) {
+  var current = obj(value);
+  for (var depth = 0; depth < 4; depth++) {
+    if (current['id'] != null || current['uid'] != null) return current;
+    dynamic nested;
+    for (final key in ['user', 'me', 'account', 'profile', 'data']) {
+      if (current[key] is Map) { nested = current[key]; break; }
+    }
+    if (nested == null) return null;
+    current = obj(nested);
+  }
+  return current['id'] != null || current['uid'] != null ? current : null;
+}
+
 String fa(String value) {
   const d = '۰۱۲۳۴۵۶۷۸۹';
   return value.replaceAllMapped(RegExp(r'[0-9]'), (m) => d[int.parse(m[0]!)]);
@@ -108,8 +122,7 @@ class _RasanayAppState extends State<RasanayApp> {
     try {
       final client = await RasanayApi.create();
       final session = await client.session();
-      Map<String, dynamic>? user =
-          session == null ? null : RasanayApi.map(session);
+      final Map<String, dynamic>? user = extractUser(session);
       var lang = 'ps';
       var theme = ThemeMode.light;
       if (user != null) {
@@ -231,12 +244,8 @@ class _RasanayAppState extends State<RasanayApp> {
           : api == null
               ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
               : me == null
-                  ? AuthPage(
-                      api: api!,
-                      onAuthenticated: (user) {
-                        setState(() => me = user);
-                        api!.settings().then(applySettings).catchError((_) {});
-                      },
+                  ? WelcomeGate(
+                      onLogin: openLogin,
                     )
                   : AppShell(
                       api: api!,
@@ -312,6 +321,130 @@ class StartupError extends StatelessWidget {
 }
 
 typedef LoginAction = Future<void> Function({bool? signup});
+
+class WelcomeGate extends StatelessWidget {
+  const WelcomeGate({super.key, required this.onLogin});
+  final LoginAction onLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    const bg = Color(0xFF080D0B);
+    const surface = Color(0xFF151B18);
+    const mint = Color(0xFF8BD9B5);
+    return Scaffold(
+      backgroundColor: bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
+              child: Row(
+                children: [
+                  TextButton(
+                    onPressed: () => onLogin(signup: false),
+                    style: TextButton.styleFrom(foregroundColor: mint),
+                    child: const Text('ننوځئ', style: TextStyle(fontSize: 16)),
+                  ),
+                  const Spacer(),
+                  const Text('کور', style: TextStyle(
+                    color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold,
+                  )),
+                  const SizedBox(width: 13),
+                  const _BrandLogo(size: 54),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 20, 26, 12),
+              child: Text(
+                'عامه پوسټونه — د لوستلو لپاره بې له ننوتلو خلاص دي',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withOpacity(.88), fontSize: 17, height: 1.8),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white.withOpacity(.04)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'افغان رسنۍ ته ښه راغلاست. د پوسټ او تعامل لپاره حساب ته ننوځئ.',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(color: Colors.white, fontSize: 17, height: 1.8),
+                  ),
+                  const SizedBox(height: 18),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      FilledButton(
+                        onPressed: () => onLogin(signup: true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: mint,
+                          foregroundColor: const Color(0xFF082218),
+                          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 14),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text('نوی حساب', style: TextStyle(fontSize: 17)),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => onLogin(signup: false),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: mint,
+                          side: BorderSide(color: mint.withOpacity(.75)),
+                          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 14),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text('ننوتل', style: TextStyle(fontSize: 17)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 28),
+              child: Text(
+                'لا تر اوسه پوسټ نشته.',
+                style: TextStyle(color: Colors.white.withOpacity(.55), fontSize: 17),
+              ),
+            ),
+            Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF19211D),
+                border: Border(top: BorderSide(color: Color(0xFF27312B))),
+              ),
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => onLogin(signup: false),
+                    icon: const Icon(Icons.search_rounded, color: Colors.white70, size: 27),
+                    label: const Text('کشف', style: TextStyle(color: Colors.white70)),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {},
+                    icon: const Icon(Icons.home_rounded, color: mint, size: 27),
+                    label: const Text('کور', style: TextStyle(color: mint)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -840,9 +973,9 @@ class _AuthPageState extends State<AuthPage> {
         );
       }
       if (!mounted) return;
-      final user = obj(result);
-      if (user.isEmpty || txt(user['id']).isEmpty) {
-        throw const ApiException('حساب تایید نه شو؛ بیا هڅه وکړئ.');
+      final user = extractUser(result);
+      if (user == null) {
+        throw const ApiException('حساب تایید نه شو؛ د سرور ځواب کې د کارن معلومات نشته.');
       }
       if (Navigator.of(context).canPop()) {
         Navigator.pop(context, user);

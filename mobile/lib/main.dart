@@ -381,7 +381,7 @@ class _RasanayAppState extends State<RasanayApp> {
                       onAuthenticated: (result) { acceptAccount(result); },
                     )
                   : yes(me!['_restricted'])
-                      ? AppealPage(api: api!, user: me!)
+                      ? AppealPage(api: api!, user: me!, onExit: () => setState(() => me = null), onAccountRestored: (user) => setState(() => me = user))
                       : AppShell(
                       api: api!,
                       me: me,
@@ -404,9 +404,11 @@ class _RasanayAppState extends State<RasanayApp> {
 }
 
 class AppealPage extends StatefulWidget {
-  const AppealPage({super.key, required this.api, required this.user});
+  const AppealPage({super.key, required this.api, required this.user, required this.onExit, required this.onAccountRestored});
   final RasanayApi api;
   final Map<String, dynamic> user;
+  final VoidCallback onExit;
+  final ValueChanged<Map<String, dynamic>> onAccountRestored;
   @override
   State<AppealPage> createState() => _AppealPageState();
 }
@@ -423,6 +425,11 @@ class _AppealPageState extends State<AppealPage> {
 
   Future<void> load() async {
     try {
+      final sessionUser = extractUser(await widget.api.session());
+      if (sessionUser != null && !yes(sessionUser['_restricted'])) {
+        widget.onAccountRestored(sessionUser);
+        return;
+      }
       final value = await widget.api.myAppeal();
       if (mounted) setState(() { state = value; loading = false; error = null; });
     } catch (e) {
@@ -452,7 +459,20 @@ class _AppealPageState extends State<AppealPage> {
     final appeal = obj(state['appeal']);
     final pending = txt(appeal['status']) == 'pending';
     return Scaffold(
-      appBar: AppBar(title: const Text('د حساب د بیاکتنې غوښتنه')),
+      appBar: AppBar(
+        title: const Text('د حساب د بیاکتنې غوښتنه'),
+        actions: [
+          IconButton(tooltip: 'حالت تازه کول', onPressed: load, icon: const Icon(Icons.refresh)),
+          IconButton(
+            tooltip: 'له حسابه وتل',
+            onPressed: () async {
+              await widget.api.logout();
+              widget.onExit();
+            },
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
       body: loading
         ? const Center(child: CircularProgressIndicator())
         : ListView(

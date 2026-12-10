@@ -3418,10 +3418,16 @@ class SettingsPage extends StatefulWidget {
 }
 class _SettingsPageState extends State<SettingsPage> {
   Map<String, dynamic> settings = {};
+  final search = TextEditingController();
   bool loading = true;
   String? error;
+
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    load();
+  }
+
   Future<void> load() async {
     try {
       final v = await widget.api.settings();
@@ -3430,133 +3436,248 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) setState(() { error = '$e'; loading = false; });
     }
   }
+
   void setValue(String key, dynamic value) => setState(() => settings[key] = value);
+
+  bool visible(String words) {
+    final q = search.text.trim().toLowerCase();
+    return q.isEmpty || words.toLowerCase().contains(q);
+  }
+
   Future<void> save() async {
     try {
       await widget.api.saveSettings(settings);
       widget.onSettingsChanged(settings);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('امستنې خوندي شوې.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('امستنې خوندي شوې.')),
+      );
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
+
+  void open(Widget page) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (error != null) return Scaffold(appBar: AppBar(), body: _ErrorPanel(message: error!, retry: load));
     final notifications = obj(settings['notifications']);
+
     return Scaffold(
       appBar: AppBar(title: const Text('امستنې'), actions: [
         TextButton(onPressed: save, child: const Text('خوندي کول')),
       ]),
-      body: ListView(padding: const EdgeInsets.all(13), children: [
-        const Text('ژبه او بڼه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-        DropdownButtonFormField<String>(
-          value: txt(settings['language'], 'ps'),
-          items: const [
-            DropdownMenuItem(value: 'ps', child: Text('پښتو')),
-            DropdownMenuItem(value: 'fa', child: Text('دري')),
-            DropdownMenuItem(value: 'en', child: Text('English')),
+      body: ListView(
+        padding: const EdgeInsets.all(13),
+        children: [
+          TextField(
+            controller: search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: 'په امستنو کې لټون',
+              prefixIcon: const Icon(Icons.search),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (visible('ژبه بڼه ظاهري رڼا تیاره پښتو دري English')) ...[
+            const _SettingsHeading('بڼه او ژبه'),
+            DropdownButtonFormField<String>(
+              value: txt(settings['language'], 'ps'),
+              items: const [
+                DropdownMenuItem(value: 'ps', child: Text('پښتو')),
+                DropdownMenuItem(value: 'fa', child: Text('دري')),
+                DropdownMenuItem(value: 'en', child: Text('English')),
+              ],
+              onChanged: (v) => setValue('language', v ?? 'ps'),
+              decoration: const InputDecoration(labelText: 'ژبه'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: txt(settings['theme'], 'auto'),
+              items: const [
+                DropdownMenuItem(value: 'auto', child: Text('د موبایل له مخې')),
+                DropdownMenuItem(value: 'light', child: Text('روښانه')),
+                DropdownMenuItem(value: 'dark', child: Text('تیاره')),
+              ],
+              onChanged: (v) => setValue('theme', v ?? 'auto'),
+              decoration: const InputDecoration(labelText: 'د اپ بڼه'),
+            ),
+            const Divider(height: 30),
           ],
-          onChanged: (v) => setValue('language', v ?? 'ps'),
-          decoration: const InputDecoration(labelText: 'ژبه'),
-        ),
-        DropdownButtonFormField<String>(
-          value: txt(settings['theme'], 'auto'),
-          items: const [
-            DropdownMenuItem(value: 'auto', child: Text('د موبایل له مخې')),
-            DropdownMenuItem(value: 'light', child: Text('روښانه')),
-            DropdownMenuItem(value: 'dark', child: Text('تیاره')),
+          if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب')) ...[
+            const _SettingsHeading('محرمیت او خوندیتوب'),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('شخصي حساب'),
+              subtitle: const Text('یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.'),
+              value: yes(settings['private_account']),
+              onChanged: (v) => setValue('private_account', v),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('په لټون کې مې مه ښکاره کوه'),
+              value: yes(settings['hide_search']),
+              onChanged: (v) => setValue('hide_search', v),
+            ),
+            DropdownButtonFormField<String>(
+              value: txt(settings['message_privacy'], 'everyone'),
+              items: const [
+                DropdownMenuItem(value: 'everyone', child: Text('هر څوک')),
+                DropdownMenuItem(value: 'followers', child: Text('یوازې تعقیبوونکي')),
+                DropdownMenuItem(value: 'nobody', child: Text('هیڅوک')),
+              ],
+              onChanged: (v) => setValue('message_privacy', v ?? 'everyone'),
+              decoration: const InputDecoration(labelText: 'څوک پیغام رالېږلی شي؟'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_add_alt_1_outlined),
+              title: const Text('د تعقیب غوښتنې'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(FollowRequestsPage(api: widget.api)),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.block_outlined),
+              title: const Text('بلاک شوي او خاموش شوي'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(BlockListsPage(api: widget.api)),
+            ),
+            const Divider(height: 30),
           ],
-          onChanged: (v) => setValue('theme', v ?? 'auto'),
-          decoration: const InputDecoration(labelText: 'بڼه'),
-        ),
-        const Divider(height: 28),
-        const Text('محرمیت', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-        SwitchListTile(
-          title: const Text('شخصي حساب'),
-          value: yes(settings['private_account']),
-          onChanged: (v) => setValue('private_account', v),
-        ),
-        SwitchListTile(
-          title: const Text('په لټون کې مې مه ښکاره کوه'),
-          value: yes(settings['hide_search']),
-          onChanged: (v) => setValue('hide_search', v),
-        ),
-        DropdownButtonFormField<String>(
-          value: txt(settings['message_privacy'], 'everyone'),
-          items: const [
-            DropdownMenuItem(value: 'everyone', child: Text('هر څوک')),
-            DropdownMenuItem(value: 'followers', child: Text('یوازې تعقیبوونکي')),
-            DropdownMenuItem(value: 'nobody', child: Text('هیڅوک')),
+          if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ')) ...[
+            const _SettingsHeading('خبرتیاوې'),
+            ...[
+              ['likes', 'خوښونې'],
+              ['reposts', 'بیاپوسټونه'],
+              ['replies', 'تبصرې او ځوابونه'],
+              ['follows', 'تعقیبول'],
+              ['mentions', 'یادونې'],
+              ['messages', 'پیغامونه'],
+            ].map((entry) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(entry[1]),
+              value: yes(notifications[entry[0]] ?? true),
+              onChanged: (v) => setState(() {
+                notifications[entry[0]] = v;
+                settings['notifications'] = notifications;
+              }),
+            )),
+            const Divider(height: 30),
           ],
-          onChanged: (v) => setValue('message_privacy', v ?? 'everyone'),
-          decoration: const InputDecoration(labelText: 'څوک پیغام رالېږلی شي؟'),
-        ),
-        const Divider(height: 28),
-        const Text('خبرتیاوې', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-        ...[
-          ['likes', 'خوښونې'], ['reposts', 'بیاپوسټونه'], ['replies', 'تبصرې'],
-          ['follows', 'تعقیبول'], ['mentions', 'یادونې'], ['messages', 'پیغامونه'],
-        ].map((entry) => SwitchListTile(
-          title: Text(entry[1]),
-          value: yes(notifications[entry[0]] ?? true),
-          onChanged: (v) => setState(() {
-            notifications[entry[0]] = v;
-            settings['notifications'] = notifications;
-          }),
-        )),
-        const Divider(height: 28),
-        ListTile(
-          leading: const Icon(Icons.manage_accounts_outlined),
-          title: const Text('د حساب معلومات'),
-          onTap: () => Navigator.push(context, MaterialPageRoute(
-            builder: (_) => AccountSettingsPage(api: widget.api, user: widget.me, onMeChanged: widget.onMeChanged),
-          )),
-        ),
-        ListTile(
-          leading: const Icon(Icons.lock_outline),
-          title: const Text('پټنوم بدلول'),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChangePasswordPage(api: widget.api))),
-        ),
-        ListTile(
-          leading: const Icon(Icons.person_add_alt_1),
-          title: const Text('د تعقیب غوښتنې'),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FollowRequestsPage(api: widget.api))),
-        ),
-        ListTile(
-          leading: const Icon(Icons.devices),
-          title: const Text('فعالې ناستې'),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SessionsPage(api: widget.api))),
-        ),
-        ListTile(
-          leading: const Icon(Icons.people_outline),
-          title: const Text('بلاک شوي او خاموش شوي'),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BlockListsPage(api: widget.api))),
-        ),
-        ListTile(
-          leading: const Icon(Icons.verified_outlined),
-          title: const Text('د حساب تایید غوښتنه'),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VerificationPage(api: widget.api))),
-        ),
-        ListTile(
-          leading: const Icon(Icons.download_outlined),
-          title: const Text('زما معلومات ښکته کول'),
-          onTap: () async {
-            final data = await widget.api.exportData();
-            await Share.share(const JsonEncoder.withIndent('  ').convert(data), subject: 'د افغان رسنۍ معلومات');
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
-          title: const Text('حساب حذفول', style: TextStyle(color: Colors.red)),
-          onTap: deleteDialog,
-        ),
-        const Divider(height: 24),
-        ListTile(leading: const Icon(Icons.logout), title: const Text('وتل'), onTap: widget.onLogout),
-      ]),
+          if (visible('حساب معلومات نوم کارن نوم برېښنالیک پټنوم حذف')) ...[
+            const _SettingsHeading('ستاسې حساب'),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.manage_accounts_outlined),
+              title: const Text('د حساب معلومات'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(AccountSettingsPage(
+                api: widget.api,
+                user: widget.me,
+                onMeChanged: widget.onMeChanged,
+              )),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.mark_email_unread_outlined),
+              title: const Text('د برېښنالیک تایید'),
+              subtitle: Text(
+                !yes(settings['email_set'])
+                    ? 'برېښنالیک نه دی ثبت شوی'
+                    : yes(settings['email_verified']) ? 'تایید شوی' : 'لا تایید شوی نه دی',
+              ),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(EmailVerificationPage(api: widget.api, emailSet: yes(settings['email_set']))),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.lock_outline),
+              title: const Text('پټنوم بدلول'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(ChangePasswordPage(api: widget.api)),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.download_outlined),
+              title: const Text('زما معلومات ښکته کول'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () async {
+                try {
+                  final data = await widget.api.exportData();
+                  await Share.share(
+                    const JsonEncoder.withIndent('  ').convert(data),
+                    subject: 'د افغان رسنۍ معلومات',
+                  );
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                }
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
+              title: const Text('حساب حذفول', style: TextStyle(color: Colors.red)),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: deleteDialog,
+            ),
+            const Divider(height: 30),
+          ],
+          if (visible('امنیت وسیله ناستې logout')) ...[
+            const _SettingsHeading('امنیت'),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.devices_outlined),
+              title: const Text('فعالې ناستې او وسایل'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(SessionsPage(api: widget.api)),
+            ),
+            const Divider(height: 30),
+          ],
+          if (visible('تایید نښه خبریال سازمان عامه څېره')) ...[
+            const _SettingsHeading('د حساب تایید'),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
+              title: const Text('د تایید نښې غوښتنه'),
+              subtitle: const Text('د خبریال، سازمان یا عامه څېرې لپاره'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(VerificationPage(api: widget.api)),
+            ),
+            const Divider(height: 30),
+          ],
+          if (visible('قانوني محرمیت شرایط د ټولنې اصول مرسته')) ...[
+            const _SettingsHeading('قانوني معلومات او مرسته'),
+            _legalTile('د محرمیت تګلاره', 'privacy.html'),
+            _legalTile('د کارولو شرایط', 'terms.html'),
+            _legalTile('د ټولنې اصول', 'community-rules.html'),
+            _legalTile('د حساب حذفولو معلومات', 'account-deletion.html'),
+          ],
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: widget.onLogout,
+            icon: const Icon(Icons.logout),
+            label: const Text('له حسابه وتل'),
+          ),
+        ],
+      ),
     );
   }
+
+  Widget _legalTile(String label, String path) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.open_in_new),
+    title: Text(label),
+    trailing: const Icon(Icons.chevron_left),
+    onTap: () => launchUrl(
+      Uri.parse('https://afghanrasanay.kesug.com/$path'),
+      mode: LaunchMode.externalApplication,
+    ),
+  );
 
   Future<void> deleteDialog() async {
     final password = TextEditingController();
@@ -3564,7 +3685,11 @@ class _SettingsPageState extends State<SettingsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('حساب حذفول'),
-        content: TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'اوسنی پټنوم')),
+        content: TextField(
+          controller: password,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'اوسنی پټنوم'),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذفول')),
@@ -3582,6 +3707,22 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     password.dispose();
   }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+}
+
+class _SettingsHeading extends StatelessWidget {
+  const _SettingsHeading(this.title);
+  final String title;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 9),
+    child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+  );
 }
 
 class AccountSettingsPage extends StatefulWidget {

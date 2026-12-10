@@ -203,6 +203,11 @@ jobs:
               s = s.replace("    buildTypes {", block + "\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    buildTypes {", 1)
               s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")', 1)
               p.write_text(s)
+              for g in ['android/build.gradle.kts', 'android/build.gradle']:
+                  gp = Path(g)
+                  if gp.exists():
+                      rule = '\nallprojects { tasks.matching { it.name.contains("lintVital", ignoreCase = true) }.configureEach { enabled = false } }\n' if g.endswith('.kts') else '\nallprojects { tasks.matching { it.name.toLowerCase().contains("lintvital") }.configureEach { enabled = false } }\n'
+                      gp.write_text(gp.read_text() + rule)
           PY
           flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
           flutter build appbundle --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php

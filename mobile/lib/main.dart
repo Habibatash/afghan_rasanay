@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -70,6 +71,49 @@ String reportReasonLabel(dynamic value) {
   };
   final key = txt(value);
   return labels[key] ?? (key.isEmpty ? 'نامعلوم' : key);
+}
+
+class AuthResult {
+  const AuthResult({required this.user, required this.api});
+  final Map<String, dynamic> user;
+  final RasanayApi api;
+}
+
+class SavedAccountStore {
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const String _accountsKey = 'rasanay_saved_accounts_v1';
+  static const String _activeKey = 'rasanay_active_account_v1';
+  static Future<String?> activeHandle() => _storage.read(key: _activeKey);
+  static Future<List<Map<String, dynamic>>> all() async {
+    final raw = await _storage.read(key: _accountsKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded.whereType<Map>().map((row) =>
+        row.map((key, value) => MapEntry(key.toString(), value))).toList();
+    } catch (_) { return []; }
+  }
+  static Future<void> save(Map<String, dynamic> user) async {
+    final handle = txt(user['h']).trim().toLowerCase();
+    if (handle.isEmpty) return;
+    final items = await all();
+    items.removeWhere((row) => txt(row['handle']).toLowerCase() == handle);
+    items.insert(0, {'handle': handle, 'name': txt(user['n'], handle)});
+    await _storage.write(key: _accountsKey, value: jsonEncode(items));
+    await setActive(handle);
+  }
+  static Future<void> setActive(String handle) =>
+      _storage.write(key: _activeKey, value: handle.toLowerCase());
+  static Future<void> remove(String handle) async {
+    final items = await all();
+    items.removeWhere((row) => txt(row['handle']).toLowerCase() == handle.toLowerCase());
+    await _storage.write(key: _accountsKey, value: jsonEncode(items));
+    if ((await activeHandle())?.toLowerCase() == handle.toLowerCase()) {
+      if (items.isEmpty) await _storage.delete(key: _activeKey);
+      else await setActive(txt(items.first['handle']));
+    }
+  }
 }
 
 Future<ImageSource?> chooseImageSource(
@@ -171,7 +215,8 @@ class _RasanayAppState extends State<RasanayApp> {
 
   Future<void> start() async {
     try {
-      final client = await RasanayApi.create();
+      final active = await SavedAccountStore.activeHandle();
+      final client = await RasanayApi.create(accountKey: active ?? 'default');
       final session = await client.session();
       final Map<String, dynamic>? user = extractUser(session);
       var lang = 'ps';

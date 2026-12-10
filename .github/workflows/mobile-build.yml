@@ -66,16 +66,39 @@ jobs:
           source = gradle.read_text()
           source = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.afghanrasanay.app"', source, count=1)
           source = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.afghanrasanay.app"', source, count=1)
-          # Google Play submissions from 31 Aug 2026 require Android 16 / API 36.
-          source = re.sub(r'compileSdk\s*=\s*[^\n]+', 'compileSdk = 36', source, count=1)
+          # flutter_local_notifications 23 requires compileSdk 37 and Java 17 desugaring.
+          source = re.sub(r'compileSdk\s*=\s*[^\n]+', 'compileSdk = 37', source, count=1)
           source = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 36', source, count=1)
+          source = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 23', source, count=1)
+          if 'isCoreLibraryDesugaringEnabled' not in source:
+              source = source.replace(
+                  '    compileOptions {',
+                  '    compileOptions {\n        isCoreLibraryDesugaringEnabled = true',
+                  1,
+              )
+          if 'coreLibraryDesugaring(' not in source:
+              dependency = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+              if 'dependencies {' in source:
+                  source = source.replace('dependencies {', 'dependencies {\n' + dependency, 1)
+              else:
+                  source += '\n\ndependencies {\n' + dependency + '\n}\n'
           gradle.write_text(source)
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           m = manifest.read_text()
           m = re.sub(r'android:label="[^"]+"', 'android:label="افغان رسنۍ"', m, count=1)
-          if "android.permission.INTERNET" not in m:
-              m = m.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          for permission in [
+              "android.permission.INTERNET",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.RECEIVE_BOOT_COMPLETED",
+              "android.permission.VIBRATE",
+          ]:
+              if permission not in m:
+                  m = m.replace(
+                      "<application",
+                      '<uses-permission android:name="' + permission + '"/>\n    <application',
+                      1,
+                  )
           manifest.write_text(m)
           kotlin = Path("android/app/src/main/kotlin")
           for old in list(kotlin.rglob("MainActivity.kt")):
@@ -96,6 +119,7 @@ jobs:
           pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
           project = pbx.read_text()
           project = re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.afghanrasanay.app;', project)
+          project = re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [^;]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 14.0;', project)
           pbx.write_text(project)
 
           # Use Google's public mirror before Maven Central to avoid transient 429 responses.
@@ -262,6 +286,7 @@ jobs:
           pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
           source = pbx.read_text()
           source = re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.afghanrasanay.app;', source)
+          source = re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [^;]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 14.0;', source)
           pbx.write_text(source)
           PY
 

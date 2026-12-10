@@ -3725,6 +3725,112 @@ class _SettingsHeading extends StatelessWidget {
   );
 }
 
+class EmailVerificationPage extends StatefulWidget {
+  const EmailVerificationPage({super.key, required this.api, required this.emailSet});
+  final RasanayApi api;
+  final bool emailSet;
+  @override
+  State<EmailVerificationPage> createState() => _EmailVerificationPageState();
+}
+
+class _EmailVerificationPageState extends State<EmailVerificationPage> {
+  final code = TextEditingController();
+  bool sent = false;
+  bool busy = false;
+  bool verified = false;
+  String? error;
+
+  Future<void> sendCode() async {
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.api.sendEmailCode();
+      if (mounted) setState(() { sent = true; });
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> verify() async {
+    if (!RegExp(r'^\d{6}$').hasMatch(code.text.trim())) {
+      setState(() => error = '۶ عددي کوډ ولیکئ.');
+      return;
+    }
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.api.verifyEmailCode(code.text.trim());
+      if (mounted) setState(() { verified = true; });
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('د برېښنالیک تایید')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      Icon(
+        verified ? Icons.mark_email_read_outlined : Icons.email_outlined,
+        size: 52,
+        color: verified ? brand : Theme.of(context).hintColor,
+      ),
+      const SizedBox(height: 12),
+      Text(
+        verified ? 'برېښنالیک مو تایید شو.' : 'د برېښنالیک تایید',
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      if (!widget.emailSet)
+        const Text('لومړی د حساب معلوماتو برخه کې خپل برېښنالیک ثبت کړئ.')
+      else if (verified)
+        const Text('ستاسې برېښنالیک په بریالیتوب تایید شو.')
+      else ...[
+        const Text('د تایید کوډ ستاسې ثبت شوي برېښنالیک ته لېږل کېږي.'),
+        const SizedBox(height: 14),
+        if (sent) ...[
+          TextField(
+            controller: code,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            maxLength: 6,
+            decoration: const InputDecoration(
+              labelText: '۶ عددي کوډ',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: busy ? null : verify,
+            child: const Text('برېښنالیک تاییدول'),
+          ),
+        ] else
+          FilledButton(
+            onPressed: busy ? null : sendCode,
+            child: const Text('د تایید کوډ راولېږئ'),
+          ),
+      ],
+      if (busy) const Padding(
+        padding: EdgeInsets.all(12),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(error!, style: const TextStyle(color: Colors.red)),
+        ),
+    ]),
+  );
+
+  @override
+  void dispose() {
+    code.dispose();
+    super.dispose();
+  }
+}
+
 class AccountSettingsPage extends StatefulWidget {
   const AccountSettingsPage({super.key, required this.api, required this.user, required this.onMeChanged});
   final RasanayApi api;
@@ -3955,8 +4061,10 @@ class _VerificationPageState extends State<VerificationPage> {
   final name = TextEditingController();
   final links = TextEditingController();
   String category = 'journalist';
+  String? idImage;
   bool busy = false;
   dynamic status;
+
   @override
   void initState() {
     super.initState();
@@ -3964,13 +4072,57 @@ class _VerificationPageState extends State<VerificationPage> {
       if (mounted) setState(() => status = v);
     }).catchError((_) {});
   }
+
+  Future<void> pickIdImage() async {
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      final value = await compressImage(file);
+      if (mounted) setState(() => idImage = value);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> submit() async {
+    setState(() => busy = true);
+    try {
+      await widget.api.requestVerification(
+        name.text.trim(),
+        category,
+        links.text.trim(),
+        idImage: idImage,
+      );
+      final updatedStatus = await widget.api.verificationStatus();
+      if (mounted) {
+        setState(() => status = updatedStatus);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('د تایید غوښتنه ولېږل شوه.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('د حساب تایید')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       if (status != null)
-        Text('د غوښتنې حالت: ${txt(obj(status)['status'])}'),
+        Container(
+          padding: const EdgeInsets.all(12),
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: brand.withOpacity(.10),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text('د غوښتنې حالت: ${txt(obj(status)['status'])}'),
+        ),
       TextField(controller: name, decoration: const InputDecoration(labelText: 'بشپړ قانوني نوم')),
+      const SizedBox(height: 10),
       DropdownButtonFormField<String>(
         value: category,
         items: const [
@@ -3981,24 +4133,37 @@ class _VerificationPageState extends State<VerificationPage> {
         ],
         onChanged: (v) => setState(() => category = v ?? 'journalist'),
       ),
-      TextField(controller: links, maxLines: 4, decoration: const InputDecoration(labelText: 'د ثبوت لینکونه (هر یو په جلا کرښه)')),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
+      TextField(
+        controller: links,
+        maxLines: 4,
+        decoration: const InputDecoration(
+          labelText: 'د ثبوت لینکونه (هر یو په جلا کرښه)',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        onPressed: pickIdImage,
+        icon: const Icon(Icons.badge_outlined),
+        label: Text(idImage == null ? 'د پېژندپاڼې انځور (اختیاري، شخصي ساتل کېږي)' : 'د پېژندپاڼې انځور وټاکل شو'),
+      ),
+      const SizedBox(height: 14),
       FilledButton(
-        onPressed: busy ? null : () async {
-          setState(() => busy = true);
-          try {
-            await widget.api.requestVerification(name.text.trim(), category, links.text.trim());
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('غوښتنه ولېږل شوه.')));
-          } catch (e) {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-          } finally { if (mounted) setState(() => busy = false); }
-        },
-        child: const Text('غوښتنه ولېږئ'),
+        onPressed: busy ? null : submit,
+        child: busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Text('غوښتنه ولېږئ'),
       ),
     ]),
   );
+
   @override
-  void dispose() { name.dispose(); links.dispose(); super.dispose(); }
+  void dispose() {
+    name.dispose();
+    links.dispose();
+    super.dispose();
+  }
 }
 
 class AdminPage extends StatefulWidget {

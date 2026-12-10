@@ -60,22 +60,41 @@ class RasanayApi {
   }
 
   Future<dynamic> send(String route, [Map<String, dynamic>? body]) async {
-    try {
+    // A PHP session may rotate or a mobile app may resume with an old CSRF
+    // value. Retry once only for the server's explicit CSRF error; do not retry
+    // ordinary 401/403 permission failures.
+    for (var attempt = 0; attempt < 2; attempt++) {
       final token = await csrfToken();
-      final response = await _dio.postUri<dynamic>(
-        _url(route),
-        data: body ?? <String, dynamic>{},
-        options: Options(headers: {
-          'X-Requested-With': 'fetch',
-          'X-CSRF-Token': token,
-          'Content-Type': 'application/json',
-        }),
-      );
-      return response.data;
-    } on DioException catch (error) {
-      if (error.response?.statusCode == 403) _csrf = null;
-      throw _error(error);
+      try {
+        final response = await _dio.postUri<dynamic>(
+          _url(route),
+          data: body ?? <String, dynamic>{},
+          options: Options(headers: {
+            'X-Requested-With': 'fetch',
+            'X-CSRF-Token': token,
+            'Content-Type': 'application/json',
+          }),
+        );
+        return response.data;
+      } on DioException catch (error) {
+        final responseBody = error.response?.data;
+        final serverMessage = responseBody is Map
+            ? responseBody['error']?.toString() ?? ''
+            : '';
+        final staleCsrf = error.response?.statusCode == 403 &&
+            (serverMessage.contains('امنیت نښه') ||
+             serverMessage.contains('CSRF'));
+        if (attempt == 0 && staleCsrf) {
+          _csrf = null;
+          continue;
+        }
+        if (error.response?.statusCode == 401) {
+          _csrf = null;
+        }
+        throw _error(error);
+      }
     }
+    throw const ApiException('د امنیت نښه تازه نه شوه؛ بیا هڅه وکړئ.');
   }
 
   Future<String> csrfToken() async {

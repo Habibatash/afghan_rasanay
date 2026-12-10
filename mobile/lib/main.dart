@@ -536,7 +536,7 @@ class _AppealPageState extends State<AppealPage> {
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('د بیا غوښتنې حالت: ${verificationStatusLabel(appeal['status'])}'),
+                      Text(tr('د بیا غوښتنې حالت: ') + verificationStatusLabel(appeal['status'])),
                       const SizedBox(height: 8),
                       Text(txt(appeal['appeal_text'])),
                       if (txt(appeal['staff_note']).isNotEmpty) ...[
@@ -5538,7 +5538,7 @@ class _VerificationPageState extends State<VerificationPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('د غوښتنې حالت: ${verificationStatusLabel(obj(status)['status'])}'),
+              Text(tr('د غوښتنې حالت: ') + verificationStatusLabel(obj(status)['status'])),
               if (txt(obj(status)['full_name']).isNotEmpty)
                 Text('قانوني نوم: ${txt(obj(status)['full_name'])}'),
               if (txt(obj(status)['category']).isNotEmpty)
@@ -5820,7 +5820,7 @@ class _AdminPageState extends State<AdminPage> {
                 children: [
                   Text('${txt(user['name'])} (@${txt(user['handle'])})',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                  Text('د حساب حالت: ${accountStatusLabel(item['account_status'])}'),
+                  Text(tr('د حساب حالت: ') + accountStatusLabel(item['account_status'])),
                   if (txt(item['moderation_reason']).isNotEmpty)
                     Text('د بندېدو لامل: ${txt(item['moderation_reason'])}'),
                   const SizedBox(height: 8),
@@ -5877,20 +5877,23 @@ class _AdminPageState extends State<AdminPage> {
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(
-                  'راپور: ${targetTypes[txt(item['target_type'])] ?? txt(item['target_type'])} • ${reportReasonLabel(item['reason'])}',
+                  tr('راپور: ') +
+                      tr(targetTypes[txt(item['target_type'])] ?? txt(item['target_type'])) +
+                      ' • ' + reportReasonLabel(item['reason']),
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 if (reporterName.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      'راپور ورکوونکی: $reporterName${reporterHandle.isNotEmpty ? ' (@$reporterHandle)' : ''}',
+                      tr('راپور ورکوونکی: ') + reporterName +
+                          (reporterHandle.isNotEmpty ? ' (@$reporterHandle)' : ''),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
                 const SizedBox(height: 5),
                 Text(txt(target['text'], txt(target['name'], 'منځپانګه'))),
-                if (txt(item['note']).isNotEmpty) Text('یادونه: ${txt(item['note'])}'),
+                if (txt(item['note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['note'])),
                 Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                 Wrap(spacing: 5, children: [
                   TextButton(onPressed: () => _reportAction(item, 'dismiss'), child: const Text('ردول')),
@@ -5951,8 +5954,8 @@ class _AdminPageState extends State<AdminPage> {
                 Text('@${txt(user['handle'])} • ${verificationCategoryLabel(item['category'])}',
                   textDirection: TextDirection.ltr),
                 if (txt(item['proof_links']).isNotEmpty) Text(txt(item['proof_links'])),
-                if (txt(item['details']).isNotEmpty) Text('تفصیلي وضاحت: ${txt(item['details'])}'),
-                Text('حالت: ${verificationStatusLabel(item['status'])}'),
+                if (txt(item['details']).isNotEmpty) Text(tr('تفصیلي وضاحت: ') + txt(item['details'])),
+                Text(tr('حالت: ') + verificationStatusLabel(item['status'])),
                 if (txt(item['status']) == 'pending')
                   Wrap(children: [
                     TextButton(onPressed: () => _verificationAction(item, 'approve'), child: const Text('منل')),

@@ -97,13 +97,14 @@ class RasanayApi {
     required String handle,
     required String email,
     required String password,
+    required bool termsAccepted,
   }) =>
       send('sendSignupCode', {
         'n': name,
         'h': handle,
         'email': email,
         'pw': password,
-        'terms_accepted': true,
+        'terms_accepted': termsAccepted,
       });
 
   Future<dynamic> signup(String code) => send('signup', {'code': code});
@@ -208,6 +209,23 @@ class RasanayApi {
   Future<List<dynamic>> trends() async =>
       list(await get('trendingTags'));
 
+  Future<List<dynamic>> suggestions() async =>
+      list(await get('suggest'));
+
+  Future<List<dynamic>> followList(String userId, String type) async =>
+      list(await get('followList', {'id': userId, 'type': type}));
+
+  Future<List<dynamic>> stories({String? userId}) async =>
+      list(await get('stories', {'uid': userId}));
+
+  Future<void> createStory(String imageData) async {
+    await send('createStory', {'image': imageData});
+  }
+
+  Future<void> deleteStory(String storyId) async {
+    await send('deleteStory', {'id': storyId});
+  }
+
   Future<List<dynamic>> bookmarks() async =>
       list(await get('bookmarks'));
 
@@ -233,6 +251,18 @@ class RasanayApi {
 
   Future<void> sendMessage(String userId, String text) async {
     await send('send', {'uid': userId, 'text': text});
+  }
+
+  Future<void> deleteMessage(String messageId) async {
+    await send('deleteMessage', {'id': messageId});
+  }
+
+  Future<void> sendEmailCode() async {
+    await send('sendEmailCode');
+  }
+
+  Future<void> verifyEmailCode(String code) async {
+    await send('verifyEmailCode', {'code': code});
   }
 
   Future<Map<String, dynamic>> settings() async =>
@@ -327,12 +357,68 @@ class RasanayApi {
   Future<void> requestVerification(
     String name,
     String category,
-    String links,
-  ) async {
+    String links, {
+    String? idImage,
+  }) async {
     await send('requestVerification', {
       'full_name': name,
       'category': category,
       'proof_links': links,
+      if (idImage != null && idImage.isNotEmpty) 'id_image': idImage,
+    });
+  }
+
+  Future<List<dynamic>> adminReports() async =>
+      list(await get('adminReports'));
+
+  Future<List<dynamic>> adminUsers(String query) async =>
+      list(await get('adminUsers', {'q': query}));
+
+  Future<List<dynamic>> adminVerifications() async =>
+      list(await get('adminVerifications'));
+
+  Future<List<dynamic>> adminAudit() async =>
+      list(await get('adminAudit'));
+
+  Future<void> adminReportAction({
+    required String reportId,
+    required String action,
+    required String reason,
+    int days = 7,
+  }) async {
+    await send('adminReportAction', {
+      'id': reportId,
+      'action': action,
+      'reason': reason,
+      'days': days,
+    });
+  }
+
+  Future<void> adminUserAction({
+    required String userId,
+    required String action,
+    required String reason,
+    int days = 7,
+    String? role,
+  }) async {
+    await send('adminUserAction', {
+      'id': userId,
+      'action': action,
+      'reason': reason,
+      'days': days,
+      if (role != null) 'role': role,
+    });
+  }
+
+  Future<void> adminVerificationAction({
+    required String requestId,
+    required String action,
+    required String reason,
+  }) async {
+    await send('adminVerificationAction', {
+      'id': requestId,
+      'action': action,
+      'reason': reason,
     });
   }
 

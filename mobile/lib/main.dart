@@ -390,146 +390,304 @@ class _AppShellState extends State<AppShell> {
     ));
   }
 
+  DateTime? _lastBack;
+
+  void _openSettings(Map<String, dynamic> user) {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => SettingsPage(
+        api: widget.api,
+        me: user,
+        onLogout: widget.onLogout,
+        onMeChanged: widget.onMeChanged,
+        onSettingsChanged: widget.onSettingsChanged,
+      ),
+    ));
+  }
+
+  void _openBookmarks(Map<String, dynamic> user) {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => BookmarksPage(
+        api: widget.api,
+        me: user,
+        onLogin: widget.onLogin,
+        onProfile: openProfile,
+        onOpenPost: openPost,
+      ),
+    ));
+  }
+
+  void _openFollowRequests() {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => FollowRequestsPage(api: widget.api),
+    ));
+  }
+
+  void _openSessions() {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => SessionsPage(api: widget.api),
+    ));
+  }
+
+  void _openBlocks() {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => BlockListsPage(api: widget.api),
+    ));
+  }
+
+  void _handleBack() {
+    if (index != 0) {
+      setState(() => index = 0);
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastBack != null && now.difference(_lastBack!) < const Duration(milliseconds: 2500)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBack = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(
+        content: Text('د وتلو لپاره بیا د بېرته تګ تڼۍ ووهئ'),
+        duration: Duration(milliseconds: 2300),
+      ));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final user = widget.me;
+    final user = widget.me ?? <String, dynamic>{};
     final pages = <Widget>[
       FeedPage(
         key: feedKey,
         api: widget.api,
-        me: user,
+        me: widget.me,
         onLogin: widget.onLogin,
         onProfile: openProfile,
         onOpenPost: openPost,
       ),
       ExplorePage(
         api: widget.api,
-        me: user,
+        me: widget.me,
         onLogin: widget.onLogin,
         onProfile: openProfile,
         onOpenPost: openPost,
       ),
-      if (user != null)
-        NotificationsPage(
-          api: widget.api,
-          onOpenPost: openPost,
-          onProfile: openProfile,
-        ),
-      if (user != null) ChatsPage(api: widget.api, onProfile: openProfile),
+      NotificationsPage(
+        api: widget.api,
+        onOpenPost: openPost,
+        onProfile: openProfile,
+      ),
+      ChatsPage(api: widget.api, onProfile: openProfile),
     ];
-    final titles = user == null
-        ? const ['کور', 'کشف']
-        : const ['کور', 'کشف', 'خبرتیاوې', 'پیغامونه'];
-    final safeIndex = index.clamp(0, pages.length - 1).toInt();
+    final titles = const ['کور', 'کشف', 'خبرتیاوې', 'پیغامونه'];
+    final safeIndex = index.clamp(0, 3).toInt();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: Image.asset('assets/icon.png', width: 34, height: 34,
-              errorBuilder: (_, __, ___) => Container(
-                color: brand, width: 34, height: 34,
-                alignment: Alignment.center,
-                child: const Text('ر', style: TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22,
-                )),
-              ),
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          centerTitle: true,
+          leading: IconButton(
+            tooltip: 'د حساب مېنو پرانیستل',
+            onPressed: () => Scaffold.of(context).openDrawer(),
+            icon: CircleAvatar(
+              radius: 17,
+              backgroundColor: brand.withOpacity(.16),
+              backgroundImage: txt(user['avatar']).isNotEmpty
+                  ? NetworkImage(widget.api.imageUrl(txt(user['avatar'])))
+                  : null,
+              child: txt(user['avatar']).isEmpty
+                  ? Text(txt(user['n'], 'ر').substring(0, 1),
+                      style: const TextStyle(color: brand, fontWeight: FontWeight.bold))
+                  : null,
             ),
           ),
-          const SizedBox(width: 9),
-          Text(titles[safeIndex], style: const TextStyle(fontWeight: FontWeight.bold)),
-        ]),
-        actions: [
-          if (user == null)
-            TextButton(onPressed: () => widget.onLogin(), child: const Text('ننوتل'))
-          else
-            PopupMenuButton<String>(
-              tooltip: 'د حساب مېنو',
-              icon: CircleAvatar(
-                radius: 17,
-                backgroundImage: txt(user['avatar']).isNotEmpty
-                    ? NetworkImage(widget.api.imageUrl(txt(user['avatar'])))
-                    : null,
-                child: txt(user['avatar']).isEmpty
-                    ? Text(txt(user['n'], 'ر').substring(0, 1))
-                    : null,
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: Image.asset(
+                  'assets/icon.png',
+                  width: 32,
+                  height: 32,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: brand,
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    child: const Text('ر', style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.bold, fontSize: 21,
+                    )),
+                  ),
+                ),
               ),
-              onSelected: (value) {
-                if (value == 'profile') openProfile(txt(user['h']));
-                if (value == 'bookmarks') {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => BookmarksPage(
-                      api: widget.api, me: user,
-                      onLogin: widget.onLogin,
-                      onProfile: openProfile,
-                      onOpenPost: openPost,
-                    ),
-                  ));
-                }
-                if (value == 'settings') {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => SettingsPage(
-                      api: widget.api,
-                      me: user,
-                      onLogout: widget.onLogout,
-                      onMeChanged: widget.onMeChanged,
-                      onSettingsChanged: widget.onSettingsChanged,
-                    ),
-                  ));
-                }
-                if (value == 'logout') widget.onLogout();
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'profile', child: Text('پروفایل')),
-                PopupMenuItem(value: 'bookmarks', child: Text('خوندي شوي')),
-                PopupMenuItem(value: 'settings', child: Text('امستنې')),
-                PopupMenuItem(value: 'logout', child: Text('وتل')),
+              const SizedBox(width: 9),
+              Text(
+                'افغان رسنۍ',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'لټون',
+              onPressed: () => setState(() => index = 1),
+              icon: const Icon(Icons.search_rounded),
+            ),
+            const SizedBox(width: 5),
+          ],
+        ),
+        drawer: Drawer(
+          child: SafeArea(
+            child: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+                  decoration: BoxDecoration(
+                    color: brand.withOpacity(.10),
+                    border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Avatar(api: widget.api, user: user, size: 58),
+                      const SizedBox(height: 11),
+                      Text(txt(user['n'], 'کارن'),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 2),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text('@${txt(user['h'])}',
+                            style: TextStyle(color: Theme.of(context).hintColor)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.person_outline),
+                        title: const Text('پروفایل'),
+                        onTap: () { Navigator.pop(context); openProfile(txt(user['h'])); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.bookmark_border),
+                        title: const Text('خوندي شوي پوسټونه'),
+                        onTap: () { Navigator.pop(context); _openBookmarks(user); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.settings_outlined),
+                        title: const Text('امستنې'),
+                        onTap: () { Navigator.pop(context); _openSettings(user); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.person_add_alt_1_outlined),
+                        title: const Text('د تعقیب غوښتنې'),
+                        onTap: () { Navigator.pop(context); _openFollowRequests(); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.devices_outlined),
+                        title: const Text('فعالې ناستې'),
+                        onTap: () { Navigator.pop(context); _openSessions(); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.block_outlined),
+                        title: const Text('بلاک او خاموش شوي'),
+                        onTap: () { Navigator.pop(context); _openBlocks(); },
+                      ),
+                      if (['admin', 'moderator'].contains(txt(user['role'])))
+                        ListTile(
+                          leading: const Icon(Icons.admin_panel_settings_outlined),
+                          title: const Text('اداري برخه'),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(context, MaterialPageRoute(
+                              builder: (_) => AdminPage(api: widget.api, role: txt(user['role'])),
+                            ));
+                          },
+                        ),
+                      ListTile(
+                        leading: const Icon(Icons.help_outline),
+                        title: const Text('لارښود او د ټولنې اصول'),
+                        onTap: () async {
+                          Navigator.pop(context);
+                          await launchUrl(Uri.parse('https://afghanrasanay.kesug.com/community-rules.html'),
+                            mode: LaunchMode.externalApplication);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.logout, color: Colors.red),
+                  title: const Text('له حسابه وتل', style: TextStyle(color: Colors.red)),
+                  onTap: () async {
+                    Navigator.pop(context);
+                    await widget.onLogout();
+                  },
+                ),
+                const SizedBox(height: 8),
               ],
             ),
-          const SizedBox(width: 6),
-        ],
-      ),
-      body: pages[safeIndex],
-      floatingActionButton: user == null || safeIndex != 0
-          ? null
-          : FloatingActionButton(
-              backgroundColor: brand,
-              foregroundColor: Colors.white,
-              onPressed: openCompose,
-              child: const Icon(Icons.edit_rounded),
+          ),
+        ),
+        body: IndexedStack(index: safeIndex, children: pages),
+        floatingActionButton: safeIndex == 0
+            ? FloatingActionButton(
+                backgroundColor: brand,
+                foregroundColor: Colors.white,
+                onPressed: openCompose,
+                tooltip: 'نوی پوسټ',
+                child: const Icon(Icons.add_rounded, size: 30),
+              )
+            : null,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: safeIndex,
+          onDestinationSelected: (value) => setState(() => index = value),
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'کور',
             ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: safeIndex,
-        onDestinationSelected: (value) => setState(() => index = value),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'کور',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.search),
-            selectedIcon: Icon(Icons.travel_explore),
-            label: 'کشف',
-          ),
-          if (user != null)
+            const NavigationDestination(
+              icon: Icon(Icons.search_rounded),
+              selectedIcon: Icon(Icons.travel_explore_rounded),
+              label: 'کشف',
+            ),
             NavigationDestination(
-              icon: _BadgeIcon(icon: Icons.notifications_none, count: numOf(counts['notifications'])),
-              selectedIcon: _BadgeIcon(icon: Icons.notifications, count: numOf(counts['notifications'])),
+              icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
+                count: numOf(counts['notifications'])),
+              selectedIcon: _BadgeIcon(icon: Icons.notifications_rounded,
+                count: numOf(counts['notifications'])),
               label: 'خبرتیاوې',
             ),
-          if (user != null)
             NavigationDestination(
-              icon: _BadgeIcon(icon: Icons.mail_outline, count: numOf(counts['messages'])),
-              selectedIcon: _BadgeIcon(icon: Icons.mail, count: numOf(counts['messages'])),
+              icon: _BadgeIcon(icon: Icons.mail_outline_rounded,
+                count: numOf(counts['messages'])),
+              selectedIcon: _BadgeIcon(icon: Icons.mail_rounded,
+                count: numOf(counts['messages'])),
               label: 'پیغامونه',
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
-
   @override
   void dispose() {
     badgeTimer?.cancel();
@@ -1294,7 +1452,7 @@ class _PostCardState extends State<PostCard> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    if (yes(user['verified']))
+                    if (yes(user['v']))
                       const Padding(
                         padding: EdgeInsetsDirectional.only(start: 4),
                         child: Icon(Icons.verified, color: verifiedBlue, size: 17),
@@ -1773,7 +1931,7 @@ class _CommentTile extends StatelessWidget {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
             GestureDetector(onTap: () => onProfile(txt(user['h'])), child: Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold))),
-            if (yes(user['verified'])) const Icon(Icons.verified, color: verifiedBlue, size: 15),
+            if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 15),
             Text('  @${txt(user['h'])} · ${relativeTime(comment['t'])}',
               textDirection: TextDirection.ltr,
               style: Theme.of(context).textTheme.bodySmall),
@@ -1892,7 +2050,7 @@ class _ExplorePageState extends State<ExplorePage> {
               leading: _Avatar(api: widget.api, user: item),
               title: Row(children: [
                 Flexible(child: Text(txt(item['n']), overflow: TextOverflow.ellipsis)),
-                if (yes(item['verified'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
+                if (yes(item['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
               ]),
               subtitle: Text('@${txt(item['h'])}', textDirection: TextDirection.ltr),
               onTap: () => widget.onProfile(txt(item['h'])),
@@ -2016,7 +2174,7 @@ class _ProfilePageState extends State<ProfilePage> {
             const SizedBox(height: 10),
             Row(children: [
               Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21)),
-              if (yes(user['verified'])) const Icon(Icons.verified, color: verifiedBlue),
+              if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue),
             ]),
             Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
             if (txt(user['bio']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(txt(user['bio']))),

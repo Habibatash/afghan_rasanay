@@ -830,6 +830,7 @@ class _AuthPageState extends State<AuthPage> {
   final email = TextEditingController();
   final password = TextEditingController();
   final code = TextEditingController();
+  DateTime? birthDate;
 
   bool signupMode = false;
   bool codeSent = false;
@@ -845,6 +846,24 @@ class _AuthPageState extends State<AuthPage> {
     super.initState();
     signupMode = widget.initialSignup;
   }
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final lastAllowed = DateTime(now.year - 16, now.month, now.day);
+    final chosen = await showDatePicker(
+      context: context,
+      initialDate: birthDate ?? DateTime(now.year - 20, now.month, now.day),
+      firstDate: DateTime(1900),
+      lastDate: lastAllowed,
+      helpText: 'د زېږون نېټه وټاکئ',
+      cancelText: 'لغوه',
+      confirmText: 'تایید',
+    );
+    if (chosen != null && mounted) setState(() => birthDate = chosen);
+  }
+
+  String _birthDateValue(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   Future<void> _openLegal(String path) async {
     final url = Uri.parse('https://afghanrasanay.kesug.com/$path');
@@ -885,6 +904,13 @@ class _AuthPageState extends State<AuthPage> {
         return;
       }
       if (signupMode && !codeSent) {
+        final dob = birthDate;
+        if (dob == null) throw const ApiException('د زېږون نېټه ټاکل اړین دي.');
+        final now = DateTime.now();
+        final minimumDate = DateTime(now.year - 16, now.month, now.day);
+        if (dob.isAfter(minimumDate)) {
+          throw const ApiException('د ثبت لپاره باید لږ تر لږه ۱۶ کلن یاست.');
+        }
         if (!termsAccepted) {
           throw const ApiException('د کارولو شرایط او د ټولنې اصول ومنئ.');
         }
@@ -894,6 +920,7 @@ class _AuthPageState extends State<AuthPage> {
           email: email.text.trim(),
           password: password.text,
           termsAccepted: termsAccepted,
+          birthDate: _birthDateValue(birthDate!),
         );
         if (mounted) setState(() {
           codeSent = true;
@@ -1034,6 +1061,22 @@ class _AuthPageState extends State<AuthPage> {
                     const SizedBox(height: 13),
                     _field(email, 'برېښنالیک', ltr: true,
                       keyboard: TextInputType.emailAddress),
+                    const SizedBox(height: 8),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: const Icon(Icons.calendar_month_outlined),
+                        title: const Text('د زېږون نېټه'),
+                        subtitle: Text(
+                          birthDate == null
+                              ? 'حتمي ده؛ عمر باید لږ تر لږه ۱۶ کاله وي.'
+                              : _birthDateValue(birthDate!),
+                          textDirection: TextDirection.ltr,
+                        ),
+                        trailing: const Icon(Icons.edit_calendar_outlined),
+                        onTap: busy ? null : _pickBirthDate,
+                      ),
+                    ),
                     const SizedBox(height: 13),
                     _field(password, 'پټنوم', obscure: true),
                     const SizedBox(height: 12),
@@ -4759,6 +4802,7 @@ class VerificationPage extends StatefulWidget {
 class _VerificationPageState extends State<VerificationPage> {
   final name = TextEditingController();
   final links = TextEditingController();
+  final details = TextEditingController();
   String category = 'journalist';
   String? idImage;
   bool busy = false;
@@ -4800,6 +4844,7 @@ class _VerificationPageState extends State<VerificationPage> {
         name.text.trim(),
         category,
         links.text.trim(),
+        details: details.text.trim(),
         idImage: idImage,
       );
       final updatedStatus = await widget.api.verificationStatus();
@@ -4856,6 +4901,20 @@ class _VerificationPageState extends State<VerificationPage> {
         ),
       ),
       const SizedBox(height: 10),
+      TextField(
+        controller: details,
+        minLines: 5,
+        maxLines: 12,
+        maxLength: 8000,
+        keyboardType: TextInputType.multiline,
+        decoration: const InputDecoration(
+          labelText: 'تفصیلي وضاحت',
+          hintText: 'د خپل هویت، کار او د تایید د اړتیا په اړه اړین معلومات په تفصیل ولیکئ.',
+          alignLabelWithHint: true,
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 10),
       OutlinedButton.icon(
         onPressed: pickIdImage,
         icon: const Icon(Icons.badge_outlined),
@@ -4875,6 +4934,7 @@ class _VerificationPageState extends State<VerificationPage> {
   void dispose() {
     name.dispose();
     links.dispose();
+    details.dispose();
     super.dispose();
   }
 }
@@ -4894,6 +4954,7 @@ class _AdminPageState extends State<AdminPage> {
   String? error;
   final search = TextEditingController();
   List<dynamic> reports = [];
+  List<dynamic> appeals = [];
   List<dynamic> users = [];
   List<dynamic> verifications = [];
   List<dynamic> audit = [];
@@ -4912,6 +4973,8 @@ class _AdminPageState extends State<AdminPage> {
     try {
       if (tab == 'reports') {
         reports = await widget.api.adminReports();
+      } else if (tab == 'appeals') {
+        appeals = await widget.api.adminAppeals();
       } else if (tab == 'users') {
         users = await widget.api.adminUsers(search.text.trim());
       } else if (tab == 'verification') {
@@ -4959,6 +5022,23 @@ class _AdminPageState extends State<AdminPage> {
         reportId: txt(item['id']),
         action: action,
         reason: reason,
+      );
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _appealAction(Map<String, dynamic> item, String action) async {
+    final note = await _reasonDialog(
+      action == 'approve' ? 'بیا غوښتنه منل' : 'بیا غوښتنه ردول',
+    );
+    if (note == null) return;
+    try {
+      await widget.api.adminAppealAction(
+        id: txt(item['id']),
+        action: action,
+        note: note,
       );
       await load();
     } catch (e) {
@@ -5014,6 +5094,7 @@ class _AdminPageState extends State<AdminPage> {
             child: Row(
               children: [
                 _AdminTab(label: 'راپورونه', selected: tab == 'reports', onTap: () { setState(() => tab = 'reports'); load(); }),
+                _AdminTab(label: 'بیا غوښتنې', selected: tab == 'appeals', onTap: () { setState(() => tab = 'appeals'); load(); }),
                 _AdminTab(label: 'کارنان', selected: tab == 'users', onTap: () { setState(() => tab = 'users'); load(); }),
                 _AdminTab(label: 'تایید غوښتنې', selected: tab == 'verification', onTap: () { setState(() => tab = 'verification'); load(); }),
                 if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
@@ -5046,6 +5127,46 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Widget _body() {
+    if (tab == 'appeals') {
+      if (appeals.isEmpty) return const _EmptyPanel('اوس د بیا غوښتنې پرانیستې موضوع نشته.');
+      return ListView.builder(
+        itemCount: appeals.length,
+        itemBuilder: (context, index) {
+          final item = obj(appeals[index]);
+          final user = obj(item['user']);
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${txt(user['name'])} (@${txt(user['handle'])})',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('د حساب حالت: ${txt(item['account_status'])}'),
+                  if (txt(item['moderation_reason']).isNotEmpty)
+                    Text('د بندېدو لامل: ${txt(item['moderation_reason'])}'),
+                  const SizedBox(height: 8),
+                  Text(txt(item['text'])),
+                  Text(relativeTime(item['created']),
+                    style: Theme.of(context).textTheme.bodySmall),
+                  Wrap(children: [
+                    TextButton(
+                      onPressed: () => _appealAction(item, 'reject'),
+                      child: const Text('ردول'),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: () => _appealAction(item, 'approve'),
+                      child: const Text('منل او حساب فعالول'),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
     if (tab == 'reports') {
       if (reports.isEmpty) return const _EmptyPanel('اوس پرانیستی راپور نشته.');
       return ListView.builder(
@@ -5150,7 +5271,8 @@ class _AdminPageState extends State<AdminPage> {
                 Text(txt(item['full_name']), style: const TextStyle(fontWeight: FontWeight.bold)),
                 Text('@${txt(user['handle'])} • ${txt(item['category'])}',
                   textDirection: TextDirection.ltr),
-                Text(txt(item['proof_links'])),
+                if (txt(item['proof_links']).isNotEmpty) Text(txt(item['proof_links'])),
+                if (txt(item['details']).isNotEmpty) Text('تفصیلي وضاحت: ${txt(item['details'])}'),
                 Text('حالت: ${txt(item['status'])}'),
                 if (txt(item['status']) == 'pending')
                   Wrap(children: [

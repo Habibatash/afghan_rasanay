@@ -193,12 +193,6 @@ void main() {
   runApp(const RasanayApp());
 }
 
-class AuthResult {
-  const AuthResult({required this.user, required this.api});
-  final Map<String, dynamic> user;
-  final RasanayApi api;
-}
-
 class RasanayApp extends StatefulWidget {
   const RasanayApp({super.key});
   @override

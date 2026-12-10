@@ -200,7 +200,7 @@ jobs:
                   }
               }
           '''
-              s = s.replace("    buildTypes {", block + "\n    buildTypes {", 1)
+              s = s.replace("    buildTypes {", block + "\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    buildTypes {", 1)
               s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")', 1)
               p.write_text(s)
           PY

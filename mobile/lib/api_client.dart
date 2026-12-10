@@ -554,27 +554,3 @@ class ApiException implements Exception {
   @override
   String toString() => message;
 }
-
-    return <String, dynamic>{};
-  }
-
-  static List<dynamic> list(dynamic value) =>
-      value is List ? value : const [];
-
-  static String str(dynamic value, [String fallback = '']) =>
-      value == null ? fallback : value.toString();
-
-  static int integer(dynamic value) =>
-      value is num ? value.toInt() : int.tryParse('$value') ?? 0;
-
-  static bool boolean(dynamic value) =>
-      value == true || value == 1 || value == '1';
-}
-
-class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode});
-  final String message;
-  final int? statusCode;
-  @override
-  String toString() => message;
-}

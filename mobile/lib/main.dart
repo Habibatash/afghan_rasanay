@@ -32,7 +32,7 @@ String roleLabel(dynamic value) {
     'user': 'عادي کارن',
   };
   final key = txt(value).toLowerCase();
-  return labels[key] ?? 'کارن';
+  return tr(labels[key] ?? 'کارن');
 }
 
 String accountStatusLabel(dynamic value) {
@@ -44,7 +44,7 @@ String accountStatusLabel(dynamic value) {
     'deleted': 'حذف شوی',
   };
   final key = txt(value).toLowerCase();
-  return labels[key] ?? 'ناڅرګند حالت';
+  return tr(labels[key] ?? 'ناڅرګند حالت');
 }
 
 String verificationStatusLabel(dynamic value) {
@@ -55,7 +55,7 @@ String verificationStatusLabel(dynamic value) {
     'revoked': 'لغوه شوی',
   };
   final key = txt(value).toLowerCase();
-  return labels[key] ?? 'ناڅرګند حالت';
+  return tr(labels[key] ?? 'ناڅرګند حالت');
 }
 
 String verificationCategoryLabel(dynamic value) {
@@ -66,7 +66,7 @@ String verificationCategoryLabel(dynamic value) {
     'creator': 'منځپانګه جوړوونکی',
   };
   final key = txt(value).toLowerCase();
-  return labels[key] ?? 'نور';
+  return tr(labels[key] ?? 'نور');
 }
 
 Map<String, dynamic>? extractUser(dynamic value) {
@@ -90,8 +90,8 @@ String fa(String value) {
 
 String shortCount(dynamic value) {
   final n = numOf(value);
-  if (n >= 1000000) return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '٫'))} میلیونه';
-  if (n >= 1000) return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1).replaceAll('.', '٫'))} زره';
+  if (n >= 1000000) return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '٫'))} ${tr('میلیونه')}';
+  if (n >= 1000) return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1).replaceAll('.', '٫'))} ${tr('زره')}';
   return fa('$n');
 }
 
@@ -99,9 +99,9 @@ String relativeTime(dynamic value) {
   final ms = numOf(value);
   if (ms <= 0) return '';
   final delta = DateTime.now().millisecondsSinceEpoch - ms;
-  if (delta < 60000) return 'همدا اوس';
-  if (delta < 3600000) return '${fa('${delta ~/ 60000}')} دقیقې';
-  if (delta < 86400000) return '${fa('${delta ~/ 3600000}')} ساعته';
+  if (delta < 60000) return tr('همدا اوس');
+  if (delta < 3600000) return '${fa('${delta ~/ 60000}')} ${tr('دقیقې')}';
+  if (delta < 86400000) return '${fa('${delta ~/ 3600000}')} ${tr('ساعته')}';
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
   return formatCalendarDate(d);
 }
@@ -512,7 +512,7 @@ class _AppealPageState extends State<AppealPage> {
         actions: [
           IconButton(tooltip: 'حالت تازه کول', onPressed: load, icon: const Icon(Icons.refresh)),
           IconButton(
-            tooltip: 'له حسابه وتل',
+            tooltip: tr('له حسابه وتل'),
             onPressed: () async {
               await widget.api.logout();
               widget.onExit();
@@ -555,8 +555,8 @@ class _AppealPageState extends State<AppealPage> {
                   maxLines: 10,
                   maxLength: 3000,
                   decoration: const InputDecoration(
-                    labelText: 'د بیا غوښتنې وضاحت',
-                    hintText: 'د پرېکړې په اړه خپل وضاحت او اړوند معلومات ولیکئ (لږ تر لږه ۲۰ توري).',
+                    labelText: tr('د بیا غوښتنې وضاحت'),
+                    hintText: tr('د پرېکړې په اړه خپل وضاحت او اړوند معلومات ولیکئ (لږ تر لږه ۲۰ توري).'),
                     border: OutlineInputBorder(),
                     alignLabelWithHint: true,
                   ),
@@ -850,7 +850,7 @@ class _AppShellState extends State<AppShell> {
           centerTitle: true,
           leading: Builder(
             builder: (drawerContext) => IconButton(
-              tooltip: 'د حساب مېنو پرانیستل',
+              tooltip: tr('د حساب مېنو پرانیستل'),
               onPressed: () => Scaffold.of(drawerContext).openDrawer(),
               icon: CircleAvatar(
                 radius: 17,
@@ -896,7 +896,7 @@ class _AppShellState extends State<AppShell> {
           ),
           actions: [
             IconButton(
-              tooltip: 'لټون',
+              tooltip: tr('لټون'),
               onPressed: () => setState(() => index = 1),
               icon: const Icon(Icons.search_rounded),
             ),
@@ -922,7 +922,7 @@ class _AppShellState extends State<AppShell> {
                           _Avatar(api: widget.api, user: user, size: 58),
                           const Spacer(),
                           IconButton(
-                            tooltip: 'د حسابونو ترمنځ اوښتل',
+                            tooltip: tr('د حسابونو ترمنځ اوښتل'),
                             icon: const Icon(Icons.switch_account_outlined),
                             onPressed: () => AccountSwitcherSheet.show(
                               context,
@@ -1037,7 +1037,7 @@ class _AppShellState extends State<AppShell> {
                 backgroundColor: brand,
                 foregroundColor: Colors.white,
                 onPressed: openCompose,
-                tooltip: 'نوی پوسټ',
+                tooltip: tr('نوی پوسټ'),
                 child: const Icon(Icons.add_rounded, size: 30),
               )
             : null,
@@ -2141,7 +2141,7 @@ class _PostCardState extends State<PostCard> {
               ),
             ),
             PopupMenuButton<String>(
-              tooltip: 'نور انتخابونه',
+              tooltip: tr('نور انتخابونه'),
               onSelected: menuAction,
               itemBuilder: (_) => [
                 if (mine) ...[
@@ -2183,12 +2183,12 @@ class _PostCardState extends State<PostCard> {
             _PostAction(icon: Icons.visibility_outlined, value: post['views'], onTap: widget.onOpen),
             const Spacer(),
             IconButton(
-              tooltip: 'خوندي کول',
+              tooltip: tr('خوندي کول'),
               onPressed: () => react('bm'),
               icon: Icon(yes(post['bm']) ? Icons.bookmark : Icons.bookmark_border),
             ),
             IconButton(
-              tooltip: 'شریکول',
+              tooltip: tr('شریکول'),
               onPressed: sharePost,
               icon: const Icon(Icons.share_outlined),
             ),
@@ -2658,7 +2658,7 @@ class _ComposePageState extends State<ComposePage> {
             maxLines: 10,
             onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
-              hintText: 'څه خبره لرئ؟',
+              hintText: tr('څه خبره لرئ؟'),
               border: InputBorder.none,
               counterText: '',
             ),
@@ -2732,7 +2732,7 @@ class _ComposePageState extends State<ComposePage> {
             Text('${fa('${images.length}')}/۴',
               style: Theme.of(context).textTheme.bodySmall),
             IconButton(
-              tooltip: 'انځورونه زیاتول',
+              tooltip: tr('انځورونه زیاتول'),
               onPressed: images.length >= 4 || busy ? null : pickImages,
               icon: const Icon(Icons.add_photo_alternate_outlined),
             ),
@@ -2895,7 +2895,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
         actions: [
           if (post != null)
             IconButton(
-              tooltip: 'د پوسټ لینک شریکول',
+              tooltip: tr('د پوسټ لینک شریکول'),
               onPressed: () => Share.share('https://afghanrasanay.kesug.com/?p=${txt(post!['id'])}#post-${txt(post!['id'])}'),
               icon: const Icon(Icons.share_outlined),
             ),
@@ -2960,7 +2960,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                       Expanded(child: Text('د @${replyParentHandle ?? ''} تبصرې ته ځواب',
                         style: Theme.of(context).textTheme.bodySmall)),
                       IconButton(
-                        tooltip: 'ځواب لغوه کول',
+                        tooltip: tr('ځواب لغوه کول'),
                         onPressed: () => setState(() {
                           replyParentId = null;
                           replyParentHandle = null;
@@ -2973,14 +2973,14 @@ class _PostDetailPageState extends State<PostDetailPage> {
                       controller: reply,
                       maxLength: 280,
                       decoration: const InputDecoration(
-                        hintText: 'خپله تبصره ولیکئ',
+                        hintText: tr('خپله تبصره ولیکئ'),
                         border: OutlineInputBorder(),
                         counterText: '',
                       ),
                     )),
                     const SizedBox(width: 7),
                     IconButton.filled(
-                      tooltip: 'تبصره لېږل',
+                      tooltip: tr('تبصره لېږل'),
                       onPressed: sending ? null : sendReply,
                       icon: const Icon(Icons.send),
                     ),
@@ -3167,7 +3167,7 @@ class _ExplorePageState extends State<ExplorePage> {
         onChanged: changed,
         onSubmitted: (_) => runSearch(),
         decoration: InputDecoration(
-          hintText: 'خلک، پوسټونه او هشتګونه ولټوئ',
+          hintText: tr('خلک، پوسټونه او هشتګونه ولټوئ'),
           prefixIcon: const Icon(Icons.search),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(26)),
         ),
@@ -3441,7 +3441,7 @@ class _ProfilePageState extends State<ProfilePage> {
         title: VerifiedName(name: txt(user['n']), verified: yes(user['v'])),
         actions: [
           PopupMenuButton<String>(
-            tooltip: 'د پروفایل نور انتخابونه',
+            tooltip: tr('د پروفایل نور انتخابونه'),
             onSelected: (action) => profileMenu(action, user, own),
             itemBuilder: (_) => own
                 ? const [
@@ -3984,7 +3984,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 },
               )),
               IconButton(
-                tooltip: 'ټولې لوستل شوې نښه کول',
+                tooltip: tr('ټولې لوستل شوې نښه کول'),
                 onPressed: markAllRead,
                 icon: const Icon(Icons.done_all_rounded),
               ),
@@ -4337,7 +4337,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ]),
       actions: [
         PopupMenuButton<String>(
-          tooltip: 'د خبرو اترو نور انتخابونه',
+          tooltip: tr('د خبرو اترو نور انتخابونه'),
           onSelected: _chatAction,
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'mute', child: Text('خاموشول')),
@@ -4411,14 +4411,14 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
               controller: text,
               maxLength: 1000,
               decoration: const InputDecoration(
-                hintText: 'پیغام ولیکئ',
+                hintText: tr('پیغام ولیکئ'),
                 border: OutlineInputBorder(),
                 counterText: '',
               ),
             )),
             const SizedBox(width: 6),
             IconButton.filled(
-              tooltip: 'پیغام لېږل',
+              tooltip: tr('پیغام لېږل'),
               onPressed: sending ? null : sendMessage,
               icon: const Icon(Icons.send),
             ),
@@ -4644,7 +4644,7 @@ class _SettingsPageState extends State<SettingsPage> {
             controller: search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: 'په امستنو کې لټون',
+              hintText: tr('په امستنو کې لټون'),
               prefixIcon: const Icon(Icons.search),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)),
             ),
@@ -4753,6 +4753,22 @@ class _SettingsPageState extends State<SettingsPage> {
                 settings['notifications'] = notifications;
               }),
             )),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: const Text('د خبرتیا اجازه ورکړئ'),
+              subtitle: const Text('د اپ له تړلو وروسته د نوو پیغامونو او یادونو خبرتیاوې.'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () async {
+                final granted = await PushNotifications.requestLocalPermission();
+                if (mounted) {
+                  showAppSnackBar(
+                    context,
+                    granted ? 'خبرتیاوې فعالې شوې.' : 'خبرتیاوې فعالې نه شوې.',
+                  );
+                }
+              },
+            ),
             const Divider(height: 30),
           ],
           if (visible('حساب معلومات نوم کارن نوم برېښنالیک پټنوم حذف')) ...[
@@ -4966,7 +4982,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                 : switching == handle
                   ? const SizedBox(width: 22,height: 22,child: CircularProgressIndicator(strokeWidth: 2))
                   : IconButton(
-                      tooltip: 'دې حساب ته اوښتل',
+                      tooltip: tr('دې حساب ته اوښتل'),
                       icon: const Icon(Icons.switch_account),
                       onPressed: () async {
                         setState(() => switching = handle);
@@ -5081,7 +5097,7 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
             textDirection: TextDirection.ltr,
             maxLength: 6,
             decoration: const InputDecoration(
-              labelText: '۶ عددي کوډ',
+              labelText: tr('۶ عددي کوډ'),
               border: OutlineInputBorder(),
             ),
           ),
@@ -5289,12 +5305,12 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
                 subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
                 trailing: Wrap(children: [
                   IconButton(
-                    tooltip: 'منل',
+                    tooltip: tr('منل'),
                     onPressed: () async { await widget.api.reviewFollow(txt(user['id']), true); await load(); },
                     icon: const Icon(Icons.check, color: brand),
                   ),
                   IconButton(
-                    tooltip: 'ردول',
+                    tooltip: tr('ردول'),
                     onPressed: () async { await widget.api.reviewFollow(txt(user['id']), false); await load(); },
                     icon: const Icon(Icons.close, color: Colors.red),
                   ),
@@ -5349,7 +5365,7 @@ class _SessionsPageState extends State<SessionsPage> {
       title: const Text('فعالې ناستې'),
       actions: [
         IconButton(
-          tooltip: 'له ټولو وسایلو وتل',
+          tooltip: tr('له ټولو وسایلو وتل'),
           onPressed: logoutAll,
           icon: const Icon(Icons.logout),
         ),
@@ -5367,7 +5383,7 @@ class _SessionsPageState extends State<SessionsPage> {
               trailing: yes(session['current'])
                   ? const Chip(label: Text('دا وسیله'))
                   : IconButton(
-                      tooltip: 'ناسته بنده کړه',
+                      tooltip: tr('ناسته بنده کړه'),
                       onPressed: () async { await widget.api.revokeSession(txt(session['id'])); await load(); },
                       icon: const Icon(Icons.logout),
                     ),
@@ -5534,8 +5550,8 @@ class _VerificationPageState extends State<VerificationPage> {
         maxLines: 10,
         keyboardType: TextInputType.multiline,
         decoration: const InputDecoration(
-          labelText: 'د ثبوت لینکونه او تفصیلي وضاحت (هر یو په جلا کرښه)',
-          hintText: 'د تایید لپاره اړوند معلومات په تفصیل ولیکئ.',
+          labelText: tr('د ثبوت لینکونه او تفصیلي وضاحت (هر یو په جلا کرښه)'),
+          hintText: tr('د تایید لپاره اړوند معلومات په تفصیل ولیکئ.'),
           alignLabelWithHint: true,
           border: OutlineInputBorder(),
         ),
@@ -5548,8 +5564,8 @@ class _VerificationPageState extends State<VerificationPage> {
         maxLength: 8000,
         keyboardType: TextInputType.multiline,
         decoration: const InputDecoration(
-          labelText: 'تفصیلي وضاحت',
-          hintText: 'د خپل هویت، کار او د تایید د اړتیا په اړه اړین معلومات په تفصیل ولیکئ.',
+          labelText: tr('تفصیلي وضاحت'),
+          hintText: tr('د خپل هویت، کار او د تایید د اړتیا په اړه اړین معلومات په تفصیل ولیکئ.'),
           alignLabelWithHint: true,
           border: OutlineInputBorder(),
         ),
@@ -5640,7 +5656,7 @@ class _AdminPageState extends State<AdminPage> {
           maxLines: 4,
           maxLength: 500,
           decoration: const InputDecoration(
-            labelText: 'د اقدام لامل یا یادونه',
+            labelText: tr('د اقدام لامل یا یادونه'),
             border: OutlineInputBorder(),
           ),
         ),
@@ -5748,7 +5764,7 @@ class _AdminPageState extends State<AdminPage> {
                 controller: search,
                 onSubmitted: (_) => load(),
                 decoration: InputDecoration(
-                  hintText: 'د نوم یا کارن نوم له مخې لټون',
+                  hintText: tr('د نوم یا کارن نوم له مخې لټون'),
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: IconButton(onPressed: load, icon: const Icon(Icons.arrow_forward)),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),

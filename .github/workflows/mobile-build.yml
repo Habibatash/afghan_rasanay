@@ -121,6 +121,15 @@ jobs:
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
           flutter test --no-pub
 
+      - name: د تحلیل د خطا کرښې چاپول
+        if: failure()
+        working-directory: mobile-build
+        run: |
+          echo "د Dart د ۳۱۵۱ کرښې شاوخوا کوډ:"
+          nl -ba lib/main.dart | sed -n '3155,3185p'
+          echo "د Future<void> د تابعو سرلیکونه:"
+          grep -n "Future<void>" lib/main.dart | tail -30
+
       - name: د Android ازمایښتي APK جوړول
         working-directory: mobile-build
         run: flutter build apk --debug --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php

@@ -28,8 +28,8 @@ String fa(String value) {
 
 String shortCount(dynamic value) {
   final n = numOf(value);
-  if (n >= 1000000) return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1))} میلیونه';
-  if (n >= 1000) return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1))} زره';
+  if (n >= 1000000) return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '٫'))} میلیونه';
+  if (n >= 1000) return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1).replaceAll('.', '٫'))} زره';
   return fa('$n');
 }
 
@@ -49,27 +49,32 @@ Future<String> compressImage(XFile file) async {
   final decoded = img.decodeImage(bytes);
   if (decoded == null) throw const ApiException('انځور د لوستلو وړ نه دی.');
   img.Image image = decoded;
-  if (image.width > 1600 || image.height > 1600) {
+  if (image.width > 1440 || image.height > 1440) {
     image = img.copyResize(
       image,
-      width: image.width >= image.height ? 1600 : null,
-      height: image.height > image.width ? 1600 : null,
+      width: image.width >= image.height ? 1440 : null,
+      height: image.height > image.width ? 1440 : null,
+      interpolation: img.Interpolation.average,
     );
   }
+
   var quality = 82;
   var out = img.encodeJpg(image, quality: quality);
-  while (out.length > 420000 && quality > 42) {
-    quality -= 8;
+  while (out.length > 300000 && quality > 38) {
+    quality -= 7;
     out = img.encodeJpg(image, quality: quality);
   }
-  while (out.length > 700000 && image.width > 600 && image.height > 600) {
-    image = img.copyResize(image,
-        width: (image.width * .85).round(),
-        height: (image.height * .85).round());
-    out = img.encodeJpg(image, quality: 55);
+  while (out.length > 300000 && image.width > 480 && image.height > 480) {
+    image = img.copyResize(
+      image,
+      width: (image.width * .82).round(),
+      height: (image.height * .82).round(),
+      interpolation: img.Interpolation.average,
+    );
+    out = img.encodeJpg(image, quality: 48);
   }
-  if (out.length > 900000) {
-    throw const ApiException('انځور ډېر لوی دی؛ بل کوچنی انځور وټاکئ.');
+  if (out.length > 360000) {
+    throw const ApiException('انځور لا هم ډېر لوی دی؛ کوچنی انځور وټاکئ.');
   }
   return 'data:image/jpeg;base64,${base64Encode(out)}';
 }
@@ -189,6 +194,7 @@ class _RasanayAppState extends State<RasanayApp> {
         elevation: 0,
       ),
       dividerColor: const Color(0xFFEFF3F4),
+      cardColor: const Color(0xFFF7F9F9),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(),
     );
     final dark = ThemeData(
@@ -204,6 +210,7 @@ class _RasanayAppState extends State<RasanayApp> {
         elevation: 0,
       ),
       dividerColor: const Color(0xFF2F3336),
+      cardColor: const Color(0xFF16181C),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(
         ThemeData.dark().textTheme,
       ),

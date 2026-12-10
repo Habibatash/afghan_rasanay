@@ -650,11 +650,21 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     refreshBadges();
+    PushNotifications.openedMessage.addListener(_handlePushOpened);
+    _handlePushOpened();
     badgeTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         refreshBadges();
       }
     });
+  }
+
+  void _handlePushOpened() {
+    final message = PushNotifications.openedMessage.value;
+    if (message == null || !mounted) return;
+    final type = txt(message.data['type']);
+    setState(() => index = type == 'message' ? 3 : 2);
+    PushNotifications.consumeOpenedMessage();
   }
 
   Future<void> refreshBadges() async {
@@ -1026,6 +1036,7 @@ class _AppShellState extends State<AppShell> {
   }
   @override
   void dispose() {
+    PushNotifications.openedMessage.removeListener(_handlePushOpened);
     badgeTimer?.cancel();
     super.dispose();
   }
@@ -4725,7 +4736,10 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
           ListTile(
             leading: const Icon(Icons.person_add_alt_1),
             title: const Text('بل حساب ورزیات کړئ'),
-            onTap: () => widget.onAdd(signup: false),
+            onTap: () async {
+              await widget.onAdd(signup: false);
+              await load();
+            },
           ),
           const Padding(
             padding: EdgeInsets.all(16),

@@ -5568,7 +5568,7 @@ class _AdminPageState extends State<AdminPage> {
                 children: [
                   Text('${txt(user['name'])} (@${txt(user['handle'])})',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                  Text('د حساب حالت: ${txt(item['account_status'])}'),
+                  Text('د حساب حالت: ${accountStatusLabel(item['account_status'])}'),
                   if (txt(item['moderation_reason']).isNotEmpty)
                     Text('د بندېدو لامل: ${txt(item['moderation_reason'])}'),
                   const SizedBox(height: 8),

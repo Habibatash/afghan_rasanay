@@ -116,10 +116,12 @@ keytool -list -v -storetype PKCS12 -keystore ~/storage/downloads/afghan-rasanay-
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` | د `afghan-rasanay-upload-keystore-base64.txt` ټول یو-کرښیز متن |
 | `ANDROID_KEYSTORE_PASSWORD` | د PKCS#12 فایل پټنوم |
-| `ANDROID_KEY_ALIAS` | له `keytool` څخه Alias name |
-| `ANDROID_KEY_PASSWORD` | د Alias شخصي کیلي پټنوم |
+| `ANDROID_KEY_ALIAS` | اختیاري؛ Workflow یې پخپله لټوي |
+| `ANDROID_KEY_PASSWORD` | اختیاري؛ که د کیلي پټنوم له Store پټنومه جلا وي |
 
-د PKCS#12 په ډېرو عادي keytool فایلونو کې د keystore او key پټنوم یو شان وي؛ خو یوازې هغه وخت یې یو شان ولیکئ چې د جوړولو پر مهال همداسې ټاکل شوي وي.
+د Play لاسلیک لپاره یوازې لومړي دوه Secretونه حتمي دي. Workflow د `keytool` له لارې Alias او د `PrivateKeyEntry` شتون پخپله ګوري. که د کیلي پټنوم له PKCS#12 فایل پټنومه جلا وي، درېیم اړین اختیاري Secret `ANDROID_KEY_PASSWORD` هم ثبت کړئ؛ که Alias اتومات پیدا نه شو، `ANDROID_KEY_ALIAS` هم ثبت کړئ.
+
+په ډېرو عادي PKCS#12 فایلونو کې د keystore او شخصي کیلي پټنوم یو شان وي؛ Workflow همدا ډیفالټ کاروي.
 
 **مهم:** د `.p12` فایل، Base64 متن، پټنومونه او Secretونه هېڅکله په GitHub Repository کې د عادي فایل په توګه مه Commit کوئ. یوازې د Actions Secrets برخه وکاروئ. د کیلي دوه خوندي Backupونه په جلا ځایونو کې وساتئ.
 

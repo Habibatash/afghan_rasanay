@@ -554,7 +554,7 @@ class _AppealPageState extends State<AppealPage> {
                   minLines: 5,
                   maxLines: 10,
                   maxLength: 3000,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: tr('د بیا غوښتنې وضاحت'),
                     hintText: tr('د پرېکړې په اړه خپل وضاحت او اړوند معلومات ولیکئ (لږ تر لږه ۲۰ توري).'),
                     border: OutlineInputBorder(),
@@ -710,6 +710,7 @@ class _AppShellState extends State<AppShell> {
       MaterialPageRoute(builder: (_) => ComposePage(api: widget.api, user: widget.me!)),
     );
     if (done == true && mounted) {
+      showAppSnackBar(context, 'پوسټ خپور شو.');
       setState(() => index = 0);
       await feedKey.currentState?.reload();
     }
@@ -2392,7 +2393,7 @@ class _PostCardState extends State<PostCard> {
             items: reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
             onChanged: (v) => update(() => reason = v ?? 'spam'),
           ),
-          TextField(controller: note, maxLength: 500, maxLines: 3, decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+          TextField(controller: note, maxLength: 500, maxLines: 3, decoration: InputDecoration(labelText: 'یادونه (اختیاري)')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -2672,7 +2673,7 @@ class _ComposePageState extends State<ComposePage> {
             minLines: 5,
             maxLines: 10,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: tr('څه خبره لرئ؟'),
               border: InputBorder.none,
               counterText: '',
@@ -2879,7 +2880,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
             onChanged: (v) => update(() => reason = v ?? 'other'),
           ),
           TextField(controller: note, maxLength: 500, maxLines: 3,
-            decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+            decoration: InputDecoration(labelText: 'یادونه (اختیاري)')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -2987,7 +2988,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                     Expanded(child: TextField(
                       controller: reply,
                       maxLength: 280,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: tr('خپله تبصره ولیکئ'),
                         border: OutlineInputBorder(),
                         counterText: '',
@@ -3345,6 +3346,7 @@ class _ProfilePageState extends State<ProfilePage> {
         );
       } else if (action == 'share') {
         await Share.share(link, subject: 'افغان رسنۍ — پروفایل');
+        if (mounted) showAppSnackBar(context, 'پروفایل لینک شریک شو.');
       } else if (action == 'about') {
         await Navigator.push(context, MaterialPageRoute(
           builder: (_) => AboutAccountPage(user: user, calendar: AppCalendar.current),
@@ -3358,8 +3360,10 @@ class _ProfilePageState extends State<ProfilePage> {
         if (widget.me == null) { await widget.onLogin(); return; }
         if (action == 'follow') {
           await follow();
+          if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه ولېږل شوه.');
         } else if (action == 'mute') {
           await widget.api.relation('muteUser', id);
+          if (mounted) showAppSnackBar(context, 'حساب خاموش شو.');
         } else if (action == 'block') {
           final ok = await showDialog<bool>(
             context: context,
@@ -3374,6 +3378,7 @@ class _ProfilePageState extends State<ProfilePage> {
           );
           if (ok == true) {
             await widget.api.relation('blockUser', id);
+            if (mounted) showAppSnackBar(context, 'حساب بلاک شو.');
             if (mounted) Navigator.pop(context);
             return;
           }
@@ -3381,9 +3386,7 @@ class _ProfilePageState extends State<ProfilePage> {
           await _reportAccount(id);
         }
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('غوښتنه ثبت شوه.')),
-      );
+
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -3412,7 +3415,7 @@ class _ProfilePageState extends State<ProfilePage> {
             onChanged: (v) => update(() => reason = v ?? 'spam'),
           ),
           TextField(controller: note, maxLength: 500, maxLines: 3,
-            decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+            decoration: InputDecoration(labelText: 'یادونه (اختیاري)')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -3828,10 +3831,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
       TextButton(onPressed: busy ? null : save, child: const Text('خوندي کول')),
     ]),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      TextField(controller: name, decoration: const InputDecoration(labelText: 'نوم')),
-      TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: const InputDecoration(labelText: 'لنډه پېژندنه')),
-      TextField(controller: website, decoration: const InputDecoration(labelText: 'وېبپاڼه')),
-      TextField(controller: location, decoration: const InputDecoration(labelText: 'ځای')),
+      TextField(controller: name, decoration: InputDecoration(labelText: 'نوم')),
+      TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: InputDecoration(labelText: 'لنډه پېژندنه')),
+      TextField(controller: website, decoration: InputDecoration(labelText: 'وېبپاڼه')),
+      TextField(controller: location, decoration: InputDecoration(labelText: 'ځای')),
       Card(
         child: ListTile(
           leading: const Icon(Icons.cake_outlined),
@@ -4253,7 +4256,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             onChanged: (v) => update(() => reason = v ?? 'other'),
           ),
           TextField(controller: note, maxLines: 3, maxLength: 500,
-            decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+            decoration: InputDecoration(labelText: 'یادونه (اختیاري)')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -4428,7 +4431,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             Expanded(child: TextField(
               controller: text,
               maxLength: 1000,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: tr('پیغام ولیکئ'),
                 border: OutlineInputBorder(),
                 counterText: '',
@@ -4672,7 +4675,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const _SettingsHeading('بڼه او ژبه'),
             DropdownButtonFormField<String>(
               value: txt(settings['language'], 'ps'),
-              decoration: const InputDecoration(labelText: 'د اپ ژبه'),
+              decoration: InputDecoration(labelText: 'د اپ ژبه'),
               items: const [
                 DropdownMenuItem(value: 'ps', child: Text('پښتو')),
                 DropdownMenuItem(value: 'fa', child: Text('دري')),
@@ -4687,7 +4690,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               value: txt(settings['calendar'], 'gregorian'),
-              decoration: const InputDecoration(labelText: 'کلیزه'),
+              decoration: InputDecoration(labelText: 'کلیزه'),
               items: const [
                 DropdownMenuItem(value: 'shamsi', child: Text('شمسي هجري')),
                 DropdownMenuItem(value: 'gregorian', child: Text('میلادي')),
@@ -4708,7 +4711,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 DropdownMenuItem(value: 'dark', child: Text('تیاره')),
               ],
               onChanged: (v) => setValue('theme', v ?? 'auto'),
-              decoration: const InputDecoration(labelText: 'د اپ بڼه'),
+              decoration: InputDecoration(labelText: 'د اپ بڼه'),
             ),
             const Divider(height: 30),
           ],
@@ -4735,7 +4738,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 DropdownMenuItem(value: 'nobody', child: Text('هیڅوک')),
               ],
               onChanged: (v) => setValue('message_privacy', v ?? 'everyone'),
-              decoration: const InputDecoration(labelText: 'څوک پیغام رالېږلی شي؟'),
+              decoration: InputDecoration(labelText: 'څوک پیغام رالېږلی شي؟'),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -4931,7 +4934,7 @@ class _SettingsPageState extends State<SettingsPage> {
         content: TextField(
           controller: password,
           obscureText: true,
-          decoration: const InputDecoration(labelText: 'اوسنی پټنوم'),
+          decoration: InputDecoration(labelText: 'اوسنی پټنوم'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -5114,7 +5117,7 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
             keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
             maxLength: 6,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: tr('۶ عددي کوډ'),
               border: OutlineInputBorder(),
             ),
@@ -5219,10 +5222,10 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         ),
       ),
       const SizedBox(height: 12),
-      TextField(controller: name, decoration: const InputDecoration(labelText: 'بشپړ نوم')),
-      TextField(controller: handle, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'کارن نوم')),
+      TextField(controller: name, decoration: InputDecoration(labelText: 'بشپړ نوم')),
+      TextField(controller: handle, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: 'کارن نوم')),
       TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
-        decoration: const InputDecoration(labelText: 'نوی برېښنالیک', helperText: 'اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.')),
+        decoration: InputDecoration(labelText: 'نوی برېښنالیک', helperText: 'اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.')),
       SwitchListTile(value: clearEmail, onChanged: (v) => setState(() => clearEmail = v), title: const Text('برېښنالیک له حسابه لرې کول')),
       const Text('کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ. د نوي برېښنالیک تایید به اړین وي.'),
       const SizedBox(height: 14),
@@ -5266,8 +5269,8 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('پټنوم بدلول')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      TextField(controller: current, obscureText: true, decoration: const InputDecoration(labelText: 'اوسنی پټنوم')),
-      TextField(controller: next, obscureText: true, decoration: const InputDecoration(labelText: 'نوی پټنوم')),
+      TextField(controller: current, obscureText: true, decoration: InputDecoration(labelText: 'اوسنی پټنوم')),
+      TextField(controller: next, obscureText: true, decoration: InputDecoration(labelText: 'نوی پټنوم')),
       FilledButton(
         onPressed: busy ? null : () async {
           setState(() => busy = true);
@@ -5549,7 +5552,7 @@ class _VerificationPageState extends State<VerificationPage> {
             ],
           ),
         ),
-      TextField(controller: name, decoration: const InputDecoration(labelText: 'بشپړ قانوني نوم')),
+      TextField(controller: name, decoration: InputDecoration(labelText: 'بشپړ قانوني نوم')),
       const SizedBox(height: 10),
       DropdownButtonFormField<String>(
         value: category,
@@ -5567,7 +5570,7 @@ class _VerificationPageState extends State<VerificationPage> {
         minLines: 4,
         maxLines: 10,
         keyboardType: TextInputType.multiline,
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           labelText: tr('د ثبوت لینکونه او تفصیلي وضاحت (هر یو په جلا کرښه)'),
           hintText: tr('د تایید لپاره اړوند معلومات په تفصیل ولیکئ.'),
           alignLabelWithHint: true,
@@ -5581,7 +5584,7 @@ class _VerificationPageState extends State<VerificationPage> {
         maxLines: 12,
         maxLength: 8000,
         keyboardType: TextInputType.multiline,
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           labelText: tr('تفصیلي وضاحت'),
           hintText: tr('د خپل هویت، کار او د تایید د اړتیا په اړه اړین معلومات په تفصیل ولیکئ.'),
           alignLabelWithHint: true,
@@ -5673,7 +5676,7 @@ class _AdminPageState extends State<AdminPage> {
           minLines: 2,
           maxLines: 4,
           maxLength: 500,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: tr('د اقدام لامل یا یادونه'),
             border: OutlineInputBorder(),
           ),

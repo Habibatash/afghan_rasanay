@@ -5283,7 +5283,22 @@ class _VerificationPageState extends State<VerificationPage> {
             color: brand.withOpacity(.10),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Text('د غوښتنې حالت: ${verificationStatusLabel(obj(status)['status'])}'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('د غوښتنې حالت: ${verificationStatusLabel(obj(status)['status'])}'),
+              if (txt(obj(status)['full_name']).isNotEmpty)
+                Text('قانوني نوم: ${txt(obj(status)['full_name'])}'),
+              if (txt(obj(status)['category']).isNotEmpty)
+                Text('ډول: ${verificationCategoryLabel(obj(status)['category'])}'),
+              if (txt(obj(status)['proof_links']).isNotEmpty)
+                Text('د ثبوت لینکونه: ${txt(obj(status)['proof_links'])}'),
+              if (txt(obj(status)['details']).isNotEmpty)
+                Text('تفصیلي وضاحت: ${txt(obj(status)['details'])}'),
+              if (txt(obj(status)['staff_note']).isNotEmpty)
+                Text('د ادارې یادونه: ${txt(obj(status)['staff_note'])}'),
+            ],
+          ),
         ),
       TextField(controller: name, decoration: const InputDecoration(labelText: 'بشپړ قانوني نوم')),
       const SizedBox(height: 10),

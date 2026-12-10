@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:afghan_rasanay_app/api_client.dart';
 import 'package:afghan_rasanay_app/main.dart';
@@ -15,7 +17,7 @@ void main() {
   test('shared PHP hosting JSON text and raw CSRF tokens are decoded', () {
     const token = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
     expect(RasanayApi.decodeResponse('{"token":"$token"}'), {'token': token});
-    expect(RasanayApi.decodeResponse('"{"token":"$token"}"'), {'token': token});
+    expect(RasanayApi.decodeResponse(jsonEncode(jsonEncode({'token': token}))), {'token': token});
     expect(RasanayApi.decodeResponse(token), {'token': token});
     expect(RasanayApi.decodeResponse('{"error":"ناسم پټنوم"}'),
         {'error': 'ناسم پټنوم'});

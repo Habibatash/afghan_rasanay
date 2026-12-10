@@ -2067,8 +2067,11 @@ class _PostDetailPageState extends State<PostDetailPage> {
   final reply = TextEditingController();
   Map<String, dynamic>? post;
   List<Map<String, dynamic>> comments = [];
-  bool loading = true, sending = false;
+  bool loading = true, sending = false, loadingMore = false, more = false;
   String? error;
+  String? cursor;
+  String? replyParentId;
+  String? replyParentHandle;
 
   @override
   void initState() { super.initState(); load(); }
@@ -2076,10 +2079,13 @@ class _PostDetailPageState extends State<PostDetailPage> {
   Future<void> load() async {
     try {
       final data = await widget.api.postDetail(widget.postId);
+      final page = await widget.api.comments(widget.postId);
       if (!mounted) return;
       setState(() {
         post = obj(data['post']);
-        comments = RasanayApi.list(data['replies']).map(obj).toList();
+        comments = RasanayApi.list(page['items']).map(obj).toList();
+        cursor = page['next_cursor']?.toString();
+        more = yes(page['has_more']);
         loading = false;
         error = null;
       });
@@ -2088,13 +2094,38 @@ class _PostDetailPageState extends State<PostDetailPage> {
     }
   }
 
+  Future<void> loadMoreComments() async {
+    if (!more || loadingMore || cursor == null) return;
+    setState(() => loadingMore = true);
+    try {
+      final page = await widget.api.comments(widget.postId, cursor: cursor);
+      if (mounted) setState(() {
+        comments.addAll(RasanayApi.list(page['items']).map(obj));
+        cursor = page['next_cursor']?.toString();
+        more = yes(page['has_more']);
+        loadingMore = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => loadingMore = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
   Future<void> sendReply() async {
     if (widget.me == null) return widget.onLogin();
-    if (reply.text.trim().isEmpty) return;
+    if (reply.text.trim().isEmpty || sending) return;
     setState(() => sending = true);
     try {
-      await widget.api.comment(widget.postId, reply.text.trim());
+      await widget.api.comment(
+        widget.postId,
+        reply.text.trim(),
+        parentId: replyParentId,
+      );
       reply.clear();
+      replyParentId = null;
+      replyParentHandle = null;
       await load();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -2103,53 +2134,115 @@ class _PostDetailPageState extends State<PostDetailPage> {
     }
   }
 
+  void startReply(String id, String handle) {
+    setState(() {
+      replyParentId = id;
+      replyParentHandle = handle;
+    });
+    FocusScope.of(context).requestFocus(FocusNode());
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (error != null) return Scaffold(appBar: AppBar(), body: _ErrorPanel(message: error!, retry: load));
     return Scaffold(
-      appBar: AppBar(title: const Text('پوسټ')),
+      appBar: AppBar(
+        title: const Text('پوسټ'),
+        actions: [
+          if (post != null)
+            IconButton(
+              tooltip: 'د پوسټ لینک شریکول',
+              onPressed: () => Share.share('https://afghanrasanay.kesug.com/?p=${txt(post!['id'])}#post-${txt(post!['id'])}'),
+              icon: const Icon(Icons.share_outlined),
+            ),
+        ],
+      ),
       body: Column(children: [
         Expanded(
           child: ListView(children: [
             if (post != null)
               PostCard(
-                api: widget.api, post: post!, me: widget.me,
-                onLogin: widget.onLogin, onProfile: widget.onProfile,
-                onOpen: () {}, onUpdated: (v) => setState(() => post = v),
+                api: widget.api,
+                post: post!,
+                me: widget.me,
+                onLogin: widget.onLogin,
+                onProfile: widget.onProfile,
+                onOpen: () {},
+                onUpdated: (v) => setState(() => post = v),
               ),
             const Padding(
               padding: EdgeInsets.fromLTRB(15, 14, 15, 7),
-              child: Text('تبصرې', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+              child: Text('تبصرې او ځوابونه',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
             ),
             ...comments.map((c) => _CommentTile(
-              api: widget.api, comment: c, me: widget.me,
-              onProfile: widget.onProfile, onDelete: (id) async {
+              api: widget.api,
+              comment: c,
+              me: widget.me,
+              onProfile: widget.onProfile,
+              onReply: startReply,
+              onDelete: (id) async {
                 await widget.api.deleteComment(id);
                 await load();
               },
             )),
+            if (more)
+              Center(
+                child: TextButton(
+                  onPressed: loadingMore ? null : loadMoreComments,
+                  child: loadingMore
+                      ? const CircularProgressIndicator()
+                      : const Text('نورې تبصرې'),
+                ),
+              ),
           ]),
         ),
         if (widget.me == null)
-          SafeArea(child: TextButton(onPressed: () => widget.onLogin(), child: const Text('د تبصرې لپاره ننوځئ')))
+          SafeArea(child: TextButton(
+            onPressed: () => widget.onLogin(),
+            child: const Text('د تبصرې لپاره ننوځئ'),
+          ))
         else
           SafeArea(
             top: false,
             child: Padding(
               padding: const EdgeInsets.all(9),
-              child: Row(children: [
-                Expanded(child: TextField(
-                  controller: reply, maxLength: 280,
-                  decoration: const InputDecoration(
-                    hintText: 'خپله تبصره ولیکئ',
-                    border: OutlineInputBorder(),
-                    counterText: '',
-                  ),
-                )),
-                const SizedBox(width: 7),
-                IconButton.filled(onPressed: sending ? null : sendReply, icon: const Icon(Icons.send)),
-              ]),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (replyParentId != null)
+                    Row(children: [
+                      Expanded(child: Text('د @${replyParentHandle ?? ''} تبصرې ته ځواب',
+                        style: Theme.of(context).textTheme.bodySmall)),
+                      IconButton(
+                        tooltip: 'ځواب لغوه کول',
+                        onPressed: () => setState(() {
+                          replyParentId = null;
+                          replyParentHandle = null;
+                        }),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                    ]),
+                  Row(children: [
+                    Expanded(child: TextField(
+                      controller: reply,
+                      maxLength: 280,
+                      decoration: const InputDecoration(
+                        hintText: 'خپله تبصره ولیکئ',
+                        border: OutlineInputBorder(),
+                        counterText: '',
+                      ),
+                    )),
+                    const SizedBox(width: 7),
+                    IconButton.filled(
+                      tooltip: 'تبصره لېږل',
+                      onPressed: sending ? null : sendReply,
+                      icon: const Icon(Icons.send),
+                    ),
+                  ]),
+                ],
+              ),
             ),
           ),
       ]),
@@ -2162,38 +2255,65 @@ class _PostDetailPageState extends State<PostDetailPage> {
 
 class _CommentTile extends StatelessWidget {
   const _CommentTile({
-    required this.api, required this.comment, required this.me,
-    required this.onProfile, required this.onDelete,
+    required this.api,
+    required this.comment,
+    required this.me,
+    required this.onProfile,
+    required this.onReply,
+    required this.onDelete,
   });
   final RasanayApi api;
   final Map<String, dynamic> comment;
   final Map<String, dynamic>? me;
   final ValueChanged<String> onProfile;
+  final void Function(String id, String handle) onReply;
   final ValueChanged<String> onDelete;
+
   @override
   Widget build(BuildContext context) {
     final user = obj(comment['user']);
     final mine = yes(comment['mine']);
+    final isChild = txt(comment['parent_id']).isNotEmpty;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(13, 8, 13, 10),
+      padding: EdgeInsetsDirectional.fromSTEB(isChild ? 34 : 13, 8, 13, 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        GestureDetector(onTap: () => onProfile(txt(user['h'])), child: _Avatar(api: api, user: user, size: 34)),
+        GestureDetector(
+          onTap: () => onProfile(txt(user['h'])),
+          child: _Avatar(api: api, user: user, size: isChild ? 30 : 36),
+        ),
         const SizedBox(width: 8),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-            GestureDetector(onTap: () => onProfile(txt(user['h'])), child: Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold))),
-            if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 15),
-            Text('  @${txt(user['h'])} · ${relativeTime(comment['t'])}',
+            GestureDetector(
+              onTap: () => onProfile(txt(user['h'])),
+              child: Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            if (yes(user['v']))
+              const Padding(
+                padding: EdgeInsetsDirectional.only(start: 3),
+                child: Icon(Icons.verified, color: verifiedBlue, size: 15),
+              ),
+            Directionality(
               textDirection: TextDirection.ltr,
-              style: Theme.of(context).textTheme.bodySmall),
+              child: Text(
+                '  @${txt(user['h'])} · ${relativeTime(comment['t'])}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
             if (yes(comment['edited'])) const Text(' · سم شوی'),
           ]),
           Text(txt(comment['text']), style: const TextStyle(height: 1.7)),
-          if (mine && me != null)
+          Wrap(spacing: 3, children: [
             TextButton(
-              onPressed: () => onDelete(txt(comment['id'])),
-              child: const Text('تبصره حذفول'),
+              onPressed: () => onReply(txt(comment['id']), txt(user['h'])),
+              child: const Text('ځواب'),
             ),
+            if (mine && me != null)
+              TextButton(
+                onPressed: () => onDelete(txt(comment['id'])),
+                child: const Text('تبصره حذفول'),
+              ),
+          ]),
         ])),
       ]),
     );

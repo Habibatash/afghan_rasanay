@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:afghan_rasanay_app/api_client.dart';
+import 'package:afghan_rasanay_app/main.dart';
 
 void main() {
   test('API response helpers safely handle JSON values', () {
@@ -9,5 +10,20 @@ void main() {
     expect(RasanayApi.list([1, 2, 3]), hasLength(3));
     expect(RasanayApi.integer('42'), 42);
     expect(RasanayApi.boolean('1'), isTrue);
+  });
+
+  test('login and session responses extract the existing PHP user shape', () {
+    final user = {
+      'id': '42',
+      'h': 'habibatash',
+      'n': 'حبیب',
+      'v': 1,
+      'avatar': null,
+    };
+    expect(extractUser(user)?['id'], '42');
+    expect(extractUser({'user': user})?['h'], 'habibatash');
+    expect(extractUser({'data': {'profile': user}})?['n'], 'حبیب');
+    expect(extractUser(null), isNull);
+    expect(extractUser({'error': 'ناسم پټنوم'}), isNull);
   });
 }

@@ -1314,7 +1314,13 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                             onLogin: widget.onLogin,
                             onProfile: widget.onProfile,
                             onOpen: () => widget.onOpenPost(txt(post['id'])),
-                            onUpdated: (value) => setState(() => items[i] = value),
+                            onUpdated: (value) => setState(() {
+                              if (yes(value['_deleted'])) {
+                                if (i < items.length) items.removeAt(i);
+                              } else if (i < items.length) {
+                                items[i] = value;
+                              }
+                            }),
                           );
                         },
                       ),
@@ -1667,7 +1673,7 @@ class _PostCardState extends State<PostCard> {
             _PostAction(icon: Icons.mode_comment_outlined, value: post['cm'], onTap: widget.onOpen),
             _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), onTap: showRepostMenu),
             _PostAction(icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
-              value: post['likes'], active: yes(post['liked']), activeColor: Colors.pink, onTap: () => react('like')),
+              value: post['likes'], active: yes(post['liked']), activeColor: const Color(0xFFF91880), onTap: () => react('like')),
             _PostAction(icon: Icons.visibility_outlined, value: post['views'], onTap: widget.onOpen),
             const Spacer(),
             IconButton(
@@ -2560,7 +2566,6 @@ class _ProfilePageState extends State<ProfilePage> {
             itemBuilder: (_) => own
                 ? const [
                     PopupMenuItem(value: 'edit', child: Text('پروفایل سمول')),
-                    PopupMenuItem(value: 'settings', child: Text('امستنې')),
                     PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
                     PopupMenuItem(value: 'share', child: Text('شریکول')),
                   ]

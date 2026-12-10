@@ -23,7 +23,7 @@ class RasanayApi {
     final safeKey = accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
     final cookiePath = safeKey == 'default'
         ? '${dir.path}/rasanay-session-cookies'
-        : '${dir.path}/rasanay-session-cookies/$safeKey';
+        : '${dir.path}/rasanay-session-cookies-$safeKey';
     await Directory(cookiePath).create(recursive: true);
     final jar = PersistCookieJar(
       storage: FileStorage(cookiePath),
@@ -325,6 +325,10 @@ class RasanayApi {
 
   Future<Map<String, dynamic>> unreadCounts() async =>
       map(await get('unreadCounts'));
+
+  Future<void> markMessagesRead() async {
+    await send('markMessagesRead');
+  }
 
   Future<void> registerPushToken(String token, String platform) async {
     await send('registerPushToken', {'token': token, 'platform': platform});

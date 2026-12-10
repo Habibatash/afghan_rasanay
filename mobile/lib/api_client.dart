@@ -499,7 +499,6 @@ class RasanayApi {
     return ApiException('د سرور ستونزه ده. (HTTP ${status ?? '—'})',
         statusCode: status);
   }
-
   /// Dio may return a JSON response as String when a shared host sends
   /// an incorrect/missing Content-Type header. Decode JSON text before any
   /// route handler inspects it. The legacy endpoint may also return the raw
@@ -519,7 +518,16 @@ class RasanayApi {
     }
     if (current is String) {
       final token = current.trim();
-      if (RegExp(r'^[a-fA-F0-9]{64}
+      if (RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(token)) {
+        return <String, dynamic>{'token': token};
+      }
+    }
+    return current;
+  }
+
+  static Map<String, dynamic> map(dynamic value) {
+    value = decodeResponse(value);
+    if (value is Map<String, dynamic>) return value;
     if (value is Map) {
       return value.map((key, val) => MapEntry(key.toString(), val));
     }
@@ -546,19 +554,7 @@ class ApiException implements Exception {
   @override
   String toString() => message;
 }
-).hasMatch(token)) {
-        return <String, dynamic>{'token': token};
-      }
-    }
-    return current;
-  }
 
-  static Map<String, dynamic> map(dynamic value) {
-    value = decodeResponse(value);
-    if (value is Map<String, dynamic>) return value;
-    if (value is Map) {
-      return value.map((key, val) => MapEntry(key.toString(), val));
-    }
     return <String, dynamic>{};
   }
 

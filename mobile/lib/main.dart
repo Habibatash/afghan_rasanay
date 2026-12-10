@@ -433,7 +433,7 @@ class _AppShellState extends State<AppShell> {
 
   void _openSessions() {
     Navigator.push(context, MaterialPageRoute(
-      builder: (_) => SessionsPage(api: widget.api),
+      builder: (_) => SessionsPage(api: widget.api, onLogout: widget.onLogout),
     ));
   }
 
@@ -4299,8 +4299,9 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
 }
 
 class SessionsPage extends StatefulWidget {
-  const SessionsPage({super.key, required this.api});
+  const SessionsPage({super.key, required this.api, this.onLogout});
   final RasanayApi api;
+  final Future<void> Function()? onLogout;
   @override
   State<SessionsPage> createState() => _SessionsPageState();
 }
@@ -4314,9 +4315,39 @@ class _SessionsPageState extends State<SessionsPage> {
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
     finally { if (mounted) setState(() => loading = false); }
   }
+  Future<void> logoutAll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('له ټولو وسایلو وتل'),
+        content: const Text('دا کار به په نورو موبایلونو او براوزرونو کې هم ستاسې ناستې بندې کړي.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ټولې ناستې بندول')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await widget.api.logoutAll();
+      await widget.onLogout?.call();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('فعالې ناستې')),
+    appBar: AppBar(
+      title: const Text('فعالې ناستې'),
+      actions: [
+        IconButton(
+          tooltip: 'له ټولو وسایلو وتل',
+          onPressed: logoutAll,
+          icon: const Icon(Icons.logout),
+        ),
+      ],
+    ),
     body: loading ? const Center(child: CircularProgressIndicator())
       : ListView.builder(
           itemCount: sessions.length,

@@ -4438,8 +4438,12 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  void open(Widget page) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  Future<void> open(Widget page) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => page),
+    );
+    if (changed == true && mounted) await load();
   }
 
   @override
@@ -4988,7 +4992,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
               clearEmail: clearEmail,
             );
             widget.onMeChanged(obj(result['user']));
-            if (mounted) Navigator.pop(context);
+            if (mounted) Navigator.pop(context, true);
           } catch (e) {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
           } finally {

@@ -95,10 +95,10 @@ jobs:
               if "NotificationChannel(" not in code:
                   code = code.replace(
                       "import io.flutter.embedding.android.FlutterActivity",
-                      "import android.app.NotificationChannel\\n"
-                      "import android.app.NotificationManager\\n"
-                      "import android.os.Build\\n"
-                      "import android.os.Bundle\\n"
+                      "import android.app.NotificationChannel\n"
+                      "import android.app.NotificationManager\n"
+                      "import android.os.Build\n"
+                      "import android.os.Bundle\n"
                       "import io.flutter.embedding.android.FlutterActivity"
                   )
                   channel_class = """class MainActivity : FlutterActivity() {

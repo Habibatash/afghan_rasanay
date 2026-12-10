@@ -3330,6 +3330,10 @@ class _ProfilePageState extends State<ProfilePage> {
         );
       } else if (action == 'share') {
         await Share.share(link, subject: 'افغان رسنۍ — پروفایل');
+      } else if (action == 'about') {
+        await Navigator.push(context, MaterialPageRoute(
+          builder: (_) => AboutAccountPage(user: user, calendar: AppCalendar.current),
+        ));
       } else if (action == 'edit') {
         await Navigator.push(context, MaterialPageRoute(
           builder: (_) => EditProfilePage(api: widget.api, user: user),
@@ -3434,7 +3438,7 @@ class _ProfilePageState extends State<ProfilePage> {
     };
     return Scaffold(
       appBar: AppBar(
-        title: Text(txt(user['n'])),
+        title: VerifiedName(name: txt(user['n']), verified: yes(user['v'])),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'د پروفایل نور انتخابونه',
@@ -3444,6 +3448,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     PopupMenuItem(value: 'edit', child: Text('پروفایل سمول')),
                     PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
                     PopupMenuItem(value: 'share', child: Text('شریکول')),
+                    PopupMenuItem(value: 'about', child: Text('د حساب په اړه')),
                   ]
                 : const [
                     PopupMenuItem(value: 'follow', child: Text('تعقیبول / لغوه کول')),
@@ -3452,30 +3457,50 @@ class _ProfilePageState extends State<ProfilePage> {
                     PopupMenuItem(value: 'report', child: Text('د حساب راپور')),
                     PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
                     PopupMenuItem(value: 'share', child: Text('شریکول')),
+                    PopupMenuItem(value: 'about', child: Text('د حساب په اړه')),
                   ],
           ),
         ],
       ),
       body: ListView(children: [
         SizedBox(
-          height: 142,
+          height: 174,
           width: double.infinity,
-          child: txt(user['cover']).isEmpty
-              ? Container(color: Theme.of(context).colorScheme.primaryContainer)
-              : Image.network(widget.api.imageUrl(txt(user['cover'])), fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(color: Theme.of(context).colorScheme.primaryContainer)),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: txt(user['cover']).isEmpty
+                    ? Container(color: Theme.of(context).colorScheme.primaryContainer)
+                    : Image.network(
+                        widget.api.imageUrl(txt(user['cover'])),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                        ),
+                      ),
+              ),
+              PositionedDirectional(
+                start: 14,
+                bottom: -38,
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Theme.of(context).scaffoldBackgroundColor,
+                      width: 4,
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                  child: _Avatar(api: widget.api, user: user, size: 76),
+                ),
+              ),
+            ],
+          ),
         ),
         Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(14, 46, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 4),
-                  shape: BoxShape.circle,
-                ),
-                child: _Avatar(api: widget.api, user: user, size: 76),
-              ),
               const Spacer(),
               if (own)
                 OutlinedButton.icon(
@@ -3556,6 +3581,30 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Text('${shortCount(counts['following'])} تعقیب'),
               ),
             ]),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(Icons.calendar_month_outlined,
+                  size: 17, color: Theme.of(context).hintColor),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    'له ' + formatCalendarDate(user['created'] ?? user['created_at']) +
+                        ' سره یوځای شوی',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => AboutAccountPage(
+                      user: user,
+                      calendar: AppCalendar.current,
+                    ),
+                  )),
+                  child: const Text('د حساب په اړه'),
+                ),
+              ],
+            ),
           ]),
         ),
         if (locked)

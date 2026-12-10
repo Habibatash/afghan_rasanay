@@ -4022,9 +4022,21 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                 title: Row(
                                   children: [
                                     Expanded(child: Text(line(n))),
+                                    if (yes((actors.isNotEmpty ? actors.first : u)['v']))
+                                      const Padding(
+                                        padding: EdgeInsetsDirectional.only(start: 3),
+                                        child: Icon(Icons.verified, color: verifiedBlue, size: 15),
+                                      ),
                                     if (!yes(n['read']))
-                                      Container(width: 8, height: 8,
-                                        decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
+                                      Container(
+                                        margin: const EdgeInsetsDirectional.only(start: 6),
+                                        width: 8,
+                                        height: 8,
+                                        decoration: const BoxDecoration(
+                                          color: brand,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
                                   ],
                                 ),
                                 subtitle: Column(
@@ -4093,6 +4105,7 @@ class _ChatsPageState extends State<ChatsPage> {
           final c = obj(chats[i]);
           final u = obj(c['user']);
           return ListTile(
+            tileColor: numOf(c['unread']) > 0 ? brand.withOpacity(.08) : null,
             leading: _Avatar(api: widget.api, user: u),
             title: Row(children: [
               Flexible(
@@ -4103,6 +4116,11 @@ class _ChatsPageState extends State<ChatsPage> {
                 const Padding(
                   padding: EdgeInsetsDirectional.only(start: 4),
                   child: Icon(Icons.verified, color: verifiedBlue, size: 16),
+                ),
+              if (numOf(c['unread']) > 0)
+                const Padding(
+                  padding: EdgeInsetsDirectional.only(start: 6),
+                  child: Icon(Icons.circle, color: brand, size: 7),
                 ),
             ]),
             subtitle: Column(
@@ -5147,12 +5165,20 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                     : widget.currentEmail,
                 textDirection: TextDirection.ltr,
               ),
-              Text(
-                widget.emailVerified ? 'تایید شوی' : 'لا تایید شوی نه دی',
-                style: TextStyle(
-                  color: widget.emailVerified ? brand : Theme.of(context).hintColor,
-                  fontWeight: FontWeight.w600,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.emailVerified)
+                    const Icon(Icons.verified, size: 16, color: verifiedBlue),
+                  const SizedBox(width: 4),
+                  Text(
+                    widget.emailVerified ? 'تایید شوی' : 'لا تایید شوی نه دی',
+                    style: TextStyle(
+                      color: widget.emailVerified ? verifiedBlue : Theme.of(context).hintColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -2089,6 +2089,12 @@ class _PostCardState extends State<PostCard> {
       final updated = await widget.api.react(txt(post['id']), kind);
       if (mounted) setState(() { post = updated; busy = false; });
       widget.onUpdated(updated);
+      final message = kind == 'like'
+          ? (yes(updated['liked']) ? 'پوسټ خوښ شو.' : 'خوښونه بېرته واخیستل شوه.')
+          : kind == 'rt'
+              ? (yes(updated['rted']) ? 'پوسټ بیا خپور شو.' : 'بیاپوسټ بېرته واخیستل شو.')
+              : (yes(updated['bm']) ? 'پوسټ خوندي شو.' : 'له خوندي شوو لرې شو.');
+      if (mounted) showAppSnackBar(context, message);
     } catch (e) {
       if (mounted) {
         setState(() { post = before; busy = false; });
@@ -2203,6 +2209,7 @@ class _PostCardState extends State<PostCard> {
   Future<void> sharePost() async {
     try {
       await Share.share(postLink, subject: 'افغان رسنۍ — پوسټ');
+      if (mounted) showAppSnackBar(context, 'پوسټ شریک شو.');
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: postLink));
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -2281,26 +2288,32 @@ class _PostCardState extends State<PostCard> {
       }
       if (action == 'follow') {
         await widget.api.follow(userId);
+        if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
       } else if (action == 'report') {
         await _reportDialog();
+        if (mounted) showAppSnackBar(context, 'راپور ولېږل شو.');
       } else if (action == 'mute') {
         await widget.api.relation('muteUser', userId);
+        if (mounted) showAppSnackBar(context, 'حساب خاموش شو.');
         widget.onUpdated({'id': txt(post['id']), '_deleted': true});
         return;
       } else if (action == 'block') {
         await widget.api.relation('blockUser', userId);
+        if (mounted) showAppSnackBar(context, 'حساب بلاک شو.');
         widget.onUpdated({'id': txt(post['id']), '_deleted': true});
         return;
       } else if (action == 'delete') {
         final ok = await _confirm('دا پوسټ ړنګ کړئ؟');
         if (ok) {
           await widget.api.deletePost(txt(post['id']));
+          if (mounted) showAppSnackBar(context, 'پوسټ ړنګ شو.');
           widget.onUpdated({'id': txt(post['id']), '_deleted': true});
           return;
         }
       } else if (action == 'pin') {
         final next = !yes(post['pinned']);
         await widget.api.pinPost(txt(post['id']), next);
+        if (mounted) showAppSnackBar(context, next ? 'پوسټ پین شو.' : 'له پروفایل څخه پین لرې شو.');
         if (mounted) setState(() => post['pinned'] = next);
         widget.onUpdated(Map<String, dynamic>.from(post));
       } else if (action == 'edit') {
@@ -2320,6 +2333,7 @@ class _PostCardState extends State<PostCard> {
           final updated = await widget.api.editPost(txt(post['id']), c.text.trim());
           if (mounted) setState(() => post = updated);
           widget.onUpdated(updated);
+          if (mounted) showAppSnackBar(context, 'پوسټ سم شو.');
         }
         c.dispose();
       } else if (action == 'quote') {
@@ -2335,12 +2349,13 @@ class _PostCardState extends State<PostCard> {
             ],
           ),
         );
-        if (ok == true) await widget.api.quotePost(txt(post['id']), c.text.trim());
+        if (ok == true) {
+          await widget.api.quotePost(txt(post['id']), c.text.trim());
+          if (mounted) showAppSnackBar(context, 'پوسټ خپور شو.');
+        }
         c.dispose();
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('غوښتنه ثبت شوه.')),
-      );
+
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -3796,7 +3811,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
         if (avatar != null) 'avatar': avatar,
         if (cover != null) 'cover': cover,
       });
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        showAppSnackBar(context, 'پروفایل تازه شو.');
+        Navigator.pop(context);
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {

@@ -1964,17 +1964,82 @@ class _PhotoGrid extends StatelessWidget {
         childAspectRatio: paths.length == 1 ? 1.35 : 1.1,
       ),
       itemCount: paths.length,
-      itemBuilder: (_, i) => Image.network(
-        api.imageUrl(paths[i]),
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => Container(
-          color: Colors.black12,
-          alignment: Alignment.center,
-          child: const Icon(Icons.broken_image_outlined),
+      itemBuilder: (context, i) => GestureDetector(
+        onTap: () => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => PhotoViewerPage(api: api, paths: paths, initialIndex: i),
+        )),
+        child: Image.network(
+          api.imageUrl(paths[i]),
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            color: Colors.black12,
+            alignment: Alignment.center,
+            child: const Icon(Icons.broken_image_outlined),
+          ),
         ),
       ),
     ),
   );
+}
+
+class PhotoViewerPage extends StatefulWidget {
+  const PhotoViewerPage({
+    super.key,
+    required this.api,
+    required this.paths,
+    this.initialIndex = 0,
+  });
+  final RasanayApi api;
+  final List<String> paths;
+  final int initialIndex;
+
+  @override
+  State<PhotoViewerPage> createState() => _PhotoViewerPageState();
+}
+
+class _PhotoViewerPageState extends State<PhotoViewerPage> {
+  late final PageController controller = PageController(initialPage: widget.initialIndex);
+  int index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    index = widget.initialIndex;
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      foregroundColor: Colors.white,
+      title: Text('${fa('${index + 1}')} / ${fa('${widget.paths.length}')}'),
+    ),
+    body: PageView.builder(
+      controller: controller,
+      itemCount: widget.paths.length,
+      onPageChanged: (v) => setState(() => index = v),
+      itemBuilder: (_, i) => Center(
+        child: InteractiveViewer(
+          minScale: .8,
+          maxScale: 4,
+          child: Image.network(
+            widget.api.imageUrl(widget.paths[i]),
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const Icon(
+              Icons.broken_image_outlined, color: Colors.white, size: 54,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
 }
 
 class ComposePage extends StatefulWidget {

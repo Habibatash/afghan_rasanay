@@ -81,6 +81,8 @@ jobs:
           m = re.sub(r'android:label="[^"]+"', 'android:label="افغان رسنۍ"', m, count=1)
           if "android.permission.INTERNET" not in m:
               m = m.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          if "android.permission.POST_NOTIFICATIONS" not in m:
+              m = m.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application', 1)
           manifest.write_text(m)
           kotlin = Path("android/app/src/main/kotlin")
           for old in list(kotlin.rglob("MainActivity.kt")):
@@ -97,6 +99,7 @@ jobs:
           data["CFBundleDisplayName"] = "افغان رسنۍ"
           data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
           data["NSCameraUsageDescription"] = "د پوسټ لپاره د انځور اخیستلو اجازه."
+          data["UIBackgroundModes"] = sorted(set(data.get("UIBackgroundModes", []) + ["remote-notification", "fetch"]))
           plist.write_bytes(plistlib.dumps(data))
           pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
           project = pbx.read_text()
@@ -141,7 +144,22 @@ jobs:
 
       - name: د Android ازمایښتي APK جوړول
         working-directory: mobile-build
-        run: flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+        env:
+          FCM_ENABLED: ${{ secrets.FCM_ENABLED }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+        run: |
+          flutter build apk --debug --target-platform android-arm64 \
+            --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php \
+            --dart-define=FCM_ENABLED=${FCM_ENABLED:-false} \
+            --dart-define=FIREBASE_API_KEY="${FIREBASE_API_KEY:-}" \
+            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-}" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="${FIREBASE_MESSAGING_SENDER_ID:-}" \
+            --dart-define=FIREBASE_ANDROID_APP_ID="${FIREBASE_ANDROID_APP_ID:-}" \
+            --dart-define=FIREBASE_IOS_APP_ID="${FIREBASE_IOS_APP_ID:-}"
 
       - name: د Android APK د Artifact په توګه ساتل
         uses: actions/upload-artifact@v4
@@ -159,6 +177,12 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FCM_ENABLED: ${{ secrets.FCM_ENABLED }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -215,8 +239,20 @@ jobs:
                       rule = '\nallprojects { tasks.matching { it.name.contains("lintVital", ignoreCase = true) }.configureEach { enabled = false } }\n' if g.endswith('.kts') else '\nallprojects { tasks.matching { it.name.toLowerCase().contains("lintvital") }.configureEach { enabled = false } }\n'
                       gp.write_text(gp.read_text() + rule)
           PY
-          flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
-          flutter build appbundle --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+          flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php \
+            --dart-define=FCM_ENABLED=${FCM_ENABLED:-false} \
+            --dart-define=FIREBASE_API_KEY="${FIREBASE_API_KEY:-}" \
+            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-}" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="${FIREBASE_MESSAGING_SENDER_ID:-}" \
+            --dart-define=FIREBASE_ANDROID_APP_ID="${FIREBASE_ANDROID_APP_ID:-}" \
+            --dart-define=FIREBASE_IOS_APP_ID="${FIREBASE_IOS_APP_ID:-}"
+          flutter build appbundle --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php \
+            --dart-define=FCM_ENABLED=${FCM_ENABLED:-false} \
+            --dart-define=FIREBASE_API_KEY="${FIREBASE_API_KEY:-}" \
+            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-}" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="${FIREBASE_MESSAGING_SENDER_ID:-}" \
+            --dart-define=FIREBASE_ANDROID_APP_ID="${FIREBASE_ANDROID_APP_ID:-}" \
+            --dart-define=FIREBASE_IOS_APP_ID="${FIREBASE_IOS_APP_ID:-}"
           echo "built=true" >> "$GITHUB_OUTPUT"
 
       - name: لاسلیک شوی APK او AAB ساتل
@@ -281,7 +317,21 @@ jobs:
 
       - name: د iPhone unsigned App جوړول
         working-directory: mobile-build
-        run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+        env:
+          FCM_ENABLED: ${{ secrets.FCM_ENABLED }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_IOS_APP_ID: ${{ secrets.FIREBASE_IOS_APP_ID }}
+        run: |
+          flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php \
+            --dart-define=FCM_ENABLED=${FCM_ENABLED:-false} \
+            --dart-define=FIREBASE_API_KEY="${FIREBASE_API_KEY:-}" \
+            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-}" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="${FIREBASE_MESSAGING_SENDER_ID:-}" \
+            --dart-define=FIREBASE_ANDROID_APP_ID="${FIREBASE_ANDROID_APP_ID:-}" \
+            --dart-define=FIREBASE_IOS_APP_ID="${FIREBASE_IOS_APP_ID:-}"
 
       - name: د iPhone App ZIP کول
         run: |

@@ -362,7 +362,10 @@ class _AppShellState extends State<AppShell> {
   }
 
   Future<void> openCompose() async {
-    if (widget.me == null) return widget.onLogin();
+    if (widget.me == null) {
+      await widget.onLogin();
+      return;
+    }
     final done = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => ComposePage(api: widget.api)),
@@ -1190,7 +1193,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         if (refresh || cursor == null) items = values;
-        else items.addAll(readValues);
+        else items.addAll(values);
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);
         loading = false;
@@ -1761,7 +1764,10 @@ class _PostCardState extends State<PostCard> {
         );
         return;
       }
-      if (widget.me == null) return widget.onLogin();
+      if (widget.me == null) {
+        await widget.onLogin();
+        return;
+      }
       if (action == 'bookmark') {
         await react('bm');
         return;
@@ -2289,6 +2295,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
               me: widget.me,
               onProfile: widget.onProfile,
               onReply: startReply,
+              onReport: (id) => _reportComment(id),
               onDelete: (id) async {
                 await widget.api.deleteComment(id);
                 await load();
@@ -3143,7 +3150,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       if (!mounted) return;
       setState(() {
         if (refresh || cursor == null) items = readValues;
-        else items.addAll(values);
+        else items.addAll(readValues);
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);
         loading = false;

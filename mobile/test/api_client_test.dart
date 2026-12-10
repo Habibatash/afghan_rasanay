@@ -12,6 +12,17 @@ void main() {
     expect(RasanayApi.boolean('1'), isTrue);
   });
 
+  test('shared PHP hosting JSON text and raw CSRF tokens are decoded', () {
+    const token = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    expect(RasanayApi.decodeResponse('{"token":"$token"}'), {'token': token});
+    expect(RasanayApi.decodeResponse('"{"token":"$token"}"'), {'token': token});
+    expect(RasanayApi.decodeResponse(token), {'token': token});
+    expect(RasanayApi.decodeResponse('{"error":"ناسم پټنوم"}'),
+        {'error': 'ناسم پټنوم'});
+    expect(RasanayApi.decodeResponse('not-json'), 'not-json');
+    expect(RasanayApi.decodeResponse(null), isNull);
+  });
+
   test('login and session responses extract the existing PHP user shape', () {
     final user = {
       'id': '42',

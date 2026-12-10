@@ -23,6 +23,50 @@ String txt(dynamic v, [String fallback = '']) => RasanayApi.str(v, fallback);
 int numOf(dynamic v) => RasanayApi.integer(v);
 bool yes(dynamic v) => RasanayApi.boolean(v);
 
+String roleLabel(dynamic value) {
+  const labels = {
+    'admin': 'عمومي مدیر',
+    'moderator': 'څارونکی',
+    'user': 'عادي کارن',
+  };
+  final key = txt(value).toLowerCase();
+  return labels[key] ?? 'کارن';
+}
+
+String accountStatusLabel(dynamic value) {
+  const labels = {
+    'active': 'فعال',
+    'suspended': 'لنډمهاله ځنډول شوی',
+    'banned': 'دایمي بند شوی',
+    'pending': 'تر ارزونې لاندې',
+    'deleted': 'حذف شوی',
+  };
+  final key = txt(value).toLowerCase();
+  return labels[key] ?? 'ناڅرګند حالت';
+}
+
+String verificationStatusLabel(dynamic value) {
+  const labels = {
+    'pending': 'تر ارزونې لاندې',
+    'approved': 'منل شوی',
+    'rejected': 'رد شوی',
+    'revoked': 'لغوه شوی',
+  };
+  final key = txt(value).toLowerCase();
+  return labels[key] ?? 'ناڅرګند حالت';
+}
+
+String verificationCategoryLabel(dynamic value) {
+  const labels = {
+    'journalist': 'خبریال',
+    'organization': 'سازمان',
+    'public_figure': 'عامه څېره',
+    'creator': 'منځپانګه جوړوونکی',
+  };
+  final key = txt(value).toLowerCase();
+  return labels[key] ?? 'نور';
+}
+
 Map<String, dynamic>? extractUser(dynamic value) {
   var current = obj(value);
   for (var depth = 0; depth < 4; depth++) {
@@ -511,7 +555,7 @@ class _AppealPageState extends State<AppealPage> {
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('د بیا غوښتنې حالت: ${txt(appeal['status'])}'),
+                      Text('د بیا غوښتنې حالت: ${verificationStatusLabel(appeal['status'])}'),
                       const SizedBox(height: 8),
                       Text(txt(appeal['appeal_text'])),
                       if (txt(appeal['staff_note']).isNotEmpty) ...[
@@ -5239,7 +5283,7 @@ class _VerificationPageState extends State<VerificationPage> {
             color: brand.withOpacity(.10),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Text('د غوښتنې حالت: ${txt(obj(status)['status'])}'),
+          child: Text('د غوښتنې حالت: ${verificationStatusLabel(obj(status)['status'])}'),
         ),
       TextField(controller: name, decoration: const InputDecoration(labelText: 'بشپړ قانوني نوم')),
       const SizedBox(height: 10),
@@ -5604,8 +5648,10 @@ class _AdminPageState extends State<AdminPage> {
           return ListTile(
             leading: _Avatar(api: widget.api, user: user, size: 42),
             title: Text(txt(user['n'])),
-            subtitle: Text('@${txt(user['h'])} • ${txt(item['role'])} • ${txt(item['status'])}',
-              textDirection: TextDirection.ltr),
+            subtitle: Text(
+              '@${txt(user['h'])} • ${roleLabel(item['role'])} • ${accountStatusLabel(item['status'])}',
+              textDirection: TextDirection.ltr,
+            ),
             trailing: PopupMenuButton<String>(
               onSelected: (action) => _userAction(item, action),
               itemBuilder: (_) => [
@@ -5635,11 +5681,11 @@ class _AdminPageState extends State<AdminPage> {
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(txt(item['full_name']), style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('@${txt(user['handle'])} • ${txt(item['category'])}',
+                Text('@${txt(user['handle'])} • ${verificationCategoryLabel(item['category'])}',
                   textDirection: TextDirection.ltr),
                 if (txt(item['proof_links']).isNotEmpty) Text(txt(item['proof_links'])),
                 if (txt(item['details']).isNotEmpty) Text('تفصیلي وضاحت: ${txt(item['details'])}'),
-                Text('حالت: ${txt(item['status'])}'),
+                Text('حالت: ${verificationStatusLabel(item['status'])}'),
                 if (txt(item['status']) == 'pending')
                   Wrap(children: [
                     TextButton(onPressed: () => _verificationAction(item, 'approve'), child: const Text('منل')),

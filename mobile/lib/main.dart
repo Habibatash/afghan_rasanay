@@ -1635,15 +1635,17 @@ class _PostCardState extends State<PostCard> {
               itemBuilder: (_) => [
                 if (mine) ...[
                   const PopupMenuItem(value: 'edit', child: Text('پوسټ سمول')),
-                  const PopupMenuItem(value: 'pin', child: Text('پروفایل ته پین کول')),
+                  PopupMenuItem(value: 'pin', child: Text(yes(post['pinned']) ? 'له پروفایل څخه پین لرې کول' : 'پروفایل ته پین کول')),
                   const PopupMenuItem(value: 'delete', child: Text('پوسټ ړنګول')),
                 ] else ...[
-                  const PopupMenuItem(value: 'quote', child: Text('له خپل نظر سره خپرول')),
-                  const PopupMenuItem(value: 'report', child: Text('راپور')),
+                  PopupMenuItem(value: 'follow', child: Text('تعقیبول @${txt(user['h'])}')),
                   const PopupMenuItem(value: 'mute', child: Text('خاموشول')),
-                  const PopupMenuItem(value: 'block', child: Text('بلاک')),
+                  const PopupMenuItem(value: 'block', child: Text('بلاک کول')),
+                  const PopupMenuItem(value: 'report', child: Text('د پوسټ راپور')),
                 ],
-                const PopupMenuItem(value: 'share', child: Text('لینک شریکول')),
+                const PopupMenuItem(value: 'copy', child: Text('لینک کاپي کول')),
+                const PopupMenuItem(value: 'share', child: Text('له نورو سره شریکول')),
+                const PopupMenuItem(value: 'bookmark', child: Text('خوندي کول / لرې کول')),
               ],
             ),
           ]),
@@ -1663,14 +1665,20 @@ class _PostCardState extends State<PostCard> {
           const SizedBox(height: 7),
           Row(children: [
             _PostAction(icon: Icons.mode_comment_outlined, value: post['cm'], onTap: widget.onOpen),
-            _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), onTap: () => react('rt')),
+            _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), onTap: showRepostMenu),
             _PostAction(icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
               value: post['likes'], active: yes(post['liked']), activeColor: Colors.pink, onTap: () => react('like')),
+            _PostAction(icon: Icons.visibility_outlined, value: post['views'], onTap: widget.onOpen),
             const Spacer(),
             IconButton(
               tooltip: 'خوندي کول',
               onPressed: () => react('bm'),
               icon: Icon(yes(post['bm']) ? Icons.bookmark : Icons.bookmark_border),
+            ),
+            IconButton(
+              tooltip: 'شریکول',
+              onPressed: sharePost,
+              icon: const Icon(Icons.share_outlined),
             ),
           ]),
         ]),
@@ -1678,15 +1686,76 @@ class _PostCardState extends State<PostCard> {
     );
   }
 
+  String get postLink => 'https://afghanrasanay.kesug.com/?p=${txt(post['id'])}#post-${txt(post['id'])}';
+
+  Future<void> sharePost() async {
+    try {
+      await Share.share(postLink, subject: 'افغان رسنۍ — پوسټ');
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: postLink));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('د پوسټ لینک کاپي شو.')),
+      );
+    }
+  }
+
+  Future<void> showRepostMenu() async {
+    if (widget.me == null) return widget.onLogin();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.repeat, color: brand),
+            title: const Text('بیا پوسټ کول'),
+            onTap: () => Navigator.pop(ctx, 'repost'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.format_quote),
+            title: const Text('له خپل نظر سره خپرول'),
+            onTap: () => Navigator.pop(ctx, 'quote'),
+          ),
+          if (yes(post['rted']))
+            ListTile(
+              leading: const Icon(Icons.undo),
+              title: const Text('بیاپوسټ بېرته اخیستل'),
+              onTap: () => Navigator.pop(ctx, 'undo'),
+            ),
+        ]),
+      ),
+    );
+    if (choice == 'repost') {
+      await react('rt');
+    } else if (choice == 'undo') {
+      await react('rt');
+    } else if (choice == 'quote') {
+      await menuAction('quote');
+    }
+  }
+
   Future<void> menuAction(String action) async {
     try {
+      final userId = txt(obj(post['user'])['id']);
       if (action == 'share') {
-        await Share.share('https://afghanrasanay.kesug.com/#post-${txt(post['id'])}');
+        await sharePost();
+        return;
+      }
+      if (action == 'copy') {
+        await Clipboard.setData(ClipboardData(text: postLink));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('د پوسټ لینک کاپي شو.')),
+        );
         return;
       }
       if (widget.me == null) return widget.onLogin();
-      final userId = txt(obj(post['user'])['id']);
-      if (action == 'report') {
+      if (action == 'bookmark') {
+        await react('bm');
+        return;
+      }
+      if (action == 'follow') {
+        await widget.api.follow(userId);
+      } else if (action == 'report') {
         await _reportDialog();
       } else if (action == 'mute') {
         await widget.api.relation('muteUser', userId);
@@ -1696,9 +1765,14 @@ class _PostCardState extends State<PostCard> {
         final ok = await _confirm('دا پوسټ ړنګ کړئ؟');
         if (ok) {
           await widget.api.deletePost(txt(post['id']));
+          widget.onUpdated({'id': txt(post['id']), '_deleted': true});
+          return;
         }
       } else if (action == 'pin') {
-        await widget.api.pinPost(txt(post['id']), true);
+        final next = !yes(post['pinned']);
+        await widget.api.pinPost(txt(post['id']), next);
+        if (mounted) setState(() => post['pinned'] = next);
+        widget.onUpdated(Map<String, dynamic>.from(post));
       } else if (action == 'edit') {
         final c = TextEditingController(text: txt(post['text']));
         final ok = await showDialog<bool>(
@@ -1759,6 +1833,7 @@ class _PostCardState extends State<PostCard> {
       'violence': 'تاوتریخوالی',
       'fake_account': 'جعلي حساب',
       'other': 'نور',
+      'child_safety': 'د ماشومانو خوندیتوب',
     };
     var reason = 'spam';
     final note = TextEditingController();

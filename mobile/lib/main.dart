@@ -193,6 +193,12 @@ void main() {
   runApp(const RasanayApp());
 }
 
+class AuthResult {
+  const AuthResult({required this.user, required this.api});
+  final Map<String, dynamic> user;
+  final RasanayApi api;
+}
+
 class RasanayApp extends StatefulWidget {
   const RasanayApp({super.key});
   @override
@@ -978,7 +984,7 @@ class AuthPage extends StatefulWidget {
   });
   final RasanayApi api;
   final bool initialSignup;
-  final ValueChanged<Map<String, dynamic>>? onAuthenticated;
+  final ValueChanged<AuthResult>? onAuthenticated;
 
   @override
   State<AuthPage> createState() => _AuthPageState();
@@ -990,6 +996,8 @@ class _AuthPageState extends State<AuthPage> {
   final email = TextEditingController();
   final password = TextEditingController();
   final code = TextEditingController();
+  RasanayApi? _accountApi;
+  String? _accountHandle;
   DateTime? birthDate;
 
   bool signupMode = false;
@@ -1005,6 +1013,18 @@ class _AuthPageState extends State<AuthPage> {
   void initState() {
     super.initState();
     signupMode = widget.initialSignup;
+  }
+
+  Future<RasanayApi> _apiForEnteredAccount() async {
+    final handleValue = handle.text.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
+    if (handleValue.isEmpty) throw const ApiException('کارن نوم ولیکئ.');
+    if (_accountApi != null && _accountHandle != handleValue) {
+      _accountApi!.close();
+      _accountApi = null;
+    }
+    _accountHandle = handleValue;
+    _accountApi ??= await RasanayApi.create(accountKey: handleValue);
+    return _accountApi!;
   }
 
   Future<void> _pickBirthDate() async {
@@ -1074,7 +1094,8 @@ class _AuthPageState extends State<AuthPage> {
         if (!termsAccepted) {
           throw const ApiException('د کارولو شرایط او د ټولنې اصول ومنئ.');
         }
-        await widget.api.sendSignupCode(
+        final accountApi = await _apiForEnteredAccount();
+        await accountApi.sendSignupCode(
           name: name.text.trim(),
           handle: handle.text.trim().replaceFirst(RegExp(r'^@'), ''),
           email: email.text.trim(),
@@ -1088,10 +1109,11 @@ class _AuthPageState extends State<AuthPage> {
         });
         return;
       }
+      final accountApi = await _apiForEnteredAccount();
       if (signupMode) {
-        result = await widget.api.signup(code.text.trim());
+        result = await accountApi.signup(code.text.trim());
       } else {
-        result = await widget.api.login(
+        result = await accountApi.login(
           handle.text.trim().replaceFirst(RegExp(r'^@'), ''),
           password.text,
         );
@@ -1101,10 +1123,13 @@ class _AuthPageState extends State<AuthPage> {
       if (user == null) {
         throw const ApiException('حساب تایید نه شو؛ د سرور ځواب کې د کارن معلومات نشته.');
       }
+      final authResult = AuthResult(user: user, api: accountApi);
+      _accountApi = null;
+      _accountHandle = null;
       if (Navigator.of(context).canPop()) {
-        Navigator.pop(context, user);
+        Navigator.pop(context, authResult);
       } else {
-        widget.onAuthenticated?.call(user);
+        widget.onAuthenticated?.call(authResult);
       }
     } catch (e) {
       if (mounted) setState(() => error = e.toString());

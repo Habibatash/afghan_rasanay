@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
+import 'push_notifications.dart';
 
 const brand = Color(0xFF2FB886);
 const verifiedBlue = Color(0xFF1D9BF0);
@@ -109,9 +110,13 @@ class SavedAccountStore {
     final items = await all();
     items.removeWhere((row) => txt(row['handle']).toLowerCase() == handle.toLowerCase());
     await _storage.write(key: _accountsKey, value: jsonEncode(items));
-    if ((await activeHandle())?.toLowerCase() == handle.toLowerCase()) {
-      if (items.isEmpty) await _storage.delete(key: _activeKey);
-      else await setActive(txt(items.first['handle']));
+    final wasActive = (await activeHandle())?.toLowerCase() == sessionKey.toLowerCase();
+    if (wasActive) {
+      if (items.isEmpty) {
+        await _storage.delete(key: _activeKey);
+      } else {
+        await setActive(txt(items.first['session_key'], txt(items.first['handle'])));
+      }
     }
   }
 }
@@ -188,8 +193,9 @@ Future<String> compressImage(XFile file) async {
   return 'data:image/jpeg;base64,${base64Encode(out)}';
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await PushNotifications.initialize();
   runApp(const RasanayApp());
 }
 
@@ -245,6 +251,7 @@ class _RasanayAppState extends State<RasanayApp> {
         loading = false;
         startupError = null;
       });
+      if (user != null) unawaited(PushNotifications.bind(client, user));
     } catch (e) {
       if (mounted) setState(() {
         loading = false;
@@ -270,6 +277,7 @@ class _RasanayAppState extends State<RasanayApp> {
     if (!identical(api, result.api)) api?.close();
     if (!mounted) return;
     setState(() { api = result.api; me = result.user; startupError = null; });
+    unawaited(PushNotifications.bind(result.api, result.user));
     if (!yes(result.user['_restricted'])) {
       try { applySettings(await result.api.settings()); } catch (_) {}
     }
@@ -295,6 +303,7 @@ class _RasanayAppState extends State<RasanayApp> {
       api?.close();
       if (!mounted) { client.close(); return; }
       setState(() { api = client; me = user; });
+      unawaited(PushNotifications.bind(client, user));
       if (!yes(user['_restricted'])) {
         try { applySettings(await client.settings()); } catch (_) {}
       }
@@ -322,6 +331,7 @@ class _RasanayAppState extends State<RasanayApp> {
     final client = api;
     if (client == null) return;
     final handle = txt(me?['h']);
+    await PushNotifications.unbind();
     try { await client.logout(); } catch (_) {}
     if (handle.isNotEmpty) await SavedAccountStore.remove(handle);
     final saved = await SavedAccountStore.all();
@@ -366,6 +376,7 @@ class _RasanayAppState extends State<RasanayApp> {
       ),
     );
     return MaterialApp(
+      scaffoldMessengerKey: PushNotifications.scaffoldMessengerKey,
       title: 'افغان رسنۍ',
       debugShowCheckedModeBanner: false,
       theme: light,

@@ -74,8 +74,9 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           m = manifest.read_text()
           m = re.sub(r'android:label="[^"]+"', 'android:label="افغان رسنۍ"', m, count=1)
+          if "android.permission.INTERNET" not in m:
+              m = m.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
           manifest.write_text(m)
-
           kotlin = Path("android/app/src/main/kotlin")
           for old in list(kotlin.rglob("MainActivity.kt")):
               code = old.read_text()

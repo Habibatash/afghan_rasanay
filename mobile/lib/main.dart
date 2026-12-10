@@ -491,19 +491,21 @@ class _AppShellState extends State<AppShell> {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           centerTitle: true,
-          leading: IconButton(
-            tooltip: 'د حساب مېنو پرانیستل',
-            onPressed: () => Scaffold.of(context).openDrawer(),
-            icon: CircleAvatar(
-              radius: 17,
-              backgroundColor: brand.withOpacity(.16),
-              backgroundImage: txt(user['avatar']).isNotEmpty
-                  ? NetworkImage(widget.api.imageUrl(txt(user['avatar'])))
-                  : null,
-              child: txt(user['avatar']).isEmpty
-                  ? Text(txt(user['n'], 'ر').substring(0, 1),
-                      style: const TextStyle(color: brand, fontWeight: FontWeight.bold))
-                  : null,
+          leading: Builder(
+            builder: (drawerContext) => IconButton(
+              tooltip: 'د حساب مېنو پرانیستل',
+              onPressed: () => Scaffold.of(drawerContext).openDrawer(),
+              icon: CircleAvatar(
+                radius: 17,
+                backgroundColor: brand.withOpacity(.16),
+                backgroundImage: txt(user['avatar']).isNotEmpty
+                    ? NetworkImage(widget.api.imageUrl(txt(user['avatar'])))
+                    : null,
+                child: txt(user['avatar']).isEmpty
+                    ? Text(txt(user['n'], 'ر').substring(0, 1),
+                        style: const TextStyle(color: brand, fontWeight: FontWeight.bold))
+                    : null,
+              ),
             ),
           ),
           title: Row(
@@ -3034,6 +3036,298 @@ class _VerificationPageState extends State<VerificationPage> {
   );
   @override
   void dispose() { name.dispose(); links.dispose(); super.dispose(); }
+}
+
+class AdminPage extends StatefulWidget {
+  const AdminPage({super.key, required this.api, required this.role});
+  final RasanayApi api;
+  final String role;
+
+  @override
+  State<AdminPage> createState() => _AdminPageState();
+}
+
+class _AdminPageState extends State<AdminPage> {
+  String tab = 'reports';
+  bool loading = true;
+  String? error;
+  final search = TextEditingController();
+  List<dynamic> reports = [];
+  List<dynamic> users = [];
+  List<dynamic> verifications = [];
+  List<dynamic> audit = [];
+
+  bool get isAdmin => widget.role == 'admin';
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (!mounted) return;
+    setState(() { loading = true; error = null; });
+    try {
+      if (tab == 'reports') {
+        reports = await widget.api.adminReports();
+      } else if (tab == 'users') {
+        users = await widget.api.adminUsers(search.text.trim());
+      } else if (tab == 'verification') {
+        verifications = await widget.api.adminVerifications();
+      } else if (tab == 'audit' && isAdmin) {
+        audit = await widget.api.adminAudit();
+      }
+      if (mounted) setState(() => loading = false);
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = e.toString(); });
+    }
+  }
+
+  Future<String?> _reasonDialog(String title, {String initial = ''}) async {
+    final controller = TextEditingController(text: initial);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: 500,
+          decoration: const InputDecoration(
+            labelText: 'د اقدام لامل یا یادونه',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('تایید')),
+        ],
+      ),
+    );
+    controller.dispose();
+    return value;
+  }
+
+  Future<void> _reportAction(Map<String, dynamic> item, String action) async {
+    final reason = await _reasonDialog('د راپور ارزونه');
+    if (reason == null) return;
+    try {
+      await widget.api.adminReportAction(
+        reportId: txt(item['id']),
+        action: action,
+        reason: reason,
+      );
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _verificationAction(Map<String, dynamic> item, String action) async {
+    final reason = await _reasonDialog(action == 'approve' ? 'غوښتنه منل' : 'غوښتنه ردول');
+    if (reason == null || reason.isEmpty) return;
+    try {
+      await widget.api.adminVerificationAction(
+        requestId: txt(item['id']),
+        action: action,
+        reason: reason,
+      );
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _userAction(Map<String, dynamic> item, String action) async {
+    final user = obj(item['user']);
+    final reason = await _reasonDialog('د کارن مدیریت');
+    if (reason == null) return;
+    try {
+      await widget.api.adminUserAction(
+        userId: txt(user['id']),
+        action: action,
+        reason: reason,
+      );
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (tab == 'audit' && !isAdmin) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('اداري برخه')),
+        body: const _EmptyPanel('د پلټنې ثبت یوازې عمومي مدیر لیدلی شي.'),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('اداري برخه')),
+      body: Column(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _AdminTab(label: 'راپورونه', selected: tab == 'reports', onTap: () { setState(() => tab = 'reports'); load(); }),
+                _AdminTab(label: 'کارنان', selected: tab == 'users', onTap: () { setState(() => tab = 'users'); load(); }),
+                _AdminTab(label: 'تایید غوښتنې', selected: tab == 'verification', onTap: () { setState(() => tab = 'verification'); load(); }),
+                if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
+              ],
+            ),
+          ),
+          if (tab == 'users')
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextField(
+                controller: search,
+                onSubmitted: (_) => load(),
+                decoration: InputDecoration(
+                  hintText: 'د نوم یا کارن نوم له مخې لټون',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(onPressed: load, icon: const Icon(Icons.arrow_forward)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+            ),
+          if (loading)
+            const Expanded(child: Center(child: CircularProgressIndicator()))
+          else if (error != null)
+            Expanded(child: _ErrorPanel(message: error!, retry: load))
+          else
+            Expanded(child: _body()),
+        ],
+      ),
+    );
+  }
+
+  Widget _body() {
+    if (tab == 'reports') {
+      if (reports.isEmpty) return const _EmptyPanel('اوس پرانیستی راپور نشته.');
+      return ListView.builder(
+        itemCount: reports.length,
+        itemBuilder: (context, index) {
+          final item = obj(reports[index]);
+          final target = obj(item['target']);
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('راپور: ${txt(item['target_type'])} • ${txt(item['reason'])}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 5),
+                Text(txt(target['text'], txt(target['name'], 'منځپانګه'))),
+                if (txt(item['note']).isNotEmpty) Text('یادونه: ${txt(item['note'])}'),
+                Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
+                Wrap(spacing: 5, children: [
+                  TextButton(onPressed: () => _reportAction(item, 'dismiss'), child: const Text('ردول')),
+                  TextButton(onPressed: () => _reportAction(item, 'warn'), child: const Text('خبرتیا')),
+                  TextButton(onPressed: () => _reportAction(item, 'delete'), child: const Text('منځپانګه حذف')),
+                  TextButton(onPressed: () => _reportAction(item, 'suspend'), child: const Text('ځنډول')),
+                  TextButton(onPressed: () => _reportAction(item, 'ban'), child: const Text('بندول')),
+                ]),
+              ]),
+            ),
+          );
+        },
+      );
+    }
+    if (tab == 'users') {
+      if (users.isEmpty) return const _EmptyPanel('کارن ونه موندل شو.');
+      return ListView.builder(
+        itemCount: users.length,
+        itemBuilder: (context, index) {
+          final item = obj(users[index]);
+          final user = obj(item['user']);
+          return ListTile(
+            leading: _Avatar(api: widget.api, user: user, size: 42),
+            title: Text(txt(user['n'])),
+            subtitle: Text('@${txt(user['h'])} • ${txt(item['role'])} • ${txt(item['status'])}',
+              textDirection: TextDirection.ltr),
+            trailing: PopupMenuButton<String>(
+              onSelected: (action) => _userAction(item, action),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'suspend', child: Text('ځنډول')),
+                const PopupMenuItem(value: 'ban', child: Text('دایمي بندول')),
+                const PopupMenuItem(value: 'unban', child: Text('بېرته فعالول')),
+                if (isAdmin) ...[
+                  const PopupMenuItem(value: 'verify', child: Text('تایید نښه ورکول')),
+                  const PopupMenuItem(value: 'unverify', child: Text('تایید نښه لرې کول')),
+                ],
+              ],
+            ),
+          );
+        },
+      );
+    }
+    if (tab == 'verification') {
+      if (verifications.isEmpty) return const _EmptyPanel('د تایید غوښتنه نشته.');
+      return ListView.builder(
+        itemCount: verifications.length,
+        itemBuilder: (context, index) {
+          final item = obj(verifications[index]);
+          final user = obj(item['user']);
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(txt(item['full_name']), style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('@${txt(user['handle'])} • ${txt(item['category'])}',
+                  textDirection: TextDirection.ltr),
+                Text(txt(item['proof_links'])),
+                Text('حالت: ${txt(item['status'])}'),
+                if (txt(item['status']) == 'pending')
+                  Wrap(children: [
+                    TextButton(onPressed: () => _verificationAction(item, 'approve'), child: const Text('منل')),
+                    TextButton(onPressed: () => _verificationAction(item, 'reject'), child: const Text('ردول')),
+                  ]),
+              ]),
+            ),
+          );
+        },
+      );
+    }
+    if (tab == 'audit') {
+      return ListView.builder(
+        itemCount: audit.length,
+        itemBuilder: (context, index) {
+          final item = obj(audit[index]);
+          final actor = obj(item['actor']);
+          return ListTile(
+            title: Text('${txt(actor['name'])} — ${txt(item['action'])}'),
+            subtitle: Text('${txt(item['detail'])} • ${relativeTime(item['created'])}'),
+          );
+        },
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+}
+
+class _AdminTab extends StatelessWidget {
+  const _AdminTab({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onTap,
+    child: Text(label, style: TextStyle(
+      color: selected ? brand : null,
+      fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+    )),
+  );
 }
 
 class _EmptyPanel extends StatelessWidget {

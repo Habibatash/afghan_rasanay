@@ -116,7 +116,7 @@ jobs:
                       }
                   }"""
                   code, replaced = re.subn(
-                      r'class\\s+MainActivity\\s*:\\s*FlutterActivity\\(\\)\\s*(?:\\{\\s*\\})?',
+                      r'class\s+MainActivity\s*:\s*FlutterActivity\(\)\s*(?:\{\s*\})?',
                       channel_class,
                       code,
                       count=1,

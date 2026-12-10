@@ -244,8 +244,12 @@ class _RasanayAppState extends State<RasanayApp> {
           : api == null
               ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
               : me == null
-                  ? WelcomeGate(
-                      onLogin: openLogin,
+                  ? AuthPage(
+                      api: api!,
+                      onAuthenticated: (user) {
+                        setState(() => me = user);
+                        api!.settings().then(applySettings).catchError((_) {});
+                      },
                     )
                   : AppShell(
                       api: api!,
@@ -321,133 +325,6 @@ class StartupError extends StatelessWidget {
 }
 
 typedef LoginAction = Future<void> Function({bool? signup});
-
-class WelcomeGate extends StatelessWidget {
-  const WelcomeGate({super.key, required this.onLogin});
-  final LoginAction onLogin;
-
-  @override
-  Widget build(BuildContext context) {
-    const bg = Color(0xFF080D0B);
-    const surface = Color(0xFF151B18);
-    const mint = Color(0xFF8BD9B5);
-    return Scaffold(
-      backgroundColor: bg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
-              child: Row(
-                children: [
-                  TextButton(
-                    onPressed: () => onLogin(signup: false),
-                    style: TextButton.styleFrom(foregroundColor: mint),
-                    child: const Text('ننوځئ', style: TextStyle(fontSize: 16)),
-                  ),
-                  const Spacer(),
-                  const Text('کور', style: TextStyle(
-                    color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold,
-                  )),
-                  const SizedBox(width: 13),
-                  const _BrandLogo(size: 54),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(26, 20, 26, 12),
-              child: Text(
-                'د افغان رسنۍ ټولنې ته ښه راغلاست',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white.withOpacity(.88), fontSize: 17, height: 1.8),
-              ),
-            ),
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
-              decoration: BoxDecoration(
-                color: surface,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withOpacity(.04)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'افغان رسنۍ ته ښه راغلاست. د پوسټ او تعامل لپاره حساب ته ننوځئ.',
-                    textAlign: TextAlign.end,
-                    style: TextStyle(color: Colors.white, fontSize: 17, height: 1.8),
-                  ),
-                  const SizedBox(height: 18),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 12,
-                    runSpacing: 10,
-                    children: [
-                      FilledButton(
-                        onPressed: () => onLogin(signup: true),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: mint,
-                          foregroundColor: const Color(0xFF082218),
-                          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 14),
-                          shape: const StadiumBorder(),
-                        ),
-                        child: const Text('نوی حساب', style: TextStyle(fontSize: 17)),
-                      ),
-                      OutlinedButton(
-                        onPressed: () => onLogin(signup: false),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: mint,
-                          side: BorderSide(color: mint.withOpacity(.75)),
-                          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 14),
-                          shape: const StadiumBorder(),
-                        ),
-                        child: const Text('ننوتل', style: TextStyle(fontSize: 17)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 28),
-              child: Text(
-                'لا تر اوسه پوسټ نشته.',
-                style: TextStyle(color: Colors.white.withOpacity(.55), fontSize: 17),
-              ),
-            ),
-            Container(
-              decoration: const BoxDecoration(
-                color: Color(0xFF19211D),
-                border: Border(top: BorderSide(color: Color(0xFF27312B))),
-              ),
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => onLogin(signup: false),
-                    icon: const Icon(Icons.search_rounded, color: Colors.white70, size: 27),
-                    label: const Text('کشف', style: TextStyle(color: Colors.white70)),
-                  ),
-                  const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.home_rounded, color: mint, size: 27),
-                      SizedBox(height: 3),
-                      Text('کور', style: TextStyle(color: mint)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -1008,12 +885,16 @@ class _AuthPageState extends State<AuthPage> {
       autocorrect: !ltr && !obscure,
       enableSuggestions: !obscure,
       textInputAction: TextInputAction.next,
+      style: const TextStyle(fontSize: 19),
       decoration: InputDecoration(
-        labelText: label,
+        hintText: label,
+        semanticCounterText: label,
         suffixIcon: suffix,
         filled: true,
-        fillColor: Theme.of(context).cardColor,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+        fillColor: Theme.of(context).brightness == Brightness.dark
+            ? Theme.of(context).cardColor
+            : Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(17),
           borderSide: BorderSide(color: Theme.of(context).dividerColor),
@@ -1072,19 +953,13 @@ class _AuthPageState extends State<AuthPage> {
                   ),
                   const SizedBox(height: 22),
                   Text(
-                    'افغان رسنۍ',
+                    title,
                     textAlign: TextAlign.start,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontSize: 29,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: brand,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 5),
@@ -1099,10 +974,10 @@ class _AuthPageState extends State<AuthPage> {
                   if (signupMode && !codeSent) ...[
                     _field(name, 'بشپړ نوم'),
                     const SizedBox(height: 13),
+                    _field(handle, 'کارن نوم (انګلیسي)', ltr: true),
+                    const SizedBox(height: 13),
                     _field(email, 'برېښنالیک', ltr: true,
                       keyboard: TextInputType.emailAddress),
-                    const SizedBox(height: 13),
-                    _field(handle, 'کارن نوم (انګلیسي)', ltr: true),
                     const SizedBox(height: 13),
                     _field(password, 'پټنوم', obscure: true),
                     const SizedBox(height: 12),
@@ -1195,8 +1070,11 @@ class _AuthPageState extends State<AuthPage> {
                     child: FilledButton(
                       onPressed: busy ? null : submit,
                       style: FilledButton.styleFrom(
-                        backgroundColor: brand,
+                        backgroundColor: Theme.of(context).brightness == Brightness.dark
+                            ? brand
+                            : const Color(0xFF0B6E4F),
                         foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(60),
                         shape: const StadiumBorder(),
                       ),
                       child: busy

@@ -1190,7 +1190,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         if (refresh || cursor == null) items = values;
-        else items.addAll(values);
+        else items.addAll(readValues);
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);
         loading = false;
@@ -2204,7 +2204,49 @@ class _PostDetailPageState extends State<PostDetailPage> {
       replyParentId = id;
       replyParentHandle = handle;
     });
-    FocusScope.of(context).requestFocus(FocusNode());
+  }
+
+  Future<void> _reportComment(String id) async {
+    const reasons = {
+      'spam': 'سپم',
+      'harassment': 'ځورونه',
+      'hate': 'کرکه',
+      'violence': 'تاوتریخوالی',
+      'child_safety': 'د ماشومانو خوندیتوب',
+      'other': 'نور',
+    };
+    var reason = 'other';
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('د تبصرې راپور'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: reason,
+            items: reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) => update(() => reason = v ?? 'other'),
+          ),
+          TextField(controller: note, maxLength: 500, maxLines: 3,
+            decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('راپور ولېږئ')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await widget.api.report('comment', id, reason, note.text.trim());
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('راپور ثبت شو.')),
+        );
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    note.dispose();
   }
 
   @override
@@ -2325,6 +2367,7 @@ class _CommentTile extends StatelessWidget {
     required this.me,
     required this.onProfile,
     required this.onReply,
+    required this.onReport,
     required this.onDelete,
   });
   final RasanayApi api;
@@ -2332,6 +2375,7 @@ class _CommentTile extends StatelessWidget {
   final Map<String, dynamic>? me;
   final ValueChanged<String> onProfile;
   final void Function(String id, String handle) onReply;
+  final ValueChanged<String> onReport;
   final ValueChanged<String> onDelete;
 
   @override
@@ -2373,6 +2417,11 @@ class _CommentTile extends StatelessWidget {
               onPressed: () => onReply(txt(comment['id']), txt(user['h'])),
               child: const Text('ځواب'),
             ),
+            if (!mine)
+              TextButton(
+                onPressed: () => onReport(txt(comment['id'])),
+                child: const Text('راپور'),
+              ),
             if (mine && me != null)
               TextButton(
                 onPressed: () => onDelete(txt(comment['id'])),
@@ -3086,9 +3135,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
         ids.addAll(RasanayApi.list(obj(value)['ids']).map((e) => '$e'));
       }
       if (ids.isNotEmpty) await widget.api.markNotificationsRead(ids);
+      final readValues = values.map((value) {
+        final item = Map<String, dynamic>.from(obj(value));
+        item['read'] = true;
+        return item;
+      }).toList();
       if (!mounted) return;
       setState(() {
-        if (refresh || cursor == null) items = values;
+        if (refresh || cursor == null) items = readValues;
         else items.addAll(values);
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);

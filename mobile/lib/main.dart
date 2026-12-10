@@ -3109,6 +3109,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   List<dynamic> messages = [];
   bool sending = false;
   String? error;
+
   @override
   void initState() {
     super.initState();
@@ -3116,12 +3117,14 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     load();
     startPolling();
   }
+
   void startPolling() {
     timer?.cancel();
     timer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) load();
     });
   }
+
   Future<void> load() async {
     try {
       final data = await widget.api.thread(txt(widget.user['id']));
@@ -3130,6 +3133,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       if (mounted) setState(() => error = '$e');
     }
   }
+
   Future<void> sendMessage() async {
     if (text.text.trim().isEmpty || sending) return;
     setState(() => sending = true);
@@ -3143,61 +3147,203 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       if (mounted) setState(() => sending = false);
     }
   }
+
+  Future<void> reportMessage(String id) async {
+    const reasons = {
+      'spam': 'سپم',
+      'harassment': 'ځورونه',
+      'hate': 'کرکه',
+      'violence': 'تاوتریخوالی',
+      'child_safety': 'د ماشومانو خوندیتوب',
+      'other': 'نور',
+    };
+    var reason = 'other';
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('د پیغام راپور'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: reason,
+            items: reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) => update(() => reason = v ?? 'other'),
+          ),
+          TextField(controller: note, maxLines: 3, maxLength: 500,
+            decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('راپور ولېږئ')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await widget.api.report('message', id, reason, note.text.trim());
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('راپور ثبت شو.')),
+        );
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    note.dispose();
+  }
+
+  Future<void> _chatAction(String action) async {
+    try {
+      if (action == 'block') {
+        await widget.api.relation('blockUser', txt(widget.user['id']));
+        if (mounted) Navigator.pop(context);
+      } else if (action == 'mute') {
+        await widget.api.relation('muteUser', txt(widget.user['id']));
+      } else if (action == 'report') {
+        await widget.api.report('account', txt(widget.user['id']), 'other', 'د خبرو اترو له برخې څخه راپور');
+      } else if (action == 'copy') {
+        await Clipboard.setData(ClipboardData(
+          text: 'https://afghanrasanay.kesug.com/@${txt(widget.user['h'])}',
+        ));
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('غوښتنه ثبت شوه.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _messageAction(Map<String, dynamic> message, String action) async {
+    if (action == 'delete') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: const Text('دا پیغام له خبرو اترو څخه حذف کړئ؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      try {
+        await widget.api.deleteMessage(txt(message['id']));
+        await load();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } else if (action == 'report') {
+      await reportMessage(txt(message['id']));
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) timer?.cancel();
     if (state == AppLifecycleState.resumed) { load(); startPolling(); }
   }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Row(children: [
-      _Avatar(api: widget.api, user: widget.user, size: 34),
-      const SizedBox(width: 8),
-      Text(txt(widget.user['n'])),
-    ])),
+    appBar: AppBar(
+      title: Row(children: [
+        _Avatar(api: widget.api, user: widget.user, size: 34),
+        const SizedBox(width: 8),
+        Text(txt(widget.user['n'])),
+      ]),
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: 'د خبرو اترو نور انتخابونه',
+          onSelected: _chatAction,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'mute', child: Text('خاموشول')),
+            PopupMenuItem(value: 'block', child: Text('بلاک کول')),
+            PopupMenuItem(value: 'report', child: Text('د حساب راپور')),
+            PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
+          ],
+        ),
+      ],
+    ),
     body: Column(children: [
-      Expanded(child: ListView.builder(
-        reverse: false,
-        padding: const EdgeInsets.all(12),
-        itemCount: messages.length,
-        itemBuilder: (_, i) {
-          final m = obj(messages[i]);
-          final mine = yes(m['mine']);
-          return Align(
-            alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 290),
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: mine ? brand.withOpacity(.13) : Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(14),
+      Expanded(
+        child: ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: messages.length,
+          itemBuilder: (_, i) {
+            final m = obj(messages[i]);
+            final mine = yes(m['mine']);
+            return Align(
+              alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 310),
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: mine ? brand.withOpacity(.16) : Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(txt(m['text']), style: const TextStyle(height: 1.55)),
+                          if (mine)
+                            Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
+                              size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
+                        ],
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 18,
+                      onSelected: (action) => _messageAction(m, action),
+                      itemBuilder: (_) => [
+                        if (mine)
+                          const PopupMenuItem(value: 'delete', child: Text('زما پیغام حذفول'))
+                        else
+                          const PopupMenuItem(value: 'report', child: Text('د پیغام راپور')),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(txt(m['text'])),
-                if (mine) Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
-                  size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
-              ]),
-            ),
-          );
-        },
-      )),
-      if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
+            );
+          },
+        ),
+      ),
+      if (error != null)
+        Padding(padding: const EdgeInsets.all(4), child: Text(error!, style: const TextStyle(color: Colors.red))),
       SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Row(children: [
             Expanded(child: TextField(
-              controller: text, maxLength: 1000,
-              decoration: const InputDecoration(hintText: 'پیغام ولیکئ', border: OutlineInputBorder(), counterText: ''),
+              controller: text,
+              maxLength: 1000,
+              decoration: const InputDecoration(
+                hintText: 'پیغام ولیکئ',
+                border: OutlineInputBorder(),
+                counterText: '',
+              ),
             )),
-            IconButton.filled(onPressed: sending ? null : sendMessage, icon: const Icon(Icons.send)),
+            const SizedBox(width: 6),
+            IconButton.filled(
+              tooltip: 'پیغام لېږل',
+              onPressed: sending ? null : sendMessage,
+              icon: const Icon(Icons.send),
+            ),
           ]),
         ),
       ),
     ]),
   );
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);

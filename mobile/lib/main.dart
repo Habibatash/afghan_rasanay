@@ -240,7 +240,7 @@ class _RasanayAppState extends State<RasanayApp> {
       if (user != null) {
         try {
           final settings = await client.settings();
-          lang = txt(settings['language'], 'ps');
+          lang = 'ps';
           final rawTheme = txt(settings['theme'], 'auto');
           theme = rawTheme == 'dark'
               ? ThemeMode.dark
@@ -321,7 +321,7 @@ class _RasanayAppState extends State<RasanayApp> {
   }
 
   void applySettings(Map<String, dynamic> settings) {
-    final lang = txt(settings['language'], language);
+    const lang = 'ps';
     final t = txt(settings['theme'], 'auto');
     if (!mounted) return;
     setState(() {
@@ -391,7 +391,7 @@ class _RasanayAppState extends State<RasanayApp> {
       themeMode: themeMode,
       builder: (context, child) => Directionality(
         textDirection:
-            language == 'en' ? TextDirection.ltr : TextDirection.rtl,
+            TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
       ),
       home: loading
@@ -4367,6 +4367,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> load() async {
     try {
       final v = await widget.api.settings();
+      v['language'] = 'ps';
       if (mounted) setState(() { settings = v; loading = false; error = null; });
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
@@ -4382,6 +4383,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> save() async {
     try {
+      settings['language'] = 'ps';
       await widget.api.saveSettings(settings);
       widget.onSettingsChanged(settings);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -4419,17 +4421,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: 16),
-          if (visible('ژبه بڼه ظاهري رڼا تیاره پښتو دري English')) ...[
+          if (visible('ژبه پښتو بڼه ظاهري رڼا تیاره')) ...[
             const _SettingsHeading('بڼه او ژبه'),
-            DropdownButtonFormField<String>(
-              value: txt(settings['language'], 'ps'),
-              items: const [
-                DropdownMenuItem(value: 'ps', child: Text('پښتو')),
-                DropdownMenuItem(value: 'fa', child: Text('دري')),
-                DropdownMenuItem(value: 'en', child: Text('English')),
-              ],
-              onChanged: (v) => setValue('language', v ?? 'ps'),
-              decoration: const InputDecoration(labelText: 'ژبه'),
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.language),
+              title: Text('د اپ ژبه'),
+              subtitle: Text('پښتو — ښي لوري ته لیکدود'),
+              trailing: Icon(Icons.lock_outline),
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(

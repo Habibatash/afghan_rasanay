@@ -388,6 +388,8 @@ class _RasanayAppState extends State<RasanayApp> {
                       language: language,
                       onLogin: openLogin,
                       onLogout: logout,
+                      onSwitchAccount: switchAccount,
+                      onAddAccount: openLogin,
                       onMeChanged: (value) => setState(() => me = value),
                       onSettingsChanged: applySettings,
                     ),
@@ -576,6 +578,8 @@ class AppShell extends StatefulWidget {
     required this.language,
     required this.onLogin,
     required this.onLogout,
+    required this.onSwitchAccount,
+    required this.onAddAccount,
     required this.onMeChanged,
     required this.onSettingsChanged,
   });
@@ -584,6 +588,8 @@ class AppShell extends StatefulWidget {
   final String language;
   final LoginAction onLogin;
   final Future<void> Function() onLogout;
+  final Future<void> Function(String handle) onSwitchAccount;
+  final LoginAction onAddAccount;
   final ValueChanged<Map<String, dynamic>?> onMeChanged;
   final ValueChanged<Map<String, dynamic>> onSettingsChanged;
 
@@ -664,6 +670,8 @@ class _AppShellState extends State<AppShell> {
         api: widget.api,
         me: user,
         onLogout: widget.onLogout,
+        onSwitchAccount: widget.onSwitchAccount,
+        onAddAccount: widget.onAddAccount,
         onMeChanged: widget.onMeChanged,
         onSettingsChanged: widget.onSettingsChanged,
       ),
@@ -4276,11 +4284,14 @@ class _BookmarksPageState extends State<BookmarksPage> {
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key, required this.api, required this.me, required this.onLogout,
+    required this.onSwitchAccount, required this.onAddAccount,
     required this.onMeChanged, required this.onSettingsChanged,
   });
   final RasanayApi api;
   final Map<String, dynamic> me;
   final Future<void> Function() onLogout;
+  final Future<void> Function(String handle) onSwitchAccount;
+  final LoginAction onAddAccount;
   final ValueChanged<Map<String, dynamic>?> onMeChanged;
   final ValueChanged<Map<String, dynamic>> onSettingsChanged;
   @override
@@ -4504,6 +4515,22 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const Divider(height: 30),
           ],
+          if (visible('حسابونه account څو حسابونه اوښتل')) ...[
+            const _SettingsHeading('حسابونه'),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.switch_account_outlined),
+              title: const Text('د حسابونو ترمنځ اوښتل'),
+              subtitle: const Text('خپل خوندي شوي حسابونه اداره کړئ.'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(SavedAccountsPage(
+                currentHandle: txt(widget.me['h']),
+                onSwitch: widget.onSwitchAccount,
+                onAdd: widget.onAddAccount,
+              )),
+            ),
+            const Divider(height: 30),
+          ],
           if (visible('امنیت وسیله ناستې logout')) ...[
             const _SettingsHeading('امنیت'),
             ListTile(
@@ -4590,6 +4617,78 @@ class _SettingsPageState extends State<SettingsPage> {
     search.dispose();
     super.dispose();
   }
+}
+
+class SavedAccountsPage extends StatefulWidget {
+  const SavedAccountsPage({
+    super.key,
+    required this.currentHandle,
+    required this.onSwitch,
+    required this.onAdd,
+  });
+  final String currentHandle;
+  final Future<void> Function(String handle) onSwitch;
+  final LoginAction onAdd;
+  @override
+  State<SavedAccountsPage> createState() => _SavedAccountsPageState();
+}
+
+class _SavedAccountsPageState extends State<SavedAccountsPage> {
+  List<Map<String, dynamic>> accounts = [];
+  bool loading = true;
+  String? switching;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    final items = await SavedAccountStore.all();
+    if (mounted) setState(() { accounts = items; loading = false; });
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('خوندي شوي حسابونه')),
+    body: loading
+      ? const Center(child: CircularProgressIndicator())
+      : ListView(children: [
+          ...accounts.map((item) {
+            final handle = txt(item['handle']);
+            final current = handle.toLowerCase() == widget.currentHandle.toLowerCase();
+            return ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+              title: Text(txt(item['name'], handle)),
+              subtitle: Text('@$handle', textDirection: TextDirection.ltr),
+              trailing: current
+                ? const Chip(label: Text('اوسنی حساب'))
+                : switching == handle
+                  ? const SizedBox(width: 22,height: 22,child: CircularProgressIndicator(strokeWidth: 2))
+                  : IconButton(
+                      tooltip: 'دې حساب ته اوښتل',
+                      icon: const Icon(Icons.switch_account),
+                      onPressed: () async {
+                        setState(() => switching = handle);
+                        try {
+                          await widget.onSwitch(handle);
+                          if (mounted) Navigator.pop(context);
+                        } catch (e) {
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                        } finally {
+                          if (mounted) setState(() => switching = null);
+                        }
+                      },
+                    ),
+            );
+          }),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.person_add_alt_1),
+            title: const Text('بل حساب ورزیات کړئ'),
+            onTap: () => widget.onAdd(signup: false),
+          ),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('د حساب نومونه په خوندي زېرمه کې ساتل کېږي؛ د پټنومونو ذخیره نه کېږي او د هر حساب ناسته جلا ده.'),
+          ),
+        ]),
+  );
 }
 
 class _SettingsHeading extends StatelessWidget {

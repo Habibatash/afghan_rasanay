@@ -2560,8 +2560,9 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
 }
 
 class ComposePage extends StatefulWidget {
-  const ComposePage({super.key, required this.api});
+  const ComposePage({super.key, required this.api, required this.user});
   final RasanayApi api;
+  final Map<String, dynamic> user;
   @override
   State<ComposePage> createState() => _ComposePageState();
 }
@@ -2572,6 +2573,7 @@ class _ComposePageState extends State<ComposePage> {
   final images = <String>[];
   bool busy = false;
   String? error;
+  int get characterLimit => yes(widget.user['v']) ? 4000 : 280;
 
   Future<void> pickImages() async {
     try {
@@ -2614,19 +2616,63 @@ class _ComposePageState extends State<ComposePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('نوی پوسټ')),
+    appBar: AppBar(
+      title: const Text('نوی پوسټ'),
+      actions: [
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 10),
+          child: FilledButton(
+            onPressed: busy ? null : submit,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(88, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              shape: const StadiumBorder(),
+            ),
+            child: Text(busy ? 'خپرېږي...' : 'خپرول'),
+          ),
+        ),
+      ],
+    ),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
         children: [
+          Row(
+            children: [
+              _Avatar(api: widget.api, user: widget.user, size: 46),
+              const SizedBox(width: 10),
+              Expanded(
+                child: VerifiedName(
+                  name: txt(widget.user['n'], 'کارن'),
+                  verified: yes(widget.user['v']),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: text,
-            maxLength: 280,
+            maxLength: characterLimit,
             minLines: 5,
             maxLines: 10,
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               hintText: 'څه خبره لرئ؟',
               border: InputBorder.none,
+              counterText: '',
+            ),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text(
+              localizeDigits(text.text.length.toString()) + '/' +
+                  localizeDigits(characterLimit.toString()),
+              style: TextStyle(
+                color: text.text.length > characterLimit
+                    ? Colors.red
+                    : Theme.of(context).hintColor,
+              ),
             ),
           ),
           if (images.isNotEmpty) ...[
@@ -2697,24 +2743,6 @@ class _ComposePageState extends State<ComposePage> {
               child: Text(error!, style: const TextStyle(color: Colors.red)),
             ),
         ],
-      ),
-    ),
-    bottomNavigationBar: SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: FilledButton.icon(
-            onPressed: busy ? null : submit,
-            icon: busy
-                ? const SizedBox(width: 18, height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.send_rounded),
-            label: Text(busy ? 'خپرېږي...' : 'پوسټ خپور کړئ'),
-          ),
-        ),
       ),
     ),
   );
@@ -3653,7 +3681,40 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final location = TextEditingController(text: txt(widget.user['location']));
   String? avatar;
   String? cover;
+  DateTime? birthDate;
   bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    loadBirthDate();
+  }
+
+  Future<void> loadBirthDate() async {
+    try {
+      final settings = await widget.api.settings();
+      final raw = txt(settings['date_of_birth']);
+      final parsed = DateTime.tryParse(raw);
+      if (mounted && parsed != null) setState(() => birthDate = parsed);
+    } catch (_) {}
+  }
+
+  String _birthDateIso(DateTime value) =>
+      value.year.toString().padLeft(4, '0') + '-' +
+      value.month.toString().padLeft(2, '0') + '-' +
+      value.day.toString().padLeft(2, '0');
+
+  Future<void> chooseBirthDate() async {
+    final now = DateTime.now();
+    final chosen = await showDatePicker(
+      context: context,
+      initialDate: birthDate ?? DateTime(now.year - 20, now.month, now.day),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(now.year - 16, now.month, now.day),
+      helpText: 'د زېږون نېټه',
+    );
+    if (chosen != null && mounted) setState(() => birthDate = chosen);
+  }
 
   Future<void> pick(bool isCover) async {
     final source = await chooseImageSource(
@@ -3682,6 +3743,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         'bio': bio.text.trim(),
         'website': website.text.trim(),
         'location': location.text.trim(),
+        if (birthDate != null) 'dob': _birthDateIso(birthDate!),
         if (avatar != null) 'avatar': avatar,
         if (cover != null) 'cover': cover,
       });
@@ -3703,6 +3765,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
       TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: const InputDecoration(labelText: 'لنډه پېژندنه')),
       TextField(controller: website, decoration: const InputDecoration(labelText: 'وېبپاڼه')),
       TextField(controller: location, decoration: const InputDecoration(labelText: 'ځای')),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.cake_outlined),
+          title: const Text('د زېږون نېټه'),
+          subtitle: Text(
+            birthDate == null
+                ? 'معلومات نه دي ورکړل شوي'
+                : formatCalendarDate(birthDate),
+          ),
+          trailing: const Icon(Icons.edit_calendar_outlined),
+          onTap: busy ? null : chooseBirthDate,
+        ),
+      ),
       const SizedBox(height: 12),
       Wrap(spacing: 8, children: [
         OutlinedButton.icon(onPressed: () => pick(false), icon: const Icon(Icons.person), label: const Text('د پروفایل انځور')),
@@ -4448,7 +4523,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> load() async {
     try {
       final v = await widget.api.settings();
-      v['language'] = 'ps';
+      AppLanguage.set(txt(v['language'], 'ps'));
+      AppCalendar.set(txt(v['calendar'], 'gregorian'));
       if (mounted) setState(() { settings = v; loading = false; error = null; });
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
@@ -4464,7 +4540,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> save() async {
     try {
-      settings['language'] = 'ps';
+      settings['language'] = AppLanguage.current;
+      settings['calendar'] = AppCalendar.current;
       await widget.api.saveSettings(settings);
       widget.onSettingsChanged(settings);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -4508,12 +4585,34 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           if (visible('ژبه پښتو بڼه ظاهري رڼا تیاره')) ...[
             const _SettingsHeading('بڼه او ژبه'),
-            const ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.language),
-              title: Text('د اپ ژبه'),
-              subtitle: Text('پښتو — ښي لوري ته لیکدود'),
-              trailing: Icon(Icons.lock_outline),
+            DropdownButtonFormField<String>(
+              value: txt(settings['language'], 'ps'),
+              decoration: const InputDecoration(labelText: 'د اپ ژبه'),
+              items: const [
+                DropdownMenuItem(value: 'ps', child: Text('پښتو')),
+                DropdownMenuItem(value: 'fa', child: Text('دري')),
+                DropdownMenuItem(value: 'en', child: Text('English')),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setValue('language', value);
+                AppLanguage.set(value, userInitiated: true);
+              },
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: txt(settings['calendar'], 'gregorian'),
+              decoration: const InputDecoration(labelText: 'کلیزه'),
+              items: const [
+                DropdownMenuItem(value: 'shamsi', child: Text('شمسي هجري')),
+                DropdownMenuItem(value: 'gregorian', child: Text('میلادي')),
+                DropdownMenuItem(value: 'qamari', child: Text('قمري هجري')),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setValue('calendar', value);
+                AppCalendar.set(value);
+              },
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(

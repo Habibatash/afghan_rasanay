@@ -35,7 +35,7 @@ class RasanayApi {
         'Accept': 'application/json',
         'X-Requested-With': 'fetch',
       },
-      responseType: ResponseType.json,
+      responseType: ResponseType.plain,
     ));
     dio.interceptors.add(CookieManager(jar));
     return RasanayApi._(dio, jar);

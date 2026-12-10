@@ -1659,6 +1659,7 @@ class _PostCardState extends State<PostCard> {
                 ],
                 const PopupMenuItem(value: 'copy', child: Text('لینک کاپي کول')),
                 const PopupMenuItem(value: 'share', child: Text('له نورو سره شریکول')),
+                const PopupMenuItem(value: 'send_dm', child: Text('په پیغام کې لېږل')),
                 const PopupMenuItem(value: 'bookmark', child: Text('خوندي کول / لرې کول')),
               ],
             ),
@@ -1766,6 +1767,17 @@ class _PostCardState extends State<PostCard> {
         await widget.onLogin();
         return;
       }
+      if (action == 'send_dm') {
+        final sent = await Navigator.push<bool>(context, MaterialPageRoute(
+          builder: (_) => SendPostToChatPage(api: widget.api, postLink: postLink),
+        ));
+        if (sent == true && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('پوسټ په پیغام کې ولېږل شو.')),
+          );
+        }
+        return;
+      }
       if (action == 'bookmark') {
         await react('bm');
         return;
@@ -1776,8 +1788,12 @@ class _PostCardState extends State<PostCard> {
         await _reportDialog();
       } else if (action == 'mute') {
         await widget.api.relation('muteUser', userId);
+        widget.onUpdated({'id': txt(post['id']), '_deleted': true});
+        return;
       } else if (action == 'block') {
         await widget.api.relation('blockUser', userId);
+        widget.onUpdated({'id': txt(post['id']), '_deleted': true});
+        return;
       } else if (action == 'delete') {
         final ok = await _confirm('دا پوسټ ړنګ کړئ؟');
         if (ok) {
@@ -2610,7 +2626,7 @@ class _ExplorePageState extends State<ExplorePage> {
             api: widget.api, post: item, me: widget.me,
             onLogin: widget.onLogin, onProfile: widget.onProfile,
             onOpen: () => widget.onOpenPost(txt(item['id'])),
-            onUpdated: (_) {},
+            onUpdated: (_) => runSearch(),
           );
         }),
     ],
@@ -3592,6 +3608,78 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     text.dispose();
     super.dispose();
   }
+}
+
+class SendPostToChatPage extends StatefulWidget {
+  const SendPostToChatPage({super.key, required this.api, required this.postLink});
+  final RasanayApi api;
+  final String postLink;
+  @override
+  State<SendPostToChatPage> createState() => _SendPostToChatPageState();
+}
+
+class _SendPostToChatPageState extends State<SendPostToChatPage> {
+  List<dynamic> chats = [];
+  bool loading = true;
+  String? error;
+  String? sendingTo;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final values = await widget.api.chats();
+      if (mounted) setState(() { chats = values; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = e.toString(); });
+    }
+  }
+
+  Future<void> send(Map<String, dynamic> user) async {
+    final id = txt(user['id']);
+    setState(() => sendingTo = id);
+    try {
+      await widget.api.sendMessage(id, 'دا پوسټ درسره شریکوم: ${widget.postLink}');
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => sendingTo = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('په پیغام کې شریکول')),
+    body: loading
+        ? const Center(child: CircularProgressIndicator())
+        : error != null
+            ? _ErrorPanel(message: error!, retry: load)
+            : chats.isEmpty
+                ? const _EmptyPanel('لومړی له یوه کارن سره خبرې پیل کړئ.')
+                : ListView.builder(
+                    itemCount: chats.length,
+                    itemBuilder: (context, index) {
+                      final item = obj(chats[index]);
+                      final user = obj(item['user']);
+                      return ListTile(
+                        leading: _Avatar(api: widget.api, user: user),
+                        title: Text(txt(user['n'])),
+                        subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
+                        trailing: FilledButton.tonal(
+                          onPressed: sendingTo == null ? () => send(user) : null,
+                          child: sendingTo == txt(user['id'])
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Text('لېږل'),
+                        ),
+                      );
+                    },
+                  ),
+  );
 }
 
 class BookmarksPage extends StatefulWidget {

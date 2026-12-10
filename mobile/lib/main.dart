@@ -1274,7 +1274,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
             load(refresh: true);
           },
         )),
-      ])
+      ]),
     if (widget.me != null)
       StoriesStrip(api: widget.api, me: widget.me!, onProfile: widget.onProfile),
     if (newCount > 0)
@@ -2133,13 +2133,42 @@ class _ExplorePageState extends State<ExplorePage> {
   bool loading = false;
   List<dynamic> results = [];
   List<dynamic> trends = [];
+  List<dynamic> suggestions = [];
   String? error;
 
   @override
-  void initState() { super.initState(); loadTrends(); }
+  void initState() {
+    super.initState();
+    loadTrends();
+    loadSuggestions();
+  }
 
   Future<void> loadTrends() async {
-    try { final v = await widget.api.trends(); if (mounted) setState(() => trends = v); } catch (_) {}
+    try {
+      final v = await widget.api.trends();
+      if (mounted) setState(() => trends = v);
+    } catch (_) {}
+  }
+
+  Future<void> loadSuggestions() async {
+    if (widget.me == null) return;
+    try {
+      final v = await widget.api.suggestions();
+      if (mounted) setState(() => suggestions = v);
+    } catch (_) {}
+  }
+
+  Future<void> followSuggestion(Map<String, dynamic> item) async {
+    final user = obj(item['user']);
+    try {
+      await widget.api.follow(txt(user['id']));
+      await loadSuggestions();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('د تعقیب غوښتنه ولېږل شوه.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   void changed(String _) {
@@ -2199,6 +2228,30 @@ class _ExplorePageState extends State<ExplorePage> {
             onTap: () { search.text = '#${txt(tag['tag'])}'; type = 'posts'; runSearch(); },
           );
         }),
+        if (suggestions.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text('څوک تعقیب کړئ', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          ...suggestions.map((v) {
+            final item = obj(v);
+            final user = obj(item['user']);
+            return ListTile(
+              leading: _Avatar(api: widget.api, user: user, size: 42),
+              title: Row(children: [
+                Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
+                if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
+              ]),
+              subtitle: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Align(alignment: AlignmentDirectional.centerStart, child: Text('@${txt(user['h'])}')),
+              ),
+              trailing: FilledButton.tonal(
+                onPressed: () => followSuggestion(item),
+                child: const Text('تعقیب'),
+              ),
+              onTap: () => widget.onProfile(txt(user['h'])),
+            );
+          }),
+        ],
       ] else if (loading)
         const Padding(padding: EdgeInsets.all(25), child: Center(child: CircularProgressIndicator()))
       else if (error != null)

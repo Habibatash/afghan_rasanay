@@ -27,7 +27,7 @@
 - د ثبت پر مهال د زېږون نېټه او لږ تر لږه ۱۶ کلن شرط
 - د محدود شوي حساب لپاره د بیاکتنې/Appeal غوښتنه او د اډمین ارزونه
 - د خوندي شوي څو حسابونو ترمنځ اوښتل، له هر حساب سره جلا سروري ناسته
-- د Firebase Push خبرتیاوو ملاتړ؛ د Firebase تنظیم ته اړتیا لري
+- د Firebase Push خبرتیاوو ملاتړ، د Android لوړ اهمیت خبرتیا Channel او د وسیلې د FCM ټوکن ثبت/حذف؛ د Firebase حسابي تنظیم ته اړتیا لري
 
 ## د سرور د ۱۱ غوښتنو مهاجرتونه
 
@@ -36,14 +36,14 @@
 - `database_migrations/06_appeals_dob_verification_details.sql`
 - `database_migrations/07_push_devices.sql`
 
-دا فایلونه یو ځل اجرا کړئ؛ د 06 مهاجرت تکراري اجرا مه کوئ. نوی `api.php) د موجود ویب‌سایټ د `config.php` او پخوانیو uploads ځای نه نیسي. د Firebase Service Account فایل یوازې د سرور په `private_uploads` کې وساتئ، او د هغه عامه لاسرسی د هماغه فولډر د `.htaccess` له لارې بند وساتئ.
+دا فایلونه یو ځل اجرا کړئ؛ د 06 مهاجرت تکراري اجرا مه کوئ. نوی `api.php` د موجود ویب‌سایټ د `config.php` او پخوانیو uploads ځای نه نیسي. د Firebase Service Account فایل یوازې د سرور په `private_uploads` کې وساتئ، او د هغه عامه لاسرسی د هماغه فولډر د `.htaccess` له لارې بند وساتئ.
 
 ## Firebase Push خبرتیاوې
 
 د Push کلاینټ د Firebase تنظیم پرته اپ نه خرابوي، خو Push تر هغه وخته غیرفعال وي چې لاندې معلومات برابر شي:
 
 - GitHub Actions Secrets: `FCM_ENABLED=true`، `FIREBASE_API_KEY`، `FIREBASE_PROJECT_ID`، `FIREBASE_MESSAGING_SENDER_ID`، `FIREBASE_ANDROID_APP_ID` او `FIREBASE_IOS_APP_ID`.
-- د سرور `private_uploads/firebase-service-account.json) کې د Firebase Admin Service Account JSON؛ د `config.php) په موجود فایل کې د `FIREBASE_SERVICE_ACCOUNT_PATH` تعریف.
+- د سرور `private_uploads/firebase-service-account.json` کې د Firebase Admin Service Account JSON؛ د `config.php` په موجود فایل کې د `FIREBASE_SERVICE_ACCOUNT_PATH` تعریف.
 - د iOS لپاره د Firebase/APNs تنظیمات او APNs Auth Key.
 
 د Service Account JSON، Firebase private key، keystore یا رمزونه په Repository یا Chat کې مه شریکوئ. د Push بشپړ ژوندی ازموینه یوازې د دغو حسابي تنظیماتو له لګېدو وروسته کېږي.

@@ -74,6 +74,7 @@ jobs:
           # Google Play submissions from 31 Aug 2026 require Android 16 / API 36.
           source = re.sub(r'compileSdk\s*=\s*[^\n]+', 'compileSdk = 36', source, count=1)
           source = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 36', source, count=1)
+          source = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 23', source, count=1)
           gradle.write_text(source)
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
@@ -83,11 +84,40 @@ jobs:
               m = m.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
           if "android.permission.POST_NOTIFICATIONS" not in m:
               m = m.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application', 1)
+          if "com.google.firebase.messaging.default_notification_channel_id" not in m:
+              meta = '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="high_importance_channel"/>'
+              m = m.replace("</application>", "        " + meta + "\n    </application>", 1)
           manifest.write_text(m)
           kotlin = Path("android/app/src/main/kotlin")
           for old in list(kotlin.rglob("MainActivity.kt")):
               code = old.read_text()
               code = re.sub(r'^package\s+[^\n]+', 'package com.afghanrasanay.app', code, count=1, flags=re.M)
+              if "NotificationChannel(" not in code:
+                  code = code.replace(
+                      "import io.flutter.embedding.android.FlutterActivity",
+                      "import android.app.NotificationChannel\n"
+                      "import android.app.NotificationManager\n"
+                      "import android.os.Build\n"
+                      "import android.os.Bundle\n"
+                      "import io.flutter.embedding.android.FlutterActivity"
+                  )
+                  code = code.replace(
+                      "class MainActivity: FlutterActivity()",
+                      """class MainActivity: FlutterActivity() {
+                          override fun onCreate(savedInstanceState: Bundle?) {
+                              super.onCreate(savedInstanceState)
+                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                  val channel = NotificationChannel(
+                                      "high_importance_channel",
+                                      "خبرتیاوې",
+                                      NotificationManager.IMPORTANCE_HIGH
+                                  )
+                                  val manager = getSystemService(NotificationManager::class.java)
+                                  manager.createNotificationChannel(channel)
+                              }
+                          }
+                      }"""
+                  )
               new = kotlin / "com/afghanrasanay/app/MainActivity.kt"
               new.parent.mkdir(parents=True, exist_ok=True)
               new.write_text(code)

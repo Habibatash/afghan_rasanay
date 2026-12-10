@@ -95,29 +95,34 @@ jobs:
               if "NotificationChannel(" not in code:
                   code = code.replace(
                       "import io.flutter.embedding.android.FlutterActivity",
-                      "import android.app.NotificationChannel\n"
-                      "import android.app.NotificationManager\n"
-                      "import android.os.Build\n"
-                      "import android.os.Bundle\n"
+                      "import android.app.NotificationChannel\\n"
+                      "import android.app.NotificationManager\\n"
+                      "import android.os.Build\\n"
+                      "import android.os.Bundle\\n"
                       "import io.flutter.embedding.android.FlutterActivity"
                   )
-                  code = code.replace(
-                      "class MainActivity: FlutterActivity()",
-                      """class MainActivity: FlutterActivity() {
-                          override fun onCreate(savedInstanceState: Bundle?) {
-                              super.onCreate(savedInstanceState)
-                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                  val channel = NotificationChannel(
-                                      "high_importance_channel",
-                                      "خبرتیاوې",
-                                      NotificationManager.IMPORTANCE_HIGH
-                                  )
-                                  val manager = getSystemService(NotificationManager::class.java)
-                                  manager.createNotificationChannel(channel)
-                              }
+                  channel_class = """class MainActivity : FlutterActivity() {
+                      override fun onCreate(savedInstanceState: Bundle?) {
+                          super.onCreate(savedInstanceState)
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                              val channel = NotificationChannel(
+                                  "high_importance_channel",
+                                  "خبرتیاوې",
+                                  NotificationManager.IMPORTANCE_HIGH
+                              )
+                              getSystemService(NotificationManager::class.java)
+                                  .createNotificationChannel(channel)
                           }
-                      }"""
+                      }
+                  }"""
+                  code, replaced = re.subn(
+                      r'class\\s+MainActivity\\s*:\\s*FlutterActivity\\(\\)\\s*(?:\\{\\s*\\})?',
+                      channel_class,
+                      code,
+                      count=1,
                   )
+                  if replaced != 1 or "high_importance_channel" not in code:
+                      raise RuntimeError("د Android خبرتیا Channel په MainActivity کې ونه لګېد.")
               new = kotlin / "com/afghanrasanay/app/MainActivity.kt"
               new.parent.mkdir(parents=True, exist_ok=True)
               new.write_text(code)

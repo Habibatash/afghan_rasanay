@@ -41,7 +41,7 @@ define('PUSH_TOKEN_ENCRYPTION_KEY', '...'); // د openssl rand -hex 32 له لا
 کله چې Firebase app config او د سرور Service Account برابر شي، اپ FCM token په خوندي توګه ثبتوي، سرور د پیغام/خبرتیا پر وخت FCM HTTP v1 لېږي، او foreground کې اپ local notification ښکاره کوي. که FCM تنظیم نه وي، Android ۱۵ دقیقې WorkManager polling fallback لا فعال پاتې کېږي. iOS FCM د APNs key او Apple provisioning/capability ته اړتیا لري.
 
 ## د څو حسابونو خونديتوب
-د موبایل هر حساب جلا session cookie jar لري. د دویم پړاو له نصب وروسته session cookies په Android Keystore/iOS Keychain-backed FlutterSecureStorage کې ساتل کېږي. زاړه FileStorage cookies د لومړي ځل لپاره خوندي storage ته انتقالېږي او زاړه plaintext files له بریالي انتقال وروسته حذفېږي. د FCM یو device token یوازې د اوسني فعال حساب سره تړل کېږي؛ د حساب د بدلولو پر مهال د token مالک هم بدلول کېږي او د logout پر مهال د همدې وسیلې ثبت لرې کېږي.
+د موبایل هر حساب جلا session cookie jar لري. د دویم پړاو له نصب وروسته session cookies په Android Keystore/iOS Keychain-backed FlutterSecureStorage کې ساتل کېږي. زاړه FileStorage cookies د لومړي ځل لپاره خوندي storage ته انتقالېږي او زاړه plaintext files له بریالي انتقال وروسته حذفېږي. د FCM یو device token یوازې د اوسني فعال حساب سره تړل کېږي؛ په ډیټابېس کې token د AES-256-GCM ciphertext په بڼه ساتل کېږي او یوازې SHA-256 hash د lookup لپاره کارېږي. د PUSH_TOKEN_ENCRYPTION_KEY لپاره د openssl rand -hex 32 په وسیله جلا ۶۴-hex secret جوړ کړئ او یوازې یې په اصلي config.php کې وساتئ. د حساب د بدلولو پر مهال د token مالک هم بدلول کېږي او د logout پر مهال د همدې وسیلې ثبت لرې کېږي.
 
 ## محدودیتونه
 - FCM فوري push یوازې هغه وخت کار کوي چې Firebase project، FCM API او APNs (iOS) سم تنظیم وي.

@@ -2505,7 +2505,11 @@ class _PostCardState extends State<PostCard> {
       final updated = await widget.api.react(txt(post['id']), kind);
       if (mounted) {
         setState(() { post = updated; busy = false; });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(kind == 'like' ? 'غبرګون ثبت شو.' : kind == 'rt' ? 'بیاپوسټ تازه شو.' : 'خوندي شویو کې بدلون راغی.')));
+        showActionFeedback(context, kind == 'like'
+            ? 'liked'
+            : kind == 'rt'
+                ? 'reposted'
+                : (yes(updated['bm']) ? 'bookmarked' : 'unbookmarked'));
       }
       widget.onUpdated(updated);
     } catch (e) {
@@ -2631,11 +2635,10 @@ class _PostCardState extends State<PostCard> {
   Future<void> sharePost() async {
     try {
       await Share.share(postLink, subject: 'افغان رسنۍ — پوسټ');
+      if (mounted) showActionFeedback(context, 'shared');
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: postLink));
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('د پوسټ لینک کاپي شو.')),
-      );
+      if (mounted) showActionFeedback(context, 'copied');
     }
   }
 
@@ -2683,9 +2686,7 @@ class _PostCardState extends State<PostCard> {
       }
       if (action == 'copy') {
         await Clipboard.setData(ClipboardData(text: postLink));
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('د پوسټ لینک کاپي شو.')),
-        );
+        if (mounted) showActionFeedback(context, 'copied');
         return;
       }
       if (widget.me == null) {
@@ -2707,9 +2708,7 @@ class _PostCardState extends State<PostCard> {
         if (receipt == null) return;
         final receiptData = await compressImage(receipt);
         await widget.api.boostPost(txt(post['id']), receiptData);
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('د پوسټ د سپانسر غوښتنه واستول شوه.')),
-        );
+        if (mounted) showActionFeedback(context, 'boost_sent');
         return;
       }
       if (action == 'send_dm') {
@@ -2717,9 +2716,7 @@ class _PostCardState extends State<PostCard> {
           builder: (_) => SendPostToChatPage(api: widget.api, postLink: postLink),
         ));
         if (sent == true && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('پوسټ په پیغام کې ولېږل شو.')),
-          );
+          showActionFeedback(context, 'sent');
         }
         return;
       }
@@ -2733,23 +2730,29 @@ class _PostCardState extends State<PostCard> {
         await _reportDialog();
       } else if (action == 'mute') {
         await widget.api.relation('muteUser', userId);
+        if (mounted) showActionFeedback(context, 'muted');
         widget.onUpdated({'id': txt(post['id']), '_deleted': true});
         return;
       } else if (action == 'block') {
         await widget.api.relation('blockUser', userId);
+        if (mounted) showActionFeedback(context, 'blocked');
         widget.onUpdated({'id': txt(post['id']), '_deleted': true});
         return;
       } else if (action == 'delete') {
         final ok = await _confirm('دا پوسټ ړنګ کړئ؟');
         if (ok) {
           await widget.api.deletePost(txt(post['id']));
+          if (mounted) showActionFeedback(context, 'deleted');
           widget.onUpdated({'id': txt(post['id']), '_deleted': true});
           return;
         }
       } else if (action == 'pin') {
         final next = !yes(post['pinned']);
         await widget.api.pinPost(txt(post['id']), next);
-        if (mounted) setState(() => post['pinned'] = next);
+        if (mounted) {
+          setState(() => post['pinned'] = next);
+          showActionFeedback(context, next ? 'pinned' : 'unpinned');
+        }
         widget.onUpdated(Map<String, dynamic>.from(post));
       } else if (action == 'edit') {
         final c = TextEditingController(text: txt(post['text']));
@@ -2766,7 +2769,10 @@ class _PostCardState extends State<PostCard> {
         );
         if (ok == true) {
           final updated = await widget.api.editPost(txt(post['id']), c.text.trim());
-          if (mounted) setState(() => post = updated);
+          if (mounted) {
+            setState(() => post = updated);
+            showActionFeedback(context, 'edited');
+          }
           widget.onUpdated(updated);
         }
         c.dispose();
@@ -2783,12 +2789,14 @@ class _PostCardState extends State<PostCard> {
             ],
           ),
         );
-        if (ok == true) await widget.api.quotePost(txt(post['id']), c.text.trim());
+        if (ok == true) {
+          await widget.api.quotePost(txt(post['id']), c.text.trim());
+          if (mounted) showActionFeedback(context, 'published');
+        }
         c.dispose();
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('غوښتنه ثبت شوه.')),
-      );
+      if (mounted && action == 'follow') showActionFeedback(context, 'followed');
+      if (mounted && action == 'report') showActionFeedback(context, 'reported');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -3818,11 +3826,13 @@ class _ProfilePageState extends State<ProfilePage> {
         );
       } else if (action == 'share') {
         await Share.share(link, subject: 'افغان رسنۍ — پروفایل');
+        if (mounted) showActionFeedback(context, 'shared');
       } else if (action == 'edit') {
         await Navigator.push(context, MaterialPageRoute(
           builder: (_) => EditProfilePage(api: widget.api, user: user),
         ));
         await load();
+        if (mounted) showActionFeedback(context, 'profile_saved');
       } else {
         if (widget.me == null) { await widget.onLogin(); return; }
         if (action == 'follow') {
@@ -3843,16 +3853,19 @@ class _ProfilePageState extends State<ProfilePage> {
           );
           if (ok == true) {
             await widget.api.relation('blockUser', id);
-            if (mounted) Navigator.pop(context);
+            if (mounted) {
+              showActionFeedback(context, 'blocked');
+              Navigator.pop(context);
+            }
             return;
           }
         } else if (action == 'report') {
           await _reportAccount(id);
         }
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('غوښتنه ثبت شوه.')),
-      );
+      if (mounted && action == 'follow') showActionFeedback(context, 'followed');
+      if (mounted && action == 'mute') showActionFeedback(context, 'muted');
+      if (mounted && action == 'report') showActionFeedback(context, 'reported');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -3889,7 +3902,10 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       )),
     );
-    if (ok == true) await widget.api.report('account', userId, reason, note.text.trim());
+    if (ok == true) {
+      await widget.api.report('account', userId, reason, note.text.trim());
+      if (mounted) showActionFeedback(context, 'reported');
+    }
     note.dispose();
   }
 
@@ -4294,7 +4310,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
         if (avatar != null) 'avatar': avatar,
         if (cover != null) 'cover': cover,
       });
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        showActionFeedback(context, 'profile_saved');
+        Navigator.pop(context);
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {

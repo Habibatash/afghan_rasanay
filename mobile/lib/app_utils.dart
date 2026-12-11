@@ -516,6 +516,16 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'شمسي هجري': {'fa': 'هجری شمسی', 'en': 'Solar Hijri'},
   'میلادي': {'fa': 'میلادی', 'en': 'Gregorian'},
   'قمري هجري': {'fa': 'هجری قمری', 'en': 'Lunar Hijri'},
+  'یو کس مو تعقیب کړ.': {'fa': 'یک نفر شما را دنبال کرد.', 'en': 'Someone followed you.'},
+  'ستاسې د تعقیب غوښتنه ومنل شوه.': {'fa': 'درخواست دنبال‌کردن شما پذیرفته شد.', 'en': 'Your follow request was accepted.'},
+  'تاسې ته نوی پیغام راغی.': {'fa': 'پیام جدیدی برای شما آمده است.', 'en': 'You received a new message.'},
+  'تاسې په یوه پوسټ کې یاد شوي یاست.': {'fa': 'در یک پست از شما نام برده شده است.', 'en': 'You were mentioned in a post.'},
+  'ستاسې پوسټ ته نوی ځواب راغی.': {'fa': 'پاسخ جدیدی به پست شما آمده است.', 'en': 'Your post received a new reply.'},
+  'ستاسې پوسټ ته نوې تبصره راغله.': {'fa': 'دیدگاه جدیدی برای پست شما ثبت شد.', 'en': 'Your post received a new comment.'},
+  'او نورو: ': {'fa': 'و دیگران: ', 'en': 'and others: '},
+  'افغان رسنۍ خبرتیاوې': {'fa': 'اعلان‌های رسانه افغان', 'en': 'Afghan Rasanay notifications'},
+  'د تعقیب، پیغام، یادونې او ځواب خبرتیاوې': {'fa': 'اعلان‌های دنبال‌کردن، پیام، اشاره و پاسخ', 'en': 'Follow, message, mention and reply notifications'},
+  'تاسې نوې خبرتیا لرئ.': {'fa': 'شما اعلان جدیدی دارید.', 'en': 'You have a new notification.'},
 };
 
 String tr(String source, [String? language]) {

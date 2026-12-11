@@ -2383,7 +2383,7 @@ class _PostCardState extends State<PostCard> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const _AccountBadges(user: user, compact: true),
+                    _AccountBadges(user: user, compact: true),
                   ]),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
@@ -3525,7 +3525,7 @@ class _ExplorePageState extends State<ExplorePage> {
               leading: _Avatar(api: widget.api, user: user, size: 42),
               title: Row(children: [
                 Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
-                const _AccountBadges(user: user, compact: true),
+                _AccountBadges(user: user, compact: true),
               ]),
               subtitle: Directionality(
                 textDirection: TextDirection.ltr,
@@ -3553,7 +3553,7 @@ class _ExplorePageState extends State<ExplorePage> {
               leading: _Avatar(api: widget.api, user: item),
               title: Row(children: [
                 Flexible(child: Text(txt(item['n']), overflow: TextOverflow.ellipsis)),
-                const _AccountBadges(user: item, compact: true),
+                _AccountBadges(user: item, compact: true),
               ]),
               subtitle: Text('@${txt(item['h'])}', textDirection: TextDirection.ltr),
               onTap: () => widget.onProfile(txt(item['h'])),
@@ -3843,7 +3843,7 @@ class _ProfilePageState extends State<ProfilePage> {
             Row(children: [
               Flexible(child: Text(txt(user['n']),
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21))),
-              const _AccountBadges(user: user),
+              _AccountBadges(user: user),
             ]),
             const SizedBox(height: 2),
             Directionality(
@@ -4021,7 +4021,7 @@ class _FollowListPageState extends State<FollowListPage> {
                   leading: _Avatar(api: widget.api, user: user),
                   title: Row(children: [
                     Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
-                    const _AccountBadges(user: user, compact: true),
+                    _AccountBadges(user: user, compact: true),
                   ]),
                   subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
                   onTap: () => widget.onProfile(txt(user['h'])),

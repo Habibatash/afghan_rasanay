@@ -181,7 +181,7 @@ void afghanRasanayBackgroundDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     WidgetsFlutterBinding.ensureInitialized();
     DartPluginRegistrant.ensureInitialized();
-    await RasanayNotifications.initialize();
+    await RasanayNotifications.initialize(checkLaunchDetails: false);
 
     final accountId = await AccountStore.activeAccountId();
     if (accountId == null || accountId.isEmpty) return true;

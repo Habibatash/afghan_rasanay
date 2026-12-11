@@ -245,7 +245,7 @@ const Map<String, Map<String, String>> _translations = {
   '۶ عددي کوډ': {'fa': 'کد ۶ رقمی', 'en': '6-digit code'},
   'د تایید کوډ راولېږئ': {'fa': 'ارسال کد تأیید', 'en': 'Send verification code'},
   'برېښنالیک تاییدول': {'fa': 'تأیید ایمیل', 'en': 'Verify email'},
-  'د حساب د بیاکتنې غوښتنه': {'fa': 'درخواست بازبینی حساب', 'en': 'Account appeal'},,
+  'د حساب د بیاکتنې غوښتنه': {'fa': 'درخواست بازبینی حساب', 'en': 'Account appeal'},
 
   'سپانسر شوی اعلان': {'fa': 'آگهی حمایت‌شده', 'en': 'Sponsored ad'},
   'سپانسر شوی': {'fa': 'حمایت‌شده', 'en': 'Promoted'},

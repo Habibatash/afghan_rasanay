@@ -388,6 +388,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     api?.close();
     super.dispose();
   }
@@ -3239,6 +3240,8 @@ class _ExplorePageState extends State<ExplorePage> {
         onSelectionChanged: (v) { setState(() => type = v.first); runSearch(); },
       ),
       const SizedBox(height: 16),
+      if (loading && search.text.isNotEmpty)
+        const LinearProgressIndicator(minHeight: 2),
       if (search.text.isEmpty) ...[
         const Text('د تېرو ۲۴ ساعتونو مشهور هشتګونه',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
@@ -3275,7 +3278,7 @@ class _ExplorePageState extends State<ExplorePage> {
             );
           }),
         ],
-      ] else if (loading)
+      ] else if (loading && results.isEmpty)
         const Padding(padding: EdgeInsets.all(25), child: Center(child: CircularProgressIndicator()))
       else if (error != null)
         Text(error!, style: const TextStyle(color: Colors.red))
@@ -3469,8 +3472,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (error != null || data == null) {
+    if (loading && data == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (data == null) {
       return Scaffold(
         appBar: AppBar(),
         body: _ErrorPanel(message: error ?? 'پروفایل ونه موندل شو', retry: load),
@@ -3524,6 +3529,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
       body: ListView(children: [
+        if (loading) const LinearProgressIndicator(minHeight: 2),
         SizedBox(
           height: 142,
           width: double.infinity,
@@ -3835,8 +3841,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Future<void> load({bool refresh = false}) async {
     if (refresh) {
       cursor = null;
-      items = [];
-      loading = true;
+      loading = items.isEmpty;
     }
     try {
       final data = await widget.api.notifications(
@@ -3943,8 +3948,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ],
           ),
         ),
+        if (loading && items.isNotEmpty)
+          const LinearProgressIndicator(minHeight: 2),
         Expanded(
-          child: loading
+          child: loading && items.isEmpty
               ? const Center(child: CircularProgressIndicator())
               : error != null
                   ? _ErrorPanel(message: error!, retry: () => load(refresh: true))

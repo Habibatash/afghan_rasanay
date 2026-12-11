@@ -1212,12 +1212,16 @@ class _AuthPageState extends State<AuthPage> {
   Future<RasanayApi> _apiForEnteredAccount() async {
     final handleValue = handle.text.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
     if (handleValue.isEmpty) throw const ApiException('کارن نوم ولیکئ.');
+    if (widget.accountKeyOverride != null) {
+      _accountHandle = handleValue;
+      return widget.api;
+    }
     if (_accountApi != null && _accountHandle != handleValue) {
       _accountApi!.close();
       _accountApi = null;
     }
     _accountHandle = handleValue;
-    _accountApi ??= widget.accountKeyOverride != null ? widget.api : await RasanayApi.create(accountKey: handleValue);
+    _accountApi ??= await RasanayApi.create(accountKey: handleValue);
     return _accountApi!;
   }
 
@@ -5390,8 +5394,10 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                 textDirection: TextDirection.ltr,
               ),
               const SizedBox(height: 10),
-              const Text('د زېږون نېټه'),
-              Text(birthDate.isEmpty ? 'معلومات نه دي ورکړل شوي' : formatCalendarDate(birthDate)),
+              if (birthDate.isNotEmpty) ...[
+                const Text('د زېږون نېټه'),
+                Text(formatCalendarDate(birthDate)),
+              ],
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

@@ -3,8 +3,8 @@
 > د چک‌لېست بنسټ د همدې PR branch په موجود کوډ دی؛ د `main` بدلونونه دلته د بشپړ شوي کار په توګه نه شمېرل کېږي. هر مورد یوازې هغه وخت `[x]` کېږي چې ټولې غوښتل شوې برخې یې بشپړې او وازمویل شي.
 
 ## 7. Languages & Action Feedback
-- [ ] `ps`, `fa`, `en` ټولې انتخابېدونکې؛ RTL/LTR؛ د سرور ذخیره؛ د ټول UI بشپړه ژباړه؛ د هر نومول شوي عمل لپاره ژبنی SnackBar.
-- موجود: درې ژبې selectable دي، Directionality د ژبې له مخې بدلېږي، Settings ژبه سرور ته Save کوي، او د ژباړې قاموس/ SnackBar helper شته. لا د ۱۰۰٪ متنونو او د ټولو غوښتل شویو عملونو بشپړ audit ته اړتیا ده.
+- [x] `ps`, `fa`, `en` selectable دي؛ ژبه RTL/LTR بدلوي او د Settings له Save څخه سرور ته ذخیره کېږي؛ د UI د ثابتو متنونو پاتې ژباړې بشپړې شوې؛ د ټولو غوښتل شویو action-feedback کلیدونو لپاره د `fa` او `en` unit test شته.
+- تایید: د `app_utils.dart` translation maps، `showAppSnackBar` helper او `app_utils_test.dart` کې د ژبو/عملونو ازموینې.
 
 ## 8. @username & Badges
 - [ ] په Drawer، PostCard، ProfilePage کې د نوم لاندې RTL-aligned @username؛ ټول badge tiers/mini-badges/ویاند په هر نوم؛ د 280/4000 حد په Compose/Edit/Quote/API.

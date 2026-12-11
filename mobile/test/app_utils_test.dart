@@ -145,7 +145,6 @@ void main() {
       'د تایید کچه: ',
       ' افغانۍ',
       'د تادیې رسید ټاکل شوی؛ بدلول',
-      'نسخه',
     ];
     for (final language in ['fa', 'en']) {
       AppLanguage.set(language);
@@ -153,6 +152,10 @@ void main() {
         expect(tr(key), isNot(key), reason: '$language translation missing: $key');
       }
     }
+    AppLanguage.set('fa');
+    expect(tr('نسخه'), 'نسخه');
+    AppLanguage.set('en');
+    expect(tr('نسخه'), 'Version');
   });
 
   test('verified and staff accounts receive 4000 characters, others 280', () {

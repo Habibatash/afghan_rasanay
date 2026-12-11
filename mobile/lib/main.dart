@@ -329,8 +329,16 @@ class _RasanayAppState extends State<RasanayApp> {
   }
 
   Future<void> acceptAccount(AuthResult result) async {
-    await SavedAccountStore.save(result.user);
-    if (!identical(api, result.api)) api?.close();
+    await SavedAccountStore.save(
+      result.user,
+      sessionKey: result.api.accountKey,
+    );
+    if (!identical(api, result.api)) {
+      if (api != null && me != null) {
+        await PushNotifications.unbind(api);
+      }
+      api?.close();
+    }
     if (!mounted) return;
     setState(() { api = result.api; me = result.user; startupError = null; });
     unawaited(PushNotifications.bind(result.user, result.api));
@@ -360,8 +368,12 @@ class _RasanayAppState extends State<RasanayApp> {
     try {
       final user = extractUser(await client.session());
       if (user == null) {
+        try { await client.logout(); } catch (_) {}
         await SavedAccountStore.remove(handle);
         throw const ApiException('دا حساب بېرته ننوتلو ته اړتیا لري؛ بیا یې ورزیات کړئ.');
+      }
+      if (api != null && me != null) {
+        await PushNotifications.unbind(api);
       }
       await SavedAccountStore.setActive(sessionKey);
       api?.close();

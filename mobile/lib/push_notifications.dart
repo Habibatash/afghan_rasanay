@@ -76,9 +76,15 @@ class PushNotifications {
           iOS: DarwinInitializationSettings(),
         ),
         onDidReceiveNotificationResponse: (response) {
-          _handleLocalNotificationTap(response.payload);
+          unawaited(_handleLocalNotificationTap(response.payload));
         },
       );
+      final launchDetails = await _localNotifications.getNotificationAppLaunchDetails();
+      if (launchDetails?.didNotificationLaunchApp == true) {
+        unawaited(_handleLocalNotificationTap(
+          launchDetails?.notificationResponse?.payload,
+        ));
+      }
       await _localNotifications
           .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>()
@@ -149,25 +155,31 @@ class PushNotifications {
     if (!_openedController.isClosed) _openedController.add(payload);
   }
 
-  static void _handleLocalNotificationTap(String? raw) {
+  static Future<void> _handleLocalNotificationTap(String? raw) async {
     if (raw == null || raw.isEmpty) return;
+    Map<String, String>? payload;
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
-        final payload = decoded.map((key, value) =>
+        payload = decoded.map((key, value) =>
             MapEntry(key.toString(), value.toString()));
-        if (!_openedController.isClosed && payload.isNotEmpty) {
-          _openedController.add(payload);
-        }
-        return;
       }
     } catch (_) {}
-    final separator = raw.indexOf(':');
-    if (separator <= 0) return;
-    final payload = <String, String>{
-      'type': raw.substring(0, separator),
-      'id': raw.substring(separator + 1),
-    };
+    if (payload == null) {
+      final separator = raw.indexOf(':');
+      if (separator <= 0) return;
+      payload = <String, String>{
+        'type': raw.substring(0, separator),
+        'id': raw.substring(separator + 1),
+      };
+    }
+    if (payload.isEmpty) return;
+    try {
+      await _secureStorage.write(
+        key: 'rasanay_last_push_opened',
+        value: jsonEncode(payload),
+      );
+    } catch (_) {}
     if (!_openedController.isClosed) _openedController.add(payload);
   }
 
@@ -432,7 +444,15 @@ void notificationBackgroundDispatcher() {
           title: name.isEmpty ? tr('افغان رسنۍ') : name,
           body: preview,
           notificationDetails: detail,
-          payload: type + ':' + id,
+          payload: jsonEncode({
+            'type': type,
+            'id': id,
+            'post_id': item['post_id']?.toString() ?? '',
+            'sender_id': actor['id']?.toString() ?? '',
+            'sender_handle': actor['h']?.toString() ?? '',
+            'sender_name': actor['n']?.toString() ?? '',
+            'sender_avatar': avatarPath,
+          }),
         );
         seen.add(seenId);
       }
@@ -468,7 +488,14 @@ void notificationBackgroundDispatcher() {
           title: name.isEmpty ? tr('افغان رسنۍ') : name,
           body: preview,
           notificationDetails: detail,
-          payload: 'message:' + id,
+          payload: jsonEncode({
+            'type': 'message',
+            'id': id,
+            'sender_id': sender['id']?.toString() ?? '',
+            'sender_handle': sender['h']?.toString() ?? '',
+            'sender_name': name,
+            'sender_avatar': avatarPath,
+          }),
         );
         seen.add(seenId);
       }

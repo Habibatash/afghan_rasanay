@@ -1,0 +1,226 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/widgets.dart';
+
+import 'account_store.dart';
+import 'api_client.dart';
+import 'notifications_service.dart';
+
+/// Firebase is optional at runtime: if native configuration, internet access,
+/// permissions or Firebase are unavailable, the existing app and WorkManager
+/// fallback continue to operate.
+class FirebasePushService {
+  FirebasePushService._();
+
+  static bool _ready = false;
+  static RasanayApi? _api;
+  static String? _accountId;
+  static String? _token;
+  static StreamSubscription<String>? _tokenSubscription;
+  static StreamSubscription<RemoteMessage>? _foregroundSubscription;
+  static StreamSubscription<RemoteMessage>? _openedSubscription;
+
+  static bool get isReady => _ready;
+
+  static Future<void> initialize() async {
+    if (!Platform.isAndroid || _ready) return;
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp().timeout(const Duration(seconds: 8));
+      }
+      FirebaseMessaging.onBackgroundMessage(
+        afghanRasanayFirebaseBackgroundHandler,
+      );
+      _ready = true;
+    } catch (_) {
+      // The non-Firebase app must still start normally.
+      _ready = false;
+    }
+  }
+
+  static Future<void> bindAccount(RasanayApi api, String accountId) async {
+    if (!Platform.isAndroid || accountId.trim().isEmpty) return;
+    if (!_ready) await initialize();
+    if (!_ready) return;
+    final normalizedId = accountId.trim();
+    if (_accountId != null && _accountId != normalizedId) {
+      await unregister();
+    }
+    _api = api;
+    _accountId = normalizedId;
+
+    try {
+      await RasanayNotifications.requestPermission();
+      await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      ).timeout(const Duration(seconds: 5));
+
+      final token = await FirebaseMessaging.instance
+          .getToken()
+          .timeout(const Duration(seconds: 5));
+      if (token != null && token.trim().isNotEmpty) {
+        _token = token.trim();
+        await _registerToken(_token!);
+      }
+    } catch (_) {
+      // Permission/token failure is non-fatal; token refresh may recover later.
+    }
+
+    _tokenSubscription ??= FirebaseMessaging.instance.onTokenRefresh.listen(
+      (token) {
+        _token = token;
+        _registerToken(token);
+      },
+      onError: (_) {},
+    );
+    _foregroundSubscription ??= FirebaseMessaging.onMessage.listen(
+      (message) => displayRemoteMessage(message),
+      onError: (_) {},
+    );
+    _openedSubscription ??= FirebaseMessaging.onMessageOpenedApp.listen(
+      (message) => RasanayNotifications.dispatchRemoteOpen(message.data),
+      onError: (_) {},
+    );
+
+    try {
+      final initial = await FirebaseMessaging.instance
+          .getInitialMessage()
+          .timeout(const Duration(seconds: 3));
+      if (initial != null) {
+        RasanayNotifications.dispatchRemoteOpen(initial.data);
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> _registerToken(String token) async {
+    final api = _api;
+    if (!_ready || api == null || _accountId == null || token.trim().isEmpty) {
+      return;
+    }
+    try {
+      await api.savePushToken(
+        token,
+        platform: Platform.isAndroid ? 'android' : 'ios',
+      ).timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Do not let an unavailable API delay a DM, like, login or app startup.
+    }
+  }
+
+  static Future<void> unregister() async {
+    final api = _api;
+    final token = _token;
+    if (api != null && token != null && token.isNotEmpty) {
+      try {
+        await api.removePushToken(token).timeout(const Duration(seconds: 3));
+      } catch (_) {
+        // The server's token upsert on the next login will also rebind ownership.
+      }
+    }
+    _api = null;
+    _accountId = null;
+    _token = null;
+  }
+
+  static Future<void> advanceFallbackCursor(
+    Map<String, dynamic> data, {
+    String? accountId,
+  }) async {
+    try {
+      final owner = accountId ?? _accountId ?? await AccountStore.activeAccountId();
+      if (owner == null || owner.isEmpty) return;
+      final current = await AccountStore.notificationCursors(owner);
+      final incomingNotification = int.tryParse('${data['notification_id'] ?? ''}') ?? 0;
+      final incomingMessage = int.tryParse('${data['message_id'] ?? ''}') ?? 0;
+      final oldNotification = current['notification_id'] ?? 0;
+      final oldMessage = current['message_id'] ?? 0;
+      final nextNotification = incomingNotification > oldNotification ? incomingNotification : oldNotification;
+      final nextMessage = incomingMessage > oldMessage ? incomingMessage : oldMessage;
+      if (nextNotification != oldNotification || nextMessage != oldMessage) {
+        await AccountStore.saveNotificationCursors(
+          owner,
+          notificationId: nextNotification,
+          messageId: nextMessage,
+        );
+      }
+    } catch (_) {
+      // The next WorkManager poll remains available as a fallback.
+    }
+  }
+
+  static Future<void> displayRemoteMessage(RemoteMessage message) async {
+    final raw = message.data;
+    final data = <String, dynamic>{};
+    raw.forEach((key, value) => data[key] = value);
+    final activeAccountId = await AccountStore.activeAccountId();
+    final targetAccountId = _value(data['recipient_id']);
+    if (activeAccountId == null || activeAccountId.isEmpty ||
+        (targetAccountId.isNotEmpty && targetAccountId != activeAccountId)) {
+      return;
+    }
+    await advanceFallbackCursor(data, accountId: activeAccountId);
+    final type = _value(data['type'], 'message');
+    final sender = _value(
+      data['sender_name'],
+      message.notification?.title ?? 'افغان رسنۍ',
+    );
+    final detail = _value(data['body'], message.notification?.body ?? '');
+    final avatar = _value(data['sender_avatar']);
+    final id = _value(
+      data['message_id'],
+      _value(data['notification_id'], message.messageId ?? DateTime.now().millisecondsSinceEpoch.toString()),
+    );
+    final payload = <String, String>{};
+    data.forEach((key, value) => payload[key] = value.toString());
+    payload['type'] = type;
+    payload['id'] = id;
+    await RasanayNotifications.showEvent(
+      id: id,
+      type: type,
+      sender: sender,
+      body: detail.isEmpty ? 'تاسې ته نوې خبرتیا راغلې ده.' : detail,
+      avatarUrl: avatar,
+      payloadData: payload,
+    );
+  }
+
+  static String _value(dynamic value, [String fallback = '']) {
+    final result = value?.toString().trim() ?? '';
+    return result.isEmpty ? fallback : result;
+  }
+}
+
+@pragma('vm:entry-point')
+Future<void> afghanRasanayFirebaseBackgroundHandler(
+  RemoteMessage message,
+) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  try {
+    if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+    await RasanayNotifications.initialize(checkLaunchDetails: false);
+    final data = <String, dynamic>{};
+    message.data.forEach((key, value) => data[key] = value);
+    final activeAccountId = await AccountStore.activeAccountId();
+    final targetAccountId = (data['recipient_id'] ?? '').toString();
+    if (activeAccountId == null || activeAccountId.isEmpty ||
+        (targetAccountId.isNotEmpty && targetAccountId != activeAccountId)) {
+      return;
+    }
+    await FirebasePushService.advanceFallbackCursor(data, accountId: activeAccountId);
+    // A notification payload is shown by Android itself while the app is in
+    // the background or terminated. Render only data-only messages locally
+    // to avoid duplicate status-bar notifications.
+    if (message.notification == null) {
+      await FirebasePushService.displayRemoteMessage(message);
+    }
+  } catch (_) {
+    // Background notification failures never affect the original social action.
+  }
+}

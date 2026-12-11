@@ -2400,7 +2400,7 @@ class _PostCardState extends State<PostCard> {
             items: reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
             onChanged: (v) => update(() => reason = v ?? 'spam'),
           ),
-          TextField(controller: note, maxLength: 500, maxLines: 3, decoration: InputDecoration(labelText: 'یادونه (اختیاري)')),
+          TextField(controller: note, maxLength: 500, maxLines: 3, decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -2887,7 +2887,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
             onChanged: (v) => update(() => reason = v ?? 'other'),
           ),
           TextField(controller: note, maxLength: 500, maxLines: 3,
-            decoration: InputDecoration(labelText: 'یادونه (اختیاري)')),
+            decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -3422,7 +3422,7 @@ class _ProfilePageState extends State<ProfilePage> {
             onChanged: (v) => update(() => reason = v ?? 'spam'),
           ),
           TextField(controller: note, maxLength: 500, maxLines: 3,
-            decoration: InputDecoration(labelText: 'یادونه (اختیاري)')),
+            decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -3837,10 +3837,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
       TextButton(onPressed: busy ? null : save, child: const Text('خوندي کول')),
     ]),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      TextField(controller: name, decoration: InputDecoration(labelText: 'نوم')),
-      TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: InputDecoration(labelText: 'لنډه پېژندنه')),
-      TextField(controller: website, decoration: InputDecoration(labelText: 'وېبپاڼه')),
-      TextField(controller: location, decoration: InputDecoration(labelText: 'ځای')),
+      TextField(controller: name, decoration: InputDecoration(labelText: tr('نوم'))),
+      TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: InputDecoration(labelText: tr('لنډه پېژندنه'))),
+      TextField(controller: website, decoration: InputDecoration(labelText: tr('وېبپاڼه'))),
+      TextField(controller: location, decoration: InputDecoration(labelText: tr('ځای'))),
       Card(
         child: ListTile(
           leading: const Icon(Icons.cake_outlined),
@@ -4262,7 +4262,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             onChanged: (v) => update(() => reason = v ?? 'other'),
           ),
           TextField(controller: note, maxLines: 3, maxLength: 500,
-            decoration: InputDecoration(labelText: 'یادونه (اختیاري)')),
+            decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -4681,7 +4681,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const _SettingsHeading('بڼه او ژبه'),
             DropdownButtonFormField<String>(
               value: txt(settings['language'], 'ps'),
-              decoration: InputDecoration(labelText: 'د اپ ژبه'),
+              decoration: InputDecoration(labelText: tr('د اپ ژبه')),
               items: const [
                 DropdownMenuItem(value: 'ps', child: Text('پښتو')),
                 DropdownMenuItem(value: 'fa', child: Text('دري')),
@@ -4696,7 +4696,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               value: txt(settings['calendar'], 'gregorian'),
-              decoration: InputDecoration(labelText: 'کلیزه'),
+              decoration: InputDecoration(labelText: tr('کلیزه')),
               items: const [
                 DropdownMenuItem(value: 'shamsi', child: Text('شمسي هجري')),
                 DropdownMenuItem(value: 'gregorian', child: Text('میلادي')),
@@ -4717,7 +4717,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 DropdownMenuItem(value: 'dark', child: Text('تیاره')),
               ],
               onChanged: (v) => setValue('theme', v ?? 'auto'),
-              decoration: InputDecoration(labelText: 'د اپ بڼه'),
+              decoration: InputDecoration(labelText: tr('د اپ بڼه')),
             ),
             const Divider(height: 30),
           ],
@@ -4744,7 +4744,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 DropdownMenuItem(value: 'nobody', child: Text('هیڅوک')),
               ],
               onChanged: (v) => setValue('message_privacy', v ?? 'everyone'),
-              decoration: InputDecoration(labelText: 'څوک پیغام رالېږلی شي؟'),
+              decoration: InputDecoration(labelText: tr('څوک پیغام رالېږلی شي؟')),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -4940,7 +4940,7 @@ class _SettingsPageState extends State<SettingsPage> {
         content: TextField(
           controller: password,
           obscureText: true,
-          decoration: InputDecoration(labelText: 'اوسنی پټنوم'),
+          decoration: InputDecoration(labelText: tr('اوسنی پټنوم')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
@@ -5228,10 +5228,10 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         ),
       ),
       const SizedBox(height: 12),
-      TextField(controller: name, decoration: InputDecoration(labelText: 'بشپړ نوم')),
-      TextField(controller: handle, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: 'کارن نوم')),
+      TextField(controller: name, decoration: InputDecoration(labelText: tr('بشپړ نوم'))),
+      TextField(controller: handle, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('کارن نوم'))),
       TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
-        decoration: InputDecoration(labelText: 'نوی برېښنالیک', helperText: 'اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.')),
+        decoration: InputDecoration(labelText: tr('نوی برېښنالیک'), helperText: tr('اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.'))),
       SwitchListTile(value: clearEmail, onChanged: (v) => setState(() => clearEmail = v), title: const Text('برېښنالیک له حسابه لرې کول')),
       const Text('کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ. د نوي برېښنالیک تایید به اړین وي.'),
       const SizedBox(height: 14),
@@ -5275,8 +5275,8 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('پټنوم بدلول')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      TextField(controller: current, obscureText: true, decoration: InputDecoration(labelText: 'اوسنی پټنوم')),
-      TextField(controller: next, obscureText: true, decoration: InputDecoration(labelText: 'نوی پټنوم')),
+      TextField(controller: current, obscureText: true, decoration: InputDecoration(labelText: tr('اوسنی پټنوم'))),
+      TextField(controller: next, obscureText: true, decoration: InputDecoration(labelText: tr('نوی پټنوم'))),
       FilledButton(
         onPressed: busy ? null : () async {
           setState(() => busy = true);
@@ -5558,7 +5558,7 @@ class _VerificationPageState extends State<VerificationPage> {
             ],
           ),
         ),
-      TextField(controller: name, decoration: InputDecoration(labelText: 'بشپړ قانوني نوم')),
+      TextField(controller: name, decoration: InputDecoration(labelText: tr('بشپړ قانوني نوم'))),
       const SizedBox(height: 10),
       DropdownButtonFormField<String>(
         value: category,

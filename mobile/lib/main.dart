@@ -222,12 +222,18 @@ class _RasanayAppState extends State<RasanayApp> {
   void initState() {
     super.initState();
     AppLanguage.notifier.addListener(_languageChanged);
+    AppCalendar.notifier.addListener(_calendarChanged);
     start();
   }
 
   void _languageChanged() {
     if (!mounted) return;
     setState(() => language = AppLanguage.current);
+  }
+
+  void _calendarChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   Future<void> start() async {
@@ -297,8 +303,8 @@ class _RasanayAppState extends State<RasanayApp> {
       try {
         final settings = await result.api.settings();
         if (AppLanguage.selectedBeforeLogin) {
-          await result.api.saveSettings({'language': AppLanguage.current});
           settings['language'] = AppLanguage.current;
+          await result.api.saveSettings(settings);
           AppLanguage.selectedBeforeLogin = false;
         }
         applySettings(settings);
@@ -446,6 +452,7 @@ class _RasanayAppState extends State<RasanayApp> {
   @override
   void dispose() {
     AppLanguage.notifier.removeListener(_languageChanged);
+    AppCalendar.notifier.removeListener(_calendarChanged);
     api?.close();
     super.dispose();
   }
@@ -1779,7 +1786,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         child: FilledButton.tonalIcon(
           onPressed: insertNewPosts,
           icon: const Icon(Icons.arrow_upward),
-          label: Text('${fa('$newCount')} نوي پوسټونه'),
+          label: Text('${localizeDigits('$newCount')} ${tr('نوي پوسټونه')}'),
         ),
       ),
     Expanded(
@@ -3607,8 +3614,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
-                    'له ' + formatCalendarDate(user['created'] ?? user['created_at']) +
-                        ' سره یوځای شوی',
+                    '${tr('له ')}${formatCalendarDate(user['created'] ?? user['created_at'])}${tr(' سره یوځای شوی')}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),

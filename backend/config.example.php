@@ -19,3 +19,6 @@ define('SMTP_FROM_NAME', 'افغان رسنۍ');
 // دا Service Account JSON یوازې په شخصي config.php کې واچوئ؛ GitHub ته یې مه پورته کوئ.
 define('FCM_PROJECT_ID', 'YOUR_FIREBASE_PROJECT_ID');
 define('FCM_SERVICE_ACCOUNT_JSON', '');
+// د FCM device token د AES-256-GCM کوډولو لپاره بېل تصادفي secret.
+// د openssl rand -hex 32 په وسیله یې جوړ کړئ او یوازې config.php کې یې وساتئ.
+define('PUSH_TOKEN_ENCRYPTION_KEY', 'CHANGE_TO_A_RANDOM_64_CHAR_HEX_SECRET');

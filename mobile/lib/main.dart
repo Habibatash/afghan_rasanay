@@ -69,6 +69,13 @@ String shortCount(dynamic value) {
   return fa('$n');
 }
 
+String joinedDateLabel(dynamic value) {
+  final ms = numOf(value);
+  if (ms <= 0) return 'معلومات نشته';
+  final date = DateTime.fromMillisecondsSinceEpoch(ms);
+  return '${fa('${date.year}')}/${fa('${date.month.toString().padLeft(2, '0')}')}/${fa('${date.day.toString().padLeft(2, '0')}')}';
+}
+
 String relativeTime(dynamic value) {
   final ms = numOf(value);
   if (ms <= 0) return '';
@@ -2722,17 +2729,20 @@ class _AccountBadges extends StatelessWidget {
         : verifiedBlue;
     final staff = ['admin', 'moderator', 'staff'].contains(txt(user['role']).toLowerCase())
         || txt(user['h']).toLowerCase() == 'afghan_rasanay';
-    final affiliate = yes(user['organization_affiliate']) || yes(user['affiliate_badge']);
-    final spokesperson = yes(user['spokesperson']) || txt(user['badge_label']) == 'ویاند';
+    final miniBadge = txt(user['mini_badge']);
+    final affiliate = miniBadge == 'organization' || yes(user['organization_affiliate']) || yes(user['affiliate_badge']);
+    final spokesperson = yes(user['is_spokesperson']) || yes(user['spokesperson']) || txt(user['badge_label']) == 'ویاند';
     return Wrap(
       spacing: 3, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (tier != 'none' || yes(user['v']) || yes(user['verified']))
           Icon(Icons.verified, color: color, size: compact ? 15 : 18),
         if (staff)
-          Container(width: 15, height: 15, decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(3)),
-            alignment: Alignment.center, child: const Text('ر', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold))),
-        if (affiliate) const Icon(Icons.business, color: Color(0xFF0B8F68), size: 15),
+          ClipRRect(borderRadius: BorderRadius.circular(3), child: Image.asset('assets/icon.png', width: 15, height: 15, fit: BoxFit.cover)),
+        if (affiliate)
+          txt(user['organization_logo']).isNotEmpty
+              ? ClipRRect(borderRadius: BorderRadius.circular(3), child: Image.network(txt(user['organization_logo']), width: 15, height: 15, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.business, color: Color(0xFF0B8F68), size: 15)))
+              : const Icon(Icons.business, color: Color(0xFF0B8F68), size: 15),
         if (spokesperson) const Text('ویاند', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF0B8F68))),
       ],
     );
@@ -3850,10 +3860,10 @@ class _ProfilePageState extends State<ProfilePage> {
               _AccountBadges(user: user),
             ]),
             const SizedBox(height: 2),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
                 child: Text('@${txt(user['h'])}', style: TextStyle(color: Theme.of(context).hintColor)),
               ),
             ),
@@ -3867,7 +3877,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   if (txt(user['created']).isNotEmpty)
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.calendar_month_outlined, size: 16),
-                      const SizedBox(width: 4), Text('له ${txt(user['created'])} راهیسې'),
+                      const SizedBox(width: 4), Text('له ${joinedDateLabel(user['created'])} راهیسې'),
                     ]),
                   if (txt(user['country']).isNotEmpty)
                     Row(mainAxisSize: MainAxisSize.min, children: [
@@ -3977,7 +3987,7 @@ class AboutAccountPage extends StatelessWidget {
     body: ListView(padding: const EdgeInsets.all(18), children: [
       ListTile(leading: const Icon(Icons.person_outline), title: const Text('نوم'), subtitle: Text(txt(user['n'], 'نه دی ورکړل شوی'))),
       ListTile(leading: const Icon(Icons.alternate_email), title: const Text('کارن نوم'), subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr)),
-      ListTile(leading: const Icon(Icons.calendar_month_outlined), title: const Text('د حساب د جوړېدو نېټه'), subtitle: Text(txt(user['created'], 'معلومات نشته'))),
+      ListTile(leading: const Icon(Icons.calendar_month_outlined), title: const Text('د حساب د جوړېدو نېټه'), subtitle: Text(joinedDateLabel(user['created']))),
       ListTile(leading: const Icon(Icons.public), title: const Text('هېواد'), subtitle: Text(txt(user['country'], 'افغانستان'))),
       ListTile(leading: const Icon(Icons.verified_outlined), title: const Text('د تایید حالت'), subtitle: _AccountBadges(user: user)),
     ]),

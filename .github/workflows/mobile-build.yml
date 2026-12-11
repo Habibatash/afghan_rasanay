@@ -425,8 +425,16 @@ jobs:
           - د خپل هاسټینګ د Database، SMTP او Firebase تنظیماتو لپاره جلا config.php جوړ کړئ.
           - که Database مخکې فعاله وي، schema.sql مه چلوئ؛ یوازې migrations په ترتیب اجرا کړئ.
           EOF
-          if find "$package" -type f \\( -name 'config.php' -o -iname '*google-services.json' -o -iname '*service-account*.json' \\) | grep -q .; then
-            echo "د محرم config/Firebase فایل په ZIP کې وموندل شو؛ بسته نه خپرېږي." >&2
+          if find "$package" -type f -name 'config.php' -print -quit | grep -q .; then
+            echo "config.php په ZIP کې وموندل شو؛ بسته نه خپرېږي." >&2
+            exit 1
+          fi
+          if find "$package" -type f -iname '*google-services.json' -print -quit | grep -q .; then
+            echo "google-services.json په ZIP کې وموندل شو؛ بسته نه خپرېږي." >&2
+            exit 1
+          fi
+          if find "$package" -type f -iname '*service-account*.json' -print -quit | grep -q .; then
+            echo "Firebase service-account په ZIP کې وموندل شو؛ بسته نه خپرېږي." >&2
             exit 1
           fi
           mkdir -p dist

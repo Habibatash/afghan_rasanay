@@ -11,8 +11,7 @@
 - تایید: Compose/Edit/Quote د ګډ `verifiedPostLimit` تابع کاروي؛ API د `postLimit()` له لارې حد په سرور کې بیا تطبیقوي. FCM، ۶۰ ثانیې ویډیو او Force Update په API کې ساتل شوي دي.
 
 ## 9. ComposePage & Boost
-- [ ] SafeArea، یو AppBar publish pill، رښتینې Image.memory thumbnails د × سره، author header او 280/4000 counter؛ Boost یوازې د ⋮ menu کې.
-- موجود: SafeArea، AppBar publish pill، author header، Image.memory thumbnails او د 280/4000 حد شته. په PostCard کې اضافي Boost ActionChip هم شته؛ باید لرې شي.
+- [x] ComposePage کې SafeArea، یو AppBar publish pill، Image.memory thumbnails د × remove سره، author header او د ۲۸۰/۴۰۰۰ counter شته. Boost یوازې د PostCard د `⋮` menu کې پاتې شو؛ د پوسټ تر متن لاندې ActionChip لرې شو.
 
 ## 10. Multi-Account
 - [x] د هر حساب جلا cookie directory، خوندي saved-account list، او د «بل حساب ورزیات کړئ» له لارې AuthPage ته انتقال، بې له دې چې موجوده session له منځه ولاړ شي.

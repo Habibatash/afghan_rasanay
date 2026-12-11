@@ -2297,7 +2297,6 @@ class _PostCardState extends State<PostCard> {
               ],
             ),
           ]),
-          if (mine) Align(alignment: AlignmentDirectional.centerStart, child: Padding(padding: const EdgeInsets.only(top: 5, bottom: 7), child: ActionChip(avatar: const Icon(Icons.campaign_outlined, size: 17), label: Text(tr('سپانسر کول')), onPressed: openBoostSheet, visualDensity: VisualDensity.compact))),
           const SizedBox(height: 8),
           if (txt(post['text']).isNotEmpty)
             Align(

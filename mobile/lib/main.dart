@@ -5934,6 +5934,75 @@ class _BankPaymentCard extends StatelessWidget {
       );
 }
 
+class BoostPostSheet extends StatefulWidget {
+  const BoostPostSheet({super.key, required this.api, required this.postId});
+  final RasanayApi api;
+  final String postId;
+
+  static Future<bool?> show(BuildContext context, {required RasanayApi api, required String postId}) {
+    return showModalBottomSheet<bool>(
+      context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (_) => BoostPostSheet(api: api, postId: postId),
+    );
+  }
+
+  @override
+  State<BoostPostSheet> createState() => _BoostPostSheetState();
+}
+
+class _BoostPostSheetState extends State<BoostPostSheet> {
+  String? receipt;
+  bool submitting = false;
+  String? error;
+
+  Future<void> pickReceipt() async {
+    try {
+      final source = await chooseImageSource(context, title: 'د بانک رسید اپلوډ کړئ');
+      if (source == null) return;
+      final file = await ImagePicker().pickImage(source: source, imageQuality: 88, maxWidth: 1440, maxHeight: 1440);
+      if (file == null) return;
+      final encoded = await compressImage(file);
+      if (mounted) setState(() => receipt = encoded);
+    } catch (e) { if (mounted) setState(() => error = '$e'); }
+  }
+
+  Future<void> submit() async {
+    if (receipt == null || receipt!.isEmpty) { setState(() => error = 'د سپانسر کولو لپاره بانکي رسید اړین دی.'); return; }
+    setState(() { submitting = true; error = null; });
+    try {
+      await widget.api.boostPost(postId: widget.postId, paymentReceipt: receipt!);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) { if (mounted) setState(() => error = '$e'); }
+    finally { if (mounted) setState(() => submitting = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(child: Padding(
+    padding: EdgeInsets.fromLTRB(16, 8, 16, MediaQuery.viewInsetsOf(context).bottom + 16),
+    child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text(tr('سپانسر کول'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 6),
+      const Text('د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)'),
+      const ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.public), title: Text('هدفمنه سیمه'), subtitle: Text('افغانستان')),
+      const Card(child: Padding(padding: EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('نوی کابل بانک', style: TextStyle(fontWeight: FontWeight.bold)),
+        SizedBox(height: 8),
+        Text('حساب: 94180038'),
+        SelectableText('کارت: 9004 0809 4180 0382', textDirection: TextDirection.ltr),
+        Text('د حساب لرونکی: HABIBULLAH'),
+        Text('د کارت د ختمېدو نېټه نه غواړي.'),
+      ]))),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(onPressed: submitting ? null : pickReceipt, icon: const Icon(Icons.receipt_long_outlined), label: Text(receipt == null ? 'د payment_receipt بانکي رسید اپلوډ کړئ' : 'رسید ټاکل شوی؛ بدلول')),
+      if (receipt != null) Padding(padding: const EdgeInsets.only(top: 8), child: Image.memory(cachedPreviewBytes(receipt!), height: 115, fit: BoxFit.contain)),
+      if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.red))),
+      const SizedBox(height: 10),
+      SizedBox(width: double.infinity, child: FilledButton(onPressed: submitting ? null : submit, child: submitting ? const CircularProgressIndicator() : const Text('د ادارې تایید ته لېږل'))),
+      const SizedBox(height: 4),
+      Text('اعلان به د مدیر له تایید او د بانک له لاسي تصدیق وروسته فعال شي.', style: Theme.of(context).textTheme.bodySmall),
+    ])),
+  ));
+}
 class SponsoredAdsPage extends StatefulWidget {
   const SponsoredAdsPage({super.key, required this.api});
   final RasanayApi api;

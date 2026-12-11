@@ -660,6 +660,7 @@ class _AppShellState extends State<AppShell> {
     final previousId = txt(widget.me?['id'], txt(widget.me?['uid']));
     final pendingScope = 'pending_${DateTime.now().microsecondsSinceEpoch}';
     try {
+      await FirebasePushService.unregister();
       await widget.api.switchCookieScope(pendingScope);
       await widget.onLogin();
       final user = extractUser(await widget.api.session());
@@ -676,11 +677,17 @@ class _AppShellState extends State<AppShell> {
       } else {
         await widget.api.switchCookieScope(previousScope);
         await AccountStore.setActiveAccountId(previousId.isEmpty ? null : previousId);
+        if (previousId.isNotEmpty) {
+          await FirebasePushService.bindAccount(widget.api, previousId);
+        }
       }
     } catch (e) {
       try {
         await widget.api.switchCookieScope(previousScope);
         await AccountStore.setActiveAccountId(previousId.isEmpty ? null : previousId);
+        if (previousId.isNotEmpty) {
+          await FirebasePushService.bindAccount(widget.api, previousId);
+        }
       } catch (_) {}
       if (mounted) ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('بل حساب ونه پرانیستل شو: $e')));
@@ -689,9 +696,11 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _switchAccount(Map<String, dynamic> account) async {
     final oldScope = widget.api.cookieScope;
+    final oldId = txt(widget.me?['id'], txt(widget.me?['uid']));
     final id = txt(account['id']);
     if (id.isEmpty) return;
     try {
+      await FirebasePushService.unregister();
       await widget.api.switchCookieScope('account_$id');
       final user = extractUser(await widget.api.session());
       if (user == null) {
@@ -700,11 +709,15 @@ class _AppShellState extends State<AppShell> {
       }
       await AccountStore.setActiveAccountId(id);
       await AccountStore.saveAccount(user);
+      await FirebasePushService.bindAccount(widget.api, id);
       widget.onMeChanged(user);
       await refreshBadges();
     } catch (e) {
       if (widget.api.cookieScope != oldScope) {
         await widget.api.switchCookieScope(oldScope);
+      }
+      if (oldId.isNotEmpty) {
+        await FirebasePushService.bindAccount(widget.api, oldId);
       }
       if (mounted) ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('$e')));

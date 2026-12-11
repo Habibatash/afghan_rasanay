@@ -1246,6 +1246,7 @@ class _AppShellState extends State<AppShell> {
                         organizationName: txt(user['organization_name']),
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                       )),
+                      ]),
                       const SizedBox(height: 2),
                       Align(alignment: AlignmentDirectional.centerStart, child: Text('@' + txt(user['h']), textDirection: TextDirection.ltr, style: TextStyle(color: Theme.of(context).hintColor))),
                     ],
@@ -4289,6 +4290,7 @@ class _ProfilePageState extends State<ProfilePage> {
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
               overflow: TextOverflow.ellipsis,
             )),
+            ]),
             const SizedBox(height: 2),
             Align(
               alignment: AlignmentDirectional.centerStart,

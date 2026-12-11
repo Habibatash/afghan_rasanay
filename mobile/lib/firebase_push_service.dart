@@ -158,7 +158,13 @@ class FirebasePushService {
     final raw = message.data;
     final data = <String, dynamic>{};
     raw.forEach((key, value) => data[key] = value);
-    await advanceFallbackCursor(data);
+    final activeAccountId = await AccountStore.activeAccountId();
+    final targetAccountId = _value(data['recipient_id']);
+    if (activeAccountId == null || activeAccountId.isEmpty ||
+        (targetAccountId.isNotEmpty && targetAccountId != activeAccountId)) {
+      return;
+    }
+    await advanceFallbackCursor(data, accountId: activeAccountId);
     final type = _value(data['type'], 'message');
     final sender = _value(
       data['sender_name'],
@@ -201,7 +207,13 @@ Future<void> afghanRasanayFirebaseBackgroundHandler(
     await RasanayNotifications.initialize(checkLaunchDetails: false);
     final data = <String, dynamic>{};
     message.data.forEach((key, value) => data[key] = value);
-    await FirebasePushService.advanceFallbackCursor(data);
+    final activeAccountId = await AccountStore.activeAccountId();
+    final targetAccountId = (data['recipient_id'] ?? '').toString();
+    if (activeAccountId == null || activeAccountId.isEmpty ||
+        (targetAccountId.isNotEmpty && targetAccountId != activeAccountId)) {
+      return;
+    }
+    await FirebasePushService.advanceFallbackCursor(data, accountId: activeAccountId);
     // A notification payload is shown by Android itself while the app is in
     // the background or terminated. Render only data-only messages locally
     // to avoid duplicate status-bar notifications.

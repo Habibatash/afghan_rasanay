@@ -483,6 +483,7 @@ void notificationBackgroundDispatcher() {
           payload: jsonEncode({
             'type': type,
             'id': id,
+            'recipient_id': activeSession,
             'post_id': item['post_id']?.toString() ?? '',
             'sender_id': actor['id']?.toString() ?? '',
             'sender_handle': actor['h']?.toString() ?? '',
@@ -527,6 +528,7 @@ void notificationBackgroundDispatcher() {
           payload: jsonEncode({
             'type': 'message',
             'id': id,
+            'recipient_id': activeSession,
             'sender_id': sender['id']?.toString() ?? '',
             'sender_handle': sender['h']?.toString() ?? '',
             'sender_name': name,

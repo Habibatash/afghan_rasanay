@@ -307,7 +307,7 @@ class _RasanayAppState extends State<RasanayApp> {
         loading = false;
         startupError = null;
       });
-      if (user != null) unawaited(PushNotifications.bind(user));
+      if (user != null) unawaited(PushNotifications.bind(user, client));
     } catch (e) {
       if (mounted) setState(() {
         loading = false;
@@ -338,10 +338,13 @@ class _RasanayAppState extends State<RasanayApp> {
 
   Future<void> acceptAccount(AuthResult result) async {
     await SavedAccountStore.save(result.user, sessionKey: result.api.accountKey);
+    if (!identical(api, result.api) && api != null && me != null) {
+      await PushNotifications.unbind(api);
+    }
     if (!identical(api, result.api)) api?.close();
     if (!mounted) return;
     setState(() { api = result.api; me = result.user; startupError = null; });
-    unawaited(PushNotifications.bind(result.user));
+    unawaited(PushNotifications.bind(result.user, result.api));
     if (!yes(result.user['_restricted'])) {
       try {
         final settings = await result.api.settings();
@@ -371,11 +374,12 @@ class _RasanayAppState extends State<RasanayApp> {
         await SavedAccountStore.remove(handle);
         throw const ApiException('دا حساب بېرته ننوتلو ته اړتیا لري؛ بیا یې ورزیات کړئ.');
       }
+      if (api != null && me != null) await PushNotifications.unbind(api);
       await SavedAccountStore.setActive(sessionKey);
       api?.close();
       if (!mounted) { client.close(); return; }
       setState(() { api = client; me = user; });
-      unawaited(PushNotifications.bind(user));
+      unawaited(PushNotifications.bind(user, client));
       if (!yes(user['_restricted'])) {
         try { applySettings(await client.settings()); } catch (_) {}
       }
@@ -405,7 +409,7 @@ class _RasanayAppState extends State<RasanayApp> {
     final client = api;
     if (client == null) return;
     final handle = txt(me?['h']);
-    await PushNotifications.unbind();
+    await PushNotifications.unbind(client);
     try { await client.logout(); } catch (_) {}
     if (handle.isNotEmpty) await SavedAccountStore.remove(handle);
     final saved = await SavedAccountStore.all();
@@ -719,11 +723,18 @@ class _AppShellState extends State<AppShell> {
   final feedKey = GlobalKey<FeedPageState>();
   Map<String, dynamic> counts = {'notifications': 0, 'messages': 0};
   Timer? badgeTimer;
+  StreamSubscription<Map<String, String>>? _pushOpenSubscription;
 
   @override
   void initState() {
     super.initState();
     refreshBadges();
+    _pushOpenSubscription = PushNotifications.onOpened.listen(_handlePushOpened);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final pending = await PushNotifications.takeOpenedMessage();
+      if (!mounted || pending == null) return;
+      _handlePushOpened(pending);
+    });
     badgeTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         refreshBadges();
@@ -778,6 +789,40 @@ class _AppShellState extends State<AppShell> {
         onProfile: openProfile,
       ),
     ));
+  }
+
+  void _handlePushOpened(Map<String, String> payload) {
+    if (!mounted || widget.me == null) return;
+    final targetUserId = (payload['recipient_id'] ?? '').trim();
+    final activeUserId = txt(widget.me?['id'], txt(widget.me?['uid']));
+    if (targetUserId.isNotEmpty && targetUserId != activeUserId) return;
+    final type = (payload['type'] ?? '').toLowerCase();
+    final postId = (payload['post_id'] ?? '').trim();
+    final senderId = (payload['sender_id'] ?? '').trim();
+    if (type == 'message' && senderId.isNotEmpty) {
+      setState(() { index = 3; _showTopBar = true; });
+      Navigator.push(context, MaterialPageRoute(
+        builder: (_) => ThreadPage(
+          api: widget.api,
+          user: {
+            'id': senderId,
+            'h': payload['sender_handle'] ?? '',
+            'n': payload['sender_name'] ?? tr('افغان رسنۍ'),
+            'avatar': payload['sender_avatar'] ?? '',
+          },
+          onRead: refreshBadges,
+        ),
+      )).then((_) => refreshBadges());
+      return;
+    }
+    if (postId.isNotEmpty) { openPost(postId); return; }
+    final senderHandle = (payload['sender_handle'] ?? '').trim();
+    if (senderHandle.isNotEmpty) { openProfile(senderHandle); return; }
+    if (type == 'message') {
+      setState(() { index = 3; _showTopBar = true; });
+    } else if (type.isNotEmpty) {
+      setState(() { index = 2; _showTopBar = true; });
+    }
   }
 
   DateTime? _lastBack;
@@ -1137,6 +1182,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     badgeTimer?.cancel();
+    _pushOpenSubscription?.cancel();
     super.dispose();
   }
 }

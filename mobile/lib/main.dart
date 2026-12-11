@@ -47,6 +47,13 @@ String fa(String value) {
   return value.replaceAllMapped(RegExp(r'[0-9]'), (m) => d[int.parse(m[0]!)]);
 }
 
+String accountCookieScope(Map<String, dynamic>? user) {
+  final handle = txt(user?['h'], txt(user?['handle'])).replaceFirst(RegExp(r'^@'), '').toLowerCase();
+  final safe = handle.replaceAll(RegExp(r'[^a-z0-9_.-]'), '_');
+  final id = txt(user?['id'], txt(user?['uid']));
+  return 'account_${safe.isEmpty ? id : safe}';
+}
+
 String shortCount(dynamic value) {
   final n = numOf(value);
   if (n >= 1000000) return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '٫'))} میلیونه';
@@ -272,8 +279,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     RasanayApi? client;
     try {
       final activeId = await AccountStore.activeAccountId();
+      final activeHandle = activeId == null ? null : await AccountStore.handleFor(activeId);
       client = await RasanayApi.create(
-        cookieScope: activeId == null ? 'default' : 'account_$activeId',
+        cookieScope: activeHandle == null ? 'default' : 'account_$activeHandle',
       );
       final session = await client.session();
       final Map<String, dynamic>? user = extractUser(session);
@@ -282,7 +290,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       if (user != null) {
         final id = txt(user['id'], txt(user['uid']));
         if (id.isNotEmpty) {
-          final scope = 'account_$id';
+          final scope = accountCookieScope(user);
           if (client.cookieScope != scope) {
             await client.switchCookieScope(scope, copyCurrent: true);
           }
@@ -338,7 +346,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     if (result != null && mounted) {
       final id = txt(result['id'], txt(result['uid']));
       if (id.isNotEmpty) {
-        final scope = 'account_$id';
+        final scope = accountCookieScope(user);
         if (client.cookieScope != scope) {
           await client.switchCookieScope(scope, copyCurrent: true);
         }
@@ -451,7 +459,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
                       onAuthenticated: (user) async {
                         final id = txt(user['id'], txt(user['uid']));
                         if (id.isNotEmpty) {
-                          await api!.switchCookieScope('account_$id', copyCurrent: true);
+                          await api!.switchCookieScope(accountCookieScope(user), copyCurrent: true);
                           await AccountStore.saveAccount(user);
                           await AccountStore.setActiveAccountId(id);
                         }
@@ -671,7 +679,7 @@ class _AppShellState extends State<AppShell> {
       final user = extractUser(await widget.api.session());
       final id = txt(user?['id'], txt(user?['uid']));
       if (user != null && id.isNotEmpty) {
-        final permanentScope = 'account_$id';
+        final permanentScope = accountCookieScope(user);
         if (widget.api.cookieScope != permanentScope) {
           await widget.api.switchCookieScope(permanentScope, copyCurrent: true);
         }
@@ -706,7 +714,7 @@ class _AppShellState extends State<AppShell> {
     if (id.isEmpty) return;
     try {
       await FirebasePushService.unregister();
-      await widget.api.switchCookieScope('account_$id');
+      await widget.api.switchCookieScope(accountCookieScope(account));
       final user = extractUser(await widget.api.session());
       if (user == null) {
         await widget.api.switchCookieScope(oldScope);

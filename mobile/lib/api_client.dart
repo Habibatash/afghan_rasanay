@@ -11,6 +11,12 @@ const apiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://afghanrasanay.kesug.com/api.php',
 );
 
+String sessionCookieFolderName(String cookieScope) {
+  if (cookieScope == 'default') return 'rasanay-session-cookies';
+  final suffix = cookieScope.replaceFirst(RegExp(r'^account_'), '');
+  return 'rasanay-session-cookies-$suffix';
+}
+
 class RasanayApi {
   RasanayApi._(this._dio, this._cookies, this._cookieManager, this._cookieScope);
 
@@ -24,9 +30,7 @@ class RasanayApi {
 
   static Future<RasanayApi> create({String cookieScope = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
-    final cookiePath = cookieScope == 'default'
-        ? '${dir.path}/rasanay-session-cookies'
-        : '${dir.path}/rasanay-session-cookies-${cookieScope.replaceFirst(RegExp(r'^account_'), '')}';
+    final cookiePath = '${dir.path}/${sessionCookieFolderName(cookieScope)}';
     await Directory(cookiePath).create(recursive: true);
     final jar = PersistCookieJar(
       storage: FileStorage(cookiePath),
@@ -83,9 +87,7 @@ class RasanayApi {
     }
     if (clean == _cookieScope) return;
     final dir = await getApplicationSupportDirectory();
-    final path = clean == 'default'
-        ? '${dir.path}/rasanay-session-cookies'
-        : '${dir.path}/rasanay-session-cookies-${clean.replaceFirst(RegExp(r'^account_'), '')}';
+    final path = '${dir.path}/${sessionCookieFolderName(clean)}';
     await Directory(path).create(recursive: true);
     final nextJar = PersistCookieJar(storage: FileStorage(path), ignoreExpires: false);
     if (copyCurrent) {

@@ -6,6 +6,7 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/mobile-build.yml"
+      - "backend/vendor/PHPMailer/**"
   workflow_dispatch:
     inputs:
       build_ios:
@@ -312,4 +313,28 @@ jobs:
         with:
           name: afghan-rasanay-ios-unsigned
           path: afghan-rasanay-ios-unsigned.zip
+          retention-days: 14
+
+
+  phpmailer:
+    name: PHPMailer PHP dependency package
+    runs-on: ubuntu-latest
+    steps:
+      - name: د Repository کوډ ښکته کول
+        uses: actions/checkout@v4
+
+      - name: PHPMailer ZIP جوړول
+        run: |
+          set -euo pipefail
+          test -s backend/vendor/PHPMailer/src/PHPMailer.php
+          test -s backend/vendor/PHPMailer/src/SMTP.php
+          test -s backend/vendor/PHPMailer/src/Exception.php
+          zip -qr "$GITHUB_WORKSPACE/PHPMailer-7.5.0.zip" backend/vendor/PHPMailer
+
+      - name: د PHPMailer کتابتون ساتل
+        uses: actions/upload-artifact@v4
+        with:
+          name: phpmailer-7.5.0-source
+          path: PHPMailer-7.5.0.zip
+          if-no-files-found: error
           retention-days: 14

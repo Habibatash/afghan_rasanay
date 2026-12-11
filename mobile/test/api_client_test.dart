@@ -49,9 +49,18 @@ void main() {
     expect(postLimitFor({'h': 'afghan_rasanay'}), 4000);
   });
 
-  test('account cookie scope is isolated by sanitized handle', () {
+  test('account cookie scope is isolated in the required per-handle folder', () {
     expect(accountCookieScope({'id': '4', 'h': 'Habib.Atash'}), 'account_habib.atash');
     expect(accountCookieScope({'id': '5', 'h': '@Test User'}), 'account_test_user');
     expect(accountCookieScope({'id': '6'}), 'account_6');
+    expect(sessionCookieFolderName('account_habib.atash'), 'rasanay-session-cookies-habib.atash');
+    expect(sessionCookieFolderName('default'), 'rasanay-session-cookies');
+  });
+
+  test('Pashto, Dari and English UI phrases are selectable', () {
+    expect(localizeUiText('امستنې', language: 'ps'), 'امستنې');
+    expect(localizeUiText('امستنې', language: 'fa'), 'تنظیمات');
+    expect(localizeUiText('امستنې', language: 'en'), 'Settings');
+    expect(localizeUiText('بل حساب ورزیات کړئ', language: 'en'), 'Add another account');
   });
 }

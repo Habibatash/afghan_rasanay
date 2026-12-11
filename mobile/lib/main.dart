@@ -1572,31 +1572,47 @@ class _ReelsPageState extends State<ReelsPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Center(child: CircularProgressIndicator());
-    if (error != null) return _ErrorPanel(message: error!, retry: load);
+    if (loading && items.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (items.isEmpty && error != null) {
+      return _ErrorPanel(message: error!, retry: load);
+    }
     if (items.isEmpty) return const _EmptyPanel('تر اوسه لنډه ویډیو نشته.');
-    return RefreshIndicator(
-      onRefresh: load,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: items.length,
-        itemBuilder: (context, index) => PostCard(
-          api: widget.api,
-          post: items[index],
-          me: widget.me,
-          onLogin: widget.onLogin,
-          onProfile: widget.onProfile,
-          onOpen: () => widget.onOpenPost(txt(items[index]['id'])),
-          onUpdated: (updated) {
-            if (!mounted) return;
-            setState(() {
-              final id = txt(updated['id']);
-              final at = items.indexWhere((p) => txt(p['id']) == id);
-              if (at >= 0) items[at] = updated;
-            });
-          },
+    return Column(
+      children: [
+        if (loading) const LinearProgressIndicator(minHeight: 2),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(error!, style: const TextStyle(color: Colors.red)),
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: load,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: items.length,
+              itemBuilder: (context, index) => PostCard(
+                api: widget.api,
+                post: items[index],
+                me: widget.me,
+                onLogin: widget.onLogin,
+                onProfile: widget.onProfile,
+                onOpen: () => widget.onOpenPost(txt(items[index]['id'])),
+                onUpdated: (updated) {
+                  if (!mounted) return;
+                  setState(() {
+                    final id = txt(updated['id']);
+                    final at = items.indexWhere((p) => txt(p['id']) == id);
+                    if (at >= 0) items[at] = updated;
+                  });
+                },
+              ),
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }

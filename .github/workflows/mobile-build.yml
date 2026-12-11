@@ -241,7 +241,7 @@ jobs:
           - vendor/PHPMailer د SMTP ایمېل لېږلو لپاره دی.
           - sql/ کې د ریپو ټول SQL مهاجرتونه او schema شامل دي.
           - config.php، SMTP پاسورډونه او Firebase Service Account شخصي کیلي قصداً نه دي شامل شوي.
-          - تر نصب مخکې Backup واخلئ؛ مهاجرتونه د 01 څخه تر 09 پورې په ترتیب اجرا کړئ.
+          - د 01 تر 10 پورې ټول مهاجرتونه په ترتیب شامل دي؛ یوازې هغه مهاجرتونه اجرا کړئ چې تراوسه نه وي اجرا شوي. زاړه مهاجرتونه مه تکراروئ.
           EOF
           cd backend-package
           zip -qr ../Afghan-Rasanay-Backend-All-Files.zip .

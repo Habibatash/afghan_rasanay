@@ -646,6 +646,11 @@ const Map<String, Map<String, String>> _extraTranslations = {
 
   '۵۰۰ افغانۍ / میاشت (۳۰ ورځې)': {'fa': '۵۰۰ افغانی / ماه (۳۰ روز)', 'en': 'AFN 500 / month (30 days)'},
 
+  'د محرمیت تګلاره': {'fa': 'سیاست حفظ حریم خصوصی', 'en': 'Privacy policy'},
+  'د ټولنې اصول': {'fa': 'قوانین جامعه', 'en': 'Community guidelines'},
+  'د حساب حذفولو معلومات': {'fa': 'اطلاعات حذف حساب', 'en': 'Account deletion information'},
+  'حذفول': {'fa': 'حذف', 'en': 'Delete'},
+  'لغوه': {'fa': 'لغو', 'en': 'Cancel'},
 };
 
 String tr(String source, [String? language]) {

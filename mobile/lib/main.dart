@@ -228,6 +228,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
                   : ThemeMode.system;
         } catch (_) {}
       }
+      // Check the mandatory minimum build before the authenticated app is shown.
+      // If the update endpoint is unreachable, checkForcedUpdate fails open.
+      await checkForcedUpdate(client);
       if (!mounted) return;
       setState(() {
         api = client;
@@ -237,7 +240,6 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         loading = false;
         startupError = null;
       });
-      await checkForcedUpdate(client);
     } catch (e) {
       client?.close();
       if (mounted) setState(() {

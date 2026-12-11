@@ -11,6 +11,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import 'account_store.dart';
+import 'notifications_service.dart';
 
 import 'api_client.dart';
 
@@ -132,8 +136,10 @@ Future<String> compressImage(XFile file) async {
   return 'data:image/jpeg;base64,${base64Encode(out)}';
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await RasanayNotifications.initialize();
+  await AfghanRasanayNotificationScheduler.initialize();
   runApp(const RasanayApp());
 }
 
@@ -143,28 +149,74 @@ class RasanayApp extends StatefulWidget {
   State<RasanayApp> createState() => _RasanayAppState();
 }
 
-class _RasanayAppState extends State<RasanayApp> {
+class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   RasanayApi? api;
   Map<String, dynamic>? me;
   String language = 'ps';
   ThemeMode themeMode = ThemeMode.light;
   bool loading = true;
+  bool forceUpdateLocked = false;
+  bool checkingUpdate = false;
+  Map<String, dynamic> updateInfo = {};
   String? startupError;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     start();
   }
 
-  Future<void> start() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && api != null) {
+      checkForcedUpdate(api!);
+    }
+  }
+
+  Future<void> checkForcedUpdate(RasanayApi client) async {
+    if (checkingUpdate) return;
+    checkingUpdate = true;
     try {
-      final client = await RasanayApi.create();
+      final package = await PackageInfo.fromPlatform();
+      final build = int.tryParse(package.buildNumber) ?? 0;
+      final remote = await client.appUpdateInfo();
+      final minimum = numOf(remote['min_version_code']);
+      final required = yes(remote['force_update']) && minimum > 0 && build < minimum;
+      if (!mounted) return;
+      setState(() {
+        updateInfo = remote;
+        forceUpdateLocked = required &&
+            txt(remote['apk_download_url']).startsWith('https://');
+      });
+    } catch (_) {
+      // Keep the app usable if the update endpoint is temporarily unavailable.
+    } finally {
+      checkingUpdate = false;
+    }
+  }
+
+  Future<void> start() async {
+    RasanayApi? client;
+    try {
+      final activeId = await AccountStore.activeAccountId();
+      client = await RasanayApi.create(
+        cookieScope: activeId == null ? 'default' : 'account_$activeId',
+      );
       final session = await client.session();
       final Map<String, dynamic>? user = extractUser(session);
       var lang = 'ps';
       var theme = ThemeMode.light;
       if (user != null) {
+        final id = txt(user['id'], txt(user['uid']));
+        if (id.isNotEmpty) {
+          final scope = 'account_$id';
+          if (client.cookieScope != scope) {
+            await client.switchCookieScope(scope, copyCurrent: true);
+          }
+          await AccountStore.saveAccount(user);
+          await AccountStore.setActiveAccountId(id);
+        }
         try {
           final settings = await client.settings();
           lang = txt(settings['language'], 'ps');
@@ -185,7 +237,9 @@ class _RasanayAppState extends State<RasanayApp> {
         loading = false;
         startupError = null;
       });
+      await checkForcedUpdate(client);
     } catch (e) {
+      client?.close();
       if (mounted) setState(() {
         loading = false;
         startupError = '$e';
@@ -203,7 +257,19 @@ class _RasanayAppState extends State<RasanayApp> {
       ),
     );
     if (result != null && mounted) {
-      setState(() => me = result);
+      final id = txt(result['id'], txt(result['uid']));
+      if (id.isNotEmpty) {
+        final scope = 'account_$id';
+        if (client.cookieScope != scope) {
+          await client.switchCookieScope(scope, copyCurrent: true);
+        }
+        await AccountStore.saveAccount(result);
+        await AccountStore.setActiveAccountId(id);
+      }
+      setState(() {
+        me = result;
+        forceUpdateLocked = false;
+      });
       try {
         final settings = await client.settings();
         applySettings(settings);
@@ -228,10 +294,16 @@ class _RasanayAppState extends State<RasanayApp> {
   Future<void> logout() async {
     final client = api;
     if (client == null) return;
+    final oldId = txt(me?['id'], txt(me?['uid']));
     try {
       await client.logout();
     } catch (_) {}
-    if (mounted) setState(() => me = null);
+    if (oldId.isNotEmpty) await AccountStore.removeAccount(oldId);
+    await AccountStore.setActiveAccountId(null);
+    if (mounted) setState(() {
+      me = null;
+      forceUpdateLocked = false;
+    });
   }
 
   @override
@@ -282,11 +354,23 @@ class _RasanayAppState extends State<RasanayApp> {
           ? const LaunchScreen()
           : api == null
               ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
-              : me == null
+              : forceUpdateLocked
+                  ? ForceUpdatePage(
+                      message: txt(updateInfo['update_message'], 'د افغان رسنۍ نوې نسخه نصب کړئ.'),
+                      version: txt(updateInfo['latest_version_name']),
+                      downloadUrl: txt(updateInfo['apk_download_url']),
+                    )
+                  : me == null
                   ? AuthPage(
                       api: api!,
-                      onAuthenticated: (user) {
-                        setState(() => me = user);
+                      onAuthenticated: (user) async {
+                        final id = txt(user['id'], txt(user['uid']));
+                        if (id.isNotEmpty) {
+                          await api!.switchCookieScope('account_$id', copyCurrent: true);
+                          await AccountStore.saveAccount(user);
+                          await AccountStore.setActiveAccountId(id);
+                        }
+                        if (mounted) setState(() => me = user);
                         api!.settings().then(applySettings).catchError((_) {});
                       },
                     )
@@ -307,6 +391,65 @@ class _RasanayAppState extends State<RasanayApp> {
     api?.close();
     super.dispose();
   }
+}
+
+class ForceUpdatePage extends StatelessWidget {
+  const ForceUpdatePage({
+    super.key,
+    required this.message,
+    required this.version,
+    required this.downloadUrl,
+  });
+  final String message;
+  final String version;
+  final String downloadUrl;
+
+  @override
+  Widget build(BuildContext context) => PopScope<void>(
+    canPop: false,
+    child: Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset('assets/icon.png', width: 88, height: 88),
+                const SizedBox(height: 22),
+                const Icon(Icons.system_update_alt_rounded, size: 44, color: brand),
+                const SizedBox(height: 14),
+                const Text('د افغان رسنۍ نوې نسخه اړینه ده',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                if (version.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Text('نسخه $version'),
+                  ),
+                const SizedBox(height: 14),
+                Text(message, textAlign: TextAlign.center,
+                  style: const TextStyle(height: 1.7)),
+                const SizedBox(height: 26),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => launchUrl(
+                      Uri.parse(downloadUrl),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    icon: const Icon(Icons.download_rounded),
+                    label: const Text('نوی اپلیکیشن ډاونلوډ کړئ'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class LaunchScreen extends StatelessWidget {
@@ -411,6 +554,76 @@ class _AppShellState extends State<AppShell> {
       final value = await widget.api.unreadCounts();
       if (mounted) setState(() => counts = value);
     } catch (_) {}
+  }
+
+  Future<void> _openAccountSwitcher() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => AccountSwitcherSheet(
+        api: widget.api,
+        activeId: txt(widget.me?['id'], txt(widget.me?['uid'])),
+        onAddAccount: _addAccount,
+        onSwitchAccount: _switchAccount,
+      ),
+    );
+  }
+
+  Future<void> _addAccount() async {
+    final previousScope = widget.api.cookieScope;
+    final previousId = txt(widget.me?['id'], txt(widget.me?['uid']));
+    final pendingScope = 'pending_${DateTime.now().microsecondsSinceEpoch}';
+    try {
+      await widget.api.switchCookieScope(pendingScope);
+      await widget.onLogin();
+      final user = extractUser(await widget.api.session());
+      final id = txt(user?['id'], txt(user?['uid']));
+      if (user != null && id.isNotEmpty) {
+        final permanentScope = 'account_$id';
+        if (widget.api.cookieScope != permanentScope) {
+          await widget.api.switchCookieScope(permanentScope, copyCurrent: true);
+        }
+        await AccountStore.saveAccount(user);
+        await AccountStore.setActiveAccountId(id);
+        widget.onMeChanged(user);
+        await refreshBadges();
+      } else {
+        await widget.api.switchCookieScope(previousScope);
+        await AccountStore.setActiveAccountId(previousId.isEmpty ? null : previousId);
+      }
+    } catch (e) {
+      try {
+        await widget.api.switchCookieScope(previousScope);
+        await AccountStore.setActiveAccountId(previousId.isEmpty ? null : previousId);
+      } catch (_) {}
+      if (mounted) ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('بل حساب ونه پرانیستل شو: $e')));
+    }
+  }
+
+  Future<void> _switchAccount(Map<String, dynamic> account) async {
+    final oldScope = widget.api.cookieScope;
+    final id = txt(account['id']);
+    if (id.isEmpty) return;
+    try {
+      await widget.api.switchCookieScope('account_$id');
+      final user = extractUser(await widget.api.session());
+      if (user == null) {
+        await widget.api.switchCookieScope(oldScope);
+        throw const ApiException('د دې حساب خوندي ناسته نه ده موندل شوې؛ بېرته ننوتل وکړئ.');
+      }
+      await AccountStore.setActiveAccountId(id);
+      await AccountStore.saveAccount(user);
+      widget.onMeChanged(user);
+      await refreshBadges();
+    } catch (e) {
+      if (widget.api.cookieScope != oldScope) {
+        await widget.api.switchCookieScope(oldScope);
+      }
+      if (mounted) ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   Future<void> openCompose() async {
@@ -634,10 +847,10 @@ class _AppShellState extends State<AppShell> {
                       Text(txt(user['n'], 'کارن'),
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 2),
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
                           child: Text('@${txt(user['h'])}',
                             style: TextStyle(color: Theme.of(context).hintColor)),
                         ),
@@ -649,6 +862,22 @@ class _AppShellState extends State<AppShell> {
                   child: ListView(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     children: [
+                      ListTile(
+                        leading: const Icon(Icons.manage_accounts_outlined),
+                        title: const Text('حسابونه بدلول'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _openAccountSwitcher();
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.person_add_alt_1),
+                        title: const Text('بل حساب ورزیات کړئ'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _addAccount();
+                        },
+                      ),
                       ListTile(
                         leading: const Icon(Icons.person_outline),
                         title: const Text('پروفایل'),
@@ -755,7 +984,7 @@ class _AppShellState extends State<AppShell> {
             const NavigationDestination(
               icon: Icon(Icons.video_library_outlined),
               selectedIcon: Icon(Icons.video_library_rounded),
-              label: 'ویډیوګانې',
+              label: 'رېلز',
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
@@ -781,6 +1010,92 @@ class _AppShellState extends State<AppShell> {
     badgeTimer?.cancel();
     super.dispose();
   }
+}
+
+class AccountSwitcherSheet extends StatefulWidget {
+  const AccountSwitcherSheet({
+    super.key,
+    required this.api,
+    required this.activeId,
+    required this.onAddAccount,
+    required this.onSwitchAccount,
+  });
+  final RasanayApi api;
+  final String activeId;
+  final Future<void> Function() onAddAccount;
+  final Future<void> Function(Map<String, dynamic>) onSwitchAccount;
+
+  @override
+  State<AccountSwitcherSheet> createState() => _AccountSwitcherSheetState();
+}
+
+class _AccountSwitcherSheetState extends State<AccountSwitcherSheet> {
+  List<Map<String, dynamic>> accounts = [];
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    AccountStore.accounts().then((items) {
+      if (mounted) setState(() { accounts = items; loading = false; });
+    }).catchError((_) {
+      if (mounted) setState(() => loading = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('ستاسې حسابونه',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          if (loading) const Padding(
+            padding: EdgeInsets.all(18),
+            child: CircularProgressIndicator(),
+          ) else if (accounts.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('تر اوسه بل حساب نه دی خوندي شوی.'),
+            )
+          else
+            ...accounts.map((account) {
+              final active = txt(account['id']) == widget.activeId;
+              return ListTile(
+                leading: CircleAvatar(
+                  child: Text(txt(account['name'], 'ح').characters.first),
+                ),
+                title: Text(txt(account['name'], 'کارن')),
+                subtitle: Text('@${txt(account['handle'])}',
+                  textDirection: TextDirection.ltr),
+                trailing: active
+                    ? const Icon(Icons.check_circle, color: brand)
+                    : const Icon(Icons.chevron_left),
+                onTap: active ? null : () async {
+                  Navigator.pop(context);
+                  await widget.onSwitchAccount(account);
+                },
+              );
+            }),
+          const Divider(),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(context);
+                widget.onAddAccount();
+              },
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('بل حساب ورزیات کړئ'),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _BadgeIcon extends StatelessWidget {
@@ -1326,7 +1641,6 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   Future<void> load({bool refresh = false}) async {
     if (refresh) {
       cursor = null;
-      items.clear();
       since = 0;
     }
     if (loadingMore) return;
@@ -1892,10 +2206,17 @@ class _PostCardState extends State<PostCard> {
                         child: Icon(Icons.verified, color: verifiedBlue, size: 17),
                       ),
                   ]),
-                  Text(
-                    '${txt(user['h']).isEmpty ? '' : '@${txt(user['h'])}'} · ${relativeTime(post['activity_at'] ?? post['t'])}',
-                    textDirection: TextDirection.ltr,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '${txt(user['h']).isEmpty ? '' : '@${txt(user['h'])}'} · ${relativeTime(post['activity_at'] ?? post['t'])}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).hintColor,
+                        ),
+                      ),
+                    ),
                   ),
                 ]),
               ),
@@ -1907,6 +2228,7 @@ class _PostCardState extends State<PostCard> {
                 if (mine) ...[
                   const PopupMenuItem(value: 'edit', child: Text('پوسټ سمول')),
                   PopupMenuItem(value: 'pin', child: Text(yes(post['pinned']) ? 'له پروفایل څخه پین لرې کول' : 'پروفایل ته پین کول')),
+                  const PopupMenuItem(value: 'boost', child: Text('سپانسر کول / Boost post · ۵۰۰ AFN / میاشت')),
                   const PopupMenuItem(value: 'delete', child: Text('پوسټ ړنګول')),
                 ] else ...[
                   PopupMenuItem(value: 'follow', child: Text('تعقیبول @${txt(user['h'])}')),
@@ -2027,6 +2349,26 @@ class _PostCardState extends State<PostCard> {
       }
       if (widget.me == null) {
         await widget.onLogin();
+        return;
+      }
+      if (action == 'boost') {
+        final source = await chooseImageSource(
+          context,
+          title: 'د سپانسر کولو د تادیې رسید وټاکئ',
+        );
+        if (source == null) return;
+        final receipt = await ImagePicker().pickImage(
+          source: source,
+          imageQuality: 88,
+          maxWidth: 1600,
+          maxHeight: 1600,
+        );
+        if (receipt == null) return;
+        final receiptData = await compressImage(receipt);
+        await widget.api.boostPost(txt(post['id']), receiptData);
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('د پوسټ د سپانسر غوښتنه واستول شوه.')),
+        );
         return;
       }
       if (action == 'send_dm') {
@@ -3148,7 +3490,18 @@ class _ProfilePageState extends State<ProfilePage> {
     };
     return Scaffold(
       appBar: AppBar(
-        title: Text(txt(user['n'])),
+        toolbarHeight: 68,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(txt(user['n']),
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text('${fa(txt(counts['posts'], '0'))} پوسټونه',
+              style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'د پروفایل نور انتخابونه',

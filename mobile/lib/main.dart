@@ -23,6 +23,9 @@ import 'notifications_service.dart';
 import 'x_pages.dart';
 
 const brand = Color(0xFF2FB886);
+// One client-side limit, kept in sync with api.php.
+// ignore: constant_identifier_names
+const int MAX_VIDEO_SECONDS = 60;
 const verifiedBlue = Color(0xFF1D9BF0);
 const darkBg = Color(0xFF000000);
 
@@ -822,7 +825,7 @@ class ForceUpdatePage extends StatelessWidget {
                 if (version.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 7),
-                    child: Text('نسخه $version'),
+                    child: Text('${tr('نسخه')} $version'),
                   ),
                 const SizedBox(height: 14),
                 Text(message, textAlign: TextAlign.center,
@@ -1005,7 +1008,7 @@ class _AppShellState extends State<AppShell> {
     final postId = (payload['post_id'] ?? '').trim();
     final senderId = (payload['sender_id'] ?? '').trim();
     if (type == 'message' && senderId.isNotEmpty) {
-      setState(() { index = 3; _showTopBar = true; });
+      setState(() { index = 4; _showTopBar = true; });
       Navigator.push(context, MaterialPageRoute(
         builder: (_) => ThreadPage(
           api: widget.api,
@@ -1024,9 +1027,9 @@ class _AppShellState extends State<AppShell> {
     final senderHandle = (payload['sender_handle'] ?? '').trim();
     if (senderHandle.isNotEmpty) { openProfile(senderHandle); return; }
     if (type == 'message') {
-      setState(() { index = 3; _showTopBar = true; });
+      setState(() { index = 4; _showTopBar = true; });
     } else if (type.isNotEmpty) {
-      setState(() { index = 2; _showTopBar = true; });
+      setState(() { index = 3; _showTopBar = true; });
     }
   }
 
@@ -1115,24 +1118,24 @@ class _AppShellState extends State<AppShell> {
         onProfile: openProfile,
         onOpenPost: openPost,
       ),
-      NotificationsPage(
-        api: widget.api,
-        onOpenPost: openPost,
-        onProfile: openProfile,
-        isActive: index == 2,
-        onRead: refreshBadges,
-      ),
-      ChatsPage(
-        api: widget.api,
-        onProfile: openProfile,
-        onRead: refreshBadges,
-      ),
       ReelsPage(
         api: widget.api,
         me: widget.me,
         onLogin: widget.onLogin,
         onProfile: openProfile,
         onOpenPost: openPost,
+      ),
+      NotificationsPage(
+        api: widget.api,
+        onOpenPost: openPost,
+        onProfile: openProfile,
+        isActive: index == 3,
+        onRead: refreshBadges,
+      ),
+      ChatsPage(
+        api: widget.api,
+        onProfile: openProfile,
+        onRead: refreshBadges,
       ),
     ];
     final safeIndex = index.clamp(0, 4).toInt();
@@ -1232,7 +1235,8 @@ class _AppShellState extends State<AppShell> {
                         ],
                       ),
                       const SizedBox(height: 11),
-                      VerifiedName(
+                      Row(children: [
+                        Flexible(child: VerifiedName(
                         name: txt(user['n'], 'کارن'),
                         verified: yes(user['v']),
                         verifiedTier: txt(user['verified_tier'], 'blue'),
@@ -1241,7 +1245,7 @@ class _AppShellState extends State<AppShell> {
                         isSpokesperson: yes(user['is_spokesperson']),
                         organizationName: txt(user['organization_name']),
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
+                      )),
                       const SizedBox(height: 2),
                       Align(alignment: AlignmentDirectional.centerStart, child: Text('@' + txt(user['h']), textDirection: TextDirection.ltr, style: TextStyle(color: Theme.of(context).hintColor))),
                     ],
@@ -1340,14 +1344,14 @@ class _AppShellState extends State<AppShell> {
         bottomNavigationBar: NavigationBar(
           selectedIndex: safeIndex,
           onDestinationSelected: (value) {
-            if (value == 2) {
+            if (value == 3) {
               setState(() {
                 counts['notifications'] = 0;
                 index = value;
                 _showTopBar = true;
               });
               unawaited(widget.api.markNotificationsRead().catchError((_) {}));
-            } else if (value == 3) {
+            } else if (value == 4) {
               setState(() {
                 counts['messages'] = 0;
                 index = value;
@@ -1373,6 +1377,11 @@ class _AppShellState extends State<AppShell> {
               label: tr('کشف'),
             ),
             NavigationDestination(
+              icon: const Icon(Icons.video_library_outlined),
+              selectedIcon: const Icon(Icons.video_library_rounded),
+              label: tr('رېلز'),
+            ),
+            NavigationDestination(
               icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
                 count: numOf(counts['notifications'])),
               selectedIcon: _BadgeIcon(icon: Icons.notifications_rounded,
@@ -1385,11 +1394,6 @@ class _AppShellState extends State<AppShell> {
               selectedIcon: _BadgeIcon(icon: Icons.mail_rounded,
                 count: numOf(counts['messages'])),
               label: tr('پیغامونه'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.video_library_outlined),
-              selectedIcon: const Icon(Icons.video_library_rounded),
-              label: tr('رېلز'),
             ),
           ],
         ),
@@ -1991,7 +1995,7 @@ class _ReelsPageState extends State<ReelsPage> {
             onRefresh: load,
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
-              cacheExtent: 1100,
+              cacheExtent: 1200,
               itemCount: items.length,
               itemBuilder: (context, index) => RepaintBoundary(child: PostCard(
                 api: widget.api,
@@ -2040,6 +2044,12 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> {
         : VideoPlayerController.networkUrl(Uri.parse(widget.url ?? ''));
     controller = source;
     source.initialize().then((_) {
+      if (!source.value.isInitialized ||
+          source.value.duration <= Duration.zero ||
+          source.value.duration > const Duration(seconds: MAX_VIDEO_SECONDS)) {
+        if (mounted) setState(() => failed = true);
+        return;
+      }
       if (mounted) setState(() {});
     }).catchError((_) {
       if (mounted) setState(() => failed = true);
@@ -2309,7 +2319,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                     child: ListView.builder(
                       controller: scroll,
                       physics: const AlwaysScrollableScrollPhysics(),
-                      cacheExtent: 900,
+                      cacheExtent: 1200,
                       itemCount: items.length + (more ? 1 : 0),
                       itemBuilder: (context, i) {
                         if (i >= items.length) {
@@ -2721,8 +2731,8 @@ class _PostCardState extends State<PostCard> {
               child: GestureDetector(
                 onTap: () => widget.onProfile(txt(user['h'])),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    VerifiedName(
+                  Row(children: [
+                    Expanded(child: VerifiedName(
                       name: txt(user['n']),
                       verified: yes(user['v']),
                       verifiedTier: txt(user['verified_tier'], 'blue'),
@@ -2731,7 +2741,7 @@ class _PostCardState extends State<PostCard> {
                       isSpokesperson: yes(user['is_spokesperson']),
                       organizationName: txt(user['organization_name']),
                       style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
+                    )),
                   ]),
                   if (txt(user['h']).isNotEmpty)
                     Align(
@@ -3246,9 +3256,13 @@ class _ComposePageState extends State<ComposePage> {
     try {
       final picked = await picker.pickVideo(
         source: ImageSource.gallery,
-        maxDuration: const Duration(seconds: 60),
+        maxDuration: const Duration(seconds: MAX_VIDEO_SECONDS),
       );
       if (picked == null) return;
+      final extension = picked.path.toLowerCase();
+      if (!extension.endsWith('.mp4') && !extension.endsWith('.mov')) {
+        throw ApiException(tr('یوازې MP4 او MOV ویډیوګانې منل کېږي.'));
+      }
       final file = File(picked.path);
       final length = await file.length();
       if (length < 1 || length > 50 * 1024 * 1024) {
@@ -3258,7 +3272,7 @@ class _ComposePageState extends State<ComposePage> {
       await probe.initialize();
       final duration = probe.value.duration;
       await probe.dispose();
-      if (duration <= Duration.zero || duration > const Duration(seconds: 60)) {
+      if (duration <= Duration.zero || duration > const Duration(seconds: MAX_VIDEO_SECONDS)) {
         throw ApiException(tr('د ویډیو اعظمي موده ۶۰ ثانیې ده.'));
       }
       if (mounted) setState(() { videoFile = picked; error = null; });
@@ -4263,7 +4277,8 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
             ]),
             const SizedBox(height: 10),
-            VerifiedName(
+            Row(children: [
+              Flexible(child: VerifiedName(
               name: txt(user['n']),
               verified: yes(user['v']),
               verifiedTier: txt(user['verified_tier'], 'blue'),
@@ -4273,14 +4288,12 @@ class _ProfilePageState extends State<ProfilePage> {
               organizationName: txt(user['organization_name']),
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
               overflow: TextOverflow.ellipsis,
-            ),
+            )),
             const SizedBox(height: 2),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text('@${txt(user['h'])}', style: TextStyle(color: Theme.of(context).hintColor)),
-              ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr,
+                style: TextStyle(color: Theme.of(context).hintColor)),
             ),
             if (txt(user['bio']).isNotEmpty)
               Padding(padding: const EdgeInsets.only(top: 8),

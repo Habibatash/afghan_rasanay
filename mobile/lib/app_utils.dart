@@ -784,6 +784,12 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'د افغان رسنۍ نوې نسخه اړینه ده': {'fa': 'نسخه جدید رسانه افغان الزامی است', 'en': 'A new Afghan Rasanay version is required'},
   'د افغان رسنۍ نوې نسخه نصب کړئ.': {'fa': 'نسخه جدید رسانه افغان را نصب کنید.', 'en': 'Install the latest Afghan Rasanay version.'},
   'نوی اپلیکیشن ډاونلوډ کړئ': {'fa': 'دانلود برنامه جدید', 'en': 'Download the new app'},
+  'یوازې MP4 او MOV ویډیوګانې منل کېږي.': {'fa': 'فقط ویدیوهای MP4 و MOV پذیرفته می‌شوند.', 'en': 'Only MP4 and MOV videos are supported.'},
+  'پوسټونه تازه نه شول: ': {'fa': 'پست‌ها تازه نشدند: ', 'en': 'Posts could not be refreshed: '},
+  'د تایید کچه: ': {'fa': 'سطح تأیید: ', 'en': 'Verification tier: '},
+  ' افغانۍ': {'fa': ' افغانی', 'en': ' AFN'},
+  'د تادیې رسید ټاکل شوی؛ بدلول': {'fa': 'رسید پرداخت انتخاب شد؛ تغییر', 'en': 'Payment receipt selected; change'},
+  'نسخه': {'fa': 'نسخه', 'en': 'Version'},
 
 };
 

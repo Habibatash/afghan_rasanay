@@ -138,6 +138,23 @@ void main() {
     }
   });
 
+  test('previously missing dynamic UI labels are translated in both fa and en', () {
+    const keys = [
+      'یوازې MP4 او MOV ویډیوګانې منل کېږي.',
+      'پوسټونه تازه نه شول: ',
+      'د تایید کچه: ',
+      ' افغانۍ',
+      'د تادیې رسید ټاکل شوی؛ بدلول',
+      'نسخه',
+    ];
+    for (final language in ['fa', 'en']) {
+      AppLanguage.set(language);
+      for (final key in keys) {
+        expect(tr(key), isNot(key), reason: '$language translation missing: $key');
+      }
+    }
+  });
+
   test('verified and staff accounts receive 4000 characters, others 280', () {
     expect(verifiedPostLimit(null), 280);
     expect(verifiedPostLimit(<String, dynamic>{'v': false}), 280);

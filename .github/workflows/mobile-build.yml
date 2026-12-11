@@ -6,6 +6,9 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/mobile-build.yml"
+      - "api.php"
+      - "index.html"
+      - "backend/schema.sql"
       - "backend/vendor/PHPMailer/**"
       - "database_migrations/**"
   workflow_dispatch:
@@ -60,12 +63,40 @@ jobs:
           cp -R ../mobile/test ./test
           mkdir -p assets
           cp ../mobile/assets/icon.png assets/icon.png
+          mkdir -p android/app
+          cp ../mobile/android/app/google-services.json android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
-          import re, plistlib
+          import re, plistlib, json
+
+          firebase_config = json.loads(Path("android/app/google-services.json").read_text())
+          expected_package = "com.afghanrasanay.app"
+          if not any(
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected_package
+              for client in firebase_config.get("client", [])
+          ):
+              raise RuntimeError("google-services.json کې د Android package نوم له applicationId سره برابر نه دی.")
+
+          settings_gradle = Path("android/settings.gradle.kts")
+          settings_source = settings_gradle.read_text()
+          google_plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
+          if "com.google.gms.google-services" not in settings_source:
+              settings_source = settings_source.replace(
+                  "plugins {", "plugins {\\n    " + google_plugin, 1
+              )
+              settings_gradle.write_text(settings_source)
 
           gradle = Path("android/app/build.gradle.kts")
           source = gradle.read_text()
+          if 'id("com.google.gms.google-services")' not in source:
+              application_plugin = 'id("com.android.application")'
+              if application_plugin not in source:
+                  raise RuntimeError("په app/build.gradle.kts کې د Android application plugin ونه موندل شو.")
+              source = source.replace(
+                  application_plugin,
+                  application_plugin + "\\n    id(" + '"com.google.gms.google-services")',
+                  1,
+              )
           source = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.afghanrasanay.app"', source, count=1)
           source = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.afghanrasanay.app"', source, count=1)
           # flutter_local_notifications 23 requires compileSdk 37 and Java 17 desugaring.
@@ -346,4 +377,67 @@ jobs:
           path: PHPMailer-7.5.0.zip
           if-no-files-found: error
           retention-days: 14
+
+  backend-package:
+    name: Backend combined ZIP — PHP, web, PHPMailer او ټول SQL
+    runs-on: ubuntu-latest
+    steps:
+      - name: د Repository کوډ ښکته کول
+        uses: actions/checkout@v4
+
+      - name: PHP 8.4 نصب
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+
+      - name: د Backend او PHPMailer نحو تاییدول
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l api.php
+          find backend/vendor/PHPMailer/src -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          test -s index.html
+          test -s backend/schema.sql
+          test "$(find database_migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -ge 10
+
+      - name: د ټولو Backend فایلونو یو ZIP جوړول
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/afghan-rasanay-backend"
+          rm -rf "$package"
+          mkdir -p "$package/backend/vendor" "$package/database_migrations"
+          cp api.php index.html "$package/"
+          cp backend/schema.sql "$package/backend/"
+          cp -R backend/vendor/PHPMailer "$package/backend/vendor/PHPMailer"
+          cp database_migrations/*.sql "$package/database_migrations/"
+          cat > "$package/README-PASHTU.txt" <<'EOF'
+          افغان رسنۍ — د Backend ګډه بسته
+
+          شامل فایلونه:
+          - api.php او index.html
+          - backend/schema.sql (یوازې د نوي Database نصب لپاره)
+          - database_migrations کې ټول SQL migrations
+          - backend/vendor/PHPMailer کې د ایمیل کتابتون
+
+          مهم:
+          - config.php او د Firebase شخصي/محرم کیلي په دې ZIP کې قصداً نشته.
+          - د خپل هاسټینګ د Database، SMTP او Firebase تنظیماتو لپاره جلا config.php جوړ کړئ.
+          - که Database مخکې فعاله وي، schema.sql مه چلوئ؛ یوازې migrations په ترتیب اجرا کړئ.
+          EOF
+          if find "$package" -type f \\( -name 'config.php' -o -iname '*google-services.json' -o -iname '*service-account*.json' \\) | grep -q .; then
+            echo "د محرم config/Firebase فایل په ZIP کې وموندل شو؛ بسته نه خپرېږي." >&2
+            exit 1
+          fi
+          mkdir -p dist
+          (cd "$package" && zip -qr "$GITHUB_WORKSPACE/dist/afghan-rasanay-backend-combined.zip" .)
+          unzip -l dist/afghan-rasanay-backend-combined.zip
+
+      - name: د Backend ګډ ZIP Artifact ساتل
+        uses: actions/upload-artifact@v4
+        with:
+          name: afghan-rasanay-backend-combined
+          path: dist/afghan-rasanay-backend-combined.zip
+          if-no-files-found: error
+          retention-days: 30
 

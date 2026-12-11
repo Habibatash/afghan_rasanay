@@ -2,11 +2,11 @@ name: Afghan Rasanay Mobile Builds
 
 on:
   push:
-    branches: [main, fix/focused-mobile-items]
+    branches: [main, fix/focused-mobile-items, "phase2/**"]
     paths:
       - "mobile/**"
+      - "backend/**"
       - ".github/workflows/mobile-build.yml"
-      - "backend/vendor/PHPMailer/**"
   workflow_dispatch:
     inputs:
       build_ios:

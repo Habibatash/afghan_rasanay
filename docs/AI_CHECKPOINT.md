@@ -34,7 +34,7 @@
 - [x] د API client لپاره cursor-aware notification polling، reels او uploadVideo میتودونه یو-یو تعریف لري؛ د ۶۰ ثانیو سروري حد او د Force Update endpoint ساتل شوي دي.
 - [x] د Backend ګډ ZIP په GitHub Actions کې جوړ شو؛ پکې api.php، index.html، backend/schema.sql، database_migrations/*.sql او PHPMailer شامل دي؛ config.php او google-services.json نه دي شامل.
 - [x] PHP 8.4 syntax check او د PHPMailer PHP lint بریالي شول.
-- [x] د Dart/Flutter analyze او unit-test مرحله د SHA `1e34ab28a9e87e1dfc882cefd6dc988d7c9d6857` په run کې بریالۍ شوه؛ د وروستي Workflow-only اصلاح وروسته د هماغه Dart سرچینې نوی run بیا پیل شوی.
+- [x] د وروستي SHA `cd9aedb8cbd406930f4e2f99b433d816a92631a4` په Actions Run کې د `flutter analyze` او `flutter test` مرحله بریالۍ شوه.
 - [ ] د وروستي SHA `cd9aedb8cbd406930f4e2f99b433d816a92631a4` د Android APK او unsigned iOS ZIP وروستۍ پایله لا د Actions د بشپړېدو په تمه ده؛ APK تر بریالي Upload مخکې نه شي اعلانېدای.
 
 **وروستی حالت:** د PART 2 شپږ موارد (۷–۱۲) په `fix/focused-mobile-items` کې commit شوي. د PART 1 اړتیاوې او مخکیني FCM، ویډیو/Reels او Force Update فیچرونه د API/Flutter کوډ کې ساتل شوي؛ د وروستي Android/iOS Build وروستۍ نتیجه پورته د CI په برخه کې ثبتېږي.

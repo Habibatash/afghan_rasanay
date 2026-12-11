@@ -39,4 +39,19 @@ void main() {
     expect(extractUser(null), isNull);
     expect(extractUser({'error': 'ناسم پټنوم'}), isNull);
   });
+
+  test('verified users get 4000 characters and standard users get 280', () {
+    expect(postLimitFor({'verified_tier': 'none'}), 280);
+    expect(postLimitFor({'verified_tier': 'blue'}), 4000);
+    expect(postLimitFor({'verified_tier': 'gold'}), 4000);
+    expect(postLimitFor({'verified_tier': 'gray'}), 4000);
+    expect(postLimitFor({'role': 'admin'}), 4000);
+    expect(postLimitFor({'h': 'afghan_rasanay'}), 4000);
+  });
+
+  test('account cookie scope is isolated by sanitized handle', () {
+    expect(accountCookieScope({'id': '4', 'h': 'Habib.Atash'}), 'account_habib.atash');
+    expect(accountCookieScope({'id': '5', 'h': '@Test User'}), 'account_test_user');
+    expect(accountCookieScope({'id': '6'}), 'account_6');
+  });
 }

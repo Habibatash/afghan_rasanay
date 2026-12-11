@@ -67,7 +67,7 @@ jobs:
           cp ../mobile/android/app/google-services.json android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
-          import re, plistlib
+          import re, plistlib, json
 
           # Validate the submitted Firebase file and register the Google Services plugin.
           firebase_config = json.loads(Path("android/app/google-services.json").read_text())

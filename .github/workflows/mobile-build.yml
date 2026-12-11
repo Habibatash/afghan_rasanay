@@ -20,7 +20,7 @@ on:
         default: false
 
 concurrency:
-  group: afghan-rasanay-mobile-${{ github.ref }}
+  group: afghan-rasanay-mobile-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -379,6 +379,7 @@ jobs:
           retention-days: 14
 
   ios:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_ios == true
     name: iPhone — unsigned iOS build
     runs-on: macos-latest
     steps:

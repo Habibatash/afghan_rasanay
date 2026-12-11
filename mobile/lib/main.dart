@@ -1205,9 +1205,7 @@ class _AuthPageState extends State<AuthPage> {
   Future<void> _openLegal(String path) async {
     final url = Uri.parse('https://afghanrasanay.kesug.com/$path');
     if (!await launchUrl(url, mode: LaunchMode.externalApplication) && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('دا لینک نه پرانیستل کېږي.')),
-      );
+      showAppSnackBar(context, 'دا لینک نه پرانیستل کېږي.');
     }
   }
 
@@ -1895,9 +1893,7 @@ class _StoriesStripState extends State<StoriesStrip> {
       final data = await compressImage(file);
       await widget.api.createStory(data);
       await load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ستاسې ۲۴ ساعته کیسه خپره شوه.')),
-      );
+      if (mounted) showAppSnackBar(context, 'ستاسې ۲۴ ساعته کیسه خپره شوه.');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -2282,9 +2278,7 @@ class _PostCardState extends State<PostCard> {
       if (mounted) showAppSnackBar(context, 'پوسټ شریک شو.');
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: postLink));
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('د پوسټ لینک کاپي شو.')),
-      );
+      if (mounted) showAppSnackBar(context, 'د پوسټ لینک کاپي شو.');
     }
   }
 
@@ -2332,9 +2326,7 @@ class _PostCardState extends State<PostCard> {
       }
       if (action == 'copy') {
         await Clipboard.setData(ClipboardData(text: postLink));
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('د پوسټ لینک کاپي شو.')),
-        );
+        if (mounted) showAppSnackBar(context, 'د پوسټ لینک کاپي شو.');
         return;
       }
       if (widget.me == null) {
@@ -2346,9 +2338,7 @@ class _PostCardState extends State<PostCard> {
           builder: (_) => SendPostToChatPage(api: widget.api, postLink: postLink),
         ));
         if (sent == true && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('پوسټ په پیغام کې ولېږل شو.')),
-          );
+          showAppSnackBar(context, 'پوسټ په پیغام کې ولېږل شو.');
         }
         return;
       }
@@ -2960,9 +2950,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     if (ok == true) {
       try {
         await widget.api.report('comment', id, reason, note.text.trim());
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('راپور ثبت شو.')),
-        );
+        if (mounted) showAppSnackBar(context, 'راپور ثبت شو.');
       } catch (e) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
       }
@@ -3215,9 +3203,7 @@ class _ExplorePageState extends State<ExplorePage> {
     try {
       await widget.api.follow(txt(user['id']));
       await loadSuggestions();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('د تعقیب غوښتنه ولېږل شوه.')),
-      );
+      if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه ولېږل شوه.');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -3395,9 +3381,7 @@ class _ProfilePageState extends State<ProfilePage> {
       await load();
       final status = txt(obj(result)['status']);
       if (mounted && status == 'requested') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('د تعقیب غوښتنه واستول شوه.')),
-        );
+        showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -3410,9 +3394,7 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       if (action == 'copy') {
         await Clipboard.setData(ClipboardData(text: link));
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('د پروفایل لینک کاپي شو.')),
-        );
+        if (mounted) showAppSnackBar(context, 'د پروفایل لینک کاپي شو.');
       } else if (action == 'share') {
         await Share.share(link, subject: 'افغان رسنۍ — پروفایل');
         if (mounted) showAppSnackBar(context, 'پروفایل لینک شریک شو.');
@@ -4016,9 +3998,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         }).toList();
       });
       await widget.onRead();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ټولې خبرتیاوې لوستل شوې نښه شوې.')),
-      );
+      showAppSnackBar(context, 'ټولې خبرتیاوې لوستل شوې نښه شوې.');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -4364,9 +4344,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     if (ok == true) {
       try {
         await widget.api.report('message', id, reason, note.text.trim());
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('راپور ثبت شو.')),
-        );
+        if (mounted) showAppSnackBar(context, 'راپور ثبت شو.');
       } catch (e) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
       }
@@ -4388,9 +4366,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
           text: 'https://afghanrasanay.kesug.com/@${txt(widget.user['h'])}',
         ));
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('غوښتنه ثبت شوه.')),
-      );
+      if (mounted) showAppSnackBar(context, 'غوښتنه ثبت شوه.');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -4730,9 +4706,7 @@ class _SettingsPageState extends State<SettingsPage> {
       await widget.api.saveSettings(settings);
       AppLanguage.selectedBeforeLogin = false;
       widget.onSettingsChanged(settings);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('امستنې خوندي شوې.')),
-      );
+      if (mounted) showAppSnackBar(context, 'امستنې خوندي شوې.');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -5610,9 +5584,7 @@ class _VerificationPageState extends State<VerificationPage> {
       final updatedStatus = await widget.api.verificationStatus();
       if (mounted) {
         setState(() => status = updatedStatus);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('د تایید غوښتنه ولېږل شوه.')),
-        );
+        showAppSnackBar(context, 'د تایید غوښتنه ولېږل شوه.');
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));

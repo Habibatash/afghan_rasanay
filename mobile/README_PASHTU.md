@@ -34,19 +34,19 @@
 د تازه PHP API لپاره د ډیټابېس دوه نوي مهاجرتونه د backup وروسته په ترتیب اجرا کړئ:
 
 - `database_migrations/06_appeals_dob_verification_details.sql`
-- `database_migrations/07_push_devices.sql`
+- `database_migrations/07_account_metadata_calendar.sql`
 
 دا فایلونه یو ځل اجرا کړئ؛ د 06 مهاجرت تکراري اجرا مه کوئ. نوی `api.php` د موجود ویب‌سایټ د `config.php` او پخوانیو uploads ځای نه نیسي. د Firebase Service Account فایل یوازې د سرور په `private_uploads` کې وساتئ، او د هغه عامه لاسرسی د هماغه فولډر د `.htaccess` له لارې بند وساتئ.
 
-## Firebase Push خبرتیاوې
+## د Android شالید خبرتیاوې
 
-د Push کلاینټ د Firebase تنظیم پرته اپ نه خرابوي، خو Push تر هغه وخته غیرفعال وي چې لاندې معلومات برابر شي:
+اپ د `flutter_local_notifications` او `workmanager` له لارې د Android د سیسټم خبرتیاوې جوړوي. د کارن تر ننوتلو وروسته یو دوره‌یي کار ثبتېږي چې د فعال حساب په جلا Cookie Jar کې له سرور څخه د خبرتیاوو لېست اخلي او نوي تعقیبونه، پیغامونه، یادونې، ځوابونه او تبصرې د Status Bar خبرتیاوو په توګه ښکاره کوي. د هر حساب د مخکې لیدل شويو خبرتیاوو پېژندونه جلا ساتل کېږي.
 
-- GitHub Actions Secrets: `FCM_ENABLED=true`، `FIREBASE_API_KEY`، `FIREBASE_PROJECT_ID`، `FIREBASE_MESSAGING_SENDER_ID`، `FIREBASE_ANDROID_APP_ID` او `FIREBASE_IOS_APP_ID`.
-- د سرور `private_uploads/firebase-service-account.json` کې د Firebase Admin Service Account JSON؛ د `config.php` په موجود فایل کې د `FIREBASE_SERVICE_ACCOUNT_PATH` تعریف.
-- د iOS لپاره د Firebase/APNs تنظیمات او APNs Auth Key.
-
-د Service Account JSON، Firebase private key، keystore یا رمزونه په Repository یا Chat کې مه شریکوئ. د Push بشپړ ژوندی ازموینه یوازې د دغو حسابي تنظیماتو له لګېدو وروسته کېږي.
+- د Android `POST_NOTIFICATIONS` اجازه د ننوتلو پر مهال غوښتل کېږي؛ د ورکولو لپاره یې کارن باید اجازه ومني.
+- WorkManager د لږ تر لږه ۱۵ دقیقو دوره کاروي؛ Android د بیټرۍ، شبکې او سیسټم د مهال‌وېش له مخې خبرتیا ځنډولای شي.
+- د Android له Settings څخه د اپ Force Stop کول د شالید کار تر هغې دروي چې اپ بیا پرانیستل شي.
+- د دې محلي Polling لپاره Firebase، FCM Token یا Firebase Service Account ته اړتیا نشته.
+- د دې شالید خبرتیاوو لپاره جلا Database migration نشته؛ د حساب د معلوماتو لپاره د 07 کلیزې مهاجرت یوازې یو ځل اجرا کېږي.
 
 ## امنیت او Backend
 

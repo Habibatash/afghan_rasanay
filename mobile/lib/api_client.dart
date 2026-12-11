@@ -24,8 +24,9 @@ class RasanayApi {
 
   static Future<RasanayApi> create({String cookieScope = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
-    final cookieRoot = '${dir.path}/rasanay-session-cookies';
-    final cookiePath = cookieScope == 'default' ? cookieRoot : '$cookieRoot/$cookieScope';
+    final cookiePath = cookieScope == 'default'
+        ? '${dir.path}/rasanay-session-cookies'
+        : '${dir.path}/rasanay-session-cookies-${cookieScope.replaceFirst(RegExp(r'^account_'), '')}';
     await Directory(cookiePath).create(recursive: true);
     final jar = PersistCookieJar(
       storage: FileStorage(cookiePath),
@@ -82,8 +83,9 @@ class RasanayApi {
     }
     if (clean == _cookieScope) return;
     final dir = await getApplicationSupportDirectory();
-    final root = '${dir.path}/rasanay-session-cookies';
-    final path = clean == 'default' ? root : '$root/$clean';
+    final path = clean == 'default'
+        ? '${dir.path}/rasanay-session-cookies'
+        : '${dir.path}/rasanay-session-cookies-${clean.replaceFirst(RegExp(r'^account_'), '')}';
     await Directory(path).create(recursive: true);
     final nextJar = PersistCookieJar(storage: FileStorage(path), ignoreExpires: false);
     if (copyCurrent) {

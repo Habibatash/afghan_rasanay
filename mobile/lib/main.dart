@@ -1316,9 +1316,25 @@ class _AccountSwitcherSheetState extends State<AccountSwitcherSheet> {
                 leading: CircleAvatar(
                   child: Text(txt(account['name'], 'ح').characters.first),
                 ),
-                title: Text(txt(account['name'], 'کارن')),
-                subtitle: Text('@${txt(account['handle'])}',
-                  textDirection: TextDirection.ltr),
+                title: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Flexible(child: Text(txt(account['name'], 'کارن'), overflow: TextOverflow.ellipsis)),
+                      const SizedBox(width: 4),
+                      _AccountBadges(user: account, compact: true),
+                    ]),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text('@' + txt(account['handle']),
+                          style: Theme.of(context).textTheme.bodySmall),
+                      ),
+                    ),
+                  ],
+                ),
                 trailing: active
                     ? const Icon(Icons.check_circle, color: brand)
                     : const Icon(Icons.chevron_left),
@@ -1966,10 +1982,33 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         );
         if (since == 0) since = DateTime.now().millisecondsSinceEpoch;
       });
+      _warmFeedImages(values);
       startPolling();
     } catch (e) {
       if (mounted) setState(() { loading = false; error = '$e'; });
     }
+  }
+
+  void _warmFeedImages(List<Map<String, dynamic>> posts) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      var warmed = 0;
+      for (final post in posts.take(12)) {
+        final user = obj(post['user']);
+        final paths = <String>[
+          txt(user['avatar']),
+          ...RasanayApi.list(post['images']).map((e) => txt(e)),
+          txt(post['img']),
+        ];
+        for (final path in paths) {
+          if (path.isEmpty || warmed >= 24) continue;
+          final url = widget.api.imageUrl(path);
+          if (url.isEmpty) continue;
+          unawaited(precacheImage(NetworkImage(url), context).catchError((_) {}));
+          warmed++;
+        }
+      }
+    });
   }
 
   Future<void> loadMore() async {
@@ -2065,7 +2104,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     Expanded(
       child: loading
           ? const Center(child: CircularProgressIndicator())
-          : error != null
+          : error != null && items.isEmpty
               ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
               : items.isEmpty
                   ? const _EmptyPanel('لا تر اوسه پوسټ نشته.')
@@ -3131,7 +3170,10 @@ class _ComposePageState extends State<ComposePage> {
         ]),
         const SizedBox(height: 12),
         TextField(
-          controller: text, maxLength: characterLimit, maxLines: 7,
+          controller: text,
+          maxLength: characterLimit,
+          maxLines: 7,
+          buildCounter: (context, {required currentLength, required isFocused, maxLength}) => null,
           decoration: const InputDecoration(
             hintText: 'څه خبره لرئ؟',
             border: InputBorder.none,
@@ -3917,25 +3959,37 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
       body: ListView(children: [
         if (loading) const LinearProgressIndicator(minHeight: 2),
-        SizedBox(
-          height: 142,
-          width: double.infinity,
-          child: txt(user['cover']).isEmpty
-              ? Container(color: Theme.of(context).colorScheme.primaryContainer)
-              : Image.network(widget.api.imageUrl(txt(user['cover'])), fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(color: Theme.of(context).colorScheme.primaryContainer)),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Container(
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            SizedBox(
+              height: 142,
+              width: double.infinity,
+              child: txt(user['cover']).isEmpty
+                  ? Container(color: Theme.of(context).colorScheme.primaryContainer)
+                  : Image.network(widget.api.imageUrl(txt(user['cover'])), fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(color: Theme.of(context).colorScheme.primaryContainer)),
+            ),
+            PositionedDirectional(
+              start: 14,
+              bottom: -38,
+              child: Container(
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 4),
+                  color: Theme.of(context).scaffoldBackgroundColor,
                   shape: BoxShape.circle,
                 ),
                 child: _Avatar(api: widget.api, user: user, size: 76),
               ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const SizedBox(height: 38),
+            Row(children: [
+              const SizedBox(width: 92),
               const Spacer(),
               if (own)
                 OutlinedButton.icon(
@@ -4356,6 +4410,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       if (ids.isNotEmpty) await widget.api.markNotificationsRead(ids);
       final readValues = values.map((value) {
         final item = Map<String, dynamic>.from(obj(value));
+        item['_was_unread'] = !yes(item['read']);
         item['read'] = true;
         return item;
       }).toList();
@@ -4381,6 +4436,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         items = items.map((v) {
           final n = Map<String, dynamic>.from(obj(v));
           n['read'] = true;
+          n['_was_unread'] = false;
           return n;
         }).toList();
       });
@@ -4474,14 +4530,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               final post = obj(n['post']);
                               final actors = RasanayApi.list(n['actors']).map(obj).toList();
                               return ListTile(
-                                tileColor: yes(n['read']) ? null : brand.withOpacity(.08),
+                                tileColor: yes(n['_was_unread']) ? brand.withOpacity(.08) : null,
                                 leading: actors.length > 1
                                     ? _Avatar(api: widget.api, user: actors.first, size: 42)
                                     : _Avatar(api: widget.api, user: u, size: 42),
                                 title: Row(
                                   children: [
                                     Expanded(child: Text(line(n))),
-                                    if (!yes(n['read']))
+                                    if (yes(n['_was_unread']))
                                       Container(width: 8, height: 8,
                                         decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
                                   ],

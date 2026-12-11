@@ -15,6 +15,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'account_store.dart';
 import 'notifications_service.dart';
+import 'firebase_push_service.dart';
 
 import 'api_client.dart';
 
@@ -136,9 +137,12 @@ Future<String> compressImage(XFile file) async {
   return 'data:image/jpeg;base64,${base64Encode(out)}';
 }
 
+final GlobalKey<NavigatorState> rasanayNavigatorKey = GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RasanayNotifications.initialize();
+  await FirebasePushService.initialize();
   await AfghanRasanayNotificationScheduler.initialize();
   runApp(const RasanayApp());
 }
@@ -164,7 +168,70 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    RasanayNotifications.setNotificationOpenHandler(_handlePushNotificationOpen);
     start();
+  }
+
+  Map<String, String>? _pendingPushOpen;
+
+  void _drainPendingPushOpen() {
+    final pending = _pendingPushOpen;
+    if (pending == null || api == null || me == null) return;
+    _pendingPushOpen = null;
+    _handlePushNotificationOpen(pending);
+  }
+
+  void _handlePushNotificationOpen(Map<String, String> data) {
+    final client = api;
+    final currentUser = me;
+    final navigator = rasanayNavigatorKey.currentState;
+    if (client == null || currentUser == null || navigator == null) {
+      _pendingPushOpen = data;
+      return;
+    }
+    final type = txt(data['type']);
+    final senderId = txt(data['sender_id']);
+    final postId = txt(data['post_id']);
+    if (type == 'message' && senderId.isNotEmpty) {
+      navigator.push(MaterialPageRoute(
+        builder: (_) => ThreadPage(
+          api: client,
+          user: {
+            'id': senderId,
+            'n': txt(data['sender_name'], 'کارن'),
+            'h': txt(data['sender_handle']),
+            'avatar': txt(data['sender_avatar']),
+          },
+        ),
+      ));
+      return;
+    }
+    if (postId.isNotEmpty) {
+      navigator.push(MaterialPageRoute(
+        builder: (_) => PostDetailPage(
+          api: client,
+          postId: postId,
+          me: currentUser,
+          onLogin: openLogin,
+          onProfile: _openProfileFromPush,
+        ),
+      ));
+    }
+  }
+
+  void _openProfileFromPush(String handle) {
+    final client = api;
+    final navigator = rasanayNavigatorKey.currentState;
+    if (client == null || navigator == null) return;
+    navigator.push(MaterialPageRoute(
+      builder: (_) => ProfilePage(
+        api: client,
+        handle: handle,
+        me: me,
+        onLogin: openLogin,
+        onProfile: _openProfileFromPush,
+      ),
+    ));
   }
 
   @override
@@ -240,6 +307,11 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         loading = false;
         startupError = null;
       });
+      final signedInId = txt(user?['id'], txt(user?['uid']));
+      if (user != null && signedInId.isNotEmpty) {
+        await FirebasePushService.bindAccount(client, signedInId);
+        _drainPendingPushOpen();
+      }
     } catch (e) {
       client?.close();
       if (mounted) setState(() {
@@ -272,6 +344,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         me = result;
         forceUpdateLocked = false;
       });
+      if (id.isNotEmpty) {
+        await FirebasePushService.bindAccount(client, id);
+        _drainPendingPushOpen();
+      }
       try {
         final settings = await client.settings();
         applySettings(settings);
@@ -297,6 +373,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final client = api;
     if (client == null) return;
     final oldId = txt(me?['id'], txt(me?['uid']));
+    await FirebasePushService.unregister();
     try {
       await client.logout();
     } catch (_) {}
@@ -342,6 +419,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       ),
     );
     return MaterialApp(
+      navigatorKey: rasanayNavigatorKey,
       title: 'افغان رسنۍ',
       debugShowCheckedModeBanner: false,
       theme: light,
@@ -373,6 +451,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
                           await AccountStore.setActiveAccountId(id);
                         }
                         if (mounted) setState(() => me = user);
+                        if (id.isNotEmpty) {
+                          await FirebasePushService.bindAccount(api!, id);
+                          _drainPendingPushOpen();
+                        }
                         api!.settings().then(applySettings).catchError((_) {});
                       },
                     )

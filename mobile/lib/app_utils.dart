@@ -757,6 +757,10 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'د بانک رسید اپلوډ کړئ': {'fa': 'رسید بانکی را بارگذاری کنید', 'en': 'Upload the bank receipt'},
   'د Gold/Gray نښې لپاره د هویت سند هم اپلوډ کړئ.': {'fa': 'برای نشان طلایی/خاکستری، سند هویتی را نیز بارگذاری کنید.', 'en': 'Upload an identity document too for a Gold/Gray badge.'},
 
+  'امنیت او حساب ته لاسرسی': {'fa': 'امنیت و دسترسی به حساب', 'en': 'Security & account access'},
+  'لاسرسی، بڼه او ژبې': {'fa': 'دسترس‌پذیری، نمایش و زبان‌ها', 'en': 'Accessibility, display & languages'},
+  'د نېټې ژوندۍ بېلګه': {'fa': 'پیش‌نمایش زنده تاریخ', 'en': 'Live calendar preview'},
+  'معلومات صادر شول.': {'fa': 'اطلاعات صادر شد.', 'en': 'Data exported.'},
 };
 
 String tr(String source, [String? language]) {

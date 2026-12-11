@@ -35,6 +35,17 @@ void main() {
     }
   });
 
+  test('Gregorian, Shamsi and Qamari selectors perform separate date conversions', () {
+    final date = DateTime.utc(2026, 3, 21);
+    AppLanguage.set('en');
+    final values = [
+      formatCalendarDate(date, calendar: 'gregorian'),
+      formatCalendarDate(date, calendar: 'shamsi'),
+      formatCalendarDate(date, calendar: 'qamari'),
+    ];
+    expect(values.toSet().length, 3);
+  });
+
   test('settings and sponsored admin strings are translated in all languages', () {
     const keys = [
       'بڼه او ژبه',

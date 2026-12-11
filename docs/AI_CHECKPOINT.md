@@ -22,8 +22,8 @@
 - تایید: Feed، Notifications، Explore او Admin refresh غیرتخریبي شول؛ Chats او Bookmarks لا له وړاندې د RefreshIndicator سره خپل محتوا ساتي.
 
 ## 12. X-Style Settings, Account & Profile
-- [ ] پنځه واضح Settings sections، ژبه/Theme/درې تقویمونه او live preview؛ Account info د username/email verification/DOB/country/password/export/delete سره؛ Profile cover/overlap avatar/joined/about او edit overlays/DOB.
-- موجود: درې تقویمونه او د هغوی د نېټې conversion، AccountSettingsPage، Profile cover/avatar او AboutAccountPage ځینې برخې شته؛ د ۵ برخو جوړښت، د حساب معلوماتو بشپړ actions او د پروفایل ټول visual details لا وروستی audit غواړي.
+- [x] SettingsPage پنځه X-style ډلې لري: Your account، Security & account access، Privacy & safety، Notifications، Accessibility/display/languages؛ Theme، درې ژبې، درې تقویمونه او live calendar preview لري. AccountSettingsPage کې username، verified email، DOB، هېواد، Change/Forgot Password، Export او Delete شته. Profile AppBar د نوم لاندې د پوسټونو شمېر ښيي؛ cover/avatar overlap، Joined، AboutAccountPage او د EditProfile camera overlays/DOB picker شته.
+- تایید: د Gregorian/Jalali/Hijri بدلونونو لپاره د تقویم جلا unit test ورزیات شو.
 
 ---
 

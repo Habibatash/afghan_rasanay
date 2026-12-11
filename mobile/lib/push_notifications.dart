@@ -11,7 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'api_client.dart';
-import 'app_utils.dart';
+import 'app_utils.dart' hide Text;
 
 class PushNotifications {
   PushNotifications._();

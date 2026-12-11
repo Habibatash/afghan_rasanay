@@ -13,10 +13,11 @@ const apiBaseUrl = String.fromEnvironment(
 );
 
 class RasanayApi {
-  RasanayApi._(this._dio, this._cookies);
+  RasanayApi._(this._dio, this._cookies, this.accountKey);
 
   final Dio _dio;
   final PersistCookieJar _cookies;
+  final String accountKey;
   String? _csrf;
 
   static Future<RasanayApi> create({String accountKey = 'default'}) async {
@@ -70,7 +71,7 @@ class RasanayApi {
         },
       ),
     );
-    return RasanayApi._(dio, jar);
+    return RasanayApi._(dio, jar, safeKey);
   }
 
   Uri _url(String route, [Map<String, dynamic>? query]) {
@@ -329,6 +330,11 @@ class RasanayApi {
 
   Future<List<dynamic>> sponsoredAds() async =>
       list(await get('sponsoredAds'));
+
+  Future<void> boostPost({required String postId, required String paymentReceipt}) async {
+    if (paymentReceipt.isEmpty) throw const ApiException('د پوسټ د سپانسر لپاره بانکي رسید اړین دی.');
+    await send('boostPost', {'pid': postId, 'target_region': 'افغانستان', 'period': 'month', 'payment_receipt': paymentReceipt});
+  }
 
   Future<void> submitSponsoredAd({
     required String text,

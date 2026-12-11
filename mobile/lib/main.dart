@@ -319,17 +319,25 @@ class _RasanayAppState extends State<RasanayApp> {
   Future<void> openLogin({bool? signup}) async {
     final client = api;
     if (client == null) return;
-    final result = await Navigator.push<AuthResult>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AuthPage(api: client, initialSignup: signup ?? false),
-      ),
-    );
+    final result = await Navigator.push<AuthResult>(context, MaterialPageRoute(
+      builder: (_) => AuthPage(api: client, initialSignup: signup ?? false),
+    ));
     if (result != null && mounted) await acceptAccount(result);
   }
 
+  Future<void> openAddAccount({bool? signup}) async {
+    final key = 'account_${DateTime.now().microsecondsSinceEpoch}';
+    final client = await RasanayApi.create(accountKey: key);
+    try {
+      final result = await Navigator.push<AuthResult>(context, MaterialPageRoute(
+        builder: (_) => AuthPage(api: client, initialSignup: signup ?? false, accountKeyOverride: key),
+      ));
+      if (result != null && mounted) await acceptAccount(result); else client.close();
+    } catch (_) { client.close(); rethrow; }
+  }
+
   Future<void> acceptAccount(AuthResult result) async {
-    await SavedAccountStore.save(result.user);
+    await SavedAccountStore.save(result.user, sessionKey: result.api.accountKey);
     if (!identical(api, result.api)) api?.close();
     if (!mounted) return;
     setState(() { api = result.api; me = result.user; startupError = null; });
@@ -476,7 +484,7 @@ class _RasanayAppState extends State<RasanayApp> {
                       onLogin: openLogin,
                       onLogout: logout,
                       onSwitchAccount: switchAccount,
-                      onAddAccount: openLogin,
+                      onAddAccount: openAddAccount,
                       onMeChanged: (value) => setState(() => me = value),
                       onSettingsChanged: applySettings,
                     ),
@@ -978,14 +986,7 @@ class _AppShellState extends State<AppShell> {
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 2),
-                      Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text('@' + txt(user['h']),
-                            style: TextStyle(color: Theme.of(context).hintColor)),
-                        ),
-                      ),
+                      Align(alignment: AlignmentDirectional.centerStart, child: Text('@' + txt(user['h']), textDirection: TextDirection.ltr, style: TextStyle(color: Theme.of(context).hintColor))),
                     ],
                   ),
                 ),
@@ -1002,17 +1003,6 @@ class _AppShellState extends State<AppShell> {
                         leading: const Icon(Icons.bookmark_border),
                         title: const Text('خوندي شوي پوسټونه'),
                         onTap: () { Navigator.pop(context); _openBookmarks(user); },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.campaign_outlined),
-                        title: const Text('سپانسر شوی اعلان'),
-                        subtitle: const Text('۵۰۰ افغانۍ / میاشت'),
-                        onTap: () {
-                          Navigator.pop(context);
-                          Navigator.push(context, MaterialPageRoute(
-                            builder: (_) => SponsoredAdsPage(api: widget.api),
-                          ));
-                        },
                       ),
                       ListTile(
                         leading: const Icon(Icons.settings_outlined),
@@ -1176,10 +1166,16 @@ class AuthPage extends StatefulWidget {
     super.key,
     required this.api,
     this.initialSignup = false,
+    this.initialForgot = false,
+    this.initialIdentifier,
+    this.accountKeyOverride,
     this.onAuthenticated,
   });
   final RasanayApi api;
   final bool initialSignup;
+  final bool initialForgot;
+  final String? initialIdentifier;
+  final String? accountKeyOverride;
   final ValueChanged<AuthResult>? onAuthenticated;
 
   @override
@@ -1209,6 +1205,8 @@ class _AuthPageState extends State<AuthPage> {
   void initState() {
     super.initState();
     signupMode = widget.initialSignup;
+    forgotMode = widget.initialForgot;
+    if (widget.initialIdentifier != null) handle.text = widget.initialIdentifier!;
   }
 
   Future<RasanayApi> _apiForEnteredAccount() async {
@@ -1219,7 +1217,7 @@ class _AuthPageState extends State<AuthPage> {
       _accountApi = null;
     }
     _accountHandle = handleValue;
-    _accountApi ??= await RasanayApi.create(accountKey: handleValue);
+    _accountApi ??= widget.accountKeyOverride != null ? widget.api : await RasanayApi.create(accountKey: handleValue);
     return _accountApi!;
   }
 
@@ -2254,11 +2252,8 @@ class _PostCardState extends State<PostCard> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ]),
-                  Text(
-                    '${txt(user['h']).isEmpty ? '' : '@${txt(user['h'])}'} · ${relativeTime(post['activity_at'] ?? post['t'])}',
-                    textDirection: TextDirection.ltr,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor),
-                  ),
+                  if (txt(user['h']).isNotEmpty) Text('@${txt(user['h'])}', textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor)),
+                  Text(relativeTime(post['activity_at'] ?? post['t']), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor)),
                 ]),
               ),
             ),
@@ -2267,6 +2262,7 @@ class _PostCardState extends State<PostCard> {
               onSelected: menuAction,
               itemBuilder: (_) => [
                 if (mine) ...[
+                  const PopupMenuItem(value: 'boost', child: Row(children: [Icon(Icons.campaign_outlined, size: 18), SizedBox(width: 8), Text('سپانسر کول')])),
                   const PopupMenuItem(value: 'edit', child: Text('پوسټ سمول')),
                   PopupMenuItem(value: 'pin', child: Text(yes(post['pinned']) ? 'له پروفایل څخه پین لرې کول' : 'پروفایل ته پین کول')),
                   const PopupMenuItem(value: 'delete', child: Text('پوسټ ړنګول')),
@@ -2283,6 +2279,7 @@ class _PostCardState extends State<PostCard> {
               ],
             ),
           ]),
+          if (mine) Align(alignment: AlignmentDirectional.centerStart, child: Padding(padding: const EdgeInsets.only(top: 5, bottom: 7), child: ActionChip(avatar: const Icon(Icons.campaign_outlined, size: 17), label: Text(tr('سپانسر کول')), onPressed: openBoostSheet, visualDensity: VisualDensity.compact))),
           const SizedBox(height: 8),
           if (txt(post['text']).isNotEmpty)
             Align(
@@ -2320,6 +2317,11 @@ class _PostCardState extends State<PostCard> {
     );
   }
 
+  Future<void> openBoostSheet() async {
+    if (widget.me == null) { await widget.onLogin(); return; }
+    final sent = await BoostPostSheet.show(context, api: widget.api, postId: txt(post['id']));
+    if (sent == true && mounted) showAppSnackBar(context, 'غوښتنه د ادارې ارزونې ته واستول شوه.');
+  }
   String get postLink => 'https://afghanrasanay.kesug.com/?p=${txt(post['id'])}#post-${txt(post['id'])}';
 
   Future<void> sharePost() async {
@@ -2383,6 +2385,7 @@ class _PostCardState extends State<PostCard> {
         await widget.onLogin();
         return;
       }
+      if (action == 'boost') { await openBoostSheet(); return; }
       if (action == 'send_dm') {
         final sent = await Navigator.push<bool>(context, MaterialPageRoute(
           builder: (_) => SendPostToChatPage(api: widget.api, postLink: postLink),

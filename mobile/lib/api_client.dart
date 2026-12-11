@@ -46,10 +46,11 @@ class SecureCookieStorage extends Storage {
 }
 
 class RasanayApi {
-  RasanayApi._(this._dio, this._cookies);
+  RasanayApi._(this._dio, this._cookies, this.accountKey);
 
   final Dio _dio;
   final PersistCookieJar _cookies;
+  final String accountKey;
   String? _csrf;
 
   static Future<RasanayApi> create({String accountKey = 'default'}) async {
@@ -126,7 +127,7 @@ class RasanayApi {
         },
       ),
     );
-    return RasanayApi._(dio, jar);
+    return RasanayApi._(dio, jar, safeKey);
   }
 
   Uri _url(String route, [Map<String, dynamic>? query]) {

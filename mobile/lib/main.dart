@@ -6524,8 +6524,6 @@ class _AdminPageState extends State<AdminPage> {
                   const PopupMenuItem(value: 'role_moderator', child: Text('څارونکی کول')),
                   const PopupMenuItem(value: 'role_user', child: Text('عادي کارن ته اړول')),
                   const PopupMenuItem(value: 'tier_blue', child: Text('آبي تایید ورکول')),
-                  const PopupMenuItem(value: 'tier_gold', child: Text('طلایي تایید ورکول')),
-                  const PopupMenuItem(value: 'tier_gray', child: Text('خړه تایید ورکول')),
                   const PopupMenuItem(value: 'tier_none', child: Text('تایید نښه لرې کول')),
                   const PopupMenuItem(value: 'spokesperson_on', child: Text('د ویاند نښه ورکول')),
                   const PopupMenuItem(value: 'spokesperson_off', child: Text('د ویاند نښه لرې کول')),
@@ -6574,7 +6572,7 @@ class _AdminPageState extends State<AdminPage> {
                     label: Text(tr('د بانکي رسید کتل')),
                   ),
                 Text(tr('حالت: ') + verificationStatusLabel(item['status'])),
-                if (txt(item['status']) == 'pending')
+                if (isAdmin && txt(item['status']) == 'pending')
                   Wrap(children: [
                     TextButton(onPressed: () => _verificationAction(item, 'approve'), child: const Text('منل')),
                     TextButton(onPressed: () => _verificationAction(item, 'reject'), child: const Text('ردول')),

@@ -1191,9 +1191,9 @@ class _AuthPageState extends State<AuthPage> {
       initialDate: birthDate ?? DateTime(now.year - 20, now.month, now.day),
       firstDate: DateTime(1900),
       lastDate: lastAllowed,
-      helpText: 'د زېږون نېټه وټاکئ',
-      cancelText: 'لغوه',
-      confirmText: 'تایید',
+      helpText: tr('د زېږون نېټه وټاکئ'),
+      cancelText: tr('لغوه'),
+      confirmText: tr('تایید'),
     );
     if (chosen != null && mounted) setState(() => birthDate = chosen);
   }
@@ -3784,7 +3784,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
       initialDate: birthDate ?? DateTime(now.year - 20, now.month, now.day),
       firstDate: DateTime(1900),
       lastDate: DateTime(now.year - 16, now.month, now.day),
-      helpText: 'د زېږون نېټه',
+      helpText: tr('د زېږون نېټه'),
     );
     if (chosen != null && mounted) setState(() => birthDate = chosen);
   }
@@ -3967,7 +3967,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final u = actors.isNotEmpty ? obj(actors.first) : obj(n['user']);
     final name = txt(u['n'], 'یو کارن');
     final count = numOf(n['actor_count']);
-    final moreText = count > 1 ? ' او ${fa('${count - 1}')} نور' : '';
+    final moreText = count > 1 ? ' ${tr('او')} ${localizeDigits('${count - 1}')} ${tr('نور')}' : '';
     const verbs = {
       'like': 'ستاسې پوسټ یې خوښ کړ',
       'repost': 'ستاسې پوسټ یې بیا خپور کړ',
@@ -3981,7 +3981,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
       'verification': 'د حساب د تایید په اړه پرېکړه وشوه',
       'moderation': 'د حساب په اړه مهمه خبرتیا',
     };
-    return '$name$moreText ${verbs[txt(n['type'])] ?? txt(n['detail'])}';
+    final verb = tr(verbs[txt(n['type'])] ?? txt(n['detail']));
+    return '$name$moreText $verb';
   }
 
   @override

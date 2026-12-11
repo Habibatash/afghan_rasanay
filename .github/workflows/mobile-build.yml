@@ -8,6 +8,7 @@ on:
       - ".github/workflows/mobile-build.yml"
       - "backend/vendor/PHPMailer/**"
       - "web-backend-part1.zip"
+      - "web-backend-part1.b64/**"
   workflow_dispatch:
     inputs:
       build_ios:
@@ -363,6 +364,7 @@ jobs:
       - name: د Web او Backend بسته خلاصول
         run: |
           set -euo pipefail
+          cat web-backend-part1.b64/part-*.txt | tr -d '\\n' | base64 -d > web-backend-part1.zip
           test -s web-backend-part1.zip
           mkdir -p web-backend-check
           unzip -q web-backend-part1.zip -d web-backend-check

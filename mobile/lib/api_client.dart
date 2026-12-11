@@ -332,11 +332,16 @@ class RasanayApi {
 
   Future<void> submitSponsoredAd({
     required String text,
+    required String paymentReceipt,
     String image = '',
     String linkUrl = '',
   }) async {
+    if (paymentReceipt.isEmpty) {
+      throw const ApiException('د اعلان لپاره د بانکي تادیې رسید اړین دی.');
+    }
     await send('submitSponsoredAd', {
       'text': text,
+      'payment_receipt': paymentReceipt,
       if (image.isNotEmpty) 'image': image,
       'link_url': linkUrl,
     });
@@ -470,13 +475,26 @@ class RasanayApi {
     String category,
     String links, {
     String details = '',
+    String tier = 'blue',
+    String period = 'month',
+    String? paymentReceipt,
     String? idImage,
   }) async {
+    if (!const {'blue', 'gold', 'gray'}.contains(tier)) {
+      throw const ApiException('د تایید نښې کچه ناسم انتخاب شوی.');
+    }
+    if (tier != 'blue' && (paymentReceipt == null || paymentReceipt.isEmpty)) {
+      throw const ApiException('د Gold/Gray تایید لپاره د بانکي تادیې رسید اړین دی.');
+    }
     await send('requestVerification', {
       'full_name': name,
       'category': category,
       'proof_links': links,
       'details': details,
+      'tier': tier,
+      'period': period,
+      if (paymentReceipt != null && paymentReceipt.isNotEmpty)
+        'payment_receipt': paymentReceipt,
       if (idImage != null && idImage.isNotEmpty) 'id_image': idImage,
     });
   }
@@ -556,6 +574,9 @@ class RasanayApi {
     required String reason,
     int days = 7,
     String? role,
+    String? tier,
+    String? organizationId,
+    bool identityConfirmed = false,
   }) async {
     await send('adminUserAction', {
       'id': userId,
@@ -563,6 +584,9 @@ class RasanayApi {
       'reason': reason,
       'days': days,
       if (role != null) 'role': role,
+      if (tier != null) 'tier': tier,
+      if (organizationId != null) 'organization_id': organizationId,
+      if (identityConfirmed) 'identity_confirmed': true,
     });
   }
 
@@ -582,6 +606,24 @@ class RasanayApi {
     try {
       final response = await _dio.getUri<List<int>>(
         _url('adminVerificationFile', {'id': requestId}),
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return Uint8List.fromList(response.data ?? const <int>[]);
+    } on DioException catch (error) {
+      throw _error(error);
+    }
+  }
+
+  Future<Uint8List> adminPaymentReceipt(
+    String requestId, {
+    String type = 'verification',
+  }) async {
+    if (!const {'verification', 'sponsored'}.contains(type)) {
+      throw const ApiException('د تادیې رسید ډول ناسم دی.');
+    }
+    try {
+      final response = await _dio.getUri<List<int>>(
+        _url('adminPaymentReceipt', {'id': requestId, 'type': type}),
         options: Options(responseType: ResponseType.bytes),
       );
       return Uint8List.fromList(response.data ?? const <int>[]);

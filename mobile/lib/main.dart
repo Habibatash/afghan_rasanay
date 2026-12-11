@@ -548,7 +548,7 @@ class _AppealPageState extends State<AppealPage> {
                       Text(txt(appeal['appeal_text'])),
                       if (txt(appeal['staff_note']).isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        Text('د ادارې ځواب: ${txt(appeal['staff_note'])}'),
+                        Text(tr('د ادارې ځواب: ') + txt(appeal['staff_note'])),
                       ],
                     ]),
                   ),
@@ -2221,7 +2221,7 @@ class _PostCardState extends State<PostCard> {
                   PopupMenuItem(value: 'pin', child: Text(yes(post['pinned']) ? 'له پروفایل څخه پین لرې کول' : 'پروفایل ته پین کول')),
                   const PopupMenuItem(value: 'delete', child: Text('پوسټ ړنګول')),
                 ] else ...[
-                  PopupMenuItem(value: 'follow', child: Text('تعقیبول @${txt(user['h'])}')),
+                  PopupMenuItem(value: 'follow', child: Text(tr('تعقیبول @') + txt(user['h']))),
                   const PopupMenuItem(value: 'mute', child: Text('خاموشول')),
                   const PopupMenuItem(value: 'block', child: Text('بلاک کول')),
                   const PopupMenuItem(value: 'report', child: Text('د پوسټ راپور')),
@@ -2404,7 +2404,7 @@ class _PostCardState extends State<PostCard> {
             title: const Text('له خپل نظر سره خپرول'),
             content: TextField(controller: c, maxLines: 4, maxLength: yes(widget.me?['v']) ? 4000 : 280),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خپرول')),
             ],
           ),
@@ -2801,10 +2801,10 @@ class _ComposePageState extends State<ComposePage> {
           Row(children: [
             Icon(Icons.image_outlined, color: Theme.of(context).hintColor),
             const SizedBox(width: 7),
-            Text('تر څلورو انځورونو پورې',
+            Text(tr('تر څلورو انځورونو پورې'),
               style: Theme.of(context).textTheme.bodySmall),
             const Spacer(),
-            Text('${fa('${images.length}')}/۴',
+            Text('${fa('${images.length}')}/${localizeDigits('4')}',
               style: Theme.of(context).textTheme.bodySmall),
             IconButton(
               tooltip: tr('انځورونه زیاتول'),
@@ -3255,20 +3255,20 @@ class _ExplorePageState extends State<ExplorePage> {
       ),
       const SizedBox(height: 16),
       if (search.text.isEmpty) ...[
-        const Text('د تېرو ۲۴ ساعتونو مشهور هشتګونه',
+        Text(tr('د تېرو ۲۴ ساعتونو مشهور هشتګونه'),
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         ...trends.map((v) {
           final tag = obj(v);
           return ListTile(
             leading: const Icon(Icons.tag, color: brand),
             title: Text('#${txt(tag['tag'])}'),
-            subtitle: Text('${shortCount(tag['uses'])} پوسټونه'),
+            subtitle: Text('${shortCount(tag['uses'])} ${tr('پوسټونه')}'),
             onTap: () { search.text = '#${txt(tag['tag'])}'; type = 'posts'; runSearch(); },
           );
         }),
         if (suggestions.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Text('څوک تعقیب کړئ', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          Text(tr('څوک تعقیب کړئ'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
           ...suggestions.map((v) {
             final item = obj(v);
             final user = obj(item['user']);
@@ -3697,7 +3697,7 @@ class _ProfilePageState extends State<ProfilePage> {
             if (tab == 'replies') {
               return ListTile(
                 title: Text(txt(post['text'])),
-                subtitle: Text('د پوسټ مخینه: ${txt(post['post_preview'])}'),
+                subtitle: Text(tr('د پوسټ مخینه: ') + txt(post['post_preview'])), 
                 onTap: () => Navigator.push(context, MaterialPageRoute(
                   builder: (_) => PostDetailPage(
                     api: widget.api,
@@ -4564,7 +4564,7 @@ class _SendPostToChatPageState extends State<SendPostToChatPage> {
     final id = txt(user['id']);
     setState(() => sendingTo = id);
     try {
-      await widget.api.sendMessage(id, 'دا پوسټ درسره شریکوم: ${widget.postLink}');
+      await widget.api.sendMessage(id, tr('دا پوسټ درسره شریکوم: ') + widget.postLink);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -5472,7 +5472,7 @@ class _SessionsPageState extends State<SessionsPage> {
             return ListTile(
               leading: const Icon(Icons.devices),
               title: Text(txt(session['device'], 'وسیله')),
-              subtitle: Text('وروستی فعالیت: ${relativeTime(session['last_seen'])}'),
+              subtitle: Text(tr('وروستی فعالیت: ') + relativeTime(session['last_seen'])), 
               trailing: yes(session['current'])
                   ? const Chip(label: Text('دا وسیله'))
                   : IconButton(
@@ -5610,15 +5610,15 @@ class _VerificationPageState extends State<VerificationPage> {
             children: [
               Text(tr('د غوښتنې حالت: ') + verificationStatusLabel(obj(status)['status'])),
               if (txt(obj(status)['full_name']).isNotEmpty)
-                Text('قانوني نوم: ${txt(obj(status)['full_name'])}'),
+                Text(tr('قانوني نوم: ') + txt(obj(status)['full_name'])),
               if (txt(obj(status)['category']).isNotEmpty)
-                Text('ډول: ${verificationCategoryLabel(obj(status)['category'])}'),
+                Text(tr('ډول: ') + verificationCategoryLabel(obj(status)['category'])),
               if (txt(obj(status)['proof_links']).isNotEmpty)
-                Text('د ثبوت لینکونه: ${txt(obj(status)['proof_links'])}'),
+                Text(tr('د ثبوت لینکونه: ') + txt(obj(status)['proof_links'])),
               if (txt(obj(status)['details']).isNotEmpty)
-                Text('تفصیلي وضاحت: ${txt(obj(status)['details'])}'),
+                Text(tr('تفصیلي وضاحت: ') + txt(obj(status)['details'])),
               if (txt(obj(status)['staff_note']).isNotEmpty)
-                Text('د ادارې یادونه: ${txt(obj(status)['staff_note'])}'),
+                Text(tr('د ادارې یادونه: ') + txt(obj(status)['staff_note'])),
             ],
           ),
         ),
@@ -5789,15 +5789,15 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
         ],
       ))),
       const SizedBox(height: 8),
-      Text('زما اعلانونه', style: Theme.of(context).textTheme.titleMedium),
+      Text(tr('زما اعلانونه'), style: Theme.of(context).textTheme.titleMedium),
       if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
-      else if (items.isEmpty) const _EmptyPanel('تر اوسه مو اعلان نه دی لېږلی.')
+      else if (items.isEmpty) _EmptyPanel(tr('تر اوسه مو اعلان نه دی لېږلی.'))
       else ...items.map((value) {
         final item = obj(value);
         final note = txt(item['staff_note']);
         return Card(child: ListTile(
           title: Text(txt(item['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(statusLabel(txt(item['status'])) + ' • ۵۰۰ افغانۍ / میاشت' +
+          subtitle: Text(statusLabel(txt(item['status'])) + ' • ' + tr('۵۰۰ افغانۍ / میاشت') +
             (note.isNotEmpty ? '\n' + note : '')),
           isThreeLine: note.isNotEmpty,
         ));
@@ -5943,11 +5943,11 @@ class _AdminPageState extends State<AdminPage> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('د کارن حساب حذفول'),
-          content: Text('ایا د @' + txt(user['h']) + ' حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.'),
+          title: Text(tr('د کارن حساب حذفول')),
+          content: Text(tr('ایا د @') + txt(user['h']) + tr(' حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.')), 
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف تاییدول')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('حذف تاییدول'))),
           ],
         ),
       );
@@ -6118,7 +6118,7 @@ class _AdminPageState extends State<AdminPage> {
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text(tr('د حساب حالت: ') + accountStatusLabel(item['account_status'])),
                   if (txt(item['moderation_reason']).isNotEmpty)
-                    Text('د بندېدو لامل: ${txt(item['moderation_reason'])}'),
+                    Text(tr('د بندېدو لامل:') + ' ' + txt(item['moderation_reason'])),
                   const SizedBox(height: 8),
                   Text(txt(item['text'])),
                   Text(relativeTime(item['created']),

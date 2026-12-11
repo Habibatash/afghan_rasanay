@@ -82,7 +82,7 @@ jobs:
           google_plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
           if "com.google.gms.google-services" not in settings_source:
               settings_source = settings_source.replace(
-                  "plugins {", "plugins {\\n    " + google_plugin, 1
+                  "plugins {", "plugins {\n    " + google_plugin, 1
               )
               settings_gradle.write_text(settings_source)
 
@@ -94,7 +94,7 @@ jobs:
                   raise RuntimeError("په app/build.gradle.kts کې د Android application plugin ونه موندل شو.")
               source = source.replace(
                   application_plugin,
-                  application_plugin + "\\n    id(" + '"com.google.gms.google-services")',
+                  application_plugin + "\n    id(" + '"com.google.gms.google-services")',
                   1,
               )
           source = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.afghanrasanay.app"', source, count=1)

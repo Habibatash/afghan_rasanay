@@ -85,7 +85,7 @@ jobs:
                   + "        targetCompatibility = JavaVersion.VERSION_17",
                   1,
               )
-          if "coreLibraryDesugaring(" not in source:
+          if "desugar_jdk_libs" not in source:
               source = source.replace(
                   "dependencies {",
                   'dependencies {' + newline

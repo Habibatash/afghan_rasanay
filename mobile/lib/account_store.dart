@@ -46,6 +46,17 @@ class AccountStore {
     return value == null || value.toString().isEmpty ? null : value.toString();
   }
 
+  static Future<String?> handleFor(String id) async {
+    final list = await accounts();
+    for (final account in list) {
+      if (account['id'].toString() == id) {
+        final handle = (account['handle'] ?? '').toString().replaceFirst(RegExp(r'^@'), '');
+        return handle.isEmpty ? null : handle;
+      }
+    }
+    return null;
+  }
+
   static Future<void> setActiveAccountId(String? id) async {
     final data = await _read();
     if (id == null || id.isEmpty) {

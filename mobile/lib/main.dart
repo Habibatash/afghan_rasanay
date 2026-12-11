@@ -744,6 +744,12 @@ class _AppShellState extends State<AppShell> {
 
   void _handlePushOpened(Map<String, String> payload) {
     if (!mounted || widget.me == null) return;
+    final targetUserId = (payload['recipient_id'] ?? '').trim();
+    final activeUserId = txt(widget.me?['id']);
+    if (targetUserId.isNotEmpty && targetUserId != activeUserId) {
+      // A delayed notification for another saved account must not cross sessions.
+      return;
+    }
     final type = (payload['type'] ?? '').toLowerCase();
     final postId = (payload['post_id'] ?? '').trim();
     final senderId = (payload['sender_id'] ?? '').trim();

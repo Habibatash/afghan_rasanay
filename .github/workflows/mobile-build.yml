@@ -2,7 +2,7 @@ name: Afghan Rasanay Mobile Builds
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/focused-mobile-items]
     paths:
       - "mobile/**"
       - ".github/workflows/mobile-build.yml"

@@ -7,8 +7,8 @@
 - تایید: د `app_utils.dart` translation maps، `showAppSnackBar` helper او `app_utils_test.dart` کې د ژبو/عملونو ازموینې.
 
 ## 8. @username & Badges
-- [ ] په Drawer، PostCard، ProfilePage کې د نوم لاندې RTL-aligned @username؛ ټول badge tiers/mini-badges/ویاند په هر نوم؛ د 280/4000 حد په Compose/Edit/Quote/API.
-- موجود: Drawer @username alignment لري؛ VerifiedName د blue/gold/gray، staff/org mini badge او ویاند ملاتړ کوي. په PostCard/ځینو نومونو او ټولو editor/quote/server مسیرونو کې بشپړ یووالی لا نه دی تایید شوی.
+- [x] د Drawer، PostCard او ProfilePage @username د نوم لاندې RTL-safe aligned دی؛ VerifiedName.fromUser د blue/gold/gray، staff/org mini-logo او ویاند نښې په کارن‌نومونو کې ښيي؛ Compose، Edit، Quote او PHP API د ۲۸۰/۴۰۰۰ حد کاروي.
+- تایید: Compose/Edit/Quote د ګډ `verifiedPostLimit` تابع کاروي؛ API د `postLimit()` له لارې حد په سرور کې بیا تطبیقوي. FCM، ۶۰ ثانیې ویډیو او Force Update په API کې ساتل شوي دي.
 
 ## 9. ComposePage & Boost
 - [ ] SafeArea، یو AppBar publish pill، رښتینې Image.memory thumbnails د × سره، author header او 280/4000 counter؛ Boost یوازې د ⋮ menu کې.

@@ -1,0 +1,2746 @@
+<?php
+const MAX_VIDEO_SECONDS = 60;
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+/*
+ * افغان رسنۍ — د لومړي، دویم او درېیم پړاو API
+ * Existing routes and response fields are retained. New routes are additive.
+ * Writes require POST + X-Requested-With + a session-bound CSRF token.
+ */
+require __DIR__ . '/config.php';
+
+$phpMailerPath = __DIR__ . '/vendor/PHPMailer/src/';
+if (!is_file($phpMailerPath . 'Exception.php') || !is_file($phpMailerPath . 'PHPMailer.php') || !is_file($phpMailerPath . 'SMTP.php')) {
+    $backendMailerPath = __DIR__ . '/backend/vendor/PHPMailer/src/';
+    if (is_file($backendMailerPath . 'Exception.php') && is_file($backendMailerPath . 'PHPMailer.php') && is_file($backendMailerPath . 'SMTP.php')) {
+        $phpMailerPath = $backendMailerPath;
+    }
+}
+if (is_file($phpMailerPath . 'Exception.php') && is_file($phpMailerPath . 'PHPMailer.php') && is_file($phpMailerPath . 'SMTP.php')) {
+    require_once $phpMailerPath . 'Exception.php';
+    require_once $phpMailerPath . 'PHPMailer.php';
+    require_once $phpMailerPath . 'SMTP.php';
+}
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store, private');
+header('Referrer-Policy: same-origin');
+ini_set('display_errors', '0');
+
+$https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => $https,
+]);
+session_start();
+
+/* ---------- helpers ---------- */
+function out($data, $code = 200) {
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+function fail($msg, $code = 400) { out(['error' => $msg], $code); }
+function db() {
+    static $pdo = null;
+    if ($pdo === null) {
+        $pdo = new PDO(
+            'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4',
+            DB_USER,
+            DB_PASS,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+             PDO::ATTR_EMULATE_PREPARES => true]
+        );
+    }
+    return $pdo;
+}
+function q($sql, $args = []) {
+    $st = db()->prepare($sql);
+    $st->execute($args);
+    return $st;
+}
+function now() { return (int) round(microtime(true) * 1000); }
+function me() { return isset($_SESSION['uid']) ? (int) $_SESSION['uid'] : 0; }
+function ip() { return isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : '0'; }
+function signupCountry() {
+    $code = '';
+    if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) $code = strtoupper(trim((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '')));
+    if ($code === '' && !empty($_SERVER['GEOIP_COUNTRY_CODE'])) $code = strtoupper(trim((string)$_SERVER['GEOIP_COUNTRY_CODE']));
+    $map = ['AF'=>'افغانستان','US'=>'متحده ایالات','CA'=>'کاناډا','GB'=>'بریتانیا','PK'=>'پاکستان','IR'=>'ایران','AE'=>'متحده عربي امارات','TR'=>'ترکیه','DE'=>'جرمني','FR'=>'فرانسه','IN'=>'هند','CN'=>'چین','SA'=>'سعودي عربستان','QA'=>'قطر','AU'=>'استرالیا'];
+    return $map[$code] ?? 'افغانستان';
+}
+function body() {
+    $size = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
+    if ($size > 5200000) fail('د غوښتنې اندازه ډېره لویه ده', 413);
+    $j = json_decode((string) file_get_contents('php://input'), true);
+    return is_array($j) ? $j : [];
+}
+function s($v) { return is_string($v) ? trim($v) : ''; }
+function expirePaidBadgeRow(&$r) {
+    static $checked = [];
+    $uid = (int)($r['id'] ?? 0);
+    if ($uid < 1 || isset($checked[$uid])) return;
+    $checked[$uid] = true;
+    $tier = (string)($r['verified_tier'] ?? 'none');
+    $source = (string)($r['badge_source'] ?? 'none');
+    $expiry = $r['badge_expires_at'] ?? $r['verified_until'] ?? null;
+    if (!in_array($tier, ['gold','gray'], true) || !in_array($source, ['paid','organization'], true) || $expiry === null || (int)$expiry < 1 || (int)$expiry > now()) return;
+    q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source IN ('paid','organization') AND verified_tier IN ('gold','gray') AND COALESCE(badge_expires_at,verified_until)<=?", [$uid, now()]);
+    $r['verified'] = 0;
+    $r['verified_tier'] = 'none';
+    $r['verified_until'] = null;
+    $r['badge_expires_at'] = null;
+    $r['badge_source'] = 'none';
+}
+function postLimit($uid) {
+    $r = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?', [$uid])->fetch();
+    if (!$r) return 280;
+    expirePaidBadgeRow($r);
+    $staff = in_array((string)($r['role'] ?? ''), ['admin','moderator'], true) || strtolower((string)($r['handle'] ?? '')) === 'afghan_rasanay';
+    $tier = activeTier($r['verified_tier'] ?? ((int)$r['verified'] ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
+    return ($staff || $tier !== 'none') ? 4000 : 280;
+}
+function len($v) { $v = (string) $v; if (function_exists('mb_strlen')) return mb_strlen($v, 'UTF-8'); $n = @preg_match_all('/./us', $v, $m); return $n === false ? strlen($v) : $n; }
+function appBaseUrl() {
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host = isset($_SERVER['HTTP_HOST']) ? preg_replace('/[^a-zA-Z0-9.:-]/', '', $_SERVER['HTTP_HOST']) : 'afghanrasanay.kesug.com';
+    $dir = isset($_SERVER['SCRIPT_NAME']) ? rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') : '';
+    return $scheme . '://' . $host . ($dir === '.' ? '' : $dir);
+}
+function sendMailCode($toEmail, $subject, $bodyText) {
+    if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'د ترلاسه کوونکي برېښنالیک پته ناسمه ده.'];
+    }
+    if (!class_exists('\\PHPMailer\\PHPMailer\\PHPMailer')) {
+        return ['ok' => false, 'error' => 'د PHPMailer کتابتون نه دی موندل شوی؛ vendor/PHPMailer فایلونه وګورئ.'];
+    }
+    $missing = [];
+    foreach (['SMTP_HOST','SMTP_USER','SMTP_PASS','SMTP_FROM'] as $required) {
+        if (!defined($required) || trim((string)constant($required)) === '') $missing[] = $required;
+    }
+    if ($missing) {
+        return ['ok' => false, 'error' => 'د SMTP تنظیمات نیمګړي دي؛ دا ارزښتونه نه دي ټاکل شوي: ' . implode(', ', $missing) . '.'];
+    }
+    $host = trim((string)SMTP_HOST);
+    $user = trim((string)SMTP_USER);
+    $pass = (string)SMTP_PASS;
+    $from = trim((string)SMTP_FROM);
+    $reply = $from;
+    $port = defined('SMTP_PORT') ? (int)SMTP_PORT : 587;
+    $secure = defined('SMTP_SECURE') ? strtolower(trim((string)SMTP_SECURE)) : ($port === 465 ? 'ssl' : 'tls');
+    if (!filter_var($from, FILTER_VALIDATE_EMAIL) || !filter_var($reply, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'SMTP_FROM باید یو معتبر او له SMTP سره تصدیق شوی برېښنالیک وي.'];
+    }
+    if (!in_array($secure, ['ssl','tls'], true) || !in_array($port, [465,587,2525], true)) {
+        return ['ok' => false, 'error' => 'د SMTP_PORT یا SMTP_SECURE تنظیم ناسم دی؛ 465/ssl یا 587/tls وکاروئ.'];
+    }
+    $mail = null;
+    try {
+        $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+        $mail->isSMTP();
+        $mail->Host = $host;
+        $mail->SMTPAuth = true;
+        $mail->Username = $user;
+        $mail->Password = $pass;
+        $mail->Port = $port;
+        $mail->SMTPSecure = $secure === 'ssl'
+            ? \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS
+            : \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Timeout = 15;
+        $mail->SMTPKeepAlive = false;
+        $mail->SMTPDebug = 0;
+        $mail->CharSet = 'UTF-8';
+        $mail->Encoding = 'base64';
+        $mail->isHTML(true);
+        $fromName = defined('SMTP_FROM_NAME') && trim((string)SMTP_FROM_NAME) !== '' ? trim((string)SMTP_FROM_NAME) : 'افغان رسنۍ';
+        $mail->setFrom($from, $fromName);
+        $mail->addReplyTo($reply, $fromName);
+        $mail->addAddress($toEmail);
+        $mail->Subject = $subject;
+        $safe = nl2br(htmlspecialchars($bodyText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        $mail->Body = '<!doctype html><html lang="ps" dir="rtl"><body style="margin:0;padding:24px;background:#f7f9f9;font-family:Tahoma,Arial,sans-serif;color:#0f1419"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e1e8ed;border-radius:12px;padding:24px;line-height:1.8"><h2 style="margin:0 0 12px;color:#0b6e4f">افغان رسنۍ</h2><p>' . $safe . '</p><hr style="border:0;border-top:1px solid #eff3f4;margin:18px 0"><small style="color:#536471">دا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.</small></div></body></html>';
+        $mail->AltBody = $bodyText;
+        if (!$mail->send()) {
+            throw new RuntimeException((string)$mail->ErrorInfo);
+        }
+        return ['ok' => true, 'error' => ''];
+    } catch (\Throwable $e) {
+        $detail = trim((string)(($mail && $mail->ErrorInfo) ? $mail->ErrorInfo : $e->getMessage()));
+        $detail = preg_replace('/[\\r\\n\\t]+/', ' ', $detail);
+        foreach ([$pass, $user] as $secret) {
+            if ($secret !== '') $detail = str_replace($secret, '[پټ شوی]', $detail);
+        }
+        $detail = trim(substr($detail, 0, 240));
+        error_log('[afghan-rasanay] SMTP delivery failed: ' . ($detail !== '' ? $detail : 'unknown SMTP error'));
+        return ['ok' => false, 'error' => 'SMTP برېښنالیک ونه لېږه. ' . ($detail !== '' ? $detail : 'د SMTP سرور اړیکه یا تصدیق ناکام شو.')];
+    }
+}
+function requireMailSent($result) {
+    if (!is_array($result) || empty($result['ok'])) {
+        $message = is_array($result) && !empty($result['error']) ? (string)$result['error'] : 'برېښنالیک ونه لېږل شو؛ د SMTP تنظیمات او سرور وګورئ.';
+        fail($message, 503);
+    }
+}
+function boolField($b, $key) {
+    if (!array_key_exists($key, $b)) fail('د غوښتنې معلومات نیمګړي دي');
+    if (!is_bool($b[$key]) && !in_array($b[$key], [0, 1, '0', '1'], true)) fail('ناسم انتخاب شوی دی');
+    return (int) (bool) $b[$key];
+}
+function csrfToken() {
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    return $_SESSION['csrf'];
+}
+function sessionHash() {
+    // Never store the PHP session ID itself. DB_PASS acts as an application-side pepper.
+    return hash('sha256', session_id() . '|' . DB_PASS);
+}
+function registerSession($uid) {
+    q('INSERT INTO user_sessions (user_id, session_hash, user_agent, created, last_seen)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), last_seen = VALUES(last_seen), user_agent = VALUES(user_agent)',
+      [(int) $uid, sessionHash(), substr(isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : 'Unknown device', 0, 255), now(), now()]);
+}
+function destroySession() {
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $p = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $p['path'], '', !empty($p['secure']), !empty($p['httponly']));
+    }
+    session_destroy();
+}
+function need() {
+    $uid = me();
+    if (!$uid) fail('لومړی ننوځئ', 401);
+    $account = q('SELECT account_status, status_until, moderation_reason FROM users WHERE id = ?', [$uid])->fetch();
+    if (!$account) { destroySession(); fail('حساب ونه موندل شو؛ بیا ننوځئ', 401); }
+    $statusError = moderationLoginError(array_merge($account, ['id'=>$uid]));
+    if ($statusError !== '') { destroySession(); fail($statusError, 403); }
+    $ok = q('SELECT id FROM user_sessions WHERE user_id = ? AND session_hash = ? LIMIT 1', [$uid, sessionHash()])->fetchColumn();
+    if (!$ok) {
+        destroySession();
+        fail('ستاسې ناسته پای ته رسېدلې؛ مهرباني وکړئ بیا ننوځئ', 401);
+    }
+    q('UPDATE user_sessions SET last_seen = ? WHERE id = ?', [now(), (int) $ok]);
+    return $uid;
+}
+function throttle($key, $max, $seconds) {
+    $t = now();
+    if (mt_rand(1, 50) === 1) q('DELETE FROM throttle WHERE t < ?', [$t - 86400000]);
+    $n = (int) q('SELECT COUNT(*) FROM throttle WHERE k = ? AND t > ?', [$key, $t - $seconds * 1000])->fetchColumn();
+    if ($n >= $max) fail('ډېرې هڅې وشوې، لږ وروسته بیا هڅه وکړئ', 429);
+    q('INSERT INTO throttle (k, t) VALUES (?, ?)', [$key, $t]);
+}
+function userJ($r) {
+    // Feed, search and comment queries sometimes select only display fields.
+    // Load the badge/org metadata once per user/request so every screen uses
+    // the same current tier and affiliate mini-badge without repeated queries.
+    static $badgeMetaCache = [];
+    $uidForMeta = (int)($r['id'] ?? 0);
+    $requiredMeta = ['verified_tier','verified_until','badge_expires_at','organization_id','badge_source','is_spokesperson','role','created','country'];
+    $missingMeta = false;
+    foreach ($requiredMeta as $metaKey) {
+        if (!array_key_exists($metaKey, $r)) { $missingMeta = true; break; }
+    }
+    if ($uidForMeta > 0 && $missingMeta) {
+        if (!array_key_exists($uidForMeta, $badgeMetaCache)) {
+            $badgeMetaCache[$uidForMeta] = q('SELECT verified_tier,verified_until,badge_expires_at,organization_id,badge_source,is_spokesperson,role,created,country FROM users WHERE id=? LIMIT 1', [$uidForMeta])->fetch() ?: [];
+        }
+        $r = array_merge($badgeMetaCache[$uidForMeta], $r);
+    }
+    // Repair legacy rows on first profile serialization. Valid historical dates/countries stay unchanged.
+    $storedCreated = (int)($r['created'] ?? 0);
+    $storedCountry = trim((string)($r['country'] ?? ''));
+    if ($uidForMeta > 0 && ($storedCreated <= 0 || $storedCountry === '')) {
+        $fallbackCreated = now();
+        q("UPDATE users SET created=CASE WHEN created IS NULL OR created<=0 THEN ? ELSE created END, country=CASE WHEN country IS NULL OR TRIM(country)='' THEN 'افغانستان' ELSE country END WHERE id=?", [$fallbackCreated, $uidForMeta]);
+        if ($storedCreated <= 0) $r['created'] = $fallbackCreated;
+        if ($storedCountry === '') $r['country'] = 'افغانستان';
+        if (isset($badgeMetaCache[$uidForMeta])) {
+            $badgeMetaCache[$uidForMeta]['created'] = $r['created'] ?? $fallbackCreated;
+            $badgeMetaCache[$uidForMeta]['country'] = $r['country'] ?? 'افغانستان';
+        }
+    }
+    expirePaidBadgeRow($r);
+    $termsVersion = isset($r['terms_version']) ? (string)$r['terms_version'] : '';
+    $tier = activeTier($r['verified_tier'] ?? ((int)($r['verified'] ?? 0) ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
+    $org = null;
+    $orgId = (int)($r['organization_id'] ?? 0);
+    if ($orgId > 0) {
+        $org = q("SELECT name,logo_path,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
+        if ($org && ($org['status'] !== 'approved' || activeTier($org['verified_tier'], $org['verified_until']) !== 'gold')) $org = null;
+    }
+    $role = isset($r['role']) ? $r['role'] : 'user';
+    $official = strtolower((string)($r['handle'] ?? '')) === 'afghan_rasanay';
+    $miniBadge = '';
+    if ($official || in_array($role, ['admin','moderator'], true)) $miniBadge = 'staff';
+    elseif ($org !== null && ($r['badge_source'] ?? '') === 'organization') $miniBadge = 'organization';
+    $tier = ($official || in_array($role, ['admin','moderator'], true)) ? 'gold' : $tier;
+    $orgLogo = null;
+    if ($org !== null && !empty($org['logo_path'])) {
+        $logoPath = (string)$org['logo_path'];
+        $orgLogo = preg_match('#^https?://#i', $logoPath)
+            ? $logoPath
+            : appBaseUrl() . '/' . ltrim($logoPath, '/');
+    }
+    return [
+        'id' => (string) $r['id'],
+        'h' => $r['handle'],
+        'n' => $r['name'],
+        'bio' => isset($r['bio']) ? $r['bio'] : '',
+        'c' => 'c' . (1 + ((int) $r['id']) % 5),
+        'v' => $tier !== 'none' ? 1 : 0,
+        'avatar' => !empty($r['avatar']) ? $r['avatar'] : null,
+        'cover' => !empty($r['cover']) ? $r['cover'] : null,
+        'website' => isset($r['website']) ? $r['website'] : '',
+        'location' => isset($r['location']) ? $r['location'] : '',
+        'created' => isset($r['created']) ? (int)$r['created'] : null,
+        'country' => trim((string)($r['country'] ?? '')) !== '' ? (string)$r['country'] : 'افغانستان',
+        'private' => isset($r['private_account']) ? (int) $r['private_account'] : 0,
+        'role' => $role,
+        'verified_tier' => $tier,
+        'verified_until' => isset($r['verified_until']) ? ($r['verified_until'] === null ? null : (int)$r['verified_until']) : null,
+        'badge_expires_at' => isset($r['badge_expires_at']) && $r['badge_expires_at'] !== null ? (int)$r['badge_expires_at'] : null,
+        'is_spokesperson' => (int)($r['is_spokesperson'] ?? 0),
+        'organization_id' => isset($r['organization_id']) ? ($r['organization_id'] ? (string)$r['organization_id'] : null) : null,
+        'organization_name' => $org ? (string)$org['name'] : '',
+        'organization_logo' => $orgLogo,
+        'mini_badge' => $miniBadge,
+        '_restricted' => isset($r['account_status']) && $r['account_status'] !== 'active',
+        '_moderation_reason' => (string)($r['moderation_reason'] ?? ''),
+        '_status_until' => isset($r['status_until']) && $r['status_until'] ? (int)$r['status_until'] : null,
+        'termsAccepted' => ($termsVersion === '2026-12'),
+    ];
+}
+function getUser($id) {
+    $r = q('SELECT * FROM users WHERE id = ?', [(int) $id])->fetch();
+    return $r ? userJ($r) : null;
+}
+function isMutedBy($viewer, $target) {
+    if (!$viewer || !$target || (int)$viewer === (int)$target) return false;
+    return (bool) q('SELECT 1 FROM user_mutes WHERE muter_id = ? AND muted_id = ? LIMIT 1', [(int)$viewer, (int)$target])->fetchColumn();
+}
+function notifDedupeKey($to, $type, $from, $pid = null) {
+    $to = (int)$to; $from = $from ? (int)$from : 0; $pid = $pid ? (int)$pid : 0;
+    if ($type === 'like' && $from && $pid) return "like:$to:$from:$pid";
+    if ($type === 'repost' && $from && $pid) return "repost:$to:$from:$pid";
+    if ($type === 'follow' && $from) return "follow:$to:$from";
+    if ($type === 'follow_accepted' && $from) return "follow_accepted:$to:$from";
+    if ($type === 'welcome') return "welcome:$to";
+    return null;
+}
+
+/* ---------- Firebase Cloud Messaging HTTP v1 (best-effort only) ---------- */
+function fcmB64Url($value) {
+    return rtrim(strtr(base64_encode((string)$value), '+/', '-_'), '=');
+}
+function fcmServiceAccount() {
+    $path = '';
+    if (defined('FCM_SERVICE_ACCOUNT_PATH')) {
+        $path = trim((string) constant('FCM_SERVICE_ACCOUNT_PATH'));
+    }
+    if ($path === '') {
+        $envPath = getenv('FCM_SERVICE_ACCOUNT_PATH');
+        if (is_string($envPath)) $path = trim($envPath);
+    }
+    // Safe default: this file is intentionally not included in source control or the ZIP.
+    if ($path === '') $path = __DIR__ . '/private/fcm-service-account.json';
+    if ($path === '' || !is_file($path) || !is_readable($path)) return null;
+    $raw = @file_get_contents($path);
+    if (!is_string($raw) || $raw === '' || strlen($raw) > 1024 * 1024) return null;
+    $account = json_decode($raw, true);
+    if (!is_array($account)) return null;
+    foreach (['project_id', 'client_email', 'private_key'] as $key) {
+        if (!isset($account[$key]) || !is_string($account[$key]) || trim($account[$key]) === '') return null;
+    }
+    if (!filter_var($account['client_email'], FILTER_VALIDATE_EMAIL)) return null;
+    return $account;
+}
+function fcmAccessToken($account) {
+    if (!function_exists('curl_init') || !function_exists('openssl_sign')) return null;
+    $email = (string)$account['client_email'];
+    $cacheKey = '_fcm_oauth_' . substr(hash('sha256', $email), 0, 20);
+    $cached = $_SESSION[$cacheKey] ?? null;
+    if (is_array($cached) && !empty($cached['token']) && (int)($cached['expires_at'] ?? 0) > time() + 45) {
+        return (string)$cached['token'];
+    }
+
+    $nowSeconds = time();
+    $header = fcmB64Url(json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
+    $claims = fcmB64Url(json_encode([
+        'iss' => $email,
+        'scope' => 'https://www.googleapis.com/auth/firebase.messaging',
+        'aud' => 'https://oauth2.googleapis.com/token',
+        'iat' => $nowSeconds,
+        'exp' => $nowSeconds + 3600,
+    ]));
+    $unsigned = $header . '.' . $claims;
+    $privateKey = @openssl_pkey_get_private((string)$account['private_key']);
+    if (!$privateKey) return null;
+    $signature = '';
+    $signed = @openssl_sign($unsigned, $signature, $privateKey, OPENSSL_ALGO_SHA256);
+    if (function_exists('openssl_pkey_free')) @openssl_pkey_free($privateKey);
+    if (!$signed || $signature === '') return null;
+
+    $assertion = $unsigned . '.' . fcmB64Url($signature);
+    $ch = @curl_init('https://oauth2.googleapis.com/token');
+    if (!$ch) return null;
+    @curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query([
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            'assertion' => $assertion,
+        ]),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT_MS => 450,
+        CURLOPT_TIMEOUT_MS => 1250,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $response = @curl_exec($ch);
+    $status = (int)@curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    @curl_close($ch);
+    if (!is_string($response) || $status < 200 || $status >= 300) return null;
+    $decoded = json_decode($response, true);
+    if (!is_array($decoded) || empty($decoded['access_token'])) return null;
+    $token = (string)$decoded['access_token'];
+    $expiresIn = max(120, min(3600, (int)($decoded['expires_in'] ?? 3600)));
+    $_SESSION[$cacheKey] = [
+        'token' => $token,
+        'expires_at' => time() + $expiresIn - 45,
+    ];
+    return $token;
+}
+function fcmPublicAvatarUrl($path) {
+    $path = trim((string)$path);
+    if ($path === '') return '';
+    if (preg_match('#^https://#i', $path)) return $path;
+    if (preg_match('#^http://#i', $path)) return '';
+    $url = rtrim(appBaseUrl(), '/') . '/' . ltrim($path, '/');
+    return preg_match('#^https://#i', $url) ? $url : '';
+}
+function fcmActionText($type, $detail) {
+    $detail = trim((string)$detail);
+    if ($detail !== '') return mb_substr($detail, 0, 180, 'UTF-8');
+    $labels = [
+        'message' => 'تاسې ته نوی پیغام راغلی دی.',
+        'follow' => 'تاسې یې تعقیب کړئ.',
+        'like' => 'ستاسې پوسټ یې خوښ کړ.',
+        'reply' => 'ستاسې پوسټ ته یې تبصره یا ځواب ولیکه.',
+        'mention' => 'تاسې یې په یوه خپرونه کې یاد کړئ.',
+    ];
+    return $labels[$type] ?? 'تاسې ته نوې خبرتیا راغلې ده.';
+}
+function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = null, $messageId = null, $notificationId = null) {
+    // This integration must never make the underlying social action fail.
+    try {
+        if (!function_exists('curl_init') || !function_exists('curl_multi_init') ||
+            !function_exists('openssl_sign') || (int)$recipientId < 1) return false;
+
+        $account = fcmServiceAccount();
+        if (!$account) return false;
+        $tokens = q('SELECT token FROM user_push_tokens WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8', [(int)$recipientId])->fetchAll();
+        if (!$tokens) return false;
+        $accessToken = fcmAccessToken($account);
+        if (!$accessToken) return false;
+
+        $sender = null;
+        if ($senderId) {
+            $sender = q('SELECT id,name,handle,avatar FROM users WHERE id=?', [(int)$senderId])->fetch();
+        }
+        $senderName = $sender ? (string)$sender['name'] : 'افغان رسنۍ';
+        $senderHandle = $sender ? (string)$sender['handle'] : '';
+        $senderAvatar = $sender ? fcmPublicAvatarUrl($sender['avatar'] ?? '') : '';
+        $bodyText = fcmActionText((string)$type, $detail);
+        $projectId = (string)$account['project_id'];
+        if (!preg_match('/^[a-z0-9][a-z0-9-]{3,80}$/i', $projectId)) return false;
+        $endpoint = 'https://fcm.googleapis.com/v1/projects/' . rawurlencode($projectId) . '/messages:send';
+
+        $handles = [];
+        $multi = curl_multi_init();
+        foreach ($tokens as $row) {
+            $deviceToken = trim((string)($row['token'] ?? ''));
+            if ($deviceToken === '' || strlen($deviceToken) > 2048) continue;
+            $data = [
+                'type' => (string)$type,
+                'action' => (string)$type,
+                'recipient_id' => (string)$recipientId,
+                'sender_id' => (string)($sender['id'] ?? ''),
+                'sender_name' => $senderName,
+                'sender_handle' => $senderHandle,
+                'sender_avatar' => $senderAvatar,
+                'body' => $bodyText,
+                'post_id' => $postId ? (string)$postId : '',
+                'message_id' => $messageId ? (string)$messageId : '',
+                'notification_id' => $notificationId ? (string)$notificationId : '',
+                'sent_at' => (string)now(),
+            ];
+            $message = [
+                'message' => [
+                    'token' => $deviceToken,
+                    // Data-only messages are rendered by flutter_local_notifications
+                    // in foreground/background/terminated states with the sender avatar.
+                    'data' => $data,
+                    'android' => [
+                        'priority' => 'HIGH',
+                        'ttl' => '3600s',
+                    ],
+                ],
+            ];
+            $ch = @curl_init($endpoint);
+            if (!$ch) continue;
+            @curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => json_encode($message, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+                CURLOPT_HTTPHEADER => [
+                    'Authorization: Bearer ' . $accessToken,
+                    'Content-Type: application/json; charset=UTF-8',
+                ],
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT_MS => 400,
+                CURLOPT_TIMEOUT_MS => 1400,
+                CURLOPT_NOSIGNAL => true,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+            ]);
+            $handles[] = $ch;
+            @curl_multi_add_handle($multi, $ch);
+        }
+        if (!$handles) {
+            @curl_multi_close($multi);
+            return false;
+        }
+        $running = null;
+        $deadline = microtime(true) + 1.45;
+        do {
+            $result = curl_multi_exec($multi, $running);
+            if ($running > 0 && microtime(true) < $deadline) {
+                $selected = curl_multi_select($multi, 0.08);
+                if ($selected === -1) usleep(10000);
+            }
+        } while ($running > 0 && microtime(true) < $deadline && $result === CURLM_OK);
+        foreach ($handles as $ch) {
+            @curl_multi_remove_handle($multi, $ch);
+            @curl_close($ch);
+        }
+        @curl_multi_close($multi);
+        return true;
+    } catch (Throwable $e) {
+        // Log only a generic, non-sensitive diagnostic. Never expose service-account data.
+        error_log('[afghan-rasanay] FCM push skipped/failed; user action was retained.');
+        return false;
+    }
+}
+
+function notify($to, $type, $from, $pid = null, $detail = '') {
+    $to = (int)$to;
+    $fromId = $from ? (int)$from : null;
+    if ($fromId && $to === $fromId) return;
+    if ($fromId && (isBlockedPair($to, $fromId) || isMutedBy($to, $fromId))) return;
+    $allowed = ['like' => 'notif_likes', 'reply' => 'notif_replies', 'follow' => 'notif_follows', 'mention' => 'notif_mentions', 'repost' => 'notif_reposts', 'quote' => 'notif_reposts'];
+    if (isset($allowed[$type])) {
+        $enabled = q('SELECT ' . $allowed[$type] . ' FROM users WHERE id = ?', [$to])->fetchColumn();
+        if (!$enabled) return;
+    }
+    $key = notifDedupeKey($to, $type, $fromId, $pid);
+    $sql = $key !== null
+        ? 'INSERT IGNORE INTO notifications (to_id, type, from_id, post_id, created, detail, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        : 'INSERT INTO notifications (to_id, type, from_id, post_id, created, detail, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?)';
+    $insert = q($sql, [$to, $type, $fromId, $pid ? (int) $pid : null, now(), substr((string)$detail,0,500), $key]);
+    if ($insert->rowCount() > 0) {
+        $notificationId = (int)db()->lastInsertId();
+        fcmSendToUser($to, $type, $fromId, $detail, $pid, null, $notificationId);
+    }
+}
+function removeNotification($to, $type, $from, $pid = null) {
+    $to = (int)$to; $fromId = $from ? (int)$from : null; $pidInt = $pid ? (int)$pid : null;
+    $key = notifDedupeKey($to, $type, $fromId, $pidInt);
+    if ($key !== null) q('DELETE FROM notifications WHERE dedupe_key = ?', [$key]);
+    if ($pidInt !== null) q('DELETE FROM notifications WHERE to_id = ? AND type = ? AND from_id = ? AND post_id = ?', [$to, $type, $fromId, $pidInt]);
+    else q('DELETE FROM notifications WHERE to_id = ? AND type = ? AND from_id = ? AND post_id IS NULL', [$to, $type, $fromId]);
+}
+function deleteStoredImage($path) {
+    if (!is_string($path) || !preg_match('#^uploads/[a-f0-9]{24}\.jpg$#', $path)) return;
+    $full = __DIR__ . '/' . $path;
+    if (is_file($full)) @unlink($full);
+}
+function deleteStoredVideo($path) {
+    if (!is_string($path) || !preg_match('#^uploads/videos/[a-f0-9]{24}\\.(mp4|mov)$#i', $path)) return;
+    $full = __DIR__ . '/' . $path;
+    if (is_file($full)) @unlink($full);
+}
+function readIsoBmffBoxes($data, $start, $end, $depth = 0) {
+    if ($depth > 8) return null;
+    $pos = (int)$start;
+    $end = min((int)$end, strlen($data));
+    while ($pos + 8 <= $end) {
+        $size32 = unpack('N', substr($data, $pos, 4))[1];
+        $type = substr($data, $pos + 4, 4);
+        $header = 8;
+        if ($size32 === 1) {
+            if ($pos + 16 > $end) return null;
+            $wide = unpack('Nhigh/Nlow', substr($data, $pos + 8, 8));
+            $boxSize = ((float)$wide['high'] * 4294967296.0) + (float)$wide['low'];
+            $header = 16;
+        } elseif ($size32 === 0) {
+            $boxSize = $end - $pos;
+        } else {
+            $boxSize = $size32;
+        }
+        if ($boxSize < $header || $pos + $boxSize > $end) return null;
+        $payloadStart = $pos + $header;
+        $boxEnd = $pos + (int)$boxSize;
+        if ($type === 'mvhd') {
+            if ($payloadStart + 20 > $boxEnd) return null;
+            $version = ord($data[$payloadStart]);
+            if ($version === 0) {
+                $timescale = unpack('N', substr($data, $payloadStart + 12, 4))[1];
+                $duration = unpack('N', substr($data, $payloadStart + 16, 4))[1];
+            } elseif ($version === 1) {
+                if ($payloadStart + 32 > $boxEnd) return null;
+                $timescale = unpack('N', substr($data, $payloadStart + 20, 4))[1];
+                $wide = unpack('Nhigh/Nlow', substr($data, $payloadStart + 24, 8));
+                $duration = ((float)$wide['high'] * 4294967296.0) + (float)$wide['low'];
+            } else {
+                return null;
+            }
+            if ($timescale < 1 || $duration <= 0) return null;
+            return (float)$duration / (float)$timescale;
+        }
+        if (in_array($type, ['moov','trak','mdia','minf','edts','udta','meta'], true)) {
+            $childStart = $payloadStart + ($type === 'meta' ? 4 : 0);
+            $found = readIsoBmffBoxes($data, $childStart, $boxEnd, $depth + 1);
+            if ($found !== null) return $found;
+        }
+        $pos = $boxEnd;
+    }
+    return null;
+}
+function videoDurationSeconds($file) {
+    $size = @filesize($file);
+    if (!$size || $size > MAX_VIDEO_BYTES) return null;
+    $data = @file_get_contents($file);
+    if (!is_string($data) || strlen($data) < 16 || substr($data, 4, 4) !== 'ftyp') return null;
+    return readIsoBmffBoxes($data, 0, strlen($data));
+}
+function saveImg($data, $maxSide = 1200) {
+    if (!is_string($data) || strlen($data) > 950000 || !preg_match('#^data:image/(jpeg|png|webp|gif);base64,#', $data, $m)) {
+        fail('انځور ناسم یا ډېر لوی دی');
+    }
+    $bin = base64_decode(substr($data, strlen($m[0])), true);
+    $info = $bin ? @getimagesizefromstring($bin) : false;
+    if (!$info || empty($info['mime']) || !in_array($info['mime'], ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true) || $info[0] < 1 || $info[1] < 1 || $info[0] > 4000 || $info[1] > 4000) {
+        fail('انځور ناسم دی');
+    }
+    if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) fail('د انځور پروسس په دې هاست کې فعال نه دی', 503);
+    $im = @imagecreatefromstring($bin);
+    if (!$im) fail('انځور ناسم دی');
+    $w = imagesx($im); $h = imagesy($im);
+    $k = min(1, $maxSide / max($w, $h));
+    if ($k < 1) {
+        $scaled = imagescale($im, max(1, (int) round($w * $k)), max(1, (int) round($h * $k)));
+        if ($scaled) { imagedestroy($im); $im = $scaled; }
+    }
+    $dir = __DIR__ . '/uploads';
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) fail('د انځورونو پوښۍ نه شي جوړېدای', 500);
+    $name = bin2hex(random_bytes(12)) . '.jpg';
+    $path = $dir . '/' . $name;
+    if (!@imagejpeg($im, $path, 82)) { imagedestroy($im); fail('انځور نه شو ساتل کېدای', 500); }
+    imagedestroy($im);
+    return 'uploads/' . $name;
+}
+function validText($value, $min, $max, $message) {
+    if (!is_string($value)) fail($message);
+    $value = trim($value);
+    if (len($value) < $min || len($value) > $max) fail($message);
+    return $value;
+}
+function validBirthDate($value) {
+    if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) fail('د زېږون نېټه په YYYY-MM-DD بڼه ولیکئ');
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    $errors = DateTimeImmutable::getLastErrors();
+    if (!$date || ($errors && ($errors['warning_count'] || $errors['error_count'])) || $date->format('Y-m-d') !== $value) fail('د زېږون نېټه ناسمه ده');
+    $today = new DateTimeImmutable('today');
+    if ($date > $today->modify('-16 years')) fail('د ثبت لپاره باید لږ تر لږه ۱۶ کلن یاست');
+    return $date->format('Y-m-d');
+}
+function needAppealAccess() {
+    $uid = me();
+    if (!$uid) fail('لومړی ننوځئ', 401);
+    $session = q('SELECT id FROM user_sessions WHERE user_id=? AND session_hash=? LIMIT 1', [$uid, sessionHash()])->fetchColumn();
+    if (!$session) { destroySession(); fail('ستاسې ناسته پای ته رسېدلې؛ بیا ننوځئ', 401); }
+    q('UPDATE user_sessions SET last_seen=? WHERE id=?', [now(), (int)$session]);
+    return $uid;
+}
+function activeTier($tier, $expires) {
+    $tier = in_array($tier, ['blue','gold','gray'], true) ? $tier : 'none';
+    if ($tier !== 'none' && $expires !== null && (int)$expires > 0 && (int)$expires < now()) return 'none';
+    return $tier;
+}
+function deviceLabel($ua) {
+    $ua = (string) $ua;
+    if (stripos($ua, 'Android') !== false) return 'Android وسیله';
+    if (stripos($ua, 'iPhone') !== false || stripos($ua, 'iPad') !== false) return 'Apple وسیله';
+    if (stripos($ua, 'Windows') !== false) return 'Windows کمپیوټر';
+    if (stripos($ua, 'Macintosh') !== false) return 'Mac کمپیوټر';
+    if (stripos($ua, 'Linux') !== false) return 'Linux کمپیوټر';
+    return 'ناپېژندل شوې وسیله';
+}
+
+function isBlockedPair($a, $b) {
+    if (!$a || !$b || (int) $a === (int) $b) return false;
+    return (bool) q('SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1', [(int)$a,(int)$b,(int)$b,(int)$a])->fetchColumn();
+}
+function needStaff($roles = ['admin', 'moderator']) {
+    $uid = need();
+    $role = q('SELECT role FROM users WHERE id = ?', [$uid])->fetchColumn();
+    if (!in_array($role, $roles, true)) fail('دې برخې ته د ننوتلو اجازه نه لرئ', 403);
+    return ['id' => $uid, 'role' => $role];
+}
+function audit($actor, $action, $targetType, $targetId, $detail = '') {
+    q('INSERT INTO admin_audit (actor_id, action, target_type, target_id, detail, created) VALUES (?, ?, ?, ?, ?, ?)',
+      [(int)$actor, substr((string)$action,0,60), substr((string)$targetType,0,30), $targetId === null ? null : (int)$targetId, substr((string)$detail,0,1000), now()]);
+}
+function privateImage($data, $prefix = 'verify_') {
+    if (!is_string($data) || strlen($data) > 950000 || !preg_match('#^data:image/(jpeg|png|webp|gif);base64,#', $data, $m)) fail('د پېژندپاڼې انځور ناسم یا ډېر لوی دی');
+    $bin = base64_decode(substr($data, strlen($m[0])), true);
+    $info = $bin ? @getimagesizefromstring($bin) : false;
+    if (!$info || !in_array($info['mime'] ?? '', ['image/jpeg','image/png','image/webp','image/gif'], true) || $info[0] < 1 || $info[1] < 1 || $info[0] > 4000 || $info[1] > 4000) fail('د پېژندپاڼې انځور ناسم دی');
+    if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) fail('د انځور پروسس په دې هاست کې فعال نه دی', 503);
+    $im = @imagecreatefromstring($bin);
+    if (!$im) fail('د پېژندپاڼې انځور نه لوستل کېږي');
+    $w=imagesx($im); $h=imagesy($im); $scale=min(1,1000/max($w,$h));
+    if ($scale < 1) { $small=imagescale($im,max(1,(int)round($w*$scale)),max(1,(int)round($h*$scale))); if ($small) { imagedestroy($im); $im=$small; } }
+    $dir=__DIR__.'/private_uploads';
+    if (!is_dir($dir) && !@mkdir($dir,0700,true)) { imagedestroy($im); fail('د شخصي اسنادو پوښۍ نه شي جوړېدای',500); }
+    $guard=$dir.'/.htaccess';
+    $guardRules="<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Order allow,deny\n  Deny from all\n</IfModule>\n";
+    if (!is_file($guard) && @file_put_contents($guard,$guardRules,LOCK_EX)===false) { imagedestroy($im); fail('د شخصي اسنادو د خوندي کولو قاعده نه شي جوړېدای',503); }
+    $guardText=@file_get_contents($guard);
+    if (!is_string($guardText) || (strpos($guardText,'Require all denied')===false && strpos($guardText,'Deny from all')===false)) { imagedestroy($im); fail('د شخصي اسنادو د خوندي کولو .htaccess قاعده ناسمه ده',503); }
+    $prefix = in_array($prefix, ['verify_', 'receipt_'], true) ? $prefix : 'verify_';
+    $name=$prefix.bin2hex(random_bytes(12)).'.jpg';
+    if (!@imagejpeg($im,$dir.'/'.$name,80)) { imagedestroy($im); fail('شخصي انځور نه شو ساتل کېدای',500); }
+    imagedestroy($im); @chmod($dir.'/'.$name,0600);
+    return $name;
+}
+function deletePrivateImage($name) {
+    if (!is_string($name) || !preg_match('/^(verify_|receipt_)[a-f0-9]{24}\.jpg$/',$name)) return;
+    $f=__DIR__.'/private_uploads/'.$name; if (is_file($f)) @unlink($f);
+}
+
+function requireCurrentTerms($uid) {
+    $version = q('SELECT terms_version FROM users WHERE id = ?', [(int)$uid])->fetchColumn();
+    if ($version !== '2026-12') fail('د پوسټ، تبصرې، پیغام یا کیسې تر خپرولو مخکې د کارولو شرایط او د ټولنې اصول ومنئ', 428);
+}
+
+/* Delete the account and its user-linked content/files. The minimal deletion-request
+   audit row is retained without the account's identifying details. */
+function deleteUserAccountFully($uid, $reviewerId = null) {
+    $uid = (int)$uid;
+    $user = q('SELECT avatar,cover,role,account_status FROM users WHERE id = ?', [$uid])->fetch();
+    if (!$user) fail('حساب ونه موندل شو', 404);
+    if ($user['role'] === 'admin' && $user['account_status'] === 'active' && (int)q("SELECT COUNT(*) FROM users WHERE role='admin' AND account_status='active'")->fetchColumn() <= 1) {
+        fail('وروستی فعال عمومي مدیر خپل حساب نه شي حذفولای؛ لومړی بل باوري عمومي مدیر وټاکئ', 403);
+    }
+    $postImages = q('SELECT img FROM posts WHERE user_id = ? AND img IS NOT NULL', [$uid])->fetchAll();
+    $postVideos = q('SELECT video_path FROM posts WHERE user_id = ? AND video_path IS NOT NULL', [$uid])->fetchAll(PDO::FETCH_COLUMN);
+    $galleryImages = q('SELECT pi.image_path FROM post_images pi JOIN posts p ON p.id=pi.post_id WHERE p.user_id=?', [$uid])->fetchAll();
+    $storyImages = q('SELECT image_path FROM stories WHERE user_id=?', [$uid])->fetchAll();
+    $privateFiles = q('SELECT private_id_file FROM verification_requests WHERE user_id = ? AND private_id_file IS NOT NULL', [$uid])->fetchAll();
+    $receiptFiles = q('SELECT payment_receipt FROM verification_requests WHERE user_id=? AND payment_receipt IS NOT NULL UNION SELECT payment_receipt FROM sponsored_ads WHERE user_id=? AND payment_receipt IS NOT NULL',[$uid,$uid])->fetchAll(PDO::FETCH_COLUMN);
+    db()->beginTransaction();
+    try {
+        q('DELETE FROM notifications WHERE from_id = ?', [$uid]);
+        q("UPDATE account_deletion_requests SET account_id=NULL,handle_snapshot='حذف شوی حساب',contact_email='',request_note='',status='completed',reviewed_by=?,staff_note='حساب حذف شو',updated=? WHERE account_id=?", [$reviewerId, now(), $uid]);
+        q('DELETE FROM users WHERE id = ?', [$uid]);
+        db()->commit();
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
+        throw $e;
+    }
+    deleteStoredImage($user['avatar']);
+    deleteStoredImage($user['cover']);
+    $files = [];
+    foreach ($postImages as $image) if (!empty($image['img'])) $files[] = $image['img'];
+    foreach ($galleryImages as $image) if (!empty($image['image_path'])) $files[] = $image['image_path'];
+    foreach ($storyImages as $image) if (!empty($image['image_path'])) $files[] = $image['image_path'];
+    foreach (array_unique($files) as $file) deleteStoredImage($file);
+    foreach ($privateFiles as $file) deletePrivateImage($file['private_id_file']);
+    foreach ($receiptFiles as $file) deletePrivateImage($file);
+    foreach ($postVideos as $file) deleteStoredVideo($file);
+    return true;
+}
+function reportTargetExists($type, $id, $reporter) {
+    if ($type==='post') { $r=q('SELECT p.user_id,u.private_account FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=?',[$id])->fetch(); return $r && (int)$r['user_id'] !== (int)$reporter && !isBlockedPair($reporter,(int)$r['user_id']) && (!(int)$r['private_account'] || (bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$reporter,(int)$r['user_id']])->fetchColumn()); }
+    if ($type==='comment') { $r=q('SELECT c.user_id,p.user_id AS owner,u.private_account FROM comments c JOIN posts p ON p.id=c.post_id JOIN users u ON u.id=p.user_id WHERE c.id=?',[$id])->fetch(); return $r && (int)$r['user_id'] !== (int)$reporter && !isBlockedPair($reporter,(int)$r['user_id']) && !isBlockedPair($reporter,(int)$r['owner']) && (!(int)$r['private_account'] || (bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$reporter,(int)$r['owner']])->fetchColumn()); }
+    if ($type==='account') return (bool) q('SELECT 1 FROM users WHERE id=? AND id<>?',[$id,$reporter])->fetchColumn() && !isBlockedPair($reporter,(int)$id);
+    if ($type==='message') { $r=q('SELECT from_id,to_id FROM messages WHERE id=?',[$id])->fetch(); return $r && ((int)$r['from_id']===(int)$reporter || (int)$r['to_id']===(int)$reporter) && (int)$r['from_id'] !== (int)$reporter; }
+    return false;
+}
+function reportProfileUrl($handle) {
+    return appBaseUrl() . '/#profile-' . rawurlencode((string)$handle);
+}
+function reportUserPreview($uid) {
+    $uid = (int)$uid;
+    if ($uid < 1) return null;
+    $u = q('SELECT id,name,handle,avatar FROM users WHERE id=? LIMIT 1', [$uid])->fetch();
+    if (!$u) return null;
+    return ['id'=>(string)$u['id'],'name'=>(string)$u['name'],'handle'=>(string)$u['handle'],'avatar'=>$u['avatar'] ?: null,'url'=>reportProfileUrl($u['handle'])];
+}
+function reportPreview($type, $id, $impersonatedUserId = 0) {
+    $r = null; $postId = null; $reportedUserId = 0; $text = ''; $image = null; $video = null;
+    if ($type === 'post') {
+        $r = q('SELECT p.id,p.text,p.img,p.video_path,p.user_id,u.name,u.handle FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=?', [$id])->fetch();
+        if ($r) { $postId=(int)$r['id']; $reportedUserId=(int)$r['user_id']; $text=(string)$r['text']; $image=$r['img'] ?: null; $video=$r['video_path'] ?: null; }
+    } elseif ($type === 'comment') {
+        $r = q('SELECT c.id,c.post_id,c.text,c.user_id,u.name,u.handle,p.text AS parent_text,p.user_id AS post_owner,pu.handle AS post_handle FROM comments c JOIN users u ON u.id=c.user_id JOIN posts p ON p.id=c.post_id JOIN users pu ON pu.id=p.user_id WHERE c.id=?', [$id])->fetch();
+        if ($r) { $postId=(int)$r['post_id']; $reportedUserId=(int)$r['user_id']; $text=(string)$r['text']; }
+    } elseif ($type === 'account') {
+        $r = q('SELECT id,name,handle,bio AS text FROM users WHERE id=?', [$id])->fetch();
+        if ($r) { $reportedUserId=(int)$r['id']; $text=(string)$r['text']; }
+    } else {
+        $r = q('SELECT m.id,m.text,m.from_id,u.name,u.handle FROM messages m JOIN users u ON u.id=m.from_id WHERE m.id=?', [$id])->fetch();
+        if ($r) { $reportedUserId=(int)$r['from_id']; $text=(string)$r['text']; }
+    }
+    $profile = $reportedUserId ? reportUserPreview($reportedUserId) : null;
+    $targetUrl = $type === 'post' ? appBaseUrl().'/#post-'.rawurlencode((string)$id)
+        : ($postId ? appBaseUrl().'/#post-'.rawurlencode((string)$postId)
+        : ($profile['url'] ?? ''));
+    $result = [
+        'id'=>(string)$id,
+        'text'=>$r ? substr($text,0,1200) : 'موخه منځپانګه ړنګه شوې ده',
+        'name'=>$r['name'] ?? '',
+        'handle'=>$r['handle'] ?? '',
+        'user_id'=>$reportedUserId ? (string)$reportedUserId : null,
+        'profile_url'=>$profile['url'] ?? '',
+        'target_url'=>$r ? $targetUrl : '',
+        'post_id'=>$postId ? (string)$postId : null,
+        'image'=>$image,
+        'video'=>$video,
+    ];
+    if ($type === 'comment' && $r) {
+        $result['parent_post'] = ['text'=>substr((string)$r['parent_text'],0,600),'url'=>appBaseUrl().'/#post-'.rawurlencode((string)$postId),'handle'=>(string)$r['post_handle']];
+    }
+    $result['profile'] = $profile;
+    $result['impersonated_user'] = reportUserPreview($impersonatedUserId);
+    return $result;
+}
+function moderationLoginError($r) {
+    $status=$r['account_status'] ?? 'active'; $until=(int)($r['status_until'] ?? 0); $reason=trim((string)($r['moderation_reason'] ?? ''));
+    if ($status==='suspended' && $until>0 && $until<=now()) { q("UPDATE users SET account_status='active', status_until=NULL, moderation_reason='' WHERE id=?",[(int)$r['id']]); return ''; }
+    if ($status==='banned') return 'ستاسې حساب د تل لپاره بند شوی دی. لامل: '.($reason!==''?$reason:'د ټولنې د اصولو سرغړونه');
+    if ($status==='suspended') return 'ستاسې حساب لنډمهاله ځنډول شوی دی. '.($reason!==''?'لامل: '.$reason.'؛ ':'').($until>0?'د پای نېټه: '.date('Y-m-d H:i',(int)($until/1000)):'د پای نېټه نه ده ټاکل شوې');
+    return '';
+}
+
+/* $where is authored here; user values are always bound separately. */
+function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
+    $meId = me();
+    $order = $pinnedFirst ? 'p.is_pinned DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
+    $sql = "SELECT p.id, p.text, p.img, p.video_path, p.video_duration, p.created, p.edited, p.is_pinned, p.quote_post_id, p.views,
+                   q.text AS quote_text, q.img AS quote_img, q.created AS quote_created,
+                   qu.id AS quote_author, qu.handle AS quote_handle, qu.name AS quote_name, qu.bio AS quote_bio,
+                   qu.verified AS quote_verified, qu.avatar AS quote_avatar, qu.cover AS quote_cover,
+                   qu.website AS quote_website, qu.location AS quote_location, qu.private_account AS quote_private,
+                   u.id AS author, u.handle, u.name, u.bio, u.verified,
+                   u.avatar, u.cover, u.website, u.location, u.private_account,
+              (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS lk,
+              (SELECT COUNT(*) FROM reposts WHERE post_id = p.id) AS rt,
+              (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS cm,
+              (SELECT COUNT(*) FROM posts qp WHERE qp.quote_post_id = p.id) AS qt,
+              EXISTS(SELECT 1 FROM likes WHERE post_id = p.id AND user_id = :viewer) AS liked,
+              EXISTS(SELECT 1 FROM reposts WHERE post_id = p.id AND user_id = :viewer) AS rted,
+              EXISTS(SELECT 1 FROM bookmarks WHERE post_id = p.id AND user_id = :viewer) AS bm
+            FROM posts p JOIN users u ON u.id = p.user_id
+            LEFT JOIN posts q ON q.id = p.quote_post_id
+            LEFT JOIN users qu ON qu.id = q.user_id
+              AND (qu.private_account = 0 OR qu.id = :viewer_quote_private OR EXISTS(SELECT 1 FROM follows qf WHERE qf.follower_id = :viewer_quote_follow AND qf.followee_id = qu.id))
+              AND NOT EXISTS(SELECT 1 FROM user_blocks qbl WHERE (qbl.blocker_id = :viewer_quote_block_a AND qbl.blocked_id = qu.id) OR (qbl.blocker_id = qu.id AND qbl.blocked_id = :viewer_quote_block_b))
+            WHERE ($where)
+              AND (u.private_account = 0 OR u.id = :viewer_private OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :viewer_follow AND vf.followee_id = u.id))
+              AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :viewer_block_a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :viewer_block_b))
+" . ($excludeMuted ? " AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :viewer_mute AND um.muted_id = u.id) " : "") . "
+            ORDER BY $order LIMIT " . (int) $limit;
+    $args['viewer'] = $meId;
+    $args['viewer_private'] = $meId;
+    $args['viewer_follow'] = $meId;
+    $args['viewer_block_a'] = $meId;
+    $args['viewer_block_b'] = $meId;
+    $args['viewer_quote_private'] = $meId;
+    $args['viewer_quote_follow'] = $meId;
+    $args['viewer_quote_block_a'] = $meId;
+    $args['viewer_quote_block_b'] = $meId;
+    if ($excludeMuted) $args['viewer_mute'] = $meId;
+    $rows = q($sql, $args)->fetchAll();
+    $ids = array_map(function($r){ return (int)$r['id']; }, $rows);
+    $imagesByPost = [];
+    if ($ids) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        foreach (q("SELECT post_id,image_path FROM post_images WHERE post_id IN ($marks) ORDER BY sort_order,id", $ids)->fetchAll() as $im) {
+            $imagesByPost[(int)$im['post_id']][] = $im['image_path'];
+        }
+    }
+    $res = [];
+    foreach ($rows as $r) {
+        $author = userJ(['id'=>$r['author'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']]);
+        $imgs = $imagesByPost[(int)$r['id']] ?? [];
+        if (!$imgs && !empty($r['img'])) $imgs = [$r['img']];
+        $quoted = null;
+        if (!empty($r['quote_post_id']) && $r['quote_author']) {
+            $quoted = [
+                'id'=>(string)$r['quote_post_id'], 'text'=>(string)$r['quote_text'], 'img'=>$r['quote_img'],
+                'user'=>userJ(['id'=>$r['quote_author'],'handle'=>$r['quote_handle'],'name'=>$r['quote_name'],'bio'=>$r['quote_bio'],'verified'=>$r['quote_verified'],'avatar'=>$r['quote_avatar'],'cover'=>$r['quote_cover'],'website'=>$r['quote_website'],'location'=>$r['quote_location'],'private_account'=>$r['quote_private']])
+            ];
+        }
+        $res[] = [
+            'id'=>(string)$r['id'], 'user'=>$author, 'text'=>$r['text'], 't'=>(int)$r['created'], 'img'=>$r['img'], 'images'=>$imgs,
+            'video'=>!empty($r['video_path']) ? (appBaseUrl() . '/' . ltrim((string)$r['video_path'], '/')) : null, 'video_duration'=>isset($r['video_duration']) ? (int)$r['video_duration'] : null,
+            'edited'=>!empty($r['edited']), 'pinned'=>(bool)$r['is_pinned'], 'quote'=>$quoted,
+            'likes'=>(int)$r['lk'], 'rts'=>(int)$r['rt'], 'cm'=>(int)$r['cm'], 'quotes'=>(int)$r['qt'], 'views'=>(int)$r['views'],
+            'reposted_by'=>null,
+            'liked'=>(bool)$r['liked'], 'rted'=>(bool)$r['rted'], 'bm'=>(bool)$r['bm'], 'mine'=>((int)$r['author']===$meId)
+        ];
+    }
+    return $res;
+}
+function registerPostEntities($text, $fromId, $postId) {
+    if (preg_match_all('/(?<![\p{L}\p{N}_])#([\p{L}\p{N}_]{1,60})/u', (string)$text, $tags)) {
+        foreach (array_unique($tags[1]) as $tag) {
+            $tag = function_exists('mb_strtolower') ? mb_strtolower($tag, 'UTF-8') : strtolower($tag);
+            q('INSERT IGNORE INTO post_hashtags (tag,post_id,user_id,created) VALUES (?,?,?,?)', [$tag,(int)$postId,(int)$fromId,now()]);
+        }
+    }
+    if (preg_match_all('/(?<![a-zA-Z0-9_])@([a-zA-Z0-9_]{3,20})/', (string)$text, $mentions)) {
+        foreach (array_unique(array_map('strtolower', $mentions[1])) as $handle) {
+            $target = q('SELECT id FROM users WHERE handle=? LIMIT 1', [$handle])->fetchColumn();
+            if ($target && (int)$target !== (int)$fromId && !isBlockedPair($fromId, (int)$target)) {
+                notify((int)$target, 'mention', (int)$fromId, (int)$postId, 'تاسې په یوه پوسټ کې یاد شوي یاست.');
+            }
+        }
+    }
+}
+function savePostImages($postId, $items) {
+    if (!is_array($items) || count($items) > 4) fail('په یوه پوسټ کې تر څلورو ډېر انځورونه نه شي ورزیاتېدای');
+    $saved = [];
+    try {
+        foreach ($items as $idx=>$data) {
+            if (!is_string($data) || $data === '') continue;
+            $path = saveImg($data, 1400);
+            $saved[] = $path;
+            q('INSERT INTO post_images (post_id,image_path,sort_order,created) VALUES (?,?,?,?)', [(int)$postId,$path,(int)$idx,now()]);
+        }
+    } catch (Throwable $e) {
+        foreach ($saved as $path) deleteStoredImage($path);
+        throw $e;
+    }
+    if ($saved) q('UPDATE posts SET img=? WHERE id=?', [$saved[0],(int)$postId]);
+    return $saved;
+}
+
+function postOne($id) {
+    $a = posts('p.id = :pid', ['pid' => (int) $id], 1);
+    return $a ? $a[0] : null;
+}
+
+function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid = null) {
+    $ct = null; $cid = null;
+    if ($cursorRaw !== null && $cursorRaw !== '') {
+        if (preg_match('/^(\d+)_(\d+)$/', (string)$cursorRaw, $m)) {
+            $ct = (int)$m[1]; $cid = (int)$m[2];
+        } elseif (filter_var($cursorRaw, FILTER_VALIDATE_INT) && (int)$cursorRaw > 0) {
+            $rowT = q('SELECT created FROM posts WHERE id = ?', [(int)$cursorRaw])->fetchColumn();
+            if ($rowT !== false) { $ct = (int)$rowT; $cid = (int)$cursorRaw; }
+        } else {
+            fail('د پاڼې نښه ناسمه ده');
+        }
+    }
+    $args = [
+        'v_p1' => $meId, 'v_f1' => $meId, 'v_b1a' => $meId, 'v_b1b' => $meId, 'v_m1' => $meId,
+        'v_p2' => $meId, 'v_f2' => $meId, 'v_b2a' => $meId, 'v_b2b' => $meId, 'v_m2' => $meId,
+        'v_rp2' => $meId, 'v_rf2' => $meId, 'v_rb2a' => $meId, 'v_rb2b' => $meId, 'v_rm2' => $meId,
+    ];
+    $pFilter = '1=1';
+    $rFilter = '1=1';
+    if ($profileUid !== null) {
+        $pFilter = 'p.user_id = :p_uid';
+        $rFilter = 'r.user_id = :r_uid';
+        $args['p_uid'] = (int)$profileUid;
+        $args['r_uid'] = (int)$profileUid;
+    } elseif ($tab === 'fl') {
+        $pFilter = '(p.user_id = :fl_me1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me2))';
+        $rFilter = '(r.user_id = :fl_me3 OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me4))';
+        $args['fl_me1'] = $meId; $args['fl_me2'] = $meId; $args['fl_me3'] = $meId; $args['fl_me4'] = $meId;
+    }
+    $pinExpr1 = $profileUid !== null ? 'p.is_pinned' : '0';
+    $having = '';
+    if ($ct !== null && $cid !== null) {
+        if ($profileUid !== null) {
+            $having = ' HAVING (is_pinned_sort = 0 AND (sort_t < :ct OR (sort_t = :ct2 AND post_id < :cid)))';
+        } else {
+            $having = ' HAVING (sort_t < :ct OR (sort_t = :ct2 AND post_id < :cid))';
+        }
+        $args['ct'] = $ct; $args['ct2'] = $ct; $args['cid'] = $cid;
+    }
+    $sql = "SELECT post_id, MAX(activity_t) AS sort_t, MAX(pin_sort) AS is_pinned_sort
+            FROM (
+              SELECT p.id AS post_id, p.created AS activity_t, $pinExpr1 AS pin_sort
+              FROM posts p JOIN users u ON u.id = p.user_id
+              WHERE ($pFilter)
+                AND (u.private_account = 0 OR u.id = :v_p1 OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :v_f1 AND vf.followee_id = u.id))
+                AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :v_b1a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :v_b1b))
+                " . ($profileUid === null ? "AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :v_m1 AND um.muted_id = u.id)" : ":v_m1 IS NOT NULL") . "
+              UNION ALL
+              SELECT r.post_id AS post_id, r.created AS activity_t, 0 AS pin_sort
+              FROM reposts r
+              JOIN posts p ON p.id = r.post_id
+              JOIN users u ON u.id = p.user_id
+              JOIN users ru ON ru.id = r.user_id
+              WHERE ($rFilter)
+                AND (u.private_account = 0 OR u.id = :v_p2 OR EXISTS(SELECT 1 FROM follows vf2 WHERE vf2.follower_id = :v_f2 AND vf2.followee_id = u.id))
+                AND NOT EXISTS(SELECT 1 FROM user_blocks ub2 WHERE (ub2.blocker_id = :v_b2a AND ub2.blocked_id = u.id) OR (ub2.blocker_id = u.id AND ub2.blocked_id = :v_b2b))                AND (ru.private_account = 0 OR ru.id = :v_rp2 OR EXISTS(SELECT 1 FROM follows rvf WHERE rvf.follower_id = :v_rf2 AND rvf.followee_id = ru.id))
+                AND NOT EXISTS(SELECT 1 FROM user_blocks rub WHERE (rub.blocker_id = :v_rb2a AND rub.blocked_id = ru.id) OR (rub.blocker_id = ru.id AND rub.blocked_id = :v_rb2b))
+                " . ($profileUid === null ? "AND NOT EXISTS(SELECT 1 FROM user_mutes um2 WHERE um2.muter_id = :v_m2 AND um2.muted_id = u.id) AND NOT EXISTS(SELECT 1 FROM user_mutes rum2 WHERE rum2.muter_id = :v_rm2 AND rum2.muted_id = ru.id)" : "AND (:v_m2 IS NOT NULL OR :v_rm2 IS NOT NULL)") . "
+            ) fu
+            GROUP BY post_id
+            $having
+            ORDER BY is_pinned_sort DESC, sort_t DESC, post_id DESC
+            LIMIT " . ((int)$limit + 1);
+    if ($profileUid !== null) {
+        // clean unused mute bindings by referencing them trivially
+        $sql = str_replace(':v_m1 IS NOT NULL', 'AND (1=1 OR :v_m1 = 0)', $sql);
+    }
+    $rows = q($sql, $args)->fetchAll();
+    $more = count($rows) > $limit;
+    if ($more) array_pop($rows);
+    if (!$rows) return ['items' => [], 'next_cursor' => null, 'has_more' => false];
+
+    $ids = array_map(function($r){ return (int)$r['post_id']; }, $rows);
+    $marks = implode(',', array_fill(0, count($ids), '?'));
+    $namedMarks = []; $namedArgs = [];
+    foreach ($ids as $idx => $pidVal) { $k = 'pid_' . $idx; $namedMarks[] = ':' . $k; $namedArgs[$k] = $pidVal; }
+    $hydrated = posts('p.id IN (' . implode(',', $namedMarks) . ')', $namedArgs, count($ids), false, false);
+    $byId = [];
+    foreach ($hydrated as $item) $byId[(int)$item['id']] = $item;
+
+    // Resolve reposters for items whose latest activity is a repost
+    $reposters = [];
+    if ($profileUid !== null) {
+        $pu = getUser((int)$profileUid);
+        $rtRows = q("SELECT post_id FROM reposts WHERE user_id = ? AND post_id IN ($marks)", array_merge([(int)$profileUid], $ids))->fetchAll();
+        foreach ($rtRows as $rr) $reposters[(int)$rr['post_id']] = $pu;
+    } else {
+        $rtWhere = $tab === 'fl'
+            ? "AND (r.user_id = ? OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?))"
+            : "";
+        $rtArgs = $tab === 'fl' ? array_merge($ids, [$meId, $meId, $meId, $meId]) : array_merge($ids, [$meId, $meId]);
+        $rtSql = "SELECT r.post_id, r.created, u.*
+                  FROM reposts r JOIN users u ON u.id = r.user_id
+                  WHERE r.post_id IN ($marks) $rtWhere
+                    AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = ?))
+                  ORDER BY r.created DESC";
+        foreach (q($rtSql, $rtArgs)->fetchAll() as $rr) {
+            $pid = (int)$rr['post_id'];
+            if (!isset($reposters[$pid])) $reposters[$pid] = ['t' => (int)$rr['created'], 'user' => userJ($rr)];
+        }
+    }
+
+    $items = [];
+    foreach ($rows as $r) {
+        $pid = (int)$r['post_id'];
+        if (!isset($byId[$pid])) continue;
+        $item = $byId[$pid];
+        $sortT = (int)$r['sort_t'];
+        if ($profileUid !== null) {
+            if ((int)$item['user']['id'] !== (int)$profileUid && isset($reposters[$pid])) {
+                $item['reposted_by'] = $reposters[$pid];
+            }
+        } else {
+            if (isset($reposters[$pid]) && $reposters[$pid]['t'] >= $sortT && $sortT > (int)$item['t']) {
+                $item['reposted_by'] = $reposters[$pid]['user'];
+            }
+        }
+        $item['activity_t'] = $sortT;
+        $items[] = $item;
+    }
+    $last = end($rows);
+    $next = $last ? ($last['sort_t'] . '_' . $last['post_id']) : null;
+    return ['items' => $items, 'next_cursor' => $next, 'has_more' => $more];
+}
+
+/* ---------- HTTP guards ---------- */
+$route = isset($_GET['r']) ? (string) $_GET['r'] : '';
+$POSTS = [
+    'sendSignupCode','signup','login','logout','post','react','follow','comment','del','update','send',
+    'saveSettings','updateAccount','changePassword','deleteAccount','reviewFollow',
+    'revokeSession','logoutAll','blockUser','unblockUser','muteUser','unmuteUser','report',
+    'requestVerification','adminReportAction','adminUserAction','adminVerificationAction',
+    'submitAppeal','adminAppealAction','submitSponsoredAd','boostPost','adminSponsoredAction',
+    'markNotifsRead','createStory','deleteStory','editPost','quotePost','pinPost','deleteComment','deleteMessage',
+    'acceptTerms','publicDeletionRequest','adminDeletionAction',
+    'sendEmailCode','verifyEmailCode','forgotPassword','resetPassword','uploadVideo','adminAppUpdateSave','savePushToken','removePushToken'
+];
+if (in_array($route, $POSTS, true)) {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
+    if (!isset($_SERVER['HTTP_X_REQUESTED_WITH']) || $_SERVER['HTTP_X_REQUESTED_WITH'] !== 'fetch') fail('غوښتنه رد شوه', 403);
+    if (empty($_SESSION['csrf']) || !isset($_SERVER['HTTP_X_CSRF_TOKEN']) || !hash_equals($_SESSION['csrf'], (string) $_SERVER['HTTP_X_CSRF_TOKEN'])) fail('د امنیت نښه ناسمه ده؛ پاڼه تازه کړئ', 403);
+}
+
+try {
+    switch ($route) {
+
+    case 'csrf':
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') fail('ناسم میتود', 405);
+        out(['token' => csrfToken()]);
+
+    case 'appUpdateInfo': {
+        $row = q('SELECT force_update,min_version_code,latest_version_name,update_message,apk_download_url FROM app_update_settings WHERE id=1')->fetch();
+        if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د افغان رسنۍ نوې نسخه چمتو ده.','apk_download_url'=>''];
+        out([
+            'force_update' => (int)$row['force_update'] === 1,
+            'min_version_code' => (int)$row['min_version_code'],
+            'latest_version_name' => (string)$row['latest_version_name'],
+            'update_message' => (string)$row['update_message'],
+            'apk_download_url' => (string)$row['apk_download_url'],
+        ]);
+    }
+
+    case 'session':
+        if (!me()) out(null);
+        $legacyCheck = q('SELECT id FROM user_sessions WHERE user_id = ? AND session_hash = ? LIMIT 1', [me(), sessionHash()])->fetchColumn();
+        if (!$legacyCheck) { unset($_SESSION['uid']); session_regenerate_id(true); out(null); }
+        q('UPDATE user_sessions SET last_seen=? WHERE id=?', [now(), (int)$legacyCheck]);
+        out(getUser(me()));
+
+    case 'sendSignupCode': {
+        $b = body();
+        $n = validText(isset($b['n']) ? $b['n'] : null, 2, 40, 'نوم باید ۲ تر ۴۰ توري وي');
+        $h = ltrim(strtolower(s(isset($b['h']) ? $b['h'] : '')), '@');
+        $pw = isset($b['pw']) && is_string($b['pw']) ? $b['pw'] : '';
+        $email = isset($b['email']) && is_string($b['email']) ? strtolower(trim($b['email'])) : '';
+        $dob = validBirthDate($b['dob'] ?? null);
+        if ($email === '' || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('د حساب جوړولو لپاره سم برېښنالیک ولیکئ');
+        if (!isset($b['terms_accepted']) || $b['terms_accepted'] !== true) fail('د حساب جوړولو لپاره د کارولو شرایط او د ټولنې اصول منل اړین دي');
+        throttle('signup:' . hash('sha256', ip()), 10, 3600);
+        if (!preg_match('/^[a-z0-9_]{3,20}$/', $h)) fail('کارن نوم: ۳ تر ۲۰ انګلیسي توري، شمېرې یا _');
+        if (strlen($pw) < 6 || strlen($pw) > 72) fail('پټنوم باید ۶ تر ۷۲ توري وي');
+        if (q('SELECT id FROM users WHERE handle = ? OR email = ? LIMIT 1', [$h, $email])->fetchColumn()) {
+            fail('دا کارن نوم یا برېښنالیک دمخه کارول شوی');
+        }
+        $code = (string) random_int(100000, 999999);
+        $mailResult = sendMailCode($email, 'افغان رسنۍ — د حساب جوړولو ۶ عددي کوډ', "ستاسې د نوي حساب جوړولو ۶ عددي تایید کوډ: " . $code . "\nدا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
+        requireMailSent($mailResult);
+        $_SESSION['pending_signup'] = [
+            'h' => $h, 'n' => $n, 'email' => $email, 'dob' => $dob, 'country' => signupCountry(),
+            'pass_hash' => password_hash($pw, PASSWORD_DEFAULT),
+            'code_hash' => password_hash($code, PASSWORD_DEFAULT),
+            'exp' => now() + 900000
+        ];
+        out(['sent' => true, 'email' => $email]);
+    }
+
+    case 'signup': {
+        $b = body();
+        $code = s(isset($b['code']) ? $b['code'] : '');
+        if (!preg_match('/^\d{6}$/', $code)) fail('۶ عددي تایید کوډ سم ولیکئ');
+        $ps = isset($_SESSION['pending_signup']) && is_array($_SESSION['pending_signup']) ? $_SESSION['pending_signup'] : null;
+        if (!$ps || (int)$ps['exp'] < now() || !password_verify($code, $ps['code_hash'])) {
+            fail('د تایید کوډ ناسم دی یا وخت یې پای ته رسېدلی دی', 400);
+        }
+        try {
+            q('INSERT INTO users (handle, name, pass_hash, email, dob, email_verified, created, country, terms_accepted_at, terms_version) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)', [$ps['h'], $ps['n'], $ps['pass_hash'], $ps['email'], $ps['dob'], now(), (string)($ps['country'] ?? 'افغانستان'), now(), '2026-12']);
+        } catch (PDOException $e) {
+            if ($e->getCode() === '23000') fail('دا کارن نوم یا برېښنالیک دمخه کارول شوی');
+            throw $e;
+        }
+        unset($_SESSION['pending_signup']);
+        $id = (int) db()->lastInsertId();
+        q('INSERT IGNORE INTO follows (follower_id, followee_id) VALUES (?, 1)', [$id]);
+        notify($id, 'follow', 1);
+        notify($id, 'welcome', null);
+        q('INSERT INTO messages (from_id, to_id, text, created) VALUES (1, ?, ?, ?)', [$id, 'ښه راغلاست! که پوښتنه لرئ دلته راته ولیکئ.', now()]);
+        session_regenerate_id(true);
+        $_SESSION['uid'] = $id;
+        registerSession($id);
+        out(getUser($id));
+    }
+
+    case 'acceptTerms': {
+        $meId = need(); $b = body();
+        if (!isset($b['accepted']) || $b['accepted'] !== true) fail('د کارولو شرایط او د ټولنې اصول باید ومنئ');
+        q('UPDATE users SET terms_accepted_at=?, terms_version=? WHERE id=?', [now(), '2026-12', $meId]);
+        out(['accepted'=>true,'version'=>'2026-12']);
+    }
+
+    case 'login': {
+        $b = body();
+        $h = ltrim(strtolower(s(isset($b['h']) ? $b['h'] : '')), '@');
+        $pw = isset($b['pw']) && is_string($b['pw']) ? $b['pw'] : '';
+        throttle('login:' . hash('sha256', ip()), 10, 600);
+        $r = q('SELECT * FROM users WHERE handle = ?', [$h])->fetch();
+        $dummy = '$2y$10$abcdefghijklmnopqrstuuAbcdefghijklmnopqrstuvwxyz01234';
+        $ok = password_verify($pw, $r ? $r['pass_hash'] : $dummy);
+        if (!$r || !$ok) fail('کارن نوم یا پټنوم ناسم دی', 401);
+        // Restricted accounts may sign in only to view and submit an appeal. Protected
+        // application routes still pass through need(), which rejects restricted users.
+        session_regenerate_id(true);
+        $_SESSION['uid'] = (int) $r['id'];
+        registerSession((int) $r['id']);
+        out(userJ($r));
+    }
+
+    case 'savePushToken': {
+        $uid = need();
+        $b = body();
+        $token = s($b['token'] ?? '');
+        $platform = s($b['platform'] ?? 'android');
+        if (strlen($token) < 20 || strlen($token) > 2048 ||
+            !preg_match('/^[A-Za-z0-9:_-]+$/', $token)) {
+            fail('د خبرتیا د وسیلې نښه ناسمه ده');
+        }
+        if (!in_array($platform, ['android','ios'], true)) $platform = 'android';
+        $tokenHash = hash('sha256', $token);
+        q('INSERT INTO user_push_tokens (user_id,token,token_hash,platform,updated_at) VALUES (?,?,?,?,?)
+           ON DUPLICATE KEY UPDATE user_id=VALUES(user_id), token=VALUES(token), platform=VALUES(platform), updated_at=VALUES(updated_at)',
+          [$uid, $token, $tokenHash, $platform, now()]);
+        out(['saved'=>true]);
+    }
+
+    case 'removePushToken': {
+        $uid = need();
+        $b = body();
+        $token = s($b['token'] ?? '');
+        if ($token !== '') {
+            q('DELETE FROM user_push_tokens WHERE user_id=? AND token=?', [$uid, $token]);
+        } else {
+            q('DELETE FROM user_push_tokens WHERE user_id=?', [$uid]);
+        }
+        out(['removed'=>true]);
+    }
+
+    case 'logout': {
+        $uid = me();
+        if ($uid) q('DELETE FROM user_sessions WHERE user_id = ? AND session_hash = ?', [$uid, sessionHash()]);
+        unset($_SESSION['uid']);
+        session_regenerate_id(true);
+        out(1);
+    }
+
+    case 'reels': {
+        $meId = need();
+        $items = posts('p.video_path IS NOT NULL', [], 40, true, false);
+        out(['items'=>$items, 'max_video_seconds'=>MAX_VIDEO_SECONDS]);
+    }
+
+    case 'uploadVideo': {
+        $meId = need();
+        requireCurrentTerms($meId);
+        throttle('video-upload:' . $meId, 8, 3600);
+        $text = isset($_POST['text']) && is_string($_POST['text']) ? trim($_POST['text']) : '';
+        $maxLen = postLimit($meId);
+        if (len($text) > $maxLen) fail('د ویډیو متن تر ' . $maxLen . ' تورو اوږد نه شي');
+        if (!isset($_FILES['video']) || !is_array($_FILES['video'])) fail('د ویډیو فایل وټاکئ');
+        $file = $_FILES['video'];
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $uploadErrors = [UPLOAD_ERR_INI_SIZE=>'ویډیو د هاست له upload_max_filesize حد څخه لویه ده.',UPLOAD_ERR_FORM_SIZE=>'ویډیو د فورم له حد څخه لویه ده.',UPLOAD_ERR_PARTIAL=>'ویډیو نیمګړې اپلوډ شوې ده.',UPLOAD_ERR_NO_FILE=>'د ویډیو فایل وټاکئ.',UPLOAD_ERR_NO_TMP_DIR=>'د سرور موقتي پوښۍ نشته.',UPLOAD_ERR_CANT_WRITE=>'سرور ویډیو نه شي ساتلای.',UPLOAD_ERR_EXTENSION=>'د PHP یوه پراختیا اپلوډ بند کړی دی.'];
+            fail($uploadErrors[(int)$file['error']] ?? 'د ویډیو اپلوډ ناکام شو.', 400);
+        }
+        $tmp = (string)($file['tmp_name'] ?? '');
+        $size = (int)($file['size'] ?? 0);
+        $originalName = (string)($file['name'] ?? '');
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        if (!is_uploaded_file($tmp) || $size < 1) fail('د ویډیو اپلوډ شوی فایل ناسم دی');
+        if ($size > MAX_VIDEO_BYTES) fail('ویډیو باید تر ۵۰ MB کوچنۍ وي.', 413);
+        if (!in_array($extension, ['mp4','mov'], true)) fail('یوازې MP4 او MOV ویډیوګانې منل کېږي');
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($tmp);
+        $allowedMime = $extension === 'mp4' ? ['video/mp4','application/mp4','application/octet-stream'] : ['video/quicktime','application/octet-stream'];
+        if (!in_array($mime, $allowedMime, true)) fail('د فایل ډول د MP4/MOV ویډیو سره سمون نه لري');
+        $duration = videoDurationSeconds($tmp);
+        if ($duration === null || !is_finite($duration) || $duration <= 0) fail('د ویډیو موده ونه لوستل شوه؛ یو معیاري MP4 یا MOV فایل وټاکئ');
+        if ($duration > MAX_VIDEO_SECONDS) fail('د ویډیو اعظمي موده ۶۰ ثانیې ده');
+        $dir = __DIR__ . '/uploads/videos';
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true)) fail('د ویډیوګانو پوښۍ نه شي جوړېدای', 500);
+        $filename = bin2hex(random_bytes(12)) . '.' . $extension;
+        $destination = $dir . '/' . $filename;
+        if (!@move_uploaded_file($tmp, $destination)) fail('ویډیو په سرور کې نه شوه ساتل کېدای', 500);
+        @chmod($destination, 0644);
+        $videoPath = 'uploads/videos/' . $filename;
+        try {
+            db()->beginTransaction();
+            q('INSERT INTO posts (user_id,text,img,video_path,video_duration,created) VALUES (?,?,NULL,?,?,?)', [$meId,$text,$videoPath,(int)ceil($duration),now()]);
+            $postId = (int)db()->lastInsertId();
+            q('INSERT INTO reels (post_id,user_id,created) VALUES (?,?,?)', [$postId,$meId,now()]);
+            db()->commit();
+        } catch (Throwable $e) {
+            if (db()->inTransaction()) db()->rollBack();
+            deleteStoredVideo($videoPath);
+            throw $e;
+        }
+        registerPostEntities($text, $meId, $postId);
+        out(postOne($postId));
+    }
+
+    case 'feed': {
+        $meId = me();
+        $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
+        if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
+        $page = feedUnionPage($meId, $tab, null, 50);
+        out($page['items']);
+    }
+
+    case 'feedPage': {
+        $meId = me();
+        $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;
+        $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
+        if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
+        $page = feedUnionPage($meId, $tab, $cursor === '' ? null : $cursor, 20);
+        if ($cursor === null || $cursor === '') {
+            $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? ORDER BY a.created DESC LIMIT 1",[now(),now()])->fetchAll();
+            foreach ($ads as $ad) {
+                array_splice($page['items'], min(4,count($page['items'])), 0, [[
+                    'id'=>'ad-'.$ad['id'],'text'=>$ad['text'],'img'=>$ad['image_path'],'images'=>[],'link_url'=>$ad['link_url'],
+                    'sponsored'=>true,'user'=>userJ(['id'=>$ad['uid'],'handle'=>$ad['handle'],'name'=>$ad['name'],'bio'=>$ad['bio'],'verified'=>$ad['verified'],'avatar'=>$ad['avatar'],'cover'=>$ad['cover'],'website'=>$ad['website'],'location'=>$ad['location'],'private_account'=>$ad['private_account'],'role'=>$ad['role'],'terms_version'=>$ad['terms_version']]),
+                    't'=>(int)$ad['created'],'activity_at'=>(int)$ad['created'],'mine'=>false,'views'=>0,'likes'=>0,'rts'=>0,'cm'=>0,'liked'=>false,'rted'=>false,'bm'=>false
+                ]]);
+            }
+        }
+        out($page);
+    }
+
+    case 'feed_new': {
+        $meId = need();
+        $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
+        $since = isset($_GET['since']) ? filter_var($_GET['since'], FILTER_VALIDATE_INT) : 0;
+        if ($since === false || $since < 0) fail('د وخت نښه ناسمه ده');
+        if ($since === 0) out(['count' => 0, 'avatars' => [], 'latest_t' => 0]);
+        $args = ['since1' => $since, 'me1' => $meId, 'v_p1' => $meId, 'v_f1' => $meId, 'v_b1a' => $meId, 'v_b1b' => $meId, 'v_m1' => $meId,
+                 'since2' => $since, 'me2' => $meId, 'v_p2' => $meId, 'v_f2' => $meId, 'v_b2a' => $meId, 'v_b2b' => $meId, 'v_m2' => $meId];
+        $pFl = ''; $rFl = '';
+        if ($tab === 'fl') {
+            $pFl = ' AND (p.user_id = :fl1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl2))';
+            $rFl = ' AND (r.user_id = :fl3 OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl4))';
+            $args['fl1'] = $meId; $args['fl2'] = $meId; $args['fl3'] = $meId; $args['fl4'] = $meId;
+        }
+        $sql = "SELECT DISTINCT post_id, actor_id, activity_t FROM (
+                  SELECT p.id AS post_id, p.user_id AS actor_id, p.created AS activity_t
+                  FROM posts p JOIN users u ON u.id = p.user_id
+                  WHERE p.created > :since1 AND p.user_id <> :me1 $pFl
+                    AND (u.private_account = 0 OR u.id = :v_p1 OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :v_f1 AND vf.followee_id = u.id))
+                    AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :v_b1a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :v_b1b))
+                    AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :v_m1 AND um.muted_id = u.id)
+                  UNION ALL
+                  SELECT r.post_id AS post_id, r.user_id AS actor_id, r.created AS activity_t
+                  FROM reposts r JOIN posts p ON p.id = r.post_id JOIN users u ON u.id = p.user_id JOIN users ru ON ru.id = r.user_id
+                  WHERE r.created > :since2 AND r.user_id <> :me2 $rFl
+                    AND (u.private_account = 0 OR u.id = :v_p2 OR EXISTS(SELECT 1 FROM follows vf2 WHERE vf2.follower_id = :v_f2 AND vf2.followee_id = u.id))
+                    AND NOT EXISTS(SELECT 1 FROM user_blocks ub2 WHERE (ub2.blocker_id = :v_b2a AND ub2.blocked_id = u.id) OR (ub2.blocker_id = u.id AND ub2.blocked_id = :v_b2b))
+                    AND NOT EXISTS(SELECT 1 FROM user_mutes um2 WHERE um2.muter_id = :v_m2 AND um2.muted_id = ru.id)
+                ) n ORDER BY activity_t DESC LIMIT 100";
+        $rows = q($sql, $args)->fetchAll();
+        $seenPosts = []; $actorIds = []; $latestT = 0;
+        foreach ($rows as $r) {
+            $seenPosts[(int)$r['post_id']] = true;
+            if ((int)$r['activity_t'] > $latestT) $latestT = (int)$r['activity_t'];
+            if (count($actorIds) < 3 && !in_array((int)$r['actor_id'], $actorIds, true)) $actorIds[] = (int)$r['actor_id'];
+        }
+        $avatars = [];
+        if ($actorIds) {
+            $marks = implode(',', array_fill(0, count($actorIds), '?'));
+            foreach (q("SELECT id, name, avatar FROM users WHERE id IN ($marks)", $actorIds)->fetchAll() as $au) {
+                $avatars[] = ['name' => $au['name'], 'avatar' => $au['avatar'] ?: null, 'c' => 'c' . (1 + ((int)$au['id']) % 5)];
+            }
+        }
+        out(['count' => count($seenPosts), 'avatars' => $avatars, 'latest_t' => $latestT]);
+    }
+
+    case 'trendingTags': {
+        me();
+        $cutoff = now() - 86400000;
+        $rows = q('SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE created>=? GROUP BY tag ORDER BY uses DESC,tag ASC LIMIT 20',[$cutoff])->fetchAll();
+        out(array_map(function($r){ return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']]; },$rows));
+    }
+
+    case 'post': {
+        $meId = need(); $b = body();
+        requireCurrentTerms($meId);
+        $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
+        $images = isset($b['images']) && is_array($b['images']) ? $b['images'] : (!empty($b['img']) ? [$b['img']] : []);
+        $maxLen = postLimit($meId);
+        if (len($text)>$maxLen || ($text==='' && count($images)===0)) fail('پوسټ باید متن یا لږ تر لږه یو انځور ولري؛ متن تر ' . $maxLen . ' تورو وي');
+        throttle('post:' . $meId, 30, 600);
+        if (count($images) > 4) fail('په یوه پوسټ کې تر څلورو ډېر انځورونه نه شي ورزیاتېدای');
+        db()->beginTransaction();
+        try {
+            q('INSERT INTO posts (user_id, text, img, created) VALUES (?, ?, NULL, ?)', [$meId, $text, now()]);
+            $pid = (int)db()->lastInsertId();
+            savePostImages($pid, $images);
+            db()->commit();
+        } catch (Throwable $e) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
+        registerPostEntities($text, $meId, $pid);
+        out(postOne($pid));
+    }
+
+    case 'react': {
+        $meId = need(); $b = body();
+        $pid = filter_var(isset($b['pid']) ? $b['pid'] : null, FILTER_VALIDATE_INT);
+        $kind = isset($b['kind']) && is_string($b['kind']) ? $b['kind'] : '';
+        $map = ['like' => 'likes', 'rt' => 'reposts', 'bm' => 'bookmarks'];
+        if (!$pid || !isset($map[$kind])) fail('ناسمه غوښتنه');
+        $tbl = $map[$kind];
+        $p = postOne($pid);
+        if (!$p) fail('پوسټ ونه موندل شو', 404);
+        throttle('react:' . $meId, 120, 60);
+        $removed = q("DELETE FROM $tbl WHERE user_id = ? AND post_id = ?", [$meId, $pid])->rowCount();
+        if (!$removed) {
+            if ($kind === 'rt' || $kind === 'bm') {
+                q("INSERT IGNORE INTO $tbl (user_id, post_id, created) VALUES (?, ?, ?)", [$meId, $pid, now()]);
+            } else {
+                q("INSERT IGNORE INTO $tbl (user_id, post_id) VALUES (?, ?)", [$meId, $pid]);
+            }
+            if ($kind === 'like' && (int) $p['user']['id'] !== $meId) notify((int) $p['user']['id'], 'like', $meId, $pid);
+            if ($kind === 'rt' && (int) $p['user']['id'] !== $meId) notify((int) $p['user']['id'], 'repost', $meId, $pid);
+        } else {
+            if ($kind === 'like') removeNotification((int) $p['user']['id'], 'like', $meId, $pid);
+            if ($kind === 'rt') removeNotification((int) $p['user']['id'], 'repost', $meId, $pid);
+        }
+        out(postOne($pid));
+    }
+
+    case 'editPost': {
+        $meId=need(); requireCurrentTerms($meId); $b=body(); $pid=filter_var($b['pid'] ?? null,FILTER_VALIDATE_INT);
+        $maxLen = postLimit($meId);
+        $text=validText($b['text'] ?? null,1,$maxLen,'پوسټ باید ۱ تر ' . $maxLen . ' توري وي');
+        if (!$pid) fail('پوسټ ونه موندل شو',404);
+        $row=q('SELECT user_id,created FROM posts WHERE id=?',[$pid])->fetch();
+        if (!$row) fail('پوسټ ونه موندل شو',404);
+        if ((int)$row['user_id']!==$meId) fail('یوازې خپل پوسټ سمولای شئ',403);
+        if (now()-(int)$row['created']>900000) fail('د پوسټ د سمون ۱۵ دقیقې وخت پای ته رسېدلی دی',409);
+        throttle('edit-post:'.$meId,30,600);
+        q('UPDATE posts SET text=?,edited=? WHERE id=?',[$text,now(),$pid]);
+        q('DELETE FROM post_hashtags WHERE post_id=?',[$pid]);
+        registerPostEntities($text,$meId,$pid);
+        out(postOne($pid));
+    }
+
+    case 'quotePost': {
+        $meId=need(); requireCurrentTerms($meId); $b=body(); $pid=filter_var($b['pid'] ?? null,FILTER_VALIDATE_INT);
+        $text=isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
+        $maxLen = postLimit($meId);
+        if (len($text)>$maxLen) fail('د اقتباس متن تر ' . $maxLen . ' توري اوږد نه شي');
+        $quoted=$pid ? postOne($pid) : null; if (!$quoted) fail('اصلي پوسټ ونه موندل شو',404);
+        throttle('quote-post:'.$meId,30,600);
+        q('INSERT INTO posts (user_id,text,img,created,quote_post_id) VALUES (?,?,NULL,?,?)',[$meId,$text,now(),$pid]);
+        $newId=(int)db()->lastInsertId(); registerPostEntities($text,$meId,$newId);
+        if ((int)$quoted['user']['id'] !== $meId) notify((int)$quoted['user']['id'], 'quote', $meId, $newId, mb_substr($text, 0, 120, 'UTF-8'));
+        out(postOne($newId));
+    }
+
+    case 'pinPost': {
+        $meId=need(); $b=body(); $pid=filter_var($b['pid'] ?? null,FILTER_VALIDATE_INT); $pin=isset($b['pin']) && ($b['pin']===true || $b['pin']===1 || $b['pin']==='1');
+        if (!$pid) fail('پوسټ ناسم دی');
+        $owner=q('SELECT user_id FROM posts WHERE id=?',[$pid])->fetchColumn();
+        if (!$owner) fail('پوسټ ونه موندل شو',404);
+        if ((int)$owner!==$meId) fail('یوازې خپل پوسټ پین کولای شئ',403);
+        db()->beginTransaction();
+        q('UPDATE posts SET is_pinned=0 WHERE user_id=?',[$meId]);
+        if ($pin) q('UPDATE posts SET is_pinned=1 WHERE id=? AND user_id=?',[$pid,$meId]);
+        db()->commit(); out(['saved'=>true,'pinned'=>$pin]);
+    }
+
+    case 'follow': {
+        $meId = need(); $b = body();
+        $id = filter_var(isset($b['id']) ? $b['id'] : null, FILTER_VALIDATE_INT);
+        if (!$id || $id === $meId) fail('ځان نه شئ تعقیبولی');
+        $target = q('SELECT id, private_account FROM users WHERE id = ?', [$id])->fetch();
+        if (!$target) fail('کارن ونه موندل شو', 404);
+        if (isBlockedPair($meId, $id)) fail('د دې حساب سره د تعقیب اړیکه نه شئ جوړولای', 403);
+        throttle('follow:' . $meId, 60, 60);
+        $following = q('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->rowCount();
+        if ($following) { q('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, $id]); removeNotification($id, 'follow', $meId, null); out(['status' => 'removed']); }
+        if ((int) $target['private_account'] === 1) {
+            $pending = q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, $id])->fetchColumn();
+            if ($pending) {
+                q('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, $id]);
+                out(['status' => 'removed_request']);
+            }
+            q('INSERT IGNORE INTO follow_requests (requester_id, target_id, created) VALUES (?, ?, ?)', [$meId, $id, now()]);
+            out(['status' => 'requested']);
+        }
+        q('INSERT IGNORE INTO follows (follower_id, followee_id) VALUES (?, ?)', [$meId, $id]);
+        notify($id, 'follow', $meId);
+        out(['status' => 'following']);
+    }
+
+    case 'profile': {
+        $meId = me();
+        $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
+        $r = q('SELECT * FROM users WHERE handle = ?', [$h])->fetch();
+        if (!$r) fail('کارن ونه موندل شو', 404);
+        $id = (int) $r['id'];
+        if (isBlockedPair($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
+        $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
+        $requested = (bool) q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, $id])->fetchColumn();
+        $privateLocked = ((int) $r['private_account'] === 1 && !$following && $id !== $meId);
+        $c = function ($sql) use ($id) { return (int) q($sql, [$id])->fetchColumn(); };
+        out([
+            'user' => userJ($r),
+            'counts' => [
+                'followers' => $c('SELECT COUNT(*) FROM follows WHERE followee_id = ?'),
+                'following' => $c('SELECT COUNT(*) FROM follows WHERE follower_id = ?'),
+                'posts' => $c('SELECT COUNT(*) FROM posts WHERE user_id = ?'),
+            ],
+            'isMe' => $id === $meId,
+            'following' => $following,
+            'requested' => $requested,
+            'locked' => $privateLocked,
+            'posts' => $privateLocked ? [] : feedUnionPage($meId, 'profile', null, 50, $id)['items'],
+        ]);
+    }
+
+    case 'profileTab': {
+        $meId = me();
+        $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
+        $tab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'posts';
+        if (!in_array($tab, ['posts', 'replies', 'media', 'likes'], true)) fail('د پروفایل برخه ناسمه ده');
+        $r = q('SELECT * FROM users WHERE handle = ?', [$h])->fetch();
+        if (!$r) fail('کارن ونه موندل شو', 404);
+        $id = (int) $r['id'];
+        if (isBlockedPair($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
+        $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
+        $privateLocked = ((int) $r['private_account'] === 1 && !$following && $id !== $meId);
+        if ($privateLocked) out(['items' => [], 'locked' => true]);
+        if ($tab === 'likes') {
+            if ($id !== $meId) fail('خوښ شوي پوسټونه یوازې د حساب مالک ته ښکاري', 403);
+            out(['items' => posts('p.id IN (SELECT post_id FROM likes WHERE user_id = :lu)', ['lu' => $id], 50)]);
+        }
+        if ($tab === 'media') {
+            out(['items' => posts('(p.user_id = :uid AND (p.img IS NOT NULL OR EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)))', ['uid' => $id], 50)]);
+        }
+        if ($tab === 'replies') {
+            $rows = q('SELECT c.id, c.post_id, c.text, c.created, c.edited, p.text AS post_text, pu.handle AS reply_to_handle, pu.name AS reply_to_name
+                       FROM comments c
+                       JOIN posts p ON p.id = c.post_id
+                       JOIN users pu ON pu.id = p.user_id
+                       WHERE c.user_id = ?
+                         AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id = ? AND b.blocked_id = pu.id) OR (b.blocker_id = pu.id AND b.blocked_id = ?))
+                       ORDER BY c.created DESC, c.id DESC LIMIT 50', [$id, $meId, $meId])->fetchAll();
+            $uObj = userJ($r);
+            $items = [];
+            foreach ($rows as $row) {
+                $items[] = [
+                    'id' => (string)$row['id'], 'post_id' => (string)$row['post_id'],
+                    'text' => $row['text'], 't' => (int)$row['created'], 'edited' => !empty($row['edited']),
+                    'user' => $uObj, 'reply_to' => ['handle' => $row['reply_to_handle'], 'name' => $row['reply_to_name']],
+                    'post_preview' => mb_substr((string)$row['post_text'], 0, 120, 'UTF-8'),
+                ];
+            }
+            out(['items' => $items]);
+        }
+        out(['items' => feedUnionPage($meId, 'profile', null, 50, $id)['items']]);
+    }
+
+    case 'followList': {
+        $meId=need(); $uid=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT); $type=isset($_GET['type'])?(string)$_GET['type']:'';
+        if (!$uid || !in_array($type,['followers','following'],true)) fail('د لېست غوښتنه ناسمه ده');
+        if (isBlockedPair($meId,$uid)) fail('دا لېست نه شي ښکاره کېدای',404);
+        $privacy=q('SELECT private_account FROM users WHERE id=?',[$uid])->fetchColumn();
+        $isFollow=(bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$meId,$uid])->fetchColumn();
+        if ((int)$privacy===1 && (int)$uid!==$meId && !$isFollow) fail('دا شخصي لېست یوازې تعقیبوونکو ته ښکاري',403);
+        $sql=$type==='followers'?'SELECT u.* FROM follows f JOIN users u ON u.id=f.follower_id WHERE f.followee_id=?':'SELECT u.* FROM follows f JOIN users u ON u.id=f.followee_id WHERE f.follower_id=?';
+        $rows=q($sql.' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY u.id DESC LIMIT 100',[$uid,$meId,$meId])->fetchAll();
+        out(array_map('userJ',$rows));
+    }
+
+    case 'suggest': {
+        $meId = need();
+        $rows = q('SELECT u.*,
+                       EXISTS(SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS f,
+                       (SELECT COUNT(*) FROM follows mine JOIN follows theirs ON theirs.follower_id=mine.followee_id
+                        WHERE mine.follower_id=:me_mutual AND theirs.followee_id=u.id) AS mutual_count
+                   FROM users u WHERE u.id <> :me AND (u.hide_search = 0 OR u.id = :me2)
+                     AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=:me3 AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=:me4))
+                     AND NOT EXISTS(SELECT 1 FROM follows self_follow WHERE self_follow.follower_id=:me5 AND self_follow.followee_id=u.id)
+                   ORDER BY mutual_count DESC, u.id DESC LIMIT 8', ['me' => $meId, 'me2' => $meId, 'me3' => $meId, 'me4' => $meId, 'me5' => $meId, 'me_mutual'=>$meId])->fetchAll();
+        $res = [];
+        foreach ($rows as $r) {
+            $isFollow = (bool) $r['f'];
+            $isRequested = (bool) q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, (int) $r['id']])->fetchColumn();
+            $res[] = ['user' => userJ($r), 'following' => $isFollow, 'requested' => $isRequested];
+        }
+        out($res);
+    }
+
+    case 'search': {
+        $meId = me();
+        $qs = s(isset($_GET['q']) ? $_GET['q'] : '');
+        if ($qs === '' || len($qs) > 60) out(['users' => [], 'posts' => []]);
+        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $qs) . '%';
+        $users = [];
+        foreach (q('SELECT * FROM users u WHERE (hide_search = 0 OR id = ?) AND (name LIKE ? OR handle LIKE ?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY id LIMIT 10', [$meId, $like, $like, $meId, $meId])->fetchAll() as $r) $users[] = userJ($r);
+        $postRows=posts('p.text LIKE :lk AND (u.hide_search = 0 OR u.id = :searcher)', ['lk' => $like, 'searcher' => $meId], 30);
+        $tags=q('SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ? GROUP BY tag ORDER BY uses DESC LIMIT 20',[$qs.'%'])->fetchAll();
+        out(['users'=>$users,'posts'=>$postRows,'hashtags'=>array_map(function($r){return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']];},$tags)]);
+    }
+
+    case 'searchPage': {
+        $meId=me(); $term=s($_GET['q'] ?? ''); $type=s($_GET['type'] ?? 'posts');
+        $cursorRaw=isset($_GET['cursor'])?s($_GET['cursor']):'';
+        $cursor=$type==='hashtags'?$cursorRaw:($cursorRaw!==''?filter_var($cursorRaw,FILTER_VALIDATE_INT):null);
+        if ($term==='' || len($term)>60 || !in_array($type,['people','posts','hashtags'],true) || $cursor===false || ($type==='hashtags' && len($cursor)>80)) fail('د لټون معلومات ناسم دي');
+        if ($type==='people') {
+            $like = '%' . addcslashes($term, '\\%_') . '%';
+            $sql='SELECT * FROM users u WHERE (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ?) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';
+            $args=[$meId,$like,$like,$meId,$meId]; if($cursor){$sql.=' AND u.id<?';$args[]=$cursor;} $rows=q($sql.' ORDER BY u.id DESC LIMIT 21',$args)->fetchAll();
+            $more=count($rows)>20;if($more)array_pop($rows);$items=array_map('userJ',$rows);$next=$rows?(int)end($rows)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
+        }
+        if ($type==='hashtags') {
+            $tag=ltrim($term,'#');$like=$tag.'%';$sql='SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ?';$args=[$like];if($cursor!==''){$sql.=' AND tag>?';$args[]=$cursor;}$rows=q($sql.' GROUP BY tag ORDER BY tag ASC LIMIT 21',$args)->fetchAll();$more=count($rows)>20;if($more)array_pop($rows);$items=array_map(function($r){return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']];},$rows);$next=$rows?(string)end($rows)['tag']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
+        }
+        $like = '%' . addcslashes($term, '\\%_') . '%';$where='p.text LIKE :lk AND (u.hide_search=0 OR u.id=:searcher)';$args=['lk'=>$like,'searcher'=>$meId];if($cursor){$where.=' AND p.id<:cursor';$args['cursor']=$cursor;}$items=posts($where,$args,21);$more=count($items)>20;if($more)array_pop($items);$next=$items?(int)end($items)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
+    }
+
+    case 'stories': {
+        $meId=me();if(!$meId)out([]);$uid=isset($_GET['uid'])?filter_var($_GET['uid'],FILTER_VALIDATE_INT):null;$cut=now()-86400000;
+        // Clean a bounded batch of expired stories whenever a signed-in user opens stories.
+        $expired=q('SELECT id,image_path FROM stories WHERE created<? ORDER BY created ASC LIMIT 50',[$cut])->fetchAll();
+        foreach($expired as $oldStory){q('DELETE FROM stories WHERE id=?',[(int)$oldStory['id']]);deleteStoredImage($oldStory['image_path']);}
+        if($uid){if(isBlockedPair($meId,$uid))fail('دا کیسه نه شي کتل کېدای',404);$ok=(int)$uid===$meId||(bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$meId,$uid])->fetchColumn();if(!$ok)fail('د دې کیسو د لیدلو اجازه نه لرئ',403);$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE s.user_id=? AND s.created>=? ORDER BY s.id ASC',[$uid,$cut])->fetchAll();}
+        else{$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE s.created>=? AND (s.user_id=? OR s.user_id IN (SELECT followee_id FROM follows WHERE follower_id=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY s.created DESC LIMIT 100',[$cut,$meId,$meId,$meId,$meId])->fetchAll();}
+        $result=[];foreach($rows as $r){$result[]=['id'=>(string)$r['id'],'image'=>$r['image_path'],'created'=>(int)$r['created'],'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}out($result);
+    }
+
+    case 'createStory': {
+        $meId=need();requireCurrentTerms($meId);$b=body();throttle('story-create:'.$meId,10,86400);if(empty($b['image']))fail('د کیسې انځور اړین دی');$img=saveImg($b['image'],1200);q('INSERT INTO stories (user_id,image_path,created) VALUES (?,?,?)',[$meId,$img,now()]);out(['created'=>true]);
+    }
+
+    case 'deleteStory': {
+        $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('کیسه ونه موندل شوه',404);$row=q('SELECT image_path FROM stories WHERE id=? AND user_id=?',[$id,$meId])->fetch();if(!$row)fail('یوازې خپله کیسه حذفولی شئ',403);q('DELETE FROM stories WHERE id=? AND user_id=?',[$id,$meId]);deleteStoredImage($row['image_path']);out(['deleted'=>true]);
+    }
+
+    case 'bookmarks': {
+        $meId = need();
+        $bmIds = q('SELECT post_id FROM bookmarks WHERE user_id = ? ORDER BY created DESC, post_id DESC LIMIT 50', [$meId])->fetchAll(PDO::FETCH_COLUMN);
+        if (!$bmIds) out([]);
+        $namedMarks = []; $namedArgs = [];
+        foreach ($bmIds as $idx => $bidVal) { $k = 'bm_' . $idx; $namedMarks[] = ':' . $k; $namedArgs[$k] = (int)$bidVal; }
+        $rows = posts('p.id IN (' . implode(',', $namedMarks) . ')', $namedArgs, count($bmIds));
+        $byId = [];
+        foreach ($rows as $r) $byId[(int)$r['id']] = $r;
+        $ordered = [];
+        foreach ($bmIds as $bid) if (isset($byId[(int)$bid])) $ordered[] = $byId[(int)$bid];
+        out($ordered);
+    }
+
+    case 'notifs':
+    case 'notifsPage': {
+        $meId = need();
+        $isPage = ($route === 'notifsPage');
+        $tab = isset($_GET['tab']) && $_GET['tab'] === 'mentions' ? 'mentions' : 'all';
+        $rawCur = isset($_GET['cursor']) ? trim((string)$_GET['cursor']) : ''; $cursor = $rawCur !== '' ? filter_var($rawCur, FILTER_VALIDATE_INT) : null;
+        if ($cursor === false) fail('د پاڼې نښه ناسمه ده');
+        $limit = $isPage ? 20 : 50;
+        $sql = 'SELECT n.id, n.type, n.created, n.detail, n.post_id, n.is_read,
+                       p.text AS post_text, p.img AS post_img,
+                       u.id AS uid, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
+                FROM notifications n
+                LEFT JOIN users u ON u.id = n.from_id
+                LEFT JOIN posts p ON p.id = n.post_id
+                WHERE n.to_id = ?
+                  AND n.type <> \'message\'
+                  AND (n.post_id IS NULL OR p.id IS NOT NULL)
+                  AND (n.from_id IS NULL OR (
+                    NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = n.from_id) OR (ub.blocker_id = n.from_id AND ub.blocked_id = ?))
+                    AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = ? AND um.muted_id = n.from_id)
+                  ))';
+        $args = [$meId, $meId, $meId, $meId];
+        if ($tab === 'mentions') $sql .= " AND n.type IN ('mention','reply','quote')";
+        if ($cursor) { $sql .= ' AND n.id < ?'; $args[] = $cursor; }
+        $rows = q($sql . ' ORDER BY n.id DESC LIMIT ' . ($limit + 1), $args)->fetchAll();
+        $more = count($rows) > $limit;
+        if ($more) array_pop($rows);
+        $rawNext = $rows ? (int)end($rows)['id'] : null;
+
+        // Group likes/reposts on the same post_id within this page
+        $items = [];
+        $groupIndex = [];
+        foreach ($rows as $r) {
+            $actor = $r['uid'] ? userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']]) : null;
+            $postPreview = $r['post_id'] ? ['id'=>(string)$r['post_id'],'text'=>mb_substr((string)$r['post_text'],0,120,'UTF-8'),'img'=>$r['post_img']] : null;
+            $groupable = ($r['type'] === 'follow' || $r['type'] === 'follow_accepted')
+                || (in_array($r['type'], ['like', 'repost'], true) && $r['post_id']);
+            if ($groupable && $actor) {
+                $gk = in_array($r['type'], ['follow', 'follow_accepted'], true)
+                    ? $r['type']
+                    : $r['type'] . ':' . $r['post_id'];
+                if (isset($groupIndex[$gk])) {
+                    $idx = $groupIndex[$gk];
+                    $items[$idx]['ids'][] = (string)$r['id'];
+                    $items[$idx]['actor_count']++;
+                    if (count($items[$idx]['actors']) < 3) $items[$idx]['actors'][] = $actor;
+                    if (!(bool)$r['is_read']) $items[$idx]['read'] = false;
+                    continue;
+                }
+                $groupIndex[$gk] = count($items);
+            }
+            $items[] = [
+                'id' => (string)$r['id'],
+                'ids' => [(string)$r['id']],
+                'type' => $r['type'],
+                'detail' => (string)$r['detail'],
+                'post_id' => $r['post_id'] ? (string)$r['post_id'] : null,
+                'post' => $postPreview,
+                'user' => $actor,
+                'actors' => $actor ? [$actor] : [],
+                'actor_count' => $actor ? 1 : 0,
+                't' => (int)$r['created'],
+                'read' => (bool)$r['is_read'],
+            ];
+        }
+        if ($isPage) out(['items' => $items, 'next_cursor' => $rawNext, 'has_more' => $more]);
+        out($items);
+    }
+
+    case 'markNotifsRead': {
+        $meId=need();$b=body();
+        if (isset($b['ids'])) {
+            if (!is_array($b['ids']) || count($b['ids'])>100) fail('په یوه غوښتنه کې تر ۱۰۰ ډېرې خبرتیاوې نه شي نښه کېدای');
+            $ids=[];
+            foreach ($b['ids'] as $raw) { $v=filter_var($raw,FILTER_VALIDATE_INT); if (!$v || $v===false) fail('د خبرتیا نښه ناسمه ده'); $ids[]=(int)$v; }
+            $ids=array_values(array_unique($ids));
+            if ($ids) { $marks=implode(',',array_fill(0,count($ids),'?')); q("UPDATE notifications SET is_read=1 WHERE to_id=? AND id IN ($marks)",array_merge([$meId],$ids)); }
+        } elseif (isset($b['id'])) {
+            $id=filter_var($b['id'],FILTER_VALIDATE_INT); if (!$id) fail('د خبرتیا نښه ناسمه ده');
+            q('UPDATE notifications SET is_read=1 WHERE to_id=? AND id=?',[$meId,$id]);
+        } else q('UPDATE notifications SET is_read=1 WHERE to_id=? AND is_read=0',[$meId]);
+        out(['saved'=>true]);
+    }
+
+    case 'unreadCounts': {
+        $meId=need();
+        $prefs=q('SELECT notif_likes,notif_reposts,notif_replies,notif_follows,notif_mentions FROM users WHERE id=?',[$meId])->fetch()?:[];
+        $dis=[];
+        if(isset($prefs['notif_likes'])&&!(int)$prefs['notif_likes'])$dis[]="'like'";
+        if(isset($prefs['notif_reposts'])&&!(int)$prefs['notif_reposts']){$dis[]="'repost'";$dis[]="'quote'";}
+        if(isset($prefs['notif_replies'])&&!(int)$prefs['notif_replies'])$dis[]="'reply'";
+        if(isset($prefs['notif_follows'])&&!(int)$prefs['notif_follows']){$dis[]="'follow'";$dis[]="'follow_accepted'";}
+        if(isset($prefs['notif_mentions'])&&!(int)$prefs['notif_mentions'])$dis[]="'mention'";
+        $typeFilter="n.type NOT IN ('welcome','message')".($dis?(" AND n.type NOT IN (".implode(',',$dis).")"):'');
+        $notifs=(int)q("SELECT COUNT(*) FROM notifications n LEFT JOIN posts p ON p.id=n.post_id WHERE n.to_id=? AND n.is_read=0 AND $typeFilter AND (n.post_id IS NULL OR p.id IS NOT NULL) AND (n.from_id IS NULL OR (NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=n.from_id) OR (ub.blocker_id=n.from_id AND ub.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=n.from_id)))",[$meId,$meId,$meId,$meId])->fetchColumn();
+        $messages=(int)q('SELECT COUNT(*) FROM messages m WHERE m.to_id=? AND m.read_at IS NULL AND m.is_deleted=0 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id))',[$meId])->fetchColumn();
+        out(['notifications'=>$notifs,'messages'=>$messages]);
+    }
+
+    case 'notificationPoll': {
+        $meId = need();
+        $afterNotification = filter_var($_GET['after_notification_id'] ?? 0, FILTER_VALIDATE_INT);
+        $afterMessage = filter_var($_GET['after_message_id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($afterNotification === false || $afterMessage === false || $afterNotification < 0 || $afterMessage < 0) fail('د خبرتیا د پاڼې نښه ناسمه ده');
+        $prefs = q('SELECT notif_likes,notif_reposts,notif_replies,notif_follows,notif_mentions,notif_messages FROM users WHERE id=?', [$meId])->fetch() ?: [];
+        $disabled = [];
+        if (isset($prefs['notif_likes']) && !(int)$prefs['notif_likes']) $disabled[] = "'like'";
+        if (isset($prefs['notif_reposts']) && !(int)$prefs['notif_reposts']) { $disabled[] = "'repost'"; $disabled[] = "'quote'"; }
+        if (isset($prefs['notif_replies']) && !(int)$prefs['notif_replies']) $disabled[] = "'reply'";
+        if (isset($prefs['notif_follows']) && !(int)$prefs['notif_follows']) { $disabled[] = "'follow'"; $disabled[] = "'follow_accepted'"; }
+        if (isset($prefs['notif_mentions']) && !(int)$prefs['notif_mentions']) $disabled[] = "'mention'";
+        $filter = $disabled ? " AND n.type NOT IN (" . implode(',', $disabled) . ")" : '';
+        $notificationRows = q("SELECT n.id,n.type,n.created,n.detail,n.post_id,u.id AS uid,u.handle,u.name,u.avatar FROM notifications n LEFT JOIN users u ON u.id=n.from_id WHERE n.to_id=? AND n.is_read=0 AND n.type NOT IN ('message','welcome') AND n.id>? $filter AND (n.from_id IS NULL OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=n.from_id) OR (b.blocker_id=n.from_id AND b.blocked_id=?))) ORDER BY n.id ASC LIMIT 30", [$meId, (int)$afterNotification, $meId, $meId])->fetchAll();
+        $messageRows = q('SELECT m.id,m.text,m.created,u.id AS uid,u.handle,u.name,u.avatar FROM messages m JOIN users u ON u.id=m.from_id JOIN users recipient ON recipient.id=m.to_id WHERE m.to_id=? AND m.id>? AND m.read_at IS NULL AND m.is_deleted=0 AND recipient.notif_messages=1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id)) ORDER BY m.id ASC LIMIT 30', [$meId, (int)$afterMessage])->fetchAll();
+        $n=[]; foreach($notificationRows as $r) $n[]=['id'=>(string)$r['id'],'type'=>$r['type'],'detail'=>(string)($r['detail'] ?? ''),'post_id'=>$r['post_id']?(string)$r['post_id']:null,'t'=>(int)$r['created'],'user'=>['id'=>(string)$r['uid'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar']]];
+        $m=[]; foreach($messageRows as $r) $m[]=['id'=>(string)$r['id'],'text'=>$r['text'],'t'=>(int)$r['created'],'user'=>['id'=>(string)$r['uid'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar']]];
+        out(['notifications'=>$n,'messages'=>$m,'last_notification_id'=>$n ? (int)end($n)['id'] : (int)$afterNotification,'last_message_id'=>$m ? (int)end($m)['id'] : (int)$afterMessage]);
+    }
+
+    case 'chats': {
+        $meId = need();
+        $rows = q('SELECT m.text, m.created, IF(m.from_id = :me, m.to_id, m.from_id) AS other
+                   FROM messages m
+                   WHERE m.id IN (SELECT MAX(id) FROM messages WHERE from_id = :me OR to_id = :me GROUP BY IF(from_id = :me, to_id, from_id))
+                   ORDER BY m.created DESC', ['me' => $meId])->fetchAll();
+        $res = [];
+        foreach ($rows as $r) {
+            $u = getUser($r['other']);
+            if ($u && !isBlockedPair($meId, (int)$r['other'])) { $unread=(int)q('SELECT COUNT(*) FROM messages WHERE from_id=? AND to_id=? AND read_at IS NULL AND is_deleted=0',[(int)$r['other'],$meId])->fetchColumn(); $res[]=['user'=>$u,'last'=>$r['text'],'t'=>(int)$r['created'],'unread'=>$unread]; }
+        }
+        out($res);
+    }
+
+    case 'thread': {
+        $meId = need();
+        $o = filter_var(isset($_GET['uid']) ? $_GET['uid'] : null, FILTER_VALIDATE_INT);
+        $u = $o ? getUser($o) : null;
+        if (!$u || isBlockedPair($meId, $o)) fail('دا خبرې نه شي پرانیستل کېدای', 404);
+        q('UPDATE messages SET read_at=? WHERE from_id=? AND to_id=? AND read_at IS NULL', [now(),$o,$meId]);
+        $rows = q('SELECT id, from_id, text, read_at, is_deleted FROM messages
+                   WHERE (from_id = :me AND to_id = :o) OR (from_id = :o AND to_id = :me)
+                   ORDER BY id DESC LIMIT 200', ['me' => $meId, 'o' => $o])->fetchAll();
+        $msgs = [];
+        foreach (array_reverse($rows) as $r) $msgs[] = ['id'=>(string)$r['id'], 'mine'=>((int)$r['from_id'])===$meId, 'text'=>(int)$r['is_deleted']?'دا پیغام حذف شوی دی':$r['text'], 'seen'=>((int)$r['from_id']===$meId && !empty($r['read_at']))];
+        out(['user'=>$u,'msgs'=>$msgs]);
+    }
+
+    case 'send': {
+        $meId = need(); $b = body();
+        requireCurrentTerms($meId);
+        $o = filter_var(isset($b['uid']) ? $b['uid'] : null, FILTER_VALIDATE_INT);
+        $text = validText(isset($b['text']) ? $b['text'] : null, 1, 1000, 'پیغام ناسم دی');
+        if (!$o || $o === $meId || !getUser($o)) fail('ترلاسه کوونکی ناسم دی');
+        if (isBlockedPair($meId, $o)) fail('پیغام نه شي لېږل کېدای', 403);
+        $privacy = q('SELECT message_privacy FROM users WHERE id = ?', [$o])->fetchColumn();
+        if ($privacy === 'nobody' || ($privacy === 'followers' && !q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $o])->fetchColumn())) {
+            fail('دا کارن اوس ستاسې پیغامونه نه مني', 403);
+        }
+        throttle('send:' . $meId, 60, 60);
+        // Private messages are intentionally not inserted into the Notifications table.
+        // Chats/unreadCounts and the Android notificationPoll endpoint handle DMs separately.
+        q('INSERT INTO messages (from_id, to_id, text, created) VALUES (?, ?, ?, ?)', [$meId, $o, $text, now()]);
+        $messageId = (int)db()->lastInsertId();
+        $pushEnabled = (int)q('SELECT notif_messages FROM users WHERE id=?', [$o])->fetchColumn();
+        if ($pushEnabled === 1) {
+            fcmSendToUser($o, 'message', $meId, $text, null, $messageId);
+        }
+        out(1);
+    }
+
+    case 'commentsPage': {
+        $meId=me();$pid=filter_var($_GET['pid']??null,FILTER_VALIDATE_INT);$rawCur=isset($_GET['cursor'])?trim((string)$_GET['cursor']):'';$cursor=$rawCur!==''?filter_var($rawCur,FILTER_VALIDATE_INT):null;$p=$pid?postOne($pid):null;if(!$p)fail('پوسټ ونه موندل شو',404);if($cursor===false)fail('د پاڼې نښه ناسمه ده');
+        $sql='SELECT c.id,c.parent_id,c.text,c.created,c.edited,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';$args=[$pid,$meId,$meId];if($cursor){$sql.=' AND c.id<?';$args[]=$cursor;}$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();$more=count($rows)>20;if($more)array_pop($rows);$items=[];foreach($rows as $r){$items[]=['id'=>(string)$r['id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'text'=>$r['text'],'t'=>(int)$r['created'],'edited'=>!empty($r['edited']),'mine'=>(int)$r['uid']===$meId,'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
+    }
+
+    case 'deleteComment': {
+        $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('تبصره ونه موندل شوه',404);$owner=q('SELECT user_id FROM comments WHERE id=?',[$id])->fetchColumn();if(!$owner)fail('تبصره ونه موندل شوه',404);if((int)$owner!==$meId)fail('یوازې خپله تبصره ړنګولی شئ',403);q('DELETE FROM comments WHERE id=?',[$id]);out(['deleted'=>true]);
+    }
+
+    case 'deleteMessage': {
+        $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('پیغام ونه موندل شو',404);$r=q('SELECT from_id FROM messages WHERE id=?',[$id])->fetch();if(!$r)fail('پیغام ونه موندل شو',404);if((int)$r['from_id']!==$meId)fail('یوازې خپل لېږل شوی پیغام حذفولی شئ',403);q("UPDATE messages SET is_deleted=1,text='' WHERE id=? AND from_id=?",[$id,$meId]);out(['deleted'=>true]);
+    }
+
+    case 'getPost': {
+        $meId = me();
+        $pid = filter_var(isset($_GET['pid']) ? $_GET['pid'] : 0, FILTER_VALIDATE_INT);
+        $p = $pid ? postOne($pid) : null;
+        if (!$p) fail('پوسټ ونه موندل شو', 404);
+        q('UPDATE posts SET views = views + 1 WHERE id = ?', [$pid]);
+        $p['views'] = (int)$p['views'] + 1;
+        $replies = [];
+        foreach (q('SELECT c.id AS comment_id,c.parent_id,c.text,c.created,c.edited,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
+                    FROM comments c JOIN users u ON u.id = c.user_id
+                    WHERE c.post_id = ? AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21', [(int) $p['id'], $meId, $meId])->fetchAll() as $r) {
+            $replies[] = ['id'=>(string)$r['comment_id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'edited'=>!empty($r['edited']),'mine'=>(int)$r['id']===$meId,'user'=>userJ($r),'text'=>$r['text'],'t'=>(int)$r['created']];
+        }
+        $hasMore=count($replies)>20;if($hasMore)array_pop($replies);$next=$replies?(int)end($replies)['id']:null;
+        out(['post'=>$p,'replies'=>$replies,'comments_next_cursor'=>$next,'comments_has_more'=>$hasMore]);
+    }
+
+    case 'comment': {
+        $meId = need(); $b = body();
+        requireCurrentTerms($meId);
+        $pid = filter_var(isset($b['pid']) ? $b['pid'] : null, FILTER_VALIDATE_INT);
+        $maxLen = postLimit($meId);
+        $text = validText(isset($b['text']) ? $b['text'] : null, 1, $maxLen, 'تبصره باید ۱ تر ' . $maxLen . ' توري وي');
+        $p = $pid ? postOne($pid) : null;
+        if (!$p) fail('پوسټ ونه موندل شو', 404);
+        $parent=isset($b['parent_id'])?filter_var($b['parent_id'],FILTER_VALIDATE_INT):null;
+        if ($parent===false) fail('د ځواب نښه ناسمه ده');
+        $parentOwner=null;
+        if ($parent) {
+            $parentOwner=q('SELECT user_id FROM comments WHERE id=? AND post_id=?',[$parent,$pid])->fetchColumn();
+            if (!$parentOwner) fail('د ځواب اصلي تبصره ونه موندل شوه',404);
+            if (isBlockedPair($meId,(int)$parentOwner)) fail('د دې کارن تبصرې ته ځواب نه شئ ورکولای',403);
+        }
+        throttle('comment:' . $meId, 30, 600);
+        q('INSERT INTO comments (post_id,parent_id,user_id,text,created) VALUES (?,?,?,?,?)', [$pid,$parent,$meId,$text,now()]);
+        $cid=(int)db()->lastInsertId();
+        $replyTargets=[(int)$p['user']['id']];
+        if ($parentOwner) $replyTargets[]=(int)$parentOwner;
+        foreach(array_unique($replyTargets) as $replyTarget) if ($replyTarget!==$meId) notify($replyTarget,'reply',$meId,$pid,'نوې تبصره یا ځواب');
+        if (preg_match_all('/(?<![a-zA-Z0-9_])@([a-zA-Z0-9_]{3,20})/',$text,$mentions)) foreach(array_unique(array_map('strtolower',$mentions[1])) as $handle){$target=q('SELECT id FROM users WHERE handle=?',[$handle])->fetchColumn();if($target&&(int)$target!==$meId&&!isBlockedPair($meId,(int)$target))notify((int)$target,'mention',$meId,$pid,'تاسې په یوه تبصره کې یاد شوي یاست.');}
+        out(['id'=>(string)$cid]);
+    }
+
+    case 'del': {
+        $meId = need(); $b = body();
+        $pid = filter_var(isset($b['pid']) ? $b['pid'] : null, FILTER_VALIDATE_INT);
+        $r = $pid ? q('SELECT user_id,img,video_path FROM posts WHERE id = ?', [$pid])->fetch() : null;
+        if (!$r) fail('پوسټ ونه موندل شو', 404);
+        if ((int) $r['user_id'] !== $meId) fail('یوازې خپل پوسټ ړنګولی شئ', 403);
+        $paths=array_column(q('SELECT image_path FROM post_images WHERE post_id=?',[$pid])->fetchAll(),'image_path');
+        if (!empty($r['img'])) $paths[]=$r['img'];
+        $videoPath = $r['video_path'] ?? null;
+        q('DELETE FROM notifications WHERE post_id = ?', [$pid]);
+        q('DELETE FROM posts WHERE id = ?', [$pid]);
+        foreach(array_unique($paths) as $path) deleteStoredImage($path);
+        if ($videoPath) deleteStoredVideo($videoPath);
+        out(1);
+    }
+
+    /* Existing profile-edit route, extended additively with profile fields/images. */
+    case 'update': {
+        $meId = need(); $b = body();
+        requireCurrentTerms($meId);
+        throttle('profile-update:' . $meId, 12, 600);
+        $n = validText(isset($b['n']) ? $b['n'] : null, 2, 40, 'نوم باید ۲ تر ۴۰ توري وي');
+        if (array_key_exists('bio', $b) && !is_string($b['bio'])) fail('پېژندنه ناسم معلومات لري');
+        if (array_key_exists('website', $b) && !is_string($b['website'])) fail('د وېبپاڼې پته سمه نه ده');
+        if (array_key_exists('location', $b) && !is_string($b['location'])) fail('ځای ناسم دی');
+        $bio = isset($b['bio']) ? trim($b['bio']) : '';
+        $website = isset($b['website']) ? trim($b['website']) : null;
+        $location = isset($b['location']) ? trim($b['location']) : null;
+        $dob = array_key_exists('dob', $b) ? validBirthDate($b['dob']) : null;
+        if (len($bio) > 160) fail('پېژندنه تر ۱۶۰ توریو اوږده نه شي');
+        if (len($website) > 200 || ($website !== null && $website !== '' && (!filter_var($website, FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($website, PHP_URL_SCHEME)), ['http', 'https'], true)))) fail('د وېبپاڼې پته سمه نه ده');
+        if (len($location) > 80) fail('ځای تر ۸۰ توریو اوږد نه شي');
+        $old = q('SELECT avatar, cover, website, location FROM users WHERE id = ?', [$meId])->fetch();
+        if ($website === null) $website = $old['website'];
+        if ($location === null) $location = $old['location'];
+        $newAvatar = null; $newCover = null;
+        try {
+            if (isset($b['avatar']) && $b['avatar'] !== '') $newAvatar = saveImg($b['avatar'], 640);
+            if (isset($b['cover']) && $b['cover'] !== '') $newCover = saveImg($b['cover'], 1400);
+            $removeAvatar = array_key_exists('remove_avatar', $b) ? boolField($b, 'remove_avatar') : 0;
+            $removeCover = array_key_exists('remove_cover', $b) ? boolField($b, 'remove_cover') : 0;
+            $avatar = $newAvatar ? $newAvatar : ($removeAvatar ? null : $old['avatar']);
+            $cover = $newCover ? $newCover : ($removeCover ? null : $old['cover']);
+            if ($dob !== null) q('UPDATE users SET name=?, bio=?, website=?, location=?, avatar=?, cover=?, dob=? WHERE id=?', [$n,$bio,$website,$location,$avatar,$cover,$dob,$meId]);
+            else q('UPDATE users SET name=?, bio=?, website=?, location=?, avatar=?, cover=? WHERE id=?', [$n,$bio,$website,$location,$avatar,$cover,$meId]);
+            if ($newAvatar || $removeAvatar) deleteStoredImage($old['avatar']);
+            if ($newCover || $removeCover) deleteStoredImage($old['cover']);
+        } catch (Throwable $e) {
+            if ($newAvatar) deleteStoredImage($newAvatar);
+            if ($newCover) deleteStoredImage($newCover);
+            throw $e;
+        }
+        out(getUser($meId));
+    }
+
+    case 'settings': {
+        $meId = need();
+        $r = q('SELECT email, dob, email_verified, private_account, message_privacy, hide_search, notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar
+                FROM users WHERE id = ?', [$meId])->fetch();
+        out([
+            'email' => $r['email'] ?: '', 'date_of_birth' => $r['dob'] ?: null,
+            'email_set' => !empty($r['email']), 'email_verified' => (int)($r['email_verified'] ?? 0),
+            'private_account' => (int) $r['private_account'],
+            'message_privacy' => $r['message_privacy'],
+            'hide_search' => (int) $r['hide_search'],
+            'notifications' => [
+                'likes' => (int) $r['notif_likes'], 'replies' => (int) $r['notif_replies'],
+                'follows' => (int) $r['notif_follows'], 'mentions' => (int) $r['notif_mentions'], 'reposts' => (int) ($r['notif_reposts'] ?? 1),
+                'messages' => (int) $r['notif_messages'],
+            ],
+            'theme' => $r['theme'], 'language' => $r['language'],
+            'calendar' => isset($r['calendar']) && in_array($r['calendar'], ['shamsi','gregorian','qamari'], true) ? $r['calendar'] : 'gregorian',
+        ]);
+    }
+
+    case 'saveSettings': {
+        $meId = need(); $b = body();
+        throttle('settings:' . $meId, 30, 600);
+        $private = boolField($b, 'private_account');
+        $hide = boolField($b, 'hide_search');
+        $messagePrivacy = isset($b['message_privacy']) && is_string($b['message_privacy']) ? $b['message_privacy'] : '';
+        $theme = isset($b['theme']) && is_string($b['theme']) ? $b['theme'] : '';
+        $language = isset($b['language']) && is_string($b['language']) ? $b['language'] : '';
+        $calendar = isset($b['calendar']) && is_string($b['calendar']) ? $b['calendar'] : 'gregorian';
+        if (!in_array($messagePrivacy, ['everyone', 'followers', 'nobody'], true)) fail('د پیغامونو د محرمیت انتخاب ناسم دی');
+        if (!in_array($theme, ['auto', 'light', 'dark'], true)) fail('د بڼې انتخاب ناسم دی');
+        if (!in_array($language, ['ps', 'fa', 'en'], true)) fail('د ژبې انتخاب ناسم دی');
+        if (!in_array($calendar, ['shamsi', 'gregorian', 'qamari'], true)) fail('د کلیزې انتخاب ناسم دی');
+        $flags = [];
+        $notifArr = isset($b['notifications']) && is_array($b['notifications']) ? $b['notifications'] : [];
+        foreach (['likes','replies','follows','mentions','messages'] as $k) $flags[$k] = boolField($notifArr, $k);
+        $flags['reposts'] = array_key_exists('reposts', $notifArr) ? boolField($notifArr, 'reposts') : 1;
+        q('UPDATE users SET private_account = ?, message_privacy = ?, hide_search = ?, notif_likes = ?, notif_replies = ?, notif_follows = ?, notif_mentions = ?, notif_reposts = ?, notif_messages = ?, theme = ?, language = ?, calendar = ? WHERE id = ?',
+          [$private, $messagePrivacy, $hide, $flags['likes'], $flags['replies'], $flags['follows'], $flags['mentions'], $flags['reposts'], $flags['messages'], $theme, $language, $calendar, $meId]);
+        out(['saved' => true]);
+    }
+
+    case 'updateAccount': {
+        $meId = need(); $b = body();
+        throttle('account-update:' . $meId, 6, 600);
+        $name = validText(isset($b['name']) ? $b['name'] : null, 2, 40, 'نوم باید ۲ تر ۴۰ توري وي');
+        $handle = strtolower(s(isset($b['handle']) ? $b['handle'] : ''));
+        if (array_key_exists('email', $b) && !is_string($b['email'])) fail('برېښنالیک سم نه دی');
+        $emailInput = array_key_exists('email', $b);
+        $email = $emailInput ? trim($b['email']) : '';
+        $clearEmail = array_key_exists('clear_email', $b) ? boolField($b, 'clear_email') : 0;
+        if (!preg_match('/^[a-z0-9_]{3,20}$/', $handle)) fail('کارن نوم: ۳ تر ۲۰ انګلیسي توري، شمېرې یا _');
+        if ($email !== '' && (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL))) fail('برېښنالیک سم نه دی');
+        $current = q('SELECT handle, handle_changed, email FROM users WHERE id = ?', [$meId])->fetch();
+        if ($handle !== $current['handle']) {
+            if ((int) $current['handle_changed'] > 0 && now() - (int) $current['handle_changed'] < 30 * 86400000) {
+                $remaining = (int) ceil((30 * 86400000 - (now() - (int) $current['handle_changed'])) / 86400000);
+                fail('کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ؛ پاتې ورځې: ' . $remaining);
+            }
+            if (q('SELECT 1 FROM users WHERE handle = ? AND id <> ? LIMIT 1', [$handle, $meId])->fetchColumn()) fail('دا کارن نوم دمخه نیول شوی');
+        }
+        if ($email !== '' && (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL))) fail('برېښنالیک سم نه دی');
+        if ($email !== '' && q('SELECT 1 FROM users WHERE email = ? AND id <> ? LIMIT 1', [$email, $meId])->fetchColumn()) fail('دا برېښنالیک له بل حساب سره تړلی دی');
+        if ($clearEmail) $email = null;
+        elseif ($email === '') $email = $current['email'];
+        if (!$emailInput && !$clearEmail) $email = $current['email'];
+        try {
+            $emailChanged = ($email !== $current['email']);
+            if ($handle !== $current['handle']) q('UPDATE users SET name = ?, handle = ?, email = ?, email_verified = IF(?, 0, email_verified), handle_changed = ? WHERE id = ?', [$name, $handle, $email, $emailChanged ? 1 : 0, now(), $meId]);
+            else q('UPDATE users SET name = ?, email = ?, email_verified = IF(?, 0, email_verified) WHERE id = ?', [$name, $email, $emailChanged ? 1 : 0, $meId]);
+        } catch (PDOException $e) {
+            if ($e->getCode() === '23000') fail('کارن نوم یا برېښنالیک مخکې کارول شوی دی');
+            throw $e;
+        }
+        out(['saved' => true, 'user' => getUser($meId), 'email_set' => $email !== null]);
+    }
+
+    case 'changePassword': {
+        $meId = need(); $b = body();
+        throttle('password-change:' . $meId, 5, 3600);
+        $current = isset($b['current_password']) && is_string($b['current_password']) ? $b['current_password'] : '';
+        $new = isset($b['new_password']) && is_string($b['new_password']) ? $b['new_password'] : '';
+        if (strlen($new) < 8 || strlen($new) > 72) fail('نوی پټنوم باید ۸ تر ۷۲ توري وي');
+        $hash = q('SELECT pass_hash FROM users WHERE id = ?', [$meId])->fetchColumn();
+        if (!$hash || !password_verify($current, $hash)) fail('اوسنی پټنوم ناسم دی', 403);        q('UPDATE users SET pass_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $meId]);
+        q('DELETE FROM user_sessions WHERE user_id = ? AND session_hash <> ?', [$meId, sessionHash()]);
+        out(['changed' => true, 'other_sessions_logged_out' => true]);
+    }
+
+    case 'followRequests': {
+        $meId = need(); $rows = q('SELECT fr.requester_id, fr.created, u.* FROM follow_requests fr JOIN users u ON u.id = fr.requester_id WHERE fr.target_id = ? ORDER BY fr.created DESC LIMIT 100', [$meId])->fetchAll();
+        $res = [];
+        foreach ($rows as $r) $res[] = ['user' => userJ($r), 't' => (int) $r['created']];
+        out($res);
+    }
+
+    case 'reviewFollow': {
+        $meId = need(); $b = body();
+        throttle('follow-review:' . $meId, 60, 600);
+        $id = filter_var(isset($b['id']) ? $b['id'] : null, FILTER_VALIDATE_INT);
+        $action = isset($b['action']) && is_string($b['action']) ? $b['action'] : '';
+        if (!$id || !in_array($action, ['approve', 'reject'], true)) fail('ناسمه غوښتنه');
+        $exists = q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$id, $meId])->fetchColumn();
+        if (!$exists) fail('د تعقیب غوښتنه ونه موندل شوه', 404);
+        if ($action === 'approve') {
+            q('INSERT IGNORE INTO follows (follower_id, followee_id) VALUES (?, ?)', [$id, $meId]);
+            notify($meId, 'follow', $id);
+            notify($id, 'follow_accepted', $meId);
+        }
+        q('DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$id, $meId]);
+        out(['saved' => true]);
+    }
+
+    case 'sessions': {
+        $meId = need(); $rows = q('SELECT id, session_hash, user_agent, created, last_seen FROM user_sessions WHERE user_id = ? ORDER BY last_seen DESC', [$meId])->fetchAll();
+        $res = [];
+        foreach ($rows as $r) $res[] = [
+            'id' => (string) $r['id'], 'device' => deviceLabel($r['user_agent']),
+            'current' => hash_equals((string) $r['session_hash'], sessionHash()),
+            'created' => (int) $r['created'], 'last_seen' => (int) $r['last_seen'],
+        ];
+        out($res);
+    }
+
+    case 'revokeSession': {
+        $meId = need(); $b = body();
+        throttle('session-revoke:' . $meId, 30, 600);
+        $id = filter_var(isset($b['id']) ? $b['id'] : null, FILTER_VALIDATE_INT);
+        if (!$id) fail('ناسمه ناسته');
+        $r = q('SELECT session_hash FROM user_sessions WHERE id = ? AND user_id = ?', [$id, $meId])->fetch();
+        if (!$r) fail('ناسته ونه موندل شوه', 404);
+        q('DELETE FROM user_sessions WHERE id = ? AND user_id = ?', [$id, $meId]);
+        if (hash_equals((string) $r['session_hash'], sessionHash())) destroySession();
+        out(['revoked' => true]);
+    }
+
+    case 'logoutAll': {
+        $meId = need();
+        throttle('logout-all:' . $meId, 5, 3600);
+        q('DELETE FROM user_sessions WHERE user_id = ?', [$meId]);
+        destroySession();
+        out(['logged_out' => true]);
+    }
+
+    case 'deleteAccount': {
+        $meId = need(); $b = body();
+        throttle('delete-account:' . $meId, 3, 3600);
+        $password = isset($b['password']) && is_string($b['password']) ? $b['password'] : '';
+        $confirm = isset($b['confirm']) && is_string($b['confirm']) ? $b['confirm'] : '';
+        if ($confirm !== 'DELETE') fail('د حساب د ړنګولو لپاره DELETE ولیکئ');
+        $hash = q('SELECT pass_hash FROM users WHERE id = ?', [$meId])->fetchColumn();
+        if (!$hash || !password_verify($password, $hash)) fail('پټنوم ناسم دی', 403);
+        deleteUserAccountFully($meId, null);
+        destroySession();
+        out(['deleted' => true]);
+    }
+
+    case 'publicDeletionRequest': {
+        $b = body();
+        throttle('public-deletion:' . hash('sha256', ip()), 3, 86400);
+        $handle = strtolower(s($b['handle'] ?? ''));
+        $email = strtolower(s($b['contact_email'] ?? ''));
+        $note = s($b['request_note'] ?? '');
+        if (!preg_match('/^[a-z0-9_]{3,20}$/', $handle)) fail('کارن نوم سم ولیکئ؛ ۳ تر ۲۰ انګلیسي توري، شمېرې یا _');
+        if (len($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('د اړیکې برېښنالیک سم ولیکئ');
+        if (len($note) > 500) fail('تشریح تر ۵۰۰ تورو اوږده نه شي');
+        $accountId = q('SELECT id FROM users WHERE handle=? LIMIT 1', [$handle])->fetchColumn();
+        if ($accountId) {
+            $existing = q("SELECT id FROM account_deletion_requests WHERE account_id=? AND status IN ('open','contacted') ORDER BY created DESC LIMIT 1", [(int)$accountId])->fetchColumn();
+            if ($existing) out(['submitted'=>true,'request_id'=>(string)$existing,'message'=>'ستاسې غوښتنه مخکې ثبت شوې او د ارزونې په کتار کې ده.']);
+        }
+        q("INSERT INTO account_deletion_requests (account_id,handle_snapshot,contact_email,request_note,status,created,updated) VALUES (?,?,?,?, 'open',?,?)", [$accountId ? (int)$accountId : null, $handle, $email, $note, now(), now()]);
+        $requestId = (int)db()->lastInsertId();
+        out(['submitted'=>true,'request_id'=>(string)$requestId,'message'=>'ستاسې غوښتنه ثبت شوه. د هویت تر ارزونې وروسته به د حساب د حذف غوښتنه وڅېړل شي.']);
+    }
+
+    case 'export': {
+        $meId = need();
+        throttle('export:' . $meId, 3, 600);
+        $u = q('SELECT id, handle, name, bio, website, location, avatar, cover, verified, created, private_account, message_privacy, hide_search, theme, language FROM users WHERE id = ?', [$meId])->fetch();
+        $data = [
+            'exported_at' => now(),
+            'account' => $u,
+            'posts' => q('SELECT id, text, img, created FROM posts WHERE user_id = ? ORDER BY created', [$meId])->fetchAll(),
+            'comments' => q('SELECT id, post_id, text, created FROM comments WHERE user_id = ? ORDER BY created', [$meId])->fetchAll(),
+            'followers' => q('SELECT follower_id, followee_id FROM follows WHERE followee_id = ?', [$meId])->fetchAll(),
+            'following' => q('SELECT follower_id, followee_id FROM follows WHERE follower_id = ?', [$meId])->fetchAll(),
+            'likes' => q('SELECT post_id FROM likes WHERE user_id = ?', [$meId])->fetchAll(),
+            'reposts' => q('SELECT post_id FROM reposts WHERE user_id = ?', [$meId])->fetchAll(),
+            'bookmarks' => q('SELECT post_id FROM bookmarks WHERE user_id = ?', [$meId])->fetchAll(),
+            'notifications' => q('SELECT type, from_id, post_id, created FROM notifications WHERE to_id = ? ORDER BY created', [$meId])->fetchAll(),
+            'messages' => q('SELECT from_id, to_id, text, created FROM messages WHERE from_id = ? OR to_id = ? ORDER BY created', [$meId, $meId])->fetchAll(),
+        ];
+        out($data);
+    }
+
+    /* ---------- Phase 2: block, mute, reports and verification ---------- */
+    case 'blockLists': {
+        $meId = need();
+        $blocked = [];
+        foreach (q('SELECT u.* FROM user_blocks b JOIN users u ON u.id=b.blocked_id WHERE b.blocker_id=? ORDER BY b.created DESC LIMIT 200',[$meId])->fetchAll() as $r) $blocked[] = userJ($r);
+        $muted = [];
+        foreach (q('SELECT u.* FROM user_mutes m JOIN users u ON u.id=m.muted_id WHERE m.muter_id=? ORDER BY m.created DESC LIMIT 200',[$meId])->fetchAll() as $r) $muted[] = userJ($r);
+        out(['blocked'=>$blocked,'muted'=>$muted]);
+    }
+
+    case 'blockUser':
+    case 'unblockUser':
+    case 'muteUser':
+    case 'unmuteUser': {
+        $meId=need(); $b=body();
+        $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if ($id===$meId) fail('تاسې پر خپل حساب دا اقدام نه شئ کولای',400);
+        if (!$id || !q('SELECT 1 FROM users WHERE id=?',[$id])->fetchColumn()) fail('کارن ونه موندل شو',404);
+        throttle('relationship-action:'.$meId,80,600);
+        if ($route==='blockUser') {
+            db()->beginTransaction();
+            q('INSERT IGNORE INTO user_blocks (blocker_id,blocked_id,created) VALUES (?,?,?)',[$meId,$id,now()]);
+            q('DELETE FROM follows WHERE (follower_id=? AND followee_id=?) OR (follower_id=? AND followee_id=?)',[$meId,$id,$id,$meId]);
+            q('DELETE FROM follow_requests WHERE (requester_id=? AND target_id=?) OR (requester_id=? AND target_id=?)',[$meId,$id,$id,$meId]);
+            q('DELETE FROM user_mutes WHERE (muter_id=? AND muted_id=?)',[$meId,$id]);
+            q('UPDATE messages SET read_at=? WHERE from_id=? AND to_id=? AND read_at IS NULL', [now(),$id,$meId]);
+            db()->commit();
+            out(['saved'=>true,'status'=>'blocked']);
+        }
+        if ($route==='unblockUser') { q('DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?',[$meId,$id]); out(['saved'=>true,'status'=>'unblocked']); }
+        if ($route==='muteUser') { q('INSERT IGNORE INTO user_mutes (muter_id,muted_id,created) VALUES (?,?,?)',[$meId,$id,now()]); out(['saved'=>true,'status'=>'muted']); }
+        q('DELETE FROM user_mutes WHERE muter_id=? AND muted_id=?',[$meId,$id]);
+        out(['saved'=>true,'status'=>'unmuted']);
+    }
+
+    case 'report': {
+        $meId=need(); $b=body();
+        throttle('report:'.$meId,12,3600);
+        $type=isset($b['target_type']) && is_string($b['target_type']) ? $b['target_type'] : '';
+        $id=filter_var($b['target_id'] ?? null,FILTER_VALIDATE_INT);
+        $reason=isset($b['reason']) && is_string($b['reason']) ? $b['reason'] : '';
+        $note=isset($b['note']) && is_string($b['note']) ? trim($b['note']) : '';
+        if (!in_array($type,['post','comment','account','message'],true) || !$id || !in_array($reason,['spam','harassment','hate','violence','fake_account','other','child_safety'],true) || len($note)>500) fail('د راپور معلومات ناسم دي');
+        if ($type==='account' && (int)$id===$meId) fail('تاسې پر خپل حساب راپور نه شئ لېږلی',400);
+        if ($type==='post' && (int)q('SELECT user_id FROM posts WHERE id=?',[(int)$id])->fetchColumn()===$meId) fail('تاسې پر خپل پوسټ راپور نه شئ لېږلی',400);
+        if ($type==='comment' && (int)q('SELECT user_id FROM comments WHERE id=?',[(int)$id])->fetchColumn()===$meId) fail('تاسې پر خپلې تبصرې راپور نه شئ لېږلی',400);
+        if ($type==='message' && (int)q('SELECT from_id FROM messages WHERE id=?',[(int)$id])->fetchColumn()===$meId) fail('تاسې پر خپل پیغام راپور نه شئ لېږلی',400);
+        if (!reportTargetExists($type,(int)$id,$meId)) fail('د راپور لپاره منځپانګه ونه موندل شوه',404);
+        $impersonatedUserId = null;
+        $impersonatedHandle = ltrim(strtolower(s($b['impersonated_handle'] ?? '')), '@');
+        if ($impersonatedHandle !== '') {
+            if ($type !== 'account' || $reason !== 'fake_account') fail('د ځان‌ښودنې حساب یوازې د جعلي حساب راپور سره ټاکل کېدای شي');
+            if (!preg_match('/^[a-z0-9_]{3,20}$/', $impersonatedHandle)) fail('د هغه حساب کارن نوم ناسم دی چې ځان‌ښودنه ترې شوې ده');
+            $impersonatedUserId = (int)q('SELECT id FROM users WHERE handle=? LIMIT 1', [$impersonatedHandle])->fetchColumn();
+            if (!$impersonatedUserId) fail('هغه اصلي حساب ونه موندل شو؛ کارن نوم بیا وګورئ',404);
+            if ($impersonatedUserId === (int)$id) fail('اصلي حساب او راپور شوی حساب باید جلا وي');
+        }
+        try { q('INSERT INTO reports (reporter_id,target_type,target_id,impersonated_user_id,reason,note,status,created,updated) VALUES (?,?,?,?,?,?,\'open\',?,?)',[$meId,$type,$id,$impersonatedUserId,$reason,$note,now(),now()]); }
+        catch (PDOException $e) { if ($e->getCode()==='23000') fail('تاسې د همدې منځپانګې راپور مخکې لېږلی دی',409); throw $e; }
+        out(['submitted'=>true]);
+    }
+
+    case 'verificationStatus': {
+        $meId=need();
+        $r=q('SELECT id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_status,status,staff_note,created,updated FROM verification_requests WHERE user_id=? ORDER BY created DESC LIMIT 1',[$meId])->fetch();
+        out($r ?: null);
+    }
+
+    case 'requestVerification': {
+        $meId=need(); $b=body(); throttle('verification-request:'.$meId,3,86400);
+        $full=validText($b['full_name'] ?? null,2,100,'بشپړ قانوني نوم باید ۲ تر ۱۰۰ توري وي');
+        $category=isset($b['category']) && is_string($b['category']) ? $b['category'] : '';
+        $linksRaw=isset($b['proof_links']) && is_string($b['proof_links']) ? trim($b['proof_links']) : '';
+        $details=isset($b['details']) && is_string($b['details']) ? trim($b['details']) : '';
+        $tier=isset($b['tier']) && is_string($b['tier']) ? $b['tier'] : 'blue';
+        $period=isset($b['period']) && is_string($b['period']) ? $b['period'] : 'month';
+        if (!in_array($category,['journalist','organization','public_figure','creator','government_official'],true) || len($linksRaw)>2000 || len($details)>5000) fail('د تایید غوښتنې معلومات ناسم دي');
+        if (!in_array($tier,['blue','gold','gray'],true) || !in_array($period,['month','year'],true)) fail('د تایید کچه یا موده ناسم انتخاب شوې ده');
+        $current = q('SELECT handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?',[$meId])->fetch();
+        if (!$current) fail('حساب ونه موندل شو',404);
+        $currentTier = activeTier($current['verified_tier'] ?? ((int)$current['verified'] ? 'blue' : 'none'), $current['badge_expires_at'] ?? $current['verified_until'] ?? null);
+        if (strtolower((string)$current['handle']) === 'afghan_rasanay' || in_array($current['role'],['admin','moderator'],true) || in_array($current['badge_source'],['staff','admin'],true)) fail('د ادارې او رسمي حسابونو نښه د پیسو له لارې نه بدلېږي',409);
+        if ($tier === 'blue' && $currentTier !== 'none') fail('ستاسې حساب لا دمخه تایید شوی دی',409);
+        if ($tier !== 'blue' && in_array($currentTier,['gold','gray'],true)) fail('ستاسې تادیه شوې نښه لا فعاله ده؛ د پای نېټې وروسته د نوي کولو غوښتنه وکړئ',409);
+        if ($tier === 'gray' && $category !== 'government_official') fail('خړه نښه یوازې د دولتي چارواکو لپاره ده');
+        if ($tier === 'gold' && !in_array($category,['journalist','organization'],true)) fail('طلایي نښه یوازې د رسنیو او سازمانونو لپاره ده؛ افراد وړیا آبي نښه غوښتلای شي');
+        if ($category === 'organization' && $tier !== 'gold') fail('د سازمان د تایید لپاره Gold کچه اړینه ده');
+        $linkItems=$linksRaw===''?[]:preg_split('/[\r\n,]+/',$linksRaw);
+        if (count($linkItems)>10) fail('تر لسو ډېر ثبوت لینکونه مه لېږئ');
+        $validLinks=[];
+        foreach ($linkItems as $link) {
+            $link=trim($link); if ($link==='') continue;
+            $parts=parse_url($link);
+            if (!filter_var($link,FILTER_VALIDATE_URL) || !$parts || !isset($parts['scheme']) || !in_array(strtolower($parts['scheme']),['https','http'],true) || empty($parts['host'])) fail('هر ثبوت لینک باید بشپړ HTTP یا HTTPS وېب پته وي');
+            $validLinks[]=$link;
+        }
+        $links=implode("\n",$validLinks);
+        if (q("SELECT 1 FROM verification_requests WHERE user_id=? AND status='pending' LIMIT 1",[$meId])->fetchColumn()) fail('تاسې لا دمخه د تایید یوه غوښتنه لرئ',409);
+        $file=null; $receipt=null;
+        if (!empty($b['id_image'])) $file=privateImage($b['id_image'], 'verify_');
+        if ($tier !== 'blue') {
+            if (empty($b['id_image'])) fail('د تادیه شوې نښې لپاره د هویت سند هم اړین دی');
+            if (empty($b['payment_receipt'])) { if ($file) deletePrivateImage($file); fail('د Gold/Gray تایید لپاره د بانکي تادیې رسید اړین دی'); }
+            $receipt=privateImage($b['payment_receipt'], 'receipt_');
+        }
+        $amount = $tier === 'gold' ? ($period === 'year' ? 6000 : 500) : ($tier === 'gray' ? ($period === 'year' ? 3600 : 300) : 0);
+        try {
+            q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='blue'?'not_required':'pending',$file,now(),now()]);
+        } catch (Throwable $e) { if ($file) deletePrivateImage($file); if ($receipt) deletePrivateImage($receipt); throw $e; }
+        out(['submitted'=>true,'status'=>'pending','tier'=>$tier,'amount_afn'=>$amount,'payment_status'=>$tier==='blue'?'not_required':'pending']);
+    }
+
+    case 'myAppeal': {
+        $meId = needAppealAccess();
+        $moderation = q('SELECT account_status,status_until,moderation_reason FROM users WHERE id=?',[$meId])->fetch();
+        $appeal = q('SELECT id,text,status,staff_note,created,updated FROM account_appeals WHERE user_id=? ORDER BY created DESC LIMIT 1',[$meId])->fetch();
+        out(['moderation_reason'=>$moderation['moderation_reason'] ?? '', 'account_status'=>$moderation['account_status'] ?? 'active', 'appeal'=>$appeal ?: null]);
+    }
+
+    case 'submitAppeal': {
+        $meId = needAppealAccess(); $b = body();
+        throttle('appeal:'.$meId,3,86400);
+        $text = validText($b['text'] ?? null,20,5000,'د بیاکتنې وضاحت باید ۲۰ تر ۵۰۰۰ توري وي');
+        $current = q('SELECT account_status FROM users WHERE id=?',[$meId])->fetchColumn();
+        if ($current === 'active') fail('ستاسې حساب محدود نه دی؛ د بیاکتنې غوښتنه اړینه نه ده',409);
+        if (q("SELECT 1 FROM account_appeals WHERE user_id=? AND status='pending' LIMIT 1",[$meId])->fetchColumn()) fail('ستاسې د بیاکتنې یوه غوښتنه لا تر ارزونې لاندې ده',409);
+        q("INSERT INTO account_appeals (user_id,text,status,staff_note,reviewer_id,created,updated) VALUES (?, ?, 'pending', '', NULL, ?, ?)",[$meId,$text,now(),now()]);
+        audit($meId,'appeal_submitted','account',$meId,'د حساب بیاکتنې غوښتنه ثبت شوه');
+        out(['submitted'=>true]);
+    }
+
+    /* Every admin endpoint checks the role again on the server. */
+    case 'adminDeletionRequests': {
+        needStaff(['admin']);
+        $rows = q("SELECT d.*,u.handle AS current_handle,u.email AS registered_email FROM account_deletion_requests d LEFT JOIN users u ON u.id=d.account_id WHERE d.status IN ('open','contacted') ORDER BY d.created ASC LIMIT 100")->fetchAll();
+        $result = [];
+        foreach ($rows as $r) {
+            $result[] = [
+                'id'=>(string)$r['id'],
+                'handle'=>(string)($r['current_handle'] ?: $r['handle_snapshot']),
+                'account_exists'=>!empty($r['account_id']),
+                'contact_email'=>$r['contact_email'],
+                'email_matches'=>!empty($r['registered_email']) && strtolower((string)$r['registered_email'])===strtolower((string)$r['contact_email']),
+                'note'=>$r['request_note'],
+                'status'=>$r['status'],
+                'created'=>(int)$r['created'],
+                'staff_note'=>$r['staff_note']
+            ];
+        }
+        out($result);
+    }
+
+    case 'adminAppeals': {
+        needStaff();
+        $rows=q("SELECT a.*,u.name,u.handle,u.account_status FROM account_appeals a JOIN users u ON u.id=a.user_id ORDER BY FIELD(a.status,'pending','approved','rejected'),a.created ASC LIMIT 100")->fetchAll();
+        $out=[]; foreach ($rows as $r) $out[]=['id'=>(string)$r['id'],'user'=>['id'=>(string)$r['user_id'],'n'=>$r['name'],'h'=>$r['handle']],'text'=>$r['text'],'status'=>$r['status'],'account_status'=>$r['account_status'],'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
+        out($out);
+    }
+
+    case 'adminAppealAction': {
+        $staff=needStaff(); $b=body(); throttle('admin-appeal:'.$staff['id'],60,600);
+        $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT); $action=s($b['action'] ?? ''); $note=s($b['note'] ?? '');
+        if (!$id || !in_array($action,['approve','reject'],true) || len($note)>500) fail('د بیا غوښتنې اقدام ناسم دی');
+        $appeal=q('SELECT * FROM account_appeals WHERE id=?',[$id])->fetch(); if (!$appeal) fail('بیا غوښتنه ونه موندل شوه',404);
+        if ($appeal['status']!=='pending') fail('دا بیا غوښتنه مخکې ارزول شوې ده',409);
+        if ((int)$appeal['user_id']===$staff['id']) fail('تاسې خپله غوښتنه نه شئ ارزولای',403);
+        db()->beginTransaction();
+        $status=$action==='approve'?'approved':'rejected';
+        q('UPDATE account_appeals SET status=?,staff_note=?,reviewer_id=?,updated=? WHERE id=?',[$status,$note,$staff['id'],now(),$id]);
+        if ($action==='approve') {
+            q("UPDATE users SET account_status='active',status_until=NULL,moderation_reason='' WHERE id=?",[(int)$appeal['user_id']]);
+            notify((int)$appeal['user_id'],'moderation',$staff['id'],null,'ستاسې د بیاکتنې غوښتنه ومنل شوه؛ حساب مو بېرته فعال شو.');
+        } else notify((int)$appeal['user_id'],'moderation',$staff['id'],null,$note !== '' ? $note : 'ستاسې د بیاکتنې غوښتنه رد شوه.');
+        audit($staff['id'],'appeal_'.$action,'appeal',$id,$note);
+        db()->commit(); out(['saved'=>true,'status'=>$status]);
+    }
+
+    case 'adminAppUpdate': {
+        needStaff(['admin']);
+        $row = q('SELECT force_update,min_version_code,latest_version_name,update_message,apk_download_url,updated_by,updated FROM app_update_settings WHERE id=1')->fetch();
+        if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د افغان رسنۍ نوې نسخه چمتو ده.','apk_download_url'=>'','updated_by'=>null,'updated'=>0];
+        out([
+            'force_update' => (int)$row['force_update'] === 1,
+            'min_version_code' => (int)$row['min_version_code'],
+            'latest_version_name' => (string)$row['latest_version_name'],
+            'update_message' => (string)$row['update_message'],
+            'apk_download_url' => (string)$row['apk_download_url'],
+            'updated_by' => $row['updated_by'] ? (string)$row['updated_by'] : null,
+            'updated' => (int)$row['updated'],
+        ]);
+    }
+
+    case 'adminAppUpdateSave': {
+        $staff = needStaff(['admin']);
+        $b = body();
+        $force = boolField($b, 'force_update');
+        $minCode = filter_var($b['min_version_code'] ?? null, FILTER_VALIDATE_INT);
+        $versionName = validText($b['latest_version_name'] ?? null, 1, 40, 'د نوې نسخې نوم ناسم دی');
+        $message = validText($b['update_message'] ?? null, 1, 1000, 'د تازه کولو پیغام باید ۱ تر ۱۰۰۰ توري وي');
+        $url = s($b['apk_download_url'] ?? '');
+        if ($minCode === false || $minCode === null || $minCode < 1 || $minCode > 2147483647) fail('min_version_code باید مثبت عدد وي');
+        if ($url !== '' && (strlen($url) > 1000 || !filter_var($url, FILTER_VALIDATE_URL) || strtolower((string)parse_url($url, PHP_URL_SCHEME)) !== 'https')) {
+            fail('د APK مستقیم لینک باید معتبر HTTPS URL وي');
+        }
+        if ($force && $url === '') fail('د اجباري تازه کولو لپاره د APK مستقیم لینک اړین دی');
+        q("INSERT INTO app_update_settings (id,force_update,min_version_code,latest_version_name,update_message,apk_download_url,updated_by,updated) VALUES (1,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE force_update=VALUES(force_update),min_version_code=VALUES(min_version_code),latest_version_name=VALUES(latest_version_name),update_message=VALUES(update_message),apk_download_url=VALUES(apk_download_url),updated_by=VALUES(updated_by),updated=VALUES(updated)", [
+            $force, (int)$minCode, $versionName, $message, $url, (int)$staff['id'], now()
+        ]);
+        audit($staff['id'], 'app_update_settings_saved', 'app_update', 1, 'اجباري تازه کول: ' . ($force ? 'هو' : 'نه') . '; min_version_code=' . (int)$minCode . '; نسخه=' . $versionName);
+        out(['saved'=>true,'force_update'=>$force,'min_version_code'=>(int)$minCode,'latest_version_name'=>$versionName]);
+    }
+
+    case 'adminReports': {
+        needStaff(); $rows=q('SELECT r.*,u.name AS reporter_name,u.handle AS reporter_handle FROM reports r JOIN users u ON u.id=r.reporter_id ORDER BY FIELD(r.status,\'open\',\'reviewed\',\'action_taken\',\'dismissed\'),CASE WHEN r.reason=\'child_safety\' THEN 0 ELSE 1 END,r.created ASC LIMIT 100')->fetchAll();
+        $res=[];
+        foreach ($rows as $r) {
+            $target = reportPreview($r['target_type'], (int)$r['target_id'], (int)($r['impersonated_user_id'] ?? 0));
+            $res[] = ['id'=>(string)$r['id'],'reporter'=>['name'=>$r['reporter_name'],'handle'=>$r['reporter_handle']],
+                'target_type'=>$r['target_type'],'target_id'=>(string)$r['target_id'],'reason'=>$r['reason'],'note'=>$r['note'],
+                'status'=>$r['status'],'created'=>(int)$r['created'],'target'=>$target,
+                'reported_profile'=>$target['profile'],'impersonated_user'=>$target['impersonated_user']];
+        }
+        out($res);
+    }
+
+    case 'adminUsers': {
+        needStaff(); $term=isset($_GET['q']) ? trim((string)$_GET['q']) : '';
+        if (len($term)>60) fail('د لټون متن ډېر اوږد دی');
+        $rows = $term==='' ? q('SELECT * FROM users ORDER BY id DESC LIMIT 50')->fetchAll() : q('SELECT * FROM users WHERE name LIKE ? OR handle LIKE ? ORDER BY id DESC LIMIT 50',['%'.$term.'%','%'.$term.'%'])->fetchAll();
+        $res=[]; foreach ($rows as $r) $res[]=['user'=>userJ($r),'status'=>$r['account_status'],'status_until'=>$r['status_until']?(int)$r['status_until']:null,'reason'=>$r['moderation_reason'],'role'=>$r['role'],'verified'=>(int)$r['verified']];
+        out($res);
+    }
+
+    case 'adminVerifications': {
+        needStaff();
+        $rows=q('SELECT v.*,u.name AS username,u.handle,u.avatar FROM verification_requests v JOIN users u ON u.id=v.user_id ORDER BY FIELD(v.status,\'pending\',\'approved\',\'rejected\'),v.created DESC LIMIT 100')->fetchAll();
+        $res=[]; foreach ($rows as $r) $res[]=['id'=>(string)$r['id'],'user_id'=>(string)$r['user_id'],'user'=>['name'=>$r['username'],'handle'=>$r['handle'],'avatar'=>$r['avatar']],'full_name'=>$r['full_name'],'category'=>$r['category'],'proof_links'=>$r['proof_links'],'details'=>$r['details'] ?? '', 'tier'=>$r['requested_tier'] ?? 'blue','period'=>$r['billing_period'] ?? 'month','amount_afn'=>(int)($r['amount_afn'] ?? 0),'payment_status'=>$r['payment_status'] ?? 'not_required','has_payment_receipt'=>!empty($r['payment_receipt']),'has_private_id'=>!empty($r['private_id_file']),'status'=>$r['status'],'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
+        out($res);
+    }
+
+    case 'adminVerificationFile': {
+        $staff=needStaff(['admin']); throttle('admin-verification-file:'.$staff['id'],40,600);
+        $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('غوښتنه ناسم ده');
+        $name=q('SELECT private_id_file FROM verification_requests WHERE id=?',[$id])->fetchColumn();
+        if (!$name || !preg_match('/^verify_[a-f0-9]{24}\\.jpg$/',(string)$name)) fail('شخصي سند ونه موندل شو',404);
+        $file=__DIR__.'/private_uploads/'.$name;
+        if (!is_file($file)) fail('شخصي سند نور موجود نه دی',404);
+        header_remove('Content-Type'); header('Content-Type: image/jpeg'); header('Content-Length: '.filesize($file)); header('Content-Disposition: inline; filename="verification-proof.jpg"'); header('Cache-Control: no-store, private');
+        readfile($file); exit;
+    }
+
+    case 'adminPaymentReceipt': {
+        $staff=needStaff(['admin']); throttle('admin-payment-file:'.$staff['id'],40,600);
+        $type=s($_GET['type'] ?? 'verification'); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id || !in_array($type,['verification','sponsored'],true)) fail('د رسید غوښتنه ناسم ده');
+        $name=$type==='verification'
+            ? q('SELECT payment_receipt FROM verification_requests WHERE id=?',[$id])->fetchColumn()
+            : q('SELECT payment_receipt FROM sponsored_ads WHERE id=?',[$id])->fetchColumn();
+        if (!$name || !preg_match('/^receipt_[a-f0-9]{24}\.jpg$/',(string)$name)) fail('د تادیې رسید ونه موندل شو',404);
+        $file=__DIR__.'/private_uploads/'.$name;
+        if (!is_file($file)) fail('د تادیې رسید نور موجود نه دی',404);
+        header_remove('Content-Type'); header('Content-Type: image/jpeg'); header('Content-Length: '.filesize($file)); header('Content-Disposition: inline; filename="payment-receipt.jpg"'); header('Cache-Control: no-store, private'); readfile($file); exit;
+    }
+
+    case 'adminAudit': {
+        needStaff();
+        $rows=q('SELECT a.*,u.name AS actor_name,u.handle AS actor_handle FROM admin_audit a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.created DESC LIMIT 100')->fetchAll();
+        $res=[]; foreach ($rows as $r) $res[]=['actor'=>['name'=>$r['actor_name'] ?? 'حذف شوی کارن','handle'=>$r['actor_handle'] ?? ''],'action'=>$r['action'],'target_type'=>$r['target_type'],'target_id'=>$r['target_id']?(string)$r['target_id']:null,'detail'=>$r['detail'],'created'=>(int)$r['created']];
+        out($res);
+    }
+
+    case 'adminReportAction': {
+        $staff=needStaff(); throttle('admin-report-action:'.$staff['id'],60,600); $b=body();
+        $rid=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $action=isset($b['action']) && is_string($b['action']) ? $b['action'] : '';
+        $reason=isset($b['reason']) && is_string($b['reason']) ? trim($b['reason']) : '';
+        $days=isset($b['days']) ? filter_var($b['days'],FILTER_VALIDATE_INT) : 7;
+        if (!$rid || !in_array($action,['dismiss','delete','warn','suspend','ban'],true) || len($reason)>500 || $days===false || (in_array($action,['warn','suspend','ban'],true) && $reason==='')) fail('د راپور د اقدام معلومات ناسم دي');
+        if ($action==='suspend' && ($days<1 || $days>3650)) fail('د ځنډولو موده باید له ۱ تر ۳۶۵۰ ورځو وي');
+        $r=q('SELECT * FROM reports WHERE id=?',[$rid])->fetch(); if (!$r) fail('راپور ونه موندل شو',404); if ($r['status']!=='open') fail('دا راپور مخکې ارزول شوی دی',409);
+        $target=(int)$r['target_id']; $type=$r['target_type']; $targetUser=0;
+        if ($type==='account') $targetUser=$target;
+        elseif ($type==='post') $targetUser=(int)q('SELECT user_id FROM posts WHERE id=?',[$target])->fetchColumn();
+        elseif ($type==='comment') $targetUser=(int)q('SELECT user_id FROM comments WHERE id=?',[$target])->fetchColumn();
+        elseif ($type==='message') $targetUser=(int)q('SELECT from_id FROM messages WHERE id=?',[$target])->fetchColumn();
+        if ($targetUser && $targetUser===$staff['id']) fail('تاسې پر خپل حساب دا اقدام نه شئ ترسره کولای',403);
+        if ($targetUser && $staff['role']==='moderator' && q("SELECT 1 FROM users WHERE id=? AND role IN ('admin','moderator')",[$targetUser])->fetchColumn()) fail('منځپانګه د کارکوونکي حساب پورې تړلې ده؛ لوړ مدیر ته یې وسپارئ',403);
+        $imagesToDelete=[];
+        db()->beginTransaction();
+        if ($action==='delete') {
+            if ($type==='post') {
+                $postMedia=q('SELECT img,video_path FROM posts WHERE id=?',[$target])->fetch();
+                if (!empty($postMedia['img'])) $imagesToDelete[]=$postMedia['img'];
+                $videoToDelete=$postMedia['video_path'] ?? null;
+                foreach(q('SELECT image_path FROM post_images WHERE post_id=?',[$target])->fetchAll() as $im) $imagesToDelete[]=$im['image_path'];
+                q('DELETE FROM notifications WHERE post_id=?',[$target]); q('DELETE FROM posts WHERE id=?',[$target]);
+            }
+            elseif ($type==='comment') q('DELETE FROM comments WHERE id=?',[$target]);
+            elseif ($type==='message') q('DELETE FROM messages WHERE id=?',[$target]);
+            else fail('د حساب راپور کې د منځپانګې د ړنګولو پر ځای د بندولو اقدام وکاروئ');
+        } elseif ($action==='warn') {
+            if (!$targetUser) fail('د راپور اړوند حساب نور نه موندل کېږي',404);
+            notify($targetUser,'moderation',$staff['id'],null,$reason);
+        } elseif ($action==='suspend' || $action==='ban') {
+            if (!$targetUser) fail('د راپور اړوند حساب ونه موندل شو',404);
+            if ($action==='suspend') { $until=now()+(int)$days*86400000; q("UPDATE users SET account_status='suspended',status_until=?,moderation_reason=? WHERE id=?",[$until,$reason,$targetUser]); }
+            else q("UPDATE users SET account_status='banned',status_until=NULL,moderation_reason=? WHERE id=?",[$reason,$targetUser]);
+            q('DELETE FROM user_sessions WHERE user_id=?',[$targetUser]);
+            notify($targetUser,'moderation',$staff['id'],null,$reason);
+        }
+        $status=$action==='dismiss'?'dismissed':($action==='delete'||$action==='warn'||$action==='suspend'||$action==='ban'?'action_taken':'reviewed');
+        q('UPDATE reports SET status=?,updated=? WHERE id=?',[$status,now(),$rid]);
+        $auditDetail=$reason; if ($action==='suspend') $auditDetail=trim($auditDetail.'؛ د ځنډ ورځې: '.(int)$days);
+        audit($staff['id'],'report_'.$action,$type,$target,$auditDetail);
+        db()->commit();
+        foreach(array_unique($imagesToDelete) as $imagePath) deleteStoredImage($imagePath);
+        out(['saved'=>true,'status'=>$status]);
+    }
+
+    case 'adminUserAction': {
+        $staff=needStaff(); $b=body(); throttle('admin-user-action:'.$staff['id'],100,600);
+        $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $action=isset($b['action']) && is_string($b['action']) ? $b['action'] : '';
+        $reason=isset($b['reason']) && is_string($b['reason']) ? trim($b['reason']) : '';
+        if (!$id || $id===$staff['id'] || len($reason)>500 || (in_array($action,['suspend','ban'],true) && $reason==='')) fail('د کارن د مدیریت معلومات ناسم دي');
+        $target=q('SELECT id,role,account_status FROM users WHERE id=?',[$id])->fetch(); if (!$target) fail('کارن ونه موندل شو',404);
+        if ($staff['role']==='moderator' && $target['role']!=='user') fail('منځنۍ کچې مدیر د نورو کارکوونکو حساب نه شي بدلولای',403);
+        if (in_array($action,['role','verify','unverify','tier','spokesperson_on','spokesperson_off','org_link','org_unlink','delete'],true) && $staff['role']!=='admin') fail('یوازې عمومي مدیر د رول، تایید او حذف اقدام کولای شي',403);
+        if ($action === 'delete') {
+            if (($b['identity_confirmed'] ?? false) !== true) fail('د حساب د حذف لپاره د هویت تایید اړین دی',403);
+            if (len($reason) < 5) fail('د حساب د حذف لامل ولیکئ');
+            deleteUserAccountFully((int)$id, (int)$staff['id']);
+            audit($staff['id'],'user_delete','account',$id,$reason);
+            out(['saved'=>true,'deleted'=>true]);
+        }
+        db()->beginTransaction();
+        if ($action==='suspend') {
+            $days=filter_var($b['days'] ?? 7,FILTER_VALIDATE_INT); if ($days===false || $days<1 || $days>3650) fail('د ځنډولو موده باید له ۱ تر ۳۶۵۰ ورځو وي'); $until=now()+$days*86400000;
+            q("UPDATE users SET account_status='suspended',status_until=?,moderation_reason=? WHERE id=?",[$until,$reason,$id]); q('DELETE FROM user_sessions WHERE user_id=?',[$id]);
+        } elseif ($action==='ban') {
+            q("UPDATE users SET account_status='banned',status_until=NULL,moderation_reason=? WHERE id=?",[$reason,$id]); q('DELETE FROM user_sessions WHERE user_id=?',[$id]);
+        } elseif ($action==='unban') q("UPDATE users SET account_status='active',status_until=NULL,moderation_reason='' WHERE id=?",[$id]);
+        elseif ($action==='verify') {
+            q("UPDATE users SET verified=1,verified_tier=CASE WHEN verified_tier IN ('gold','gray') THEN verified_tier ELSE 'blue' END,badge_source=CASE WHEN badge_source IN ('staff','paid') THEN badge_source ELSE 'admin' END WHERE id=?",[$id]);
+            notify($id,'verification',$staff['id'],null,'ستاسې حساب ته د تایید نښان ورکړل شو.');
+        }
+        elseif ($action==='unverify') {
+            q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_source='none' WHERE id=? AND badge_source NOT IN ('staff','paid')",[$id]);
+            notify($id,'verification',$staff['id'],null,'ستاسې د تایید نښان لرې شو.');
+        }
+        elseif ($action==='role') {
+            $role=isset($b['role']) && is_string($b['role']) ? $b['role'] : '';
+            if (!in_array($role,['user','moderator','admin'],true)) fail('د رول انتخاب ناسم دی');
+            if ($target['role']==='admin' && $target['account_status']==='active' && $role!=='admin' && (int)q("SELECT COUNT(*) FROM users WHERE role='admin' AND account_status='active'")->fetchColumn()<=1) fail('وروستی فعال عمومي مدیر نه شئ لرې کولای');
+            q('UPDATE users SET role=? WHERE id=?',[$role,$id]);
+            if (in_array($role,['admin','moderator'],true)) q("UPDATE users SET verified=1,verified_tier='gold',verified_until=NULL,badge_source='staff' WHERE id=?",[$id]);
+            else q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_source='none' WHERE id=? AND badge_source='staff'",[$id]);
+            $roleNames=['user'=>'عادي کارن','moderator'=>'منځنی مدیر','admin'=>'عمومي مدیر']; $reason='نوی رول: '.$roleNames[$role];
+        } elseif ($action==='tier') {
+            $tier=s($b['tier'] ?? 'none'); $days=filter_var($b['days'] ?? 0,FILTER_VALIDATE_INT);
+            if (!in_array($tier,['none','blue','gold','gray'],true) || $days===false || $days<0 || $days>3650) fail('د تایید کچه یا موده ناسمه ده');
+            if (in_array($tier,['gold','gray'],true)) fail('د Gold/Gray نښه یوازې د رسید لرونکې تایید غوښتنې له اداري ارزونې وروسته فعالېږي');
+            $until=$days>0 ? now()+$days*86400000 : null;
+            q('UPDATE users SET verified=?,verified_tier=?,verified_until=?,badge_source=? WHERE id=?',[$tier==='none'?0:1,$tier,$until,$tier==='none'?'none':'admin',$id]);
+            $reason='د تایید کچه: '.$tier;
+        } elseif ($action==='spokesperson_on' || $action==='spokesperson_off') {
+            q('UPDATE users SET is_spokesperson=? WHERE id=?',[$action==='spokesperson_on'?1:0,$id]);
+            $reason=$action==='spokesperson_on'?'د ویاند نښه ورکړل شوه':'د ویاند نښه لرې شوه';
+        } elseif ($action==='org_link') {
+            $orgId=filter_var($b['organization_id'] ?? null,FILTER_VALIDATE_INT);
+            if (!$orgId || !q("SELECT id FROM organizations WHERE id=? AND status='approved' AND verified_tier='gold' AND (verified_until IS NULL OR verified_until=0 OR verified_until>=?)",[$orgId,now()])->fetchColumn()) fail('تایید شوی او فعال Gold سازمان ونه موندل شو');
+            q('DELETE FROM organization_members WHERE user_id=? AND organization_id<>?',[$id,$orgId]);
+            q("UPDATE users SET organization_id=?,badge_source=CASE WHEN badge_source='staff' THEN badge_source ELSE 'organization' END WHERE id=?",[$orgId,$id]);
+            q('INSERT IGNORE INTO organization_members (organization_id,user_id,created) VALUES (?,?,?)',[$orgId,$id,now()]);
+            $reason='کارن له تایید شوي سازمان سره ونښلول شو';
+        } elseif ($action==='org_unlink') {
+            q('DELETE FROM organization_members WHERE user_id=?',[$id]);
+            q('UPDATE users SET organization_id=NULL,badge_source=IF(badge_source=\'organization\',\'none\',badge_source) WHERE id=?',[$id]);
+            $reason='د سازمان اړیکه لرې شوه';
+        } else fail('دا اقدام نه پېژندل کېږي');
+        $auditDetail=$reason; if ($action==='suspend') $auditDetail=trim($auditDetail.'؛ د ځنډ ورځې: '.(int)$days);
+        audit($staff['id'],'user_'.$action,'account',$id,$auditDetail);
+        if (in_array($action,['suspend','ban'],true)) notify($id,'moderation',$staff['id'],null,$reason);
+        db()->commit();
+        out(['saved'=>true]);
+    }
+
+    case 'adminDeletionAction': {
+        $staff = needStaff(['admin']);
+        throttle('admin-deletion-action:' . $staff['id'], 30, 600);
+        $b = body();
+        $id = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
+        $action = isset($b['action']) && is_string($b['action']) ? $b['action'] : '';
+        $reason = isset($b['reason']) && is_string($b['reason']) ? trim($b['reason']) : '';
+        if (!$id || !in_array($action, ['contacted','reject','complete'], true) || len($reason) > 500) fail('د حذف غوښتنې اقدام ناسم دی');
+        $request = q('SELECT * FROM account_deletion_requests WHERE id=?', [$id])->fetch();
+        if (!$request) fail('د حذف غوښتنه ونه موندل شوه', 404);
+        if (!in_array($request['status'], ['open','contacted'], true)) fail('دا غوښتنه مخکې ارزول شوې ده', 409);
+        if ($action === 'contacted') {
+            q("UPDATE account_deletion_requests SET status='contacted',reviewed_by=?,staff_note=?,updated=? WHERE id=?", [$staff['id'], $reason, now(), $id]);
+            audit($staff['id'], 'deletion_request_contacted', 'account_deletion_request', $id, $reason);
+            out(['saved'=>true,'status'=>'contacted']);
+        }
+        if ($action === 'reject') {
+            if ($reason === '') fail('د ردولو لامل ولیکئ');
+            q("UPDATE account_deletion_requests SET status='rejected',reviewed_by=?,staff_note=?,updated=? WHERE id=?", [$staff['id'], $reason, now(), $id]);
+            audit($staff['id'], 'deletion_request_rejected', 'account_deletion_request', $id, $reason);
+            out(['saved'=>true,'status'=>'rejected']);
+        }
+        if (!isset($b['identity_confirmed']) || $b['identity_confirmed'] !== true) fail('د حساب د حذف لپاره باید د حساب د مالک هویت له بهرني تماس څخه تایید کړئ', 403);
+        $targetId = (int)($request['account_id'] ?? 0);
+        if (!$targetId || !q('SELECT 1 FROM users WHERE id=?', [$targetId])->fetchColumn()) fail('دا کارن حساب نور نه لري؛ غوښتنه یوازې د پایلې په توګه وتړئ', 404);
+        if ($targetId === $staff['id']) fail('له دې اداري پردې خپل حساب نه شئ حذفولای؛ د حساب خپل تنظیمات وکاروئ', 403);
+        deleteUserAccountFully($targetId, $staff['id']);
+        audit($staff['id'], 'account_deletion_completed', 'account', $targetId, 'د بهرني حذف غوښتنې له لارې؛ هویت په لاسي ډول تایید شو.');
+        out(['saved'=>true,'status'=>'completed','deleted'=>true]);
+    }
+
+    case 'adminVerificationAction': {
+        $staff=needStaff(['admin']); throttle('admin-verification-action:'.$staff['id'],60,600); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $action=isset($b['action']) && is_string($b['action']) ? $b['action'] : '';
+        $reason=isset($b['reason']) && is_string($b['reason']) ? trim($b['reason']) : '';
+        if (!$id || !in_array($action,['approve','reject'],true) || len($reason)>500 || $reason==='') fail('د تایید پرېکړه ناسم معلومات لري');
+        $r=q('SELECT * FROM verification_requests WHERE id=?',[$id])->fetch(); if (!$r) fail('غوښتنه ونه موندل شوه',404);
+        if ($r['status']!=='pending') fail('دا غوښتنه مخکې ارزول شوې ده',409);
+        if ((int)$r['user_id']===$staff['id']) fail('تاسې خپله د تایید غوښتنه نه شئ ارزولای؛ بل کارکوونکی دې وڅېړي',403);
+        $status=$action==='approve'?'approved':'rejected';
+        $privateFile=$r['private_id_file'];
+        $tier = in_array(($r['requested_tier'] ?? 'blue'), ['blue','gold','gray'], true) ? ($r['requested_tier'] ?? 'blue') : 'blue';
+        if ($action === 'approve' && $tier !== 'blue') {
+            $period = ($r['billing_period'] ?? 'month') === 'year' ? 'year' : 'month';
+            $expectedAmount = $tier === 'gold' ? ($period === 'year' ? 6000 : 500) : ($period === 'year' ? 3600 : 300);
+            if (empty($r['payment_receipt']) || ($r['payment_status'] ?? '') !== 'pending' || (int)($r['amount_afn'] ?? 0) !== $expectedAmount) fail('د Gold/Gray تادیه، مبلغ او رسید باید سم وي؛ له تایید مخکې یې وڅېړئ', 409);
+        }
+        db()->beginTransaction();
+        q('UPDATE verification_requests SET status=?,payment_status=CASE WHEN ?=\'approve\' AND requested_tier<>\'blue\' THEN \'approved\' WHEN ?=\'reject\' AND requested_tier<>\'blue\' THEN \'rejected\' ELSE payment_status END,staff_note=?,reviewer_id=?,updated=? WHERE id=?',[$status,$action,$action,$reason,$staff['id'],now(),$id]);
+        if ($action === 'approve') {
+            $expiry = null;
+            if ($tier !== 'blue') $expiry = now() + (($r['billing_period'] ?? 'month') === 'year' ? 365 : 30) * 86400000;
+            q('UPDATE users SET verified=1,verified_tier=?,verified_until=?,badge_expires_at=?,badge_source=? WHERE id=?',[$tier,$expiry,$expiry,$tier==='blue'?'admin':'paid',(int)$r['user_id']]);
+            if (($r['category'] ?? '') === 'organization') {
+                $org = q('SELECT id FROM organizations WHERE owner_user_id=? LIMIT 1',[(int)$r['user_id']])->fetchColumn();
+                if (!$org) {
+                    q('INSERT INTO organizations (owner_user_id,name,logo_path,status,verified_tier,verified_until,created,updated) SELECT id,name,avatar,\'approved\',?,?,?,? FROM users WHERE id=?',[$tier,$expiry,now(),now(),(int)$r['user_id']]);
+                    $org = (int)db()->lastInsertId();
+                } else {
+                    q('UPDATE organizations SET status=\'approved\',verified_tier=?,verified_until=?,updated=? WHERE id=?',[$tier,$expiry,now(),(int)$org]);
+                }
+                q("UPDATE users SET organization_id=?,badge_source='organization' WHERE id=?",[(int)$org,(int)$r['user_id']]);
+                q('INSERT IGNORE INTO organization_members (organization_id,user_id,created) VALUES (?,?,?)',[(int)$org,(int)$r['user_id'],now()]);
+            }
+        } else {
+            q('UPDATE users SET verified=0,verified_tier=\'none\',verified_until=NULL,badge_expires_at=NULL,badge_source=\'none\' WHERE id=? AND badge_source=\'paid\'',[(int)$r['user_id']]);
+        }
+        q('UPDATE verification_requests SET private_id_file=NULL WHERE id=?',[$id]);
+        notify((int)$r['user_id'],'verification',$staff['id'],null,$reason);
+        audit($staff['id'],'verification_'.$action,'verification',$id,$reason);
+        db()->commit();
+        if (!empty($privateFile)) deletePrivateImage($privateFile);
+        out(['saved'=>true,'status'=>$status,'tier'=>$tier]);
+    }
+
+
+    case 'sponsoredAds': {
+        $meId=need();
+        $rows=q('SELECT id,text,image_path,link_url,status,amount_afn,starts_at,ends_at,staff_note,created FROM sponsored_ads WHERE user_id=? ORDER BY created DESC LIMIT 30',[$meId])->fetchAll();
+        $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'text'=>$r['text'],'img'=>$r['image_path'],'link_url'=>$r['link_url'],'status'=>$r['status'],'amount_afn'=>(int)$r['amount_afn'],'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
+        out($result);
+    }
+
+    case 'boostPost': {
+        $meId = need(); $b = body(); throttle('boost-post:' . $meId, 4, 86400);
+        $pid = filter_var($b['pid'] ?? null, FILTER_VALIDATE_INT);
+        if (!$pid) fail('پوسټ ونه موندل شو',404);
+        $post = q('SELECT id,user_id,text,img,created FROM posts WHERE id=? LIMIT 1',[$pid])->fetch();
+        if (!$post) fail('پوسټ ونه موندل شو',404);
+        if ((int)$post['user_id'] !== $meId) fail('یوازې خپل پوسټ سپانسر کولای شئ',403);
+        if (s($b['target_region'] ?? 'افغانستان') !== 'افغانستان' || s($b['period'] ?? 'month') !== 'month') fail('د سپانسر پلان یا سیمه ناسم انتخاب شوې ده');
+        if (empty($b['payment_receipt'])) fail('د ۵۰۰ افغانیو بانکي رسید اړین دی');
+        $receipt = privateImage($b['payment_receipt'],'receipt_');
+        $image = !empty($post['img']) ? (string)$post['img'] : null;
+        $text = (string)$post['text'];
+        if (len($text) > 1000) $text = function_exists('mb_substr') ? mb_substr($text,0,1000,'UTF-8') : substr($text,0,1000);
+        try {
+            q("INSERT INTO sponsored_ads (user_id,post_id,target_region,billing_period,text,image_path,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,'month',?,?, '',?,500,'pending',NULL,NULL,'',?,?)", [$meId,$pid,'افغانستان',$text,$image,$receipt,now(),now()]);
+        } catch (Throwable $e) { deletePrivateImage($receipt); throw $e; }
+        $id = (int)db()->lastInsertId();
+        audit($meId,'post_boost_submitted','sponsored_ad',$id,'د پوسټ #'.$pid.' سپانسر؛ افغانستان؛ ۵۰۰ افغانۍ / ۳۰ ورځې');
+        out(['submitted'=>true,'status'=>'pending','id'=>(string)$id,'post_id'=>(string)$pid,'amount_afn'=>500,'target_region'=>'افغانستان','period'=>'month']);
+    }
+
+    case 'submitSponsoredAd': {
+        $meId=need(); $b=body(); throttle('sponsored-ad:'.$meId,4,86400);
+        $text=validText($b['text'] ?? null,10,1000,'د اعلان متن باید ۱۰ تر ۱۰۰۰ توري وي');
+        $link=s($b['link_url'] ?? '');
+        if ($link!=='' && (!filter_var($link,FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($link,PHP_URL_SCHEME)),['http','https'],true))) fail('د اعلان لینک باید HTTP یا HTTPS وي');
+        if (empty($b['payment_receipt'])) fail('د اعلان لپاره د ۵۰۰ افغانۍ تادیې رسید اړین دی');
+        $receipt=privateImage($b['payment_receipt'],'receipt_'); $image=null;
+        try {
+            if (!empty($b['image'])) $image=saveImg($b['image'],1400);
+            q("INSERT INTO sponsored_ads (user_id,text,image_path,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,?,?,500,'pending',NULL,NULL,'',?,?)",[$meId,$text,$image,$link,$receipt,now(),now()]);
+        } catch (Throwable $e) { if ($receipt) deletePrivateImage($receipt); if ($image) deleteStoredImage($image); throw $e; }
+        audit($meId,'sponsored_ad_submitted','sponsored_ad',(int)db()->lastInsertId(),'۵۰۰ افغانۍ؛ د تادیې رسید د ارزونې لپاره ثبت شو');
+        out(['submitted'=>true,'status'=>'pending','amount_afn'=>500]);
+    }
+
+    case 'adminSponsoredAds': {
+        needStaff(['admin']);
+        $rows=q('SELECT a.*,u.name AS username,u.handle,u.avatar FROM sponsored_ads a JOIN users u ON u.id=a.user_id ORDER BY FIELD(a.status,\'pending\',\'active\',\'paused\',\'rejected\'),a.created DESC LIMIT 100')->fetchAll();
+        $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'post_id'=>isset($r['post_id'])&&$r['post_id']?(string)$r['post_id']:null,'target_region'=>$r['target_region'] ?? 'افغانستان','user'=>['n'=>$r['username'],'h'=>$r['handle'],'avatar'=>$r['avatar']],'text'=>$r['text'],'img'=>$r['image_path'],'link_url'=>$r['link_url'],'status'=>$r['status'],'amount_afn'=>(int)$r['amount_afn'],'has_payment_receipt'=>!empty($r['payment_receipt']),'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
+        out($result);
+    }
+
+    case 'adminSponsoredAction': {
+        $staff=needStaff(['admin']); $b=body(); throttle('admin-sponsored:'.$staff['id'],40,600);
+        $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT); $action=s($b['action'] ?? ''); $note=s($b['note'] ?? '');
+        if (!$id || !in_array($action,['approve','pause','reject'],true) || len($note)>500) fail('د سپانسر شوي اعلان اقدام ناسم دی');
+        $ad=q('SELECT * FROM sponsored_ads WHERE id=?',[$id])->fetch(); if (!$ad) fail('اعلان ونه موندل شو',404);
+        if ($action==='approve' && empty($ad['payment_receipt'])) fail('د بانک رسید نه شته؛ اعلان مه فعالوئ',409);
+        $status=$action==='approve'?'active':($action==='pause'?'paused':'rejected');
+        $start=$action==='approve' ? now() : $ad['starts_at']; $end=$action==='approve' ? now()+30*86400000 : $ad['ends_at'];
+        q('UPDATE sponsored_ads SET status=?,starts_at=?,ends_at=?,staff_note=?,updated=? WHERE id=?',[$status,$start,$end,$note,now(),$id]);
+        audit($staff['id'],'sponsored_'.$action,'sponsored_ad',$id,$note.'؛ د ۵۰۰ افغانۍ تادیه په بهرني ډول تایید شوه');
+        notify((int)$ad['user_id'],'moderation',$staff['id'],null,$action==='approve'?'ستاسې سپانسر شوی اعلان فعال شو.':($note ?: 'ستاسې د اعلان حالت بدل شو.'));
+        out(['saved'=>true,'status'=>$status]);
+    }
+
+    case 'verifyEmailLink': {
+        $uid = filter_var($_GET['uid'] ?? null, FILTER_VALIDATE_INT);
+        $code = s($_GET['code'] ?? '');
+        header('Content-Type: text/html; charset=UTF-8');
+        $ok = false;
+        if ($uid && preg_match('/^\d{6}$/', $code)) {
+            $u = q('SELECT email_verify_code, email_verify_expires FROM users WHERE id = ?', [$uid])->fetch();
+            if ($u && !empty($u['email_verify_code']) && (int)$u['email_verify_expires'] >= now() && password_verify($code, $u['email_verify_code'])) {
+                q('UPDATE users SET email_verified = 1, email_verify_code = NULL, email_verify_expires = NULL WHERE id = ?', [$uid]);
+                $ok = true;
+            }
+        }
+        $msg = $ok ? 'ستاسې برېښنالیک په بریالیتوب تایید شو ✓' : 'د تایید لینک ناسم دی یا وخت یې پای ته رسېدلی دی.';
+        echo '<!doctype html><html lang="ps" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>افغان رسنۍ — د برېښنالیک تایید</title><link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet"><style>body{font-family:"Noto Naskh Arabic",Tahoma,sans-serif;background:#000;color:#e7e9ea;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;text-align:center}.card{background:#16181c;border:1px solid #2f3336;border-radius:16px;padding:28px;max-width:420px}.btn{display:inline-block;margin-top:16px;padding:10px 22px;border-radius:999px;background:#2fb886;color:#06150f;font-weight:700;text-decoration:none}</style></head><body><div class="card"><h2>' . htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') . '</h2><a class="btn" href="./index.html#home">بېرته افغان رسنۍ ته لاړ شئ</a></div></body></html>';
+        exit;
+    }
+
+    case 'sendEmailCode': {
+        $meId = need();
+        throttle('email-code:' . $meId, 5, 900);
+        $u = q('SELECT email, email_verified FROM users WHERE id = ?', [$meId])->fetch();
+        if (!$u || empty($u['email'])) fail('لومړی په امستنو کې خپل برېښنالیک ثبت کړئ');
+        if ((int)$u['email_verified'] === 1) out(['already_verified' => true]);
+        $code = (string) random_int(100000, 999999);
+        q('UPDATE users SET email_verify_code = ?, email_verify_expires = ? WHERE id = ?', [password_hash($code, PASSWORD_DEFAULT), now() + 900000, $meId]);
+        $vlink = appBaseUrl() . "/api.php?r=verifyEmailLink&uid=" . $meId . "&code=" . $code;
+        $mailResult = sendMailCode($u['email'], 'افغان رسنۍ — د برېښنالیک تایید لینک او کوډ', "د برېښنالیک د تایید لپاره پر دې لینک کلیک وکړئ:\n" . $vlink . "\n\nیا دا ۶ عددي کوډ په امستنو کې ولیکئ: " . $code . "\nدا لینک او کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دي.");
+        if (empty($mailResult['ok'])) {
+            q('UPDATE users SET email_verify_code=NULL,email_verify_expires=NULL WHERE id=?', [$meId]);
+            requireMailSent($mailResult);
+        }
+        out(['sent' => true]);
+    }
+
+    case 'verifyEmailCode': {
+        $meId = need(); $b = body();
+        throttle('verify-email:' . $meId, 10, 900);
+        $code = s($b['code'] ?? '');
+        if (!preg_match('/^\d{6}$/', $code)) fail('۶ عددي کوډ سم ولیکئ');
+        $u = q('SELECT email_verify_code, email_verify_expires FROM users WHERE id = ?', [$meId])->fetch();
+        if (!$u || empty($u['email_verify_code']) || (int)$u['email_verify_expires'] < now() || !password_verify($code, $u['email_verify_code'])) {
+            fail('کوډ ناسم دی یا وخت یې پای ته رسېدلی دی', 400);
+        }
+        q('UPDATE users SET email_verified = 1, email_verify_code = NULL, email_verify_expires = NULL WHERE id = ?', [$meId]);
+        out(['verified' => true]);
+    }
+
+    case 'forgotPassword': {
+        $b = body();
+        throttle('forgot-pw:' . hash('sha256', ip()), 5, 3600);
+        $ident = ltrim(strtolower(s($b['identifier'] ?? ($b['h'] ?? ''))), '@');
+        if ($ident === '') fail('برېښنالیک یا کارن نوم ولیکئ');
+        $u = filter_var($ident, FILTER_VALIDATE_EMAIL)
+            ? q('SELECT id, email FROM users WHERE email = ? LIMIT 1', [$ident])->fetch()
+            : q('SELECT id, email FROM users WHERE handle = ? LIMIT 1', [$ident])->fetch();
+        if ($u && !empty($u['email'])) {
+            $code = (string) random_int(100000, 999999);
+            q('UPDATE users SET reset_code = ?, reset_expires = ? WHERE id = ?', [password_hash($code, PASSWORD_DEFAULT), now() + 900000, (int)$u['id']]);
+            $mailResult = sendMailCode($u['email'], 'افغان رسنۍ — د پټنوم بېرته ترلاسه کولو کوډ', "ستاسې د نوي پټنوم کوډ: " . $code . "
+دا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
+            if (empty($mailResult['ok'])) {
+                q('UPDATE users SET reset_code=NULL,reset_expires=NULL WHERE id=?', [(int)$u['id']]);
+                requireMailSent($mailResult);
+            }
+        }
+        out(['sent' => true, 'message' => 'که دا حساب برېښنالیک ولري، ۶ عددي کوډ ورته ولېږل شو.']);
+    }
+
+    case 'resetPassword': {
+        $b = body();
+        throttle('reset-pw:' . hash('sha256', ip()), 10, 3600);
+        $ident = ltrim(strtolower(s($b['identifier'] ?? ($b['h'] ?? ''))), '@');
+        $code = s($b['code'] ?? '');
+        $pw = isset($b['new_password']) && is_string($b['new_password']) ? $b['new_password'] : '';
+        if ($ident === '' || !preg_match('/^\d{6}$/', $code)) fail('معلومات یا ۶ عددي کوډ ناسم دی');
+        if (strlen($pw) < 8 || strlen($pw) > 72) fail('نوی پټنوم باید ۸ تر ۷۲ توري وي');
+        $u = filter_var($ident, FILTER_VALIDATE_EMAIL)
+            ? q('SELECT id, reset_code, reset_expires FROM users WHERE email = ? LIMIT 1', [$ident])->fetch()
+            : q('SELECT id, reset_code, reset_expires FROM users WHERE handle = ? LIMIT 1', [$ident])->fetch();
+        if (!$u || empty($u['reset_code']) || (int)$u['reset_expires'] < now() || !password_verify($code, $u['reset_code'])) {
+            fail('کوډ ناسم دی یا وخت یې پای ته رسېدلی دی', 400);
+        }
+        q('UPDATE users SET pass_hash = ?, reset_code = NULL, reset_expires = NULL WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), (int)$u['id']]);
+        q('DELETE FROM user_sessions WHERE user_id = ?', [(int)$u['id']]);
+        out(['reset' => true]);
+    }
+
+    default:
+        fail('لار ونه موندل شوه', 404);
+    }
+} catch (Throwable $e) {
+    try { if (db()->inTransaction()) db()->rollBack(); } catch (Throwable $ignored) {}
+    // Do not write SQL details, user data, credentials or session information to logs.
+    error_log('[afghan-rasanay] Unhandled API error');
+    if ($e instanceof PDOException && strpos($e->getMessage(), 'Unknown column') !== false) {
+        fail('ډیټابیس لا اپډېټ شوی نه دی؛ مهرباني وکړئ migration.sql په phpMyAdmin کې اجرا کړئ', 500);
+    }
+    fail('د سرور ستونزه ده', 500);
+}

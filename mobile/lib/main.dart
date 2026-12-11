@@ -2046,7 +2046,7 @@ class StoryViewerPage extends StatelessWidget {
         title: Row(children: [
           _Avatar(api: api, user: user, size: 34),
           const SizedBox(width: 9),
-          Text(txt(user['n'])),
+          VerifiedName.fromUser(user, overflow: TextOverflow.ellipsis),
         ]),
       ),
       body: Center(
@@ -2179,8 +2179,14 @@ class _PostCardState extends State<PostCard> {
                     organizationName: txt(user['organization_name']),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  Text('@' + txt(user['h']), textDirection: TextDirection.ltr,
-                    style: Theme.of(context).textTheme.bodySmall),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      '@' + txt(user['h']),
+                      textDirection: TextDirection.ltr,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                 ]),
               )),
               Container(
@@ -2256,7 +2262,15 @@ class _PostCardState extends State<PostCard> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ]),
-                  if (txt(user['h']).isNotEmpty) Text('@${txt(user['h'])}', textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor)),
+                  if (txt(user['h']).isNotEmpty)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '@${txt(user['h'])}',
+                        textDirection: TextDirection.ltr,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor),
+                      ),
+                    ),
                   Text(relativeTime(post['activity_at'] ?? post['t']), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor)),
                 ]),
               ),
@@ -2439,7 +2453,7 @@ class _PostCardState extends State<PostCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('پوسټ سمول'),
-            content: TextField(controller: c, maxLines: 4, maxLength: yes(widget.me?['v']) ? 4000 : 280),
+            content: TextField(controller: c, maxLines: 4, maxLength: verifiedPostLimit(widget.me)),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خوندي کول')),
@@ -2459,7 +2473,7 @@ class _PostCardState extends State<PostCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('له خپل نظر سره خپرول'),
-            content: TextField(controller: c, maxLines: 4, maxLength: yes(widget.me?['v']) ? 4000 : 280),
+            content: TextField(controller: c, maxLines: 4, maxLength: verifiedPostLimit(widget.me)),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خپرول')),
@@ -2714,7 +2728,7 @@ class _ComposePageState extends State<ComposePage> {
   final images = <String>[];
   bool busy = false;
   String? error;
-  int get characterLimit => yes(widget.user['v']) ? 4000 : 280;
+  int get characterLimit => verifiedPostLimit(widget.user);
 
   Future<void> pickImages() async {
     try {
@@ -4699,8 +4713,14 @@ class _SendPostToChatPageState extends State<SendPostToChatPage> {
                       final user = obj(item['user']);
                       return ListTile(
                         leading: _Avatar(api: widget.api, user: user),
-                        title: Text(txt(user['n'])),
-                        subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
+                        title: VerifiedName.fromUser(user, overflow: TextOverflow.ellipsis),
+                        subtitle: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text('@${txt(user['h'])}'),
+                          ),
+                        ),
                         trailing: FilledButton.tonal(
                           onPressed: sendingTo == null ? () => send(user) : null,
                           child: sendingTo == txt(user['id'])
@@ -5524,8 +5544,14 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
               final user = obj(row['user']);
               return ListTile(
                 leading: _Avatar(api: widget.api, user: user),
-                title: Text(txt(user['n'])),
-                subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
+                title: VerifiedName.fromUser(user, overflow: TextOverflow.ellipsis),
+                subtitle: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text('@${txt(user['h'])}'),
+                  ),
+                ),
                 trailing: Wrap(children: [
                   IconButton(
                     tooltip: tr('منل'),
@@ -5636,8 +5662,14 @@ class _BlockListsPageState extends State<BlockListsPage> {
     final user = obj(value);
     return ListTile(
       leading: _Avatar(api: widget.api, user: user),
-      title: Text(txt(user['n'])),
-      subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
+      title: VerifiedName.fromUser(user, overflow: TextOverflow.ellipsis),
+      subtitle: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text('@${txt(user['h'])}'),
+        ),
+      ),
       trailing: TextButton(
         onPressed: () async { await widget.api.relation(route, txt(user['id'])); await load(); },
         child: Text(label),

@@ -102,11 +102,18 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
                       leading: const CircleAvatar(
                         child: Icon(Icons.person_outline),
                       ),
-                      title: app.Text(
-                        (account['name'] ?? handle).toString(),
+                      title: app.VerifiedName.fromUser(
+                        account,
                         style: const TextStyle(fontWeight: FontWeight.w600),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      subtitle: Text('@' + handle, textDirection: TextDirection.ltr),
+                      subtitle: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text('@' + handle),
+                        ),
+                      ),
                       trailing: isCurrent
                           ? const Chip(label: app.Text('اوسنی حساب'))
                           : isSwitching

@@ -856,6 +856,12 @@ class SavedAccountStore {
       'handle': handle,
       'name': (user['n'] ?? handle).toString(),
       'session_key': sessionKey ?? handle,
+      'v': user['v'] ?? user['verified'] ?? false,
+      'verified_tier': user['verified_tier'] ?? 'blue',
+      'mini_badge': user['mini_badge'] ?? '',
+      'organization_logo': user['organization_logo'] ?? '',
+      'is_spokesperson': user['is_spokesperson'] ?? false,
+      'organization_name': user['organization_name'] ?? '',
     });
     await _storage.write(key: _accountsKey, value: jsonEncode(items));
     await setActive(sessionKey ?? handle);
@@ -885,7 +891,35 @@ class SavedAccountStore {
   }
 }
 
+bool _verifiedBool(dynamic value) =>
+    value == true || value == 1 || value == '1';
+
+int verifiedPostLimit(Map<String, dynamic>? user) {
+  if (user == null) return 280;
+  final role = (user['role'] ?? '').toString().toLowerCase();
+  final handle = (user['h'] ?? user['handle'] ?? '').toString().toLowerCase();
+  final staff = role == 'admin' || role == 'moderator' || handle == 'afghan_rasanay';
+  final verified = _verifiedBool(user['v'] ?? user['verified']);
+  return staff || verified ? 4000 : 280;
+}
+
 class VerifiedName extends StatelessWidget {
+  factory VerifiedName.fromUser(
+    Map<String, dynamic> user, {
+    TextStyle? style,
+    TextOverflow? overflow,
+  }) => VerifiedName(
+        name: (user['n'] ?? user['name'] ?? '').toString(),
+        verified: _verifiedBool(user['v'] ?? user['verified']),
+        verifiedTier: (user['verified_tier'] ?? user['verifiedTier'] ?? 'blue').toString(),
+        miniBadge: (user['mini_badge'] ?? user['miniBadge'] ?? '').toString(),
+        miniBadgeLogo: (user['organization_logo'] ?? user['miniBadgeLogo'] ?? '').toString(),
+        isSpokesperson: _verifiedBool(user['is_spokesperson'] ?? user['isSpokesperson']),
+        organizationName: (user['organization_name'] ?? user['organizationName'] ?? '').toString(),
+        style: style,
+        overflow: overflow,
+      );
+
   const VerifiedName({
     super.key,
     required this.name,

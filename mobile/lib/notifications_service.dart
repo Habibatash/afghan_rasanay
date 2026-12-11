@@ -71,6 +71,12 @@ class RasanayNotifications {
         _dispatchPayload(response.payload);
       },
     );
+    try {
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true) {
+        _dispatchPayload(launch?.notificationResponse?.payload);
+      }
+    } catch (_) {}
     _initialized = true;
   }
 

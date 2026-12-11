@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material;
 import 'package:flutter/rendering.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -720,6 +721,11 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigatorKey: rasanayNavigatorKey,
       locale: Locale(language),
       supportedLocales: const [Locale('ps'), Locale('fa'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       title: 'افغان رسنۍ',
       debugShowCheckedModeBanner: false,
       theme: light,

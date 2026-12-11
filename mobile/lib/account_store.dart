@@ -86,6 +86,12 @@ class AccountStore {
       'name': (user['n'] ?? user['name'] ?? 'کارن').toString(),
       'handle': (user['h'] ?? user['handle'] ?? '').toString(),
       'avatar': (user['avatar'] ?? '').toString(),
+      for (final key in const [
+        'verified_tier', 'verified', 'v', 'role', 'mini_badge',
+        'organization_affiliate', 'affiliate_badge', 'organization_logo',
+        'is_spokesperson', 'spokesperson', 'badge_label',
+      ])
+        if (user.containsKey(key)) key: user[key],
     };
     final at = list.indexWhere((value) => value['id'].toString() == id);
     if (at >= 0) {

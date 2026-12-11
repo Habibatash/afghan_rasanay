@@ -721,7 +721,6 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'رسید ټاکل شوی؛ بیا بدلول': {'fa': 'رسید انتخاب شده؛ تغییر', 'en': 'Receipt selected; change'},
   'د اعلان د بانک رسید اپلوډ کړئ (حتمي)': {'fa': 'رسید بانکی آگهی را بارگذاری کنید (الزامی)', 'en': 'Upload ad bank receipt (required)'},
   'د اعلان لپاره د بانک د تادیې رسید اړین دی.': {'fa': 'رسید پرداخت بانکی برای آگهی الزامی است.', 'en': 'A bank payment receipt is required for ads.'},
-  'تایید شوی': {'fa': 'تأییدشده', 'en': 'Verified'},
   'تایید غوښتنې': {'fa': 'درخواست‌های تأیید', 'en': 'Verification requests'},
   'بانکي تادیه': {'fa': 'پرداخت بانکی', 'en': 'Bank payment'},
   'blue': {'fa': 'آبی', 'en': 'Blue'},

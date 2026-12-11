@@ -2337,7 +2337,10 @@ class _PostCardState extends State<PostCard> {
     });
     try {
       final updated = await widget.api.react(txt(post['id']), kind);
-      if (mounted) setState(() { post = updated; busy = false; });
+      if (mounted) {
+        setState(() { post = updated; busy = false; });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(kind == 'like' ? 'غبرګون ثبت شو.' : kind == 'rt' ? 'بیاپوسټ تازه شو.' : 'خوندي شویو کې بدلون راغی.')));
+      }
       widget.onUpdated(updated);
     } catch (e) {
       if (mounted) {
@@ -2588,7 +2591,7 @@ class _PostCardState extends State<PostCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('پوسټ سمول'),
-            content: TextField(controller: c, maxLines: 4, maxLength: 280),
+            content: TextField(controller: c, maxLines: 4, maxLength: postLimitFor(widget.me)),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خوندي کول')),
@@ -2607,7 +2610,7 @@ class _PostCardState extends State<PostCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('له خپل نظر سره خپرول'),
-            content: TextField(controller: c, maxLines: 4, maxLength: 280),
+            content: TextField(controller: c, maxLines: 4, maxLength: postLimitFor(widget.me)),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خپرول')),
@@ -2986,7 +2989,10 @@ class _ComposePageState extends State<ComposePage> {
           _Avatar(api: widget.api, user: widget.me, size: 42),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(txt(widget.me['n'], 'کارن'), style: const TextStyle(fontWeight: FontWeight.bold)),
+            Row(children: [
+              Flexible(child: Text(txt(widget.me['n'], 'کارن'), style: const TextStyle(fontWeight: FontWeight.bold))),
+              const _AccountBadges(user: widget.me, compact: true),
+            ]),
             Align(alignment: AlignmentDirectional.centerStart, child: Directionality(
               textDirection: TextDirection.ltr,
               child: Text('@${txt(widget.me['h'])}', style: TextStyle(color: Theme.of(context).hintColor)),
@@ -4812,6 +4818,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> save() async {
     try {
+      final selectedLanguage = txt(settings['language'], 'ps');
+      if (!['ps', 'fa', 'en'].contains(selectedLanguage)) settings['language'] = 'ps';
       await widget.api.saveSettings(settings);
       widget.onSettingsChanged(settings);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -5028,6 +5036,20 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
+              value: txt(settings['calendar'], 'gregorian'),
+              items: const [
+                DropdownMenuItem(value: 'shamsi', child: Text('هجري شمسي')),
+                DropdownMenuItem(value: 'gregorian', child: Text('میلادي')),
+                DropdownMenuItem(value: 'qamari', child: Text('هجري قمري')),
+              ],
+              onChanged: (v) => setValue('calendar', v ?? 'gregorian'),
+              decoration: const InputDecoration(labelText: 'کلیزه'),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text('د کلیزې ژوندۍ مخکتنه: ${DateTime.now().year}/${DateTime.now().month}/${DateTime.now().day}'),
+            ),
+            DropdownButtonFormField<String>(
               value: txt(settings['theme'], 'auto'),
               items: const [
                 DropdownMenuItem(value: 'auto', child: Text('د موبایل له مخې')),
@@ -5227,16 +5249,34 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
   final email = TextEditingController();
   bool clearEmail = false;
   bool busy = false;
+  Map<String, dynamic> privateSettings = {};
+  @override
+  void initState() {
+    super.initState();
+    widget.api.settings().then((value) {
+      if (mounted) setState(() => privateSettings = value);
+    }).catchError((_) {});
+  }
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('د حساب معلومات')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       TextField(controller: name, decoration: const InputDecoration(labelText: 'بشپړ نوم')),
-      TextField(controller: handle, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'کارن نوم')),
+      ListTile(leading: const Icon(Icons.alternate_email), title: const Text('کارن نوم'), subtitle: Text('@${txt(widget.user['h'])}', textDirection: TextDirection.ltr)),
+      ListTile(leading: Icon(yes(privateSettings['email_verified']) ? Icons.mark_email_read : Icons.mark_email_unread), title: const Text('تایید شوی برېښنالیک'), subtitle: Text(yes(privateSettings['email_verified']) ? 'برېښنالیک تایید شوی' : 'لا تایید شوی نه دی')),
+      ListTile(leading: const Icon(Icons.cake_outlined), title: const Text('د زېږون نېټه'), subtitle: Text(txt(privateSettings['date_of_birth'], 'معلومات نشته'))),
+      ListTile(leading: const Icon(Icons.public), title: const Text('هېواد'), subtitle: Text(txt(widget.user['country'], 'افغانستان'))),
+      TextField(controller: handle, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'کارن نوم (سمون)')),
       TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
         decoration: const InputDecoration(labelText: 'نوی برېښنالیک', helperText: 'اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.')),
       SwitchListTile(value: clearEmail, onChanged: (v) => setState(() => clearEmail = v), title: const Text('برېښنالیک له حسابه لرې کول')),
       const Text('کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ. د نوي برېښنالیک تایید به اړین وي.'),
+      TextButton.icon(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => ChangePasswordPage(api: widget.api, identifier: txt(widget.user['email'], txt(widget.user['h']))),
+        )),
+        icon: const Icon(Icons.lock_reset), label: const Text('پټنوم بدلول یا هېر شوی پټنوم'),
+      ),
       const SizedBox(height: 14),
       FilledButton(
         onPressed: busy ? null : () async {

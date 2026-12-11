@@ -963,8 +963,12 @@ class _AppShellState extends State<AppShell> {
                     children: [
                       _Avatar(api: widget.api, user: user, size: 58),
                       const SizedBox(height: 11),
-                      Text(txt(user['n'], 'کارن'),
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      Row(children: [
+                        Flexible(child: Text(txt(user['n'], 'کارن'),
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                        const SizedBox(width: 5),
+                        _AccountBadges(user: user, compact: true),
+                      ]),
                       const SizedBox(height: 2),
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -4124,6 +4128,43 @@ class _EditProfilePageState extends State<EditProfilePage> {
       TextButton(onPressed: busy ? null : save, child: const Text('خوندي کول')),
     ]),
     body: ListView(padding: const EdgeInsets.all(16), children: [
+      Stack(clipBehavior: Clip.none, children: [
+        GestureDetector(
+          onTap: busy ? null : () => pick(true),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              height: 132, width: double.infinity,
+              child: cover != null
+                  ? Image.memory(base64Decode(cover!.split(',').last), fit: BoxFit.cover)
+                  : txt(widget.user['cover']).isNotEmpty
+                      ? Image.network(widget.api.imageUrl(txt(widget.user['cover'])), fit: BoxFit.cover)
+                      : Container(color: Theme.of(context).colorScheme.primaryContainer),
+            ),
+          ),
+        ),
+        PositionedDirectional(end: 8, bottom: 8, child: IconButton.filledTonal(
+          onPressed: busy ? null : () => pick(true), icon: const Icon(Icons.camera_alt_outlined),
+        )),
+        PositionedDirectional(start: 14, bottom: -34, child: Stack(children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor, shape: BoxShape.circle),
+            child: CircleAvatar(
+              radius: 34,
+              backgroundImage: avatar != null
+                  ? MemoryImage(base64Decode(avatar!.split(',').last))
+                  : (txt(widget.user['avatar']).isNotEmpty ? NetworkImage(widget.api.imageUrl(txt(widget.user['avatar']))) : null) as ImageProvider?,
+              child: avatar == null && txt(widget.user['avatar']).isEmpty ? const Icon(Icons.person, size: 34) : null,
+            ),
+          ),
+          PositionedDirectional(end: 0, bottom: 0, child: IconButton.filledTonal(
+            visualDensity: VisualDensity.compact,
+            onPressed: busy ? null : () => pick(false), icon: const Icon(Icons.camera_alt_outlined, size: 17),
+          )),
+        ])),
+      ]),
+      const SizedBox(height: 44),
       TextField(controller: name, decoration: const InputDecoration(labelText: 'نوم')),
       TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: const InputDecoration(labelText: 'لنډه پېژندنه')),
       TextField(controller: website, decoration: const InputDecoration(labelText: 'وېبپاڼه')),

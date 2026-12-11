@@ -205,6 +205,18 @@ class RasanayApi {
         'new_password': newPassword,
       });
 
+  Future<void> savePushToken(String token, {String platform = 'android'}) async {
+    final clean = token.trim();
+    if (clean.isEmpty) return;
+    await send('savePushToken', {'token': clean, 'platform': platform});
+  }
+
+  Future<void> removePushToken([String? token]) async {
+    await send('removePushToken', {
+      if (token != null && token.trim().isNotEmpty) 'token': token.trim(),
+    });
+  }
+
   Future<void> logout() async {
     try {
       await send('logout');

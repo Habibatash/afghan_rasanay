@@ -2778,18 +2778,15 @@ class _ComposePageState extends State<ComposePage> {
             children: [
               _Avatar(api: widget.api, user: widget.user, size: 46),
               const SizedBox(width: 10),
-              Expanded(
-                child: VerifiedName(
-                  name: txt(widget.user['n'], 'کارن'),
-                  verified: yes(widget.user['v']),
-                  verifiedTier: txt(widget.user['verified_tier'], 'blue'),
-                  miniBadge: txt(widget.user['mini_badge']),
-                  miniBadgeLogo: txt(widget.user['organization_logo']),
-                  isSpokesperson: yes(widget.user['is_spokesperson']),
-                  organizationName: txt(widget.user['organization_name']),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                VerifiedName(
+                  name: txt(widget.user['n'], 'کارن'), verified: yes(widget.user['v']),
+                  verifiedTier: txt(widget.user['verified_tier'], 'blue'), miniBadge: txt(widget.user['mini_badge']),
+                  miniBadgeLogo: txt(widget.user['organization_logo']), isSpokesperson: yes(widget.user['is_spokesperson']),
+                  organizationName: txt(widget.user['organization_name']), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
-              ),
+                Text('@${txt(widget.user['h'])}', textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.bodySmall),
+              ])),
             ],
           ),
           const SizedBox(height: 10),
@@ -4938,7 +4935,6 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ')) ...[
-            _SettingsHeading(tr('خبرتیاوې')),
             ...[
               ['likes', 'خوښونې'],
               ['reposts', 'بیاپوسټونه'],
@@ -5039,7 +5035,6 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('حسابونه account څو حسابونه اوښتل')) ...[
-            _SettingsHeading(tr('حسابونه')),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.switch_account_outlined),
@@ -5055,7 +5050,6 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('امنیت وسیله ناستې logout')) ...[
-            _SettingsHeading(tr('امنیت')),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.devices_outlined),
@@ -5356,6 +5350,18 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
   final email = TextEditingController();
   bool clearEmail = false;
   bool busy = false;
+  String birthDate = '';
+  @override
+  void initState() { super.initState(); loadBirthDate(); }
+  Future<void> loadBirthDate() async {
+    try {
+      final settings = await widget.api.settings();
+      final value = txt(settings['date_of_birth'], txt(widget.user['dob']));
+      if (mounted) setState(() => birthDate = value);
+    } catch (_) {
+      if (mounted) setState(() => birthDate = txt(widget.user['dob']));
+    }
+  }
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('د حساب معلومات')),
@@ -5383,6 +5389,9 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                     : widget.currentEmail,
                 textDirection: TextDirection.ltr,
               ),
+              const SizedBox(height: 10),
+              const Text('د زېږون نېټه'),
+              Text(birthDate.isEmpty ? 'معلومات نه دي ورکړل شوي' : formatCalendarDate(birthDate)),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -5430,6 +5439,12 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         },
         child: busy ? const CircularProgressIndicator() : const Text('خوندي کول'),
       ),
+      OutlinedButton.icon(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChangePasswordPage(api: widget.api))),
+        icon: const Icon(Icons.lock_outline), label: const Text('پټنوم بدلول')),
+      TextButton.icon(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AuthPage(api: widget.api, initialForgot: true, initialIdentifier: txt(widget.user['h'])))),
+        icon: const Icon(Icons.password_outlined), label: const Text('هېر شوی پټنوم؟')),
     ]),
   );
   @override
@@ -5702,6 +5717,10 @@ class _VerificationPageState extends State<VerificationPage> {
   }
 
   Future<void> submit() async {
+    if (tier != 'blue' && (idImage == null || idImage!.isEmpty)) {
+      showAppSnackBar(context, 'د Gold/Gray نښې لپاره د هویت سند هم اپلوډ کړئ.');
+      return;
+    }
     if (tier != 'blue' && (paymentReceipt == null || paymentReceipt!.isEmpty)) {
       showAppSnackBar(context, tr('د Gold/Gray تایید لپاره د تادیې رسید ورزیات کړئ.'));
       return;
@@ -5805,6 +5824,12 @@ class _VerificationPageState extends State<VerificationPage> {
       ),
       if (tier != 'blue') ...[
         const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: busy ? null : pickIdImage,
+          icon: const Icon(Icons.badge_outlined),
+          label: Text(idImage == null ? 'د هویت سند اپلوډ کړئ (حتمي)' : 'د هویت سند ټاکل شوی؛ بدلول'),
+        ),
+        if (idImage != null) SizedBox(height: 100, child: Image.memory(cachedPreviewBytes(idImage!), fit: BoxFit.contain)),
         DropdownButtonFormField<String>(
           value: period,
           decoration: InputDecoration(labelText: tr('د تادیې موده')),

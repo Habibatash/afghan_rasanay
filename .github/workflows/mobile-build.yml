@@ -317,11 +317,18 @@ jobs:
 
 
   phpmailer:
-    name: PHPMailer PHP dependency package
+    name: PHPMailer PHP 8.4 lint او source package
     runs-on: ubuntu-latest
     steps:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
+
+      - name: PHP 8.4 نصب
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - name: د PHPMailer د PHP نحو تاییدول
+        run: find backend/vendor/PHPMailer/src -type f -name '*.php' -print0 | xargs -0 -n1 php -l
 
       - name: PHPMailer ZIP جوړول
         run: |

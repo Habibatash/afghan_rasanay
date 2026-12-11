@@ -739,6 +739,10 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'د بانک د تادیې رسید اپلوډ کړئ (حتمي)': {'fa': 'رسید پرداخت بانکی را بارگذاری کنید (الزامی)', 'en': 'Upload bank payment receipt (required)'},
   'د اعلان د بانک رسید وټاکئ': {'fa': 'رسید بانکی آگهی را انتخاب کنید', 'en': 'Choose ad bank receipt'},
   'او': {'fa': 'و', 'en': 'and'},
+  'سپانسر کول': {'fa': 'تبلیغ پست', 'en': 'Boost post'},
+  'افغانستان': {'fa': 'افغانستان', 'en': 'Afghanistan'},
+  'غوښتنه د ادارې ارزونې ته واستول شوه.': {'fa': 'درخواست برای بررسی مدیریت ارسال شد.', 'en': 'Request submitted for admin review.'},
+  'د پوسټ د سپانسر لپاره بانکي رسید اړین دی.': {'fa': 'رسید بانکی برای تبلیغ پست الزامی است.', 'en': 'A bank receipt is required to boost this post.'},
 };
 
 String tr(String source, [String? language]) {

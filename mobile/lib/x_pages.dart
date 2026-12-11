@@ -186,6 +186,11 @@ class AboutAccountPage extends StatelessWidget {
             child: app.VerifiedName(
               name: (user['n'] ?? '').toString(),
               verified: verified,
+              verifiedTier: (user['verified_tier'] ?? 'blue').toString(),
+              miniBadge: (user['mini_badge'] ?? '').toString(),
+              miniBadgeLogo: (user['organization_logo'] ?? '').toString(),
+              isSpokesperson: user['is_spokesperson'] == true || user['is_spokesperson'] == 1 || user['is_spokesperson'] == '1',
+              organizationName: (user['organization_name'] ?? '').toString(),
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
@@ -206,7 +211,7 @@ class AboutAccountPage extends StatelessWidget {
           _AccountInfoRow(
             icon: Icons.public_outlined,
             label: 'هېواد / سیمه',
-            value: country.isEmpty ? 'معلومات نه دي ورکړل شوي' : country,
+            value: country.isEmpty ? 'افغانستان' : country,
           ),
           _AccountInfoRow(
             icon: verified ? Icons.verified : Icons.verified_outlined,

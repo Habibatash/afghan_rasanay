@@ -9,6 +9,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 
 import 'api_client.dart';
 
@@ -533,6 +534,13 @@ class _AppShellState extends State<AppShell> {
         onProfile: openProfile,
         onOpenPost: openPost,
       ),
+      ReelsPage(
+        api: widget.api,
+        me: widget.me,
+        onLogin: widget.onLogin,
+        onProfile: openProfile,
+        onOpenPost: openPost,
+      ),
       NotificationsPage(
         api: widget.api,
         onOpenPost: openPost,
@@ -540,7 +548,7 @@ class _AppShellState extends State<AppShell> {
       ),
       ChatsPage(api: widget.api, onProfile: openProfile),
     ];
-    final safeIndex = index.clamp(0, 3).toInt();
+    final safeIndex = index.clamp(0, 4).toInt();
 
     return PopScope<void>(
       canPop: false,
@@ -742,6 +750,11 @@ class _AppShellState extends State<AppShell> {
               icon: Icon(Icons.search_rounded),
               selectedIcon: Icon(Icons.travel_explore_rounded),
               label: 'کشف',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.video_library_outlined),
+              selectedIcon: Icon(Icons.video_library_rounded),
+              label: 'ویډیوګانې',
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
@@ -1203,6 +1216,74 @@ class _BrandLogo extends StatelessWidget {
   );
 }
 
+class ReelsPage extends StatefulWidget {
+  const ReelsPage({
+    super.key, required this.api, required this.me, required this.onLogin,
+    required this.onProfile, required this.onOpenPost,
+  });
+  final RasanayApi api;
+  final Map<String, dynamic>? me;
+  final LoginAction onLogin;
+  final ValueChanged<String> onProfile;
+  final ValueChanged<String> onOpenPost;
+
+  @override
+  State<ReelsPage> createState() => _ReelsPageState();
+}
+
+class _ReelsPageState extends State<ReelsPage> {
+  List<Map<String, dynamic>> items = [];
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (mounted) setState(() { loading = items.isEmpty; error = null; });
+    try {
+      final data = await widget.api.reels();
+      final values = RasanayApi.list(data['items']).map(obj).toList();
+      if (mounted) setState(() { items = values; loading = false; });
+    } catch (e) {
+      if (mounted) setState(() { error = '$e'; loading = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    if (error != null) return _ErrorPanel(message: error!, retry: load);
+    if (items.isEmpty) return const _EmptyPanel('تر اوسه لنډه ویډیو نشته.');
+    return RefreshIndicator(
+      onRefresh: load,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: items.length,
+        itemBuilder: (context, index) => PostCard(
+          api: widget.api,
+          post: items[index],
+          me: widget.me,
+          onLogin: widget.onLogin,
+          onProfile: widget.onProfile,
+          onOpen: () => widget.onOpenPost(txt(items[index]['id'])),
+          onUpdated: (updated) {
+            if (!mounted) return;
+            setState(() {
+              final id = txt(updated['id']);
+              final at = items.indexWhere((p) => txt(p['id']) == id);
+              if (at >= 0) items[at] = updated;
+            });
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class FeedPage extends StatefulWidget {
   const FeedPage({
     super.key, required this.api, required this.me, required this.onLogin,
@@ -1624,6 +1705,101 @@ class _FeedTab extends StatelessWidget {
   );
 }
 
+class VideoPostPlayer extends StatefulWidget {
+  const VideoPostPlayer({super.key, this.url, this.filePath});
+  final String? url;
+  final String? filePath;
+
+  @override
+  State<VideoPostPlayer> createState() => _VideoPostPlayerState();
+}
+
+class _VideoPostPlayerState extends State<VideoPostPlayer> {
+  VideoPlayerController? controller;
+  bool failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.filePath;
+    final source = path != null
+        ? VideoPlayerController.file(File(path))
+        : VideoPlayerController.networkUrl(Uri.parse(widget.url ?? ''));
+    controller = source;
+    source.initialize().then((_) {
+      if (mounted) setState(() {});
+    }).catchError((_) {
+      if (mounted) setState(() => failed = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = controller;
+    if (failed) {
+      return const Padding(
+        padding: EdgeInsets.all(14),
+        child: Text('دا ویډیو نه شي پرانیستل کېدای.'),
+      );
+    }
+    if (player == null || !player.value.isInitialized) {
+      return const AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final ratio = player.value.aspectRatio > 0 ? player.value.aspectRatio : 16 / 9;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: AspectRatio(
+        aspectRatio: ratio,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            VideoPlayer(player),
+            Material(
+              color: Colors.black38,
+              shape: const CircleBorder(),
+              child: IconButton(
+                color: Colors.white,
+                iconSize: 38,
+                onPressed: () {
+                  setState(() {
+                    if (player.value.isPlaying) {
+                      player.pause();
+                    } else {
+                      player.play();
+                    }
+                  });
+                },
+                icon: Icon(player.value.isPlaying ? Icons.pause : Icons.play_arrow),
+              ),
+            ),
+            Positioned(
+              left: 8, right: 8, bottom: 5,
+              child: VideoProgressIndicator(
+                player,
+                allowScrubbing: true,
+                colors: const VideoProgressColors(
+                  playedColor: brand,
+                  bufferedColor: Colors.white54,
+                  backgroundColor: Colors.white24,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class PostCard extends StatefulWidget {
   const PostCard({
     super.key, required this.api, required this.post, required this.me,
@@ -1756,6 +1932,11 @@ class _PostCardState extends State<PostCard> {
             Padding(
               padding: const EdgeInsets.only(top: 9),
               child: _PhotoGrid(api: widget.api, paths: pics.take(4).toList()),
+            ),
+          if (txt(post['video']).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: VideoPostPlayer(url: txt(post['video'])),
             ),
           const SizedBox(height: 7),
           Row(children: [
@@ -2153,10 +2334,15 @@ class _ComposePageState extends State<ComposePage> {
   final text = TextEditingController();
   final picker = ImagePicker();
   final images = <String>[];
+  XFile? videoFile;
   bool busy = false;
   String? error;
 
   Future<void> pickImages() async {
+    if (videoFile != null) {
+      setState(() => error = 'په یوه پوسټ کې انځورونه او ویډیو یوځای نه شي خپرېدای.');
+      return;
+    }
     try {
       final source = await chooseImageSource(context);
       if (source == null) return;
@@ -2184,11 +2370,47 @@ class _ComposePageState extends State<ComposePage> {
     }
   }
 
+  Future<void> pickVideo() async {
+    if (images.isNotEmpty) {
+      setState(() => error = 'د ویډیو لپاره لومړی ټاکل شوي انځورونه لرې کړئ.');
+      return;
+    }
+    try {
+      final picked = await picker.pickVideo(
+        source: ImageSource.gallery,
+        maxDuration: const Duration(seconds: 60),
+      );
+      if (picked == null) return;
+      final file = File(picked.path);
+      final length = await file.length();
+      if (length < 1 || length > 50 * 1024 * 1024) {
+        throw const ApiException('ویډیو باید تر ۵۰ MB کوچنۍ وي.');
+      }
+      final probe = VideoPlayerController.file(file);
+      await probe.initialize();
+      final duration = probe.value.duration;
+      await probe.dispose();
+      if (duration <= Duration.zero || duration > const Duration(seconds: 60)) {
+        throw const ApiException('د ویډیو اعظمي موده ۶۰ ثانیې ده.');
+      }
+      if (mounted) setState(() {
+        videoFile = picked;
+        error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    }
+  }
+
   Future<void> submit() async {
-    if (text.text.trim().isEmpty && images.isEmpty) return;
+    if (text.text.trim().isEmpty && images.isEmpty && videoFile == null) return;
     setState(() { busy = true; error = null; });
     try {
-      await widget.api.createPost(text.text.trim(), images);
+      if (videoFile != null) {
+        await widget.api.uploadVideo(videoFile!.path, text.text.trim());
+      } else {
+        await widget.api.createPost(text.text.trim(), images);
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() { error = '$e'; busy = false; });
@@ -2214,11 +2436,30 @@ class _ComposePageState extends State<ComposePage> {
           label: Text('انځور ${fa('${e.key + 1}')}'),
           onDeleted: () => setState(() => images.removeAt(e.key)),
         )).toList()),
+        if (videoFile != null)
+          Row(children: [
+            Expanded(child: Text(videoFile!.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            IconButton(
+              tooltip: 'ویډیو لرې کول',
+              onPressed: busy ? null : () => setState(() => videoFile = null),
+              icon: const Icon(Icons.close),
+            ),
+          ]),
+        if (videoFile != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 240),
+            child: VideoPostPlayer(filePath: videoFile!.path),
+          ),
         if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
         const Spacer(),
         Row(children: [
-          IconButton(onPressed: images.length >= 4 ? null : pickImages, icon: const Icon(Icons.image_outlined)),
-          const Text('تر څلورو انځورونو پورې'),
+          IconButton(onPressed: busy || images.length >= 4 || videoFile != null ? null : pickImages,
+            icon: const Icon(Icons.image_outlined)),
+          const Text('تر څلورو انځورونو'),
+          const SizedBox(width: 8),
+          IconButton(onPressed: busy || images.isNotEmpty ? null : pickVideo,
+            icon: const Icon(Icons.video_library_outlined)),
+          const Text('ویډیو تر ۶۰ ثانیو'),
           const Spacer(),
           FilledButton(onPressed: busy ? null : submit,
             child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('خپرول')),

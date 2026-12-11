@@ -134,7 +134,7 @@ textarea::placeholder,input::placeholder{color:var(--muted)}
 .more-dots:hover{background:rgba(11,110,79,.12);color:var(--brand)}
 .more-dots svg.i{width:18px;height:18px}
 .ver{color:var(--verified);display:inline-flex;align-items:center;vertical-align:middle;flex:none}
-.ver svg{width:17px;height:17px;fill:currentColor}.ver.tier-gold svg{fill:#E0A100}.ver.tier-gray svg{fill:#8A939B}.mini-badge{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:999px;padding:0 5px;font-size:10px;line-height:17px;color:var(--muted);vertical-align:2px;white-space:nowrap}.mini-badge img{width:12px;height:12px;border-radius:3px;object-fit:cover}.mini-badge.staff{color:#C18A00;border-color:color-mix(in srgb,#E0A100 45%,var(--line))}.mini-badge.org{color:var(--brand)}.spokesperson-badge{font-size:10px;font-weight:700;color:var(--brand);border:1px solid color-mix(in srgb,var(--brand) 40%,var(--line));border-radius:5px;padding:0 4px;white-space:nowrap}.post-video{display:block;width:100%;max-height:560px;border-radius:14px;background:#000;margin-top:9px}.report-links{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.report-links a{font-size:12px;color:var(--brand);text-decoration:underline}.about-account{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.about-account h3{font-size:14px;margin-bottom:6px}.about-account p{font-size:13px;color:var(--muted)}.compose-preview-video{width:min(100%,360px);max-height:220px;border-radius:12px;background:#000;margin-top:8px}.account-switch-list{display:grid;gap:8px;margin:12px 0}.account-switch-row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px}.account-switch-row button{margin-inline-start:auto}
+.ver svg{width:17px;height:17px;fill:currentColor}.ver.tier-gold svg{fill:#E0A100}.ver.tier-gray svg{fill:#8A939B}.mini-badge{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:999px;padding:0 5px;font-size:10px;line-height:17px;color:var(--muted);vertical-align:2px;white-space:nowrap}.mini-badge img{width:12px;height:12px;border-radius:3px;object-fit:cover}.mini-badge.staff{color:#C18A00;border-color:color-mix(in srgb,#E0A100 45%,var(--line))}.mini-badge.org{color:var(--brand)}.spokesperson-badge{font-size:10px;font-weight:700;color:var(--brand);border:1px solid color-mix(in srgb,var(--brand) 40%,var(--line));border-radius:5px;padding:0 4px;white-space:nowrap}.post-video{display:block;width:100%;max-height:560px;border-radius:14px;background:#000;margin-top:9px}.report-links{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.report-links a{font-size:12px;color:var(--brand);text-decoration:underline}.about-account{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.about-account h3{font-size:14px;margin-bottom:6px}.about-account p{font-size:13px;color:var(--muted)}.compose-preview-video{width:min(100%,360px);max-height:220px;border-radius:12px;background:#000;margin-top:8px}.account-switch-list{display:grid;gap:3px;margin:8px 0 14px}.account-switch-row{display:flex;align-items:center;gap:11px;width:100%;padding:10px 8px;border:0;border-radius:12px;background:transparent;color:var(--text);text-align:start;cursor:pointer;font:inherit}.account-switch-row:hover{background:var(--hover)}.account-switch-avatar{width:48px;height:48px;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--line);font-weight:700}.account-switch-avatar img{width:100%;height:100%;object-fit:cover}.account-switch-meta{display:grid;gap:2px;min-width:0;flex:1}.account-switch-meta b{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.account-switch-meta small{color:var(--muted);font-size:12px}.account-switch-check{color:#16a34a;font-weight:800;font-size:23px}.account-switch-add{width:100%;border-radius:999px}.mini-badge{width:18px;height:18px;padding:1px;justify-content:center;gap:0;border-radius:4px;overflow:hidden}.mini-badge img{width:16px;height:16px;border-radius:3px;object-fit:cover}.mini-badge-placeholder{display:block;width:12px;height:12px;border-radius:3px;background:#D4AF37}
 .txt{margin:3px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.6;cursor:pointer}
 .show-more{display:inline;color:var(--brand);font-size:15px;font-weight:600;padding:0 2px;cursor:pointer;vertical-align:baseline}
 .show-more:hover{text-decoration:underline}
@@ -514,8 +514,51 @@ function maxPostLen(){return (S.me&&S.me.v)?4000:280}
 function postShareUrl(pid){var po=S.postsById[pid];if(po&&po.user&&po.user.h)return location.origin+'/'+encodeURIComponent(po.user.h)+'/status/'+encodeURIComponent(pid);return location.origin+'/#post-'+encodeURIComponent(pid)}
 function profileShareUrl(handle){return location.origin+'/'+encodeURIComponent(handle)}
 function savedAccountHandles(){try{var a=JSON.parse(localStorage.getItem('ar_saved_accounts')||'[]');return Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&/^[a-z0-9_]{3,20}$/i.test(x)}).slice(0,5):[]}catch(e){return []}}
-function rememberAccount(handle){if(!handle)return;try{var a=savedAccountHandles().filter(function(x){return x.toLowerCase()!==String(handle).toLowerCase()});a.unshift(String(handle));localStorage.setItem('ar_saved_accounts',JSON.stringify(a.slice(0,5)))}catch(e){}}
-function openAccountSwitcher(){var list=savedAccountHandles(),rows=list.map(function(h){return '<div class="account-switch-row"><bdi dir="ltr">@'+esc(h)+'</bdi><button class="fol" data-act="switch-account" data-h="'+esc(h)+'">حساب ته ننوتل</button></div>'}).join('');openModal('د حسابونو بدلول','<div class="account-switch-list">'+(rows||'<p class="hint">تر اوسه بل حساب نه دی ثبت شوی.</p>')+'</div><button class="btn" data-act="add-account">بل حساب ورزیات کړئ</button>')}
+function savedAccountInfo(){try{var a=JSON.parse(localStorage.getItem('ar_saved_account_info')||'{}');return a&&typeof a==='object'?a:{}}catch(e){return {}}}
+function accountSessionTokens(){try{var a=JSON.parse(localStorage.getItem('ar_account_sessions')||'{}');return a&&typeof a==='object'?a:{}}catch(e){return {}}}
+function rememberAccount(handle,user){
+ if(handle&&typeof handle==='object'){user=handle;handle=user.h||user.handle}
+ handle=String(handle||'').replace(/^@/,'').trim();if(!/^[a-z0-9_]{3,20}$/i.test(handle))return;
+ try{
+  var key=handle.toLowerCase(),a=savedAccountHandles().filter(function(x){return x.toLowerCase()!==key});a.unshift(handle);localStorage.setItem('ar_saved_accounts',JSON.stringify(a.slice(0,5)));
+  if(user&&typeof user==='object'){
+   var info=savedAccountInfo();info[key]={h:handle,n:user.n||user.name||handle,avatar:user.avatar||'',v:user.v||user.verified||false,verified_tier:user.verified_tier||'blue',mini_badge:user.mini_badge||'',organization_logo:user.organization_logo||'',organization_name:user.organization_name||'',is_spokesperson:user.is_spokesperson||false,role:user.role||''};
+   localStorage.setItem('ar_saved_account_info',JSON.stringify(info));
+  }
+ }catch(e){}
+}
+function rememberWebSession(user){
+ if(!user||!user.h||!user.session_token)return;
+ try{
+  var key=String(user.h).toLowerCase(),tokens=accountSessionTokens();tokens[key]=String(user.session_token);
+  localStorage.setItem('ar_account_sessions',JSON.stringify(tokens));localStorage.setItem('ar_active_account',key);
+ }catch(e){}
+}
+function activeWebSessionToken(){
+ try{var key=(localStorage.getItem('ar_active_account')||'').toLowerCase();return key?String(accountSessionTokens()[key]||''):''}catch(e){return ''}
+}
+function selectWebAccount(handle){
+ try{localStorage.setItem('ar_active_account',String(handle||'').replace(/^@/,'').toLowerCase())}catch(e){}
+ csrfToken='';
+}
+function forgetWebSession(handle){
+ try{
+  var key=String(handle||'').replace(/^@/,'').toLowerCase(),tokens=accountSessionTokens();delete tokens[key];
+  localStorage.setItem('ar_account_sessions',JSON.stringify(tokens));
+  if((localStorage.getItem('ar_active_account')||'').toLowerCase()===key)localStorage.removeItem('ar_active_account');
+ }catch(e){}
+ csrfToken='';
+}
+function openAccountSwitcher(){
+ var list=savedAccountHandles(),info=savedAccountInfo();
+ var active=String((S.me&&S.me.h)||localStorage.getItem('ar_active_account')||'').toLowerCase();
+ var rows=list.map(function(h){
+  var key=h.toLowerCase(),u=info[key]||{h:h,n:h},current=key===active;
+  var face=u.avatar?'<img src="'+esc(u.avatar)+'" alt="">':'<span>'+esc((u.n||h).charAt(0))+'</span>';
+  return '<button type="button" class="account-switch-row" data-act="switch-account" data-h="'+esc(h)+'" '+(current?'aria-current="true"':'')+'><span class="account-switch-avatar">'+face+'</span><span class="account-switch-meta"><b>'+esc(u.n||h)+ver(u)+'</b><small>'+bidiHandle(h)+'</small></span>'+(current?'<span class="account-switch-check" aria-label="اوسنی حساب">✓</span>':'')+'</button>';
+ }).join('');
+ openModal('د حسابونو بدلول','<div class="account-switch-list">'+(rows||'<p class="hint">تر اوسه بل حساب نه دی ثبت شوی.</p>')+'</div><button class="btn account-switch-add" data-act="add-account">بل حساب ورزیات کړئ</button>');
+}
 function promptAccountLogin(handle){openModal('بل حساب ته ننوتل','<form data-form="switch-account" data-h="'+esc(handle||'')+'"><div class="set-field"><label>کارن نوم</label><input class="set-input" name="h" dir="ltr" value="'+esc(handle||'')+'" required></div><div class="set-field"><label>پټنوم</label><input class="set-input" name="pw" type="password" autocomplete="current-password" required></div><div class="err" data-error="switch-account"></div><div class="set-actions"><button class="btn" type="submit">ننوتل</button><button class="fol" type="button" data-act="close-modal">لغوه</button></div></form>')}
 function fmtCount(n){
  n=Number(n)||0;
@@ -541,6 +584,7 @@ async function call(route,query,payload){
  if(payload && !csrfToken){var c=await call("csrf");csrfToken=c.token||""}
  var qs=new URLSearchParams(Object.assign({r:route},query||{}));
  var init={method:payload?"POST":"GET",credentials:"same-origin",headers:{"X-Requested-With":"fetch"}};
+ var sessionId=activeWebSessionToken();if(sessionId)init.headers["X-AR-Session-ID"]=sessionId;
  if(payload){init.headers["Content-Type"]="application/json";init.headers["X-CSRF-Token"]=csrfToken;init.body=JSON.stringify(payload)}
  var res,j=null;
  try{res=await fetch(API_URL+"?"+qs.toString(),init)}catch(e){throw new Error("له سرور سره اړیکه نشته")}
@@ -549,7 +593,8 @@ async function call(route,query,payload){
  return j;
 }
 var api={
- csrf:function(){return call("csrf")},session:function(){return call("session")},
+ csrf:function(){return call("csrf")},
+ session:async function(){var user=await call("session");if(user&&user.h){rememberAccount(user.h,user);rememberWebSession(user)}return user},
  sendSignupCode:function(n,h,pw,accepted,email,dob){return call("sendSignupCode",null,{n:n,h:h,pw:pw,terms_accepted:!!accepted,email:email,dob:dob})},
  signup:function(code){return call("signup",null,{code:code})},
  sendEmailCode:function(){return call("sendEmailCode",null,{})},
@@ -558,8 +603,8 @@ var api={
  resetPassword:function(h,code,new_password){return call("resetPassword",null,{h:h,code:code,new_password:new_password})},
  acceptTerms:function(){return call("acceptTerms",null,{accepted:true})},
  publicDeletionRequest:function(data){return call("publicDeletionRequest",null,data)},
- login:function(h,pw){return call("login",null,{h:h,pw:pw})},
- logout:function(){return call("logout",null,{})},
+ login:async function(h,pw){var user=await call("login",null,{h:h,pw:pw});if(user){rememberAccount(user.h||h,user);rememberWebSession(user)}return user},
+ logout:async function(){var h=localStorage.getItem('ar_active_account')||'';var result=await call("logout",null,{});forgetWebSession(h);return result},
  feed:function(tab){return call("feed",{tab:tab})},
  feedPage:function(tab,cursor){var q={tab:tab};if(cursor)q.cursor=cursor;return call("feedPage",q)},
  feedNew:function(tab,since){return call("feed_new",{tab:tab,since:since||0})},
@@ -685,8 +730,8 @@ function ver(u){
  var tier=String(u.verified_tier||((u.v)?'blue':'none')).toLowerCase();
  var badge=tier&&tier!=='none'?'<span class="ver tier-'+esc(tier)+'" title="'+esc(tier==='gold'?'د سرو زرو تایید':(tier==='gray'?'د خړ نښان تایید':i18n.verifiedLabel))+'" aria-label="'+esc(i18n.verifiedLabel)+'"><svg viewBox="0 0 24 24"><use href="#ver"></use></svg></span>':'';
  var mini='';
- if(u.mini_badge==='staff')mini='<span class="mini-badge staff"><img src="icons/icon-192.png" alt="">@afghan_rasanay</span>';
- else if(u.mini_badge==='organization')mini='<span class="mini-badge org">'+(u.organization_logo?'<img src="'+esc(u.organization_logo)+'" alt="">':'')+esc(u.organization_name||'رسمي سازمان')+'</span>';
+ if(u.mini_badge==='staff')mini='<span class="mini-badge staff" title="د افغان رسنۍ کارکوونکی" aria-label="د افغان رسنۍ کارکوونکی"><img src="icons/icon-192.png" alt=""></span>';
+ else if(u.mini_badge==='organization')mini='<span class="mini-badge org" title="'+esc(u.organization_name||'رسمي سازمان')+'" aria-label="'+esc(u.organization_name||'رسمي سازمان')+'">'+(u.organization_logo?'<img src="'+esc(u.organization_logo)+'" alt="">':'<span class="mini-badge-placeholder"></span>')+'</span>';
  var spokesperson=Number(u.is_spokesperson)===1?'<span class="spokesperson-badge">ویاند</span>':'';
  return badge+mini+spokesperson;
 }
@@ -1084,12 +1129,13 @@ var V={
  termsConsent:async function(){return hdr('د کارولو شرایط')+'<div class="settings-wrap"><section class="set-card"><h2>د افغان رسنۍ د کارولو شرایط او د ټولنې اصول</h2><p>تر پوسټ، تبصرې، پیغام یا کیسې خپرولو مخکې باید دا اسناد ولولئ او ومنئ.</p><p><a class="lnk" href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a> · <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> · <a class="lnk" href="privacy.html" target="_blank" rel="noopener">محرمیت</a></p><form data-form="terms-consent"><label class="set-check"><input type="checkbox" name="accepted" required> ما د کارولو شرایط او د ټولنې اصول ولوستل او منم.</label><div class="set-actions"><button class="btn" type="submit">منم او دوام ورکوم</button></div><div class="err" role="alert" data-error="terms"></div></form></section></div>'},
  login:async function(){
   var s=S.signup,st=S.signupStep;
+  var backButton=S.addingAccount&&S.me?'<button type="button" class="lnk" data-act="cancel-add-account" style="margin:0 0 8px">← بېرته فعال حساب ته</button>':'';
   var latestDob=new Date();latestDob.setFullYear(latestDob.getFullYear()-16);
   var dobMax=latestDob.getFullYear()+'-'+String(latestDob.getMonth()+1).padStart(2,'0')+'-'+String(latestDob.getDate()).padStart(2,'0');
   if(s&&st){
-   return '<form class="auth" data-form="auth"><div class="logo" style="padding:0"><img class="brand-icon" src="icons/icon-192.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>د برېښنالیک تایید</h1><p class="hint" style="text-align:center">ستاسې برېښنالیک ('+bidiText(st.email)+') ته ۶ عددي کوډ واستول شو. کوډ دلته ولیکئ تر څو حساب جوړ شي:</p><input class="in" name="code" maxlength="6" dir="ltr" inputmode="numeric" placeholder="۶ عددي کوډ" autocomplete="one-time-code" required><div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">تایید او حساب جوړول</button><button type="button" class="lnk" data-act="resend-signup-code">کوډ بیا ولېږئ</button><button type="button" class="lnk" data-act="reset-signup-step">شاته / معلومات سمول</button></form>';
+   return '<form class="auth" data-form="auth">'+backButton+'<div class="logo" style="padding:0"><img class="brand-icon" src="icons/icon-192.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>د برېښنالیک تایید</h1><p class="hint" style="text-align:center">ستاسې برېښنالیک ('+bidiText(st.email)+') ته ۶ عددي کوډ واستول شو. کوډ دلته ولیکئ تر څو حساب جوړ شي:</p><input class="in" name="code" maxlength="6" dir="ltr" inputmode="numeric" placeholder="۶ عددي کوډ" autocomplete="one-time-code" required><div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">تایید او حساب جوړول</button><button type="button" class="lnk" data-act="resend-signup-code">کوډ بیا ولېږئ</button><button type="button" class="lnk" data-act="reset-signup-step">شاته / معلومات سمول</button></form>';
   }
-  return '<form class="auth" data-form="auth"><div class="logo" style="padding:0"><img class="brand-icon" src="icons/icon-192.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>'+(s?'نوی حساب جوړول':'ننوتل')+'</h1>'+(s?'<input class="in" name="n" placeholder="بشپړ نوم" autocomplete="name" required>':'')+'<input class="in" name="h" placeholder="کارن نوم (انګلیسي)" dir="ltr" autocomplete="username" required>'+(s?'<input class="in" name="email" type="email" placeholder="برېښنالیک (د تایید کوډ لپاره اړین دی)" dir="ltr" autocomplete="email" required><label class="set-label" for="signup-dob">د زېږون نېټه (لږ تر لږه ۱۶ کلن)</label><input class="in" id="signup-dob" name="dob" type="date" max="'+dobMax+'" required>':'')+'<input class="in" name="p" type="password" placeholder="پټنوم" dir="ltr" autocomplete="'+(s?'new-password':'current-password')+'" required>'+(s?'<label class="set-check"><input type="checkbox" name="terms_accepted" required> د <a class="lnk" href="terms.html" target="_blank" rel="noopener">کارولو شرایط</a> او <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> منم.</label>':'')+'<div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">'+(s?'د تایید کوډ ولېږئ':'ننوځئ')+'</button>'+(s?'':'<button type="button" class="lnk" data-act="forgot-password">پټنوم مو هېر شوی؟</button>')+'<a href="#login" class="lnk" data-act="mode">'+(s?'حساب لرئ؟ ننوځئ':'نوی حساب جوړول')+'</a><nav class="legal-links"><a href="privacy.html">محرمیت</a><a href="terms.html">شرایط</a><a href="community-rules.html">د ټولنې اصول</a><a href="account-deletion.html">حساب حذفول</a></nav></form>';
+  return '<form class="auth" data-form="auth">'+backButton+'<div class="logo" style="padding:0"><img class="brand-icon" src="icons/icon-192.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>'+(s?'نوی حساب جوړول':'ننوتل')+'</h1>'+(s?'<input class="in" name="n" placeholder="بشپړ نوم" autocomplete="name" required>':'')+'<input class="in" name="h" placeholder="کارن نوم (انګلیسي)" dir="ltr" autocomplete="username" required>'+(s?'<input class="in" name="email" type="email" placeholder="برېښنالیک (د تایید کوډ لپاره اړین دی)" dir="ltr" autocomplete="email" required><label class="set-label" for="signup-dob">د زېږون نېټه (لږ تر لږه ۱۶ کلن)</label><input class="in" id="signup-dob" name="dob" type="date" max="'+dobMax+'" required>':'')+'<input class="in" name="p" type="password" placeholder="پټنوم" dir="ltr" autocomplete="'+(s?'new-password':'current-password')+'" required>'+(s?'<label class="set-check"><input type="checkbox" name="terms_accepted" required> د <a class="lnk" href="terms.html" target="_blank" rel="noopener">کارولو شرایط</a> او <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> منم.</label>':'')+'<div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">'+(s?'د تایید کوډ ولېږئ':'ننوځئ')+'</button>'+(s?'':'<button type="button" class="lnk" data-act="forgot-password">پټنوم مو هېر شوی؟</button>')+'<a href="#login" class="lnk" data-act="mode">'+(s?'حساب لرئ؟ ننوځئ':'نوی حساب جوړول')+'</a><nav class="legal-links"><a href="privacy.html">محرمیت</a><a href="terms.html">شرایط</a><a href="community-rules.html">د ټولنې اصول</a><a href="account-deletion.html">حساب حذفول</a></nav></form>';
  }
 };
 
@@ -1101,16 +1147,16 @@ async function render(){
   main.innerHTML='<div class="empty"><img src="icons/icon-192.png" alt="'+i18n.appName+'" style="width:72px;height:72px;border-radius:18px;margin-bottom:12px"><h2>له سرور سره اړیکه نشته</h2><p>د شبکې اړیکه وګورئ او بیا هڅه وکړئ.</p><button class="btn" data-act="reload-page">بیا هڅه وکړئ</button></div>';
   stopBackgroundPolling();return;
  }
- S.me=me;if(me&&me.h)rememberAccount(me.h);
+ S.me=me;if(me&&me.h)rememberAccount(me.h,me);
  var guestAllowed=(!me && S.view==='post' && S.pid);
  if(!me && S.view==='home')S.tab='fy';
  document.body.dataset.auth=(me||guestAllowed)?'0':'1';document.body.dataset.view=S.view;
  if(!me && !guestAllowed){
-  clearPwaUserCache();S.view='login';S.settings=null;S.settingsUser=null;stopBackgroundPolling();
+  S.addingAccount=false;clearPwaUserCache();S.view='login';S.settings=null;S.settingsUser=null;stopBackgroundPolling();
   document.documentElement.lang='ps';document.documentElement.dir='rtl';
  }else if(me && !me.termsAccepted){
   S.view='termsConsent';
- }else if(me && (S.view==='login'||S.view==='termsConsent')){
+ }else if(me && (S.view==='termsConsent'||(S.view==='login'&&!S.addingAccount))){
   S.view='home';
  }
  if(me && S.settingsUser!==me.id){try{S.settings=await api.settings();S.settingsUser=me.id;applySettings(S.settings)}catch(e){}}
@@ -1195,6 +1241,11 @@ window.addEventListener('popstate',function(e){
   closePop();closeModal();closeDrawer();var lb=$('#image-lightbox');if(lb)lb.remove();
   try{history.pushState(S.view==='home'?{arGuard:true}:{arPage:S.view},'',location.hash||'#home')}catch(err){}
   return;
+ }
+ if(S.view==='login'&&S.me&&S.addingAccount){
+  S.addingAccount=false;S.signup=false;S.signupStep=null;S.err='';
+  try{history.replaceState({arHome:true},'','#home');history.pushState({arGuard:true},'','#home')}catch(err){}
+  S.view='home';render();return;
  }
  if(S.view==='messages'&&S.chat){
   S.chat=null;
@@ -1301,8 +1352,39 @@ async function act(el,e){
  try{
   if(a==='close-modal'){closeModal();return}
   if(a==='account-switcher'){closePop();openAccountSwitcher();return}
-  if(a==='switch-account'){closeModal();promptAccountLogin(el.dataset.h||'');return}
-  if(a==='add-account'){closeModal();try{if(S.me&&S.me.h)rememberAccount(S.me.h);await api.logout()}catch(x){}S.me=null;S.signup=false;S.signupStep=null;S.err='';return go('login')}
+  if(a==='switch-account'){
+   var targetHandle=(el.dataset.h||'').replace(/^@/,'').toLowerCase();
+   var previousHandle=localStorage.getItem('ar_active_account')||(S.me&&S.me.h)||'';
+   var sessions=accountSessionTokens();
+   closeModal();
+   if(!targetHandle||targetHandle===String(previousHandle).toLowerCase())return;
+   if(sessions[targetHandle]){
+    selectWebAccount(targetHandle);
+    try{
+     var switched=await api.session();
+     if(!switched||String(switched.h||'').toLowerCase()!==targetHandle)throw new Error('دا خوندي شوی حساب بیا ننوتلو ته اړتیا لري.');
+     rememberAccount(switched.h,switched);rememberWebSession(switched);
+     S.addingAccount=false;S.signup=false;S.signupStep=null;S.err='';S.prof=null;S.chat=null;S.settings=null;S.settingsUser=null;
+     return go('home');
+    }catch(switchError){
+     selectWebAccount(previousHandle);
+     try{var restored=await api.session();if(restored)rememberWebSession(restored)}catch(ignore){}
+     promptAccountLogin(targetHandle);return;
+    }
+   }
+   promptAccountLogin(targetHandle);return;
+  }
+  if(a==='add-account'){
+   closeModal();
+   if(S.me&&S.me.h){rememberAccount(S.me.h,S.me);rememberWebSession(S.me)}
+   S.addingAccount=!!S.me;S.signup=false;S.signupStep=null;S.err='';
+   return go('login');
+  }
+  if(a==='cancel-add-account'){
+   closeModal();S.addingAccount=false;S.signup=false;S.signupStep=null;S.err='';
+   try{history.replaceState({arHome:true},'','#home');history.pushState({arGuard:true},'','#home')}catch(err){}
+   S.view='home';return render();
+  }
   if(a==='refresh-top'){
    var composeText=$('#t')?$('#t').value:'';var modalText=$('#modal-t')?$('#modal-t').value:'';var keepImages=(S.images||[]).slice(),keepVideo=S.videoFile||null,scrollY=window.scrollY;
    try{await render();if($('#t'))$('#t').value=composeText;if($('#modal-t'))$('#modal-t').value=modalText;S.images=keepImages;S.videoFile=keepVideo;if($('#prev'))$('#prev').innerHTML=keepImages.map(function(src){return '<img class="pimg" src="'+src+'" alt="مخکینی انځور">'}).join('');if(keepVideo&&$('#video-prev'))$('#video-prev').innerHTML='<video class="compose-preview-video" controls playsinline src="'+URL.createObjectURL(keepVideo)+'"></video>';window.scrollTo(0,scrollY)}catch(x){showToast(x.message)}return;
@@ -1645,7 +1727,7 @@ document.addEventListener('submit',async function(e){
   return;
  }
  if(form.dataset.form==='switch-account'){
-  var errSw=form.querySelector('[data-error="switch-account"]');try{await api.login(f.h.value,f.pw.value);rememberAccount(f.h.value.trim().replace(/^@/,''));closeModal();S.err='';S.prof=null;S.chat=null;S.settings=null;S.settingsUser=null;return go('home')}catch(x){errSw.textContent=x.message}return;
+  var errSw=form.querySelector('[data-error="switch-account"]');try{var signedIn=await api.login(f.h.value,f.pw.value);rememberAccount(signedIn.h||f.h.value,signedIn);rememberWebSession(signedIn);closeModal();S.addingAccount=false;S.err='';S.prof=null;S.chat=null;S.settings=null;S.settingsUser=null;return go('home')}catch(x){errSw.textContent=x.message}return;
  }
  if(form.dataset.form==='boost-post'){
   var errBo=form.querySelector('[data-error="boost-post"]'),bf=f['boost-receipt']&&f['boost-receipt'].files[0];if(!bf){errBo.textContent='د تادیې رسید وټاکئ.';return}try{var receipt=await processImage(bf,'verification');await api.boostPost(form.dataset.id,receipt);closeModal();showToast('د پوسټ د ودې غوښتنه ثبت شوه؛ د ادارې تایید ته په تمه ده.')}catch(x){errBo.textContent=x.message}return;

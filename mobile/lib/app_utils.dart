@@ -890,6 +890,8 @@ class SavedAccountStore {
       'handle': handle,
       'name': (user['n'] ?? handle).toString(),
       'session_key': sessionKey ?? handle,
+      'avatar': (user['avatar'] ?? '').toString(),
+      'role': (user['role'] ?? '').toString(),
       'v': user['v'] ?? user['verified'] ?? false,
       'verified_tier': user['verified_tier'] ?? 'blue',
       'mini_badge': user['mini_badge'] ?? '',

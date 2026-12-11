@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'api_client.dart';
 import 'app_utils.dart' as app;
 
 typedef AddAccountAction = Future<void> Function({bool? signup});
@@ -10,33 +11,41 @@ class AccountSwitcherSheet {
 
   static Future<void> show(
     BuildContext context, {
+    required RasanayApi api,
     required String currentHandle,
     required SwitchAccountAction onSwitch,
     required AddAccountAction onAddAccount,
   }) async {
-    await showModalBottomSheet<void>(
+    final addAccount = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      showDragHandle: false,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (_) => _AccountSwitcherContent(
+        api: api,
         currentHandle: currentHandle,
         onSwitch: onSwitch,
-        onAddAccount: onAddAccount,
       ),
     );
+    if (addAccount == true && context.mounted) {
+      await onAddAccount(signup: false);
+    }
   }
 }
 
 class _AccountSwitcherContent extends StatefulWidget {
   const _AccountSwitcherContent({
+    required this.api,
     required this.currentHandle,
     required this.onSwitch,
-    required this.onAddAccount,
   });
 
+  final RasanayApi api;
   final String currentHandle;
   final SwitchAccountAction onSwitch;
-  final AddAccountAction onAddAccount;
 
   @override
   State<_AccountSwitcherContent> createState() =>
@@ -55,12 +64,50 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
   }
 
   Future<void> _load() async {
-    final values = await app.SavedAccountStore.all();
-    if (mounted) {
-      setState(() {
-        accounts = values;
-        loading = false;
-      });
+    try {
+      final values = await app.SavedAccountStore.all();
+      if (mounted) {
+        setState(() {
+          accounts = values;
+          loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Widget _avatar(Map<String, dynamic> account) {
+    final path = (account['avatar'] ?? '').toString();
+    final name = (account['name'] ?? account['handle'] ?? 'ر').toString();
+    return CircleAvatar(
+      radius: 23,
+      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+      child: path.isEmpty
+          ? Text(name.isEmpty ? 'ر' : name.substring(0, 1))
+          : ClipOval(
+              child: Image.network(
+                widget.api.imageUrl(path),
+                width: 46,
+                height: 46,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.person_outline),
+              ),
+            ),
+    );
+  }
+
+  Future<void> _switchAccount(String handle) async {
+    if (switching != null) return;
+    setState(() => switching = handle);
+    try {
+      await widget.onSwitch(handle);
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) app.showAppSnackBar(context, error.toString());
+    } finally {
+      if (mounted) setState(() => switching = null);
     }
   }
 
@@ -72,88 +119,144 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .72,
+              maxHeight: MediaQuery.sizeOf(context).height * .78,
             ),
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  child: app.Text(
-                    'خوندي شوي حسابونه',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                if (loading)
-                  const Center(child: CircularProgressIndicator())
-                else if (accounts.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(18),
-                    child: app.Text('تر اوسه خوندي شوی حساب نشته.'),
-                  )
-                else
-                  ...accounts.map((account) {
-                    final handle = (account['handle'] ?? '').toString();
-                    final isCurrent =
-                        handle.toLowerCase() == widget.currentHandle.toLowerCase();
-                    final isSwitching = switching == handle;
-                    return ListTile(
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.person_outline),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: app.tr('بندول'),
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close),
                       ),
-                      title: app.VerifiedName.fromUser(
-                        account,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text('@' + handle),
+                      const Expanded(
+                        child: Center(
+                          child: app.Text(
+                            'د حسابونو بدلول',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
-                      trailing: isCurrent
-                          ? const Chip(label: app.Text('اوسنی حساب'))
-                          : isSwitching
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : IconButton(
-                                  tooltip: app.tr('دې حساب ته اوښتل'),
-                                  icon: const Icon(Icons.switch_account),
-                                  onPressed: () async {
-                                    setState(() => switching = handle);
-                                    try {
-                                      await widget.onSwitch(handle);
-                                      if (context.mounted) {
-                                        Navigator.pop(context);
-                                      }
-                                    } catch (error) {
-                                      if (context.mounted) {
-                                        app.showAppSnackBar(context, error.toString());
-                                      }
-                                    } finally {
-                                      if (mounted) {
-                                        setState(() => switching = null);
-                                      }
-                                    }
-                                  },
-                                ),
-                    );
-                  }),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.person_add_alt_1),
-                  title: const app.Text('بل حساب ورزیات کړئ'),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    await widget.onAddAccount(signup: false);
-                    await _load();
-                  },
+                      const SizedBox(width: 48),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : accounts.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.all(22),
+                              child: app.Text('تر اوسه خوندي شوی حساب نشته.'),
+                            )
+                          : ListView.separated(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                              itemCount: accounts.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 2),
+                              itemBuilder: (context, index) {
+                                final account = accounts[index];
+                                final handle =
+                                    (account['handle'] ?? '').toString();
+                                final isCurrent = handle.toLowerCase() ==
+                                    widget.currentHandle.toLowerCase();
+                                final isSwitching = switching == handle;
+                                return Material(
+                                  color: Colors.transparent,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: isCurrent || switching != null
+                                        ? null
+                                        : () => _switchAccount(handle),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 9,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          _avatar(account),
+                                          const SizedBox(width: 11),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                app.VerifiedName.fromUser(
+                                                  account,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Directionality(
+                                                  textDirection:
+                                                      TextDirection.ltr,
+                                                  child: Align(
+                                                    alignment:
+                                                        AlignmentDirectional
+                                                            .centerStart,
+                                                    child: Text(
+                                                      '@$handle',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: Theme.of(context)
+                                                            .hintColor,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (isCurrent)
+                                            const Icon(
+                                              Icons.check_circle,
+                                              color: Colors.green,
+                                              size: 23,
+                                            )
+                                          else if (isSwitching)
+                                            const SizedBox(
+                                              width: 22,
+                                              height: 22,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: switching == null
+                          ? () => Navigator.pop(context, true)
+                          : null,
+                      child: const app.Text('بل حساب ورزیات کړئ'),
+                    ),
+                  ),
                 ),
               ],
             ),

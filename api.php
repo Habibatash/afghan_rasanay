@@ -35,6 +35,15 @@ session_set_cookie_params([
     'samesite' => 'Lax',
     'secure' => $https,
 ]);
+// Only accept PHP sessions already issued to this same-origin browser.
+ini_set('session.use_strict_mode', '1');
+$requestedSessionId = isset($_SERVER['HTTP_X_AR_SESSION_ID'])
+    ? trim((string)$_SERVER['HTTP_X_AR_SESSION_ID'])
+    : '';
+if ($requestedSessionId !== '' &&
+    preg_match('/^[A-Za-z0-9,-]{16,128}$/D', $requestedSessionId)) {
+    session_id($requestedSessionId);
+}
 session_start();
 
 /* ---------- helpers ---------- */
@@ -432,6 +441,8 @@ function fcmActionText($type, $detail) {
         'follow' => 'تاسې یې تعقیب کړئ.',
         'like' => 'ستاسې پوسټ یې خوښ کړ.',
         'reply' => 'ستاسې پوسټ ته یې تبصره یا ځواب ولیکه.',
+        'repost' => 'ستاسې پوسټ یې بیا خپور کړ.',
+        'quote' => 'ستاسې پوسټ یې اقتباس کړ.',
         'mention' => 'تاسې یې په یوه خپرونه کې یاد کړئ.',
     ];
     return $labels[$type] ?? 'تاسې ته نوې خبرتیا راغلې ده.';
@@ -524,12 +535,15 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                 if ($selected === -1) usleep(10000);
             }
         } while ($running > 0 && microtime(true) < $deadline && $result === CURLM_OK);
+        $allSent = $running === 0 && $result === CURLM_OK;
         foreach ($handles as $ch) {
+            $status = (int) @curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            if ($status < 200 || $status >= 300) $allSent = false;
             @curl_multi_remove_handle($multi, $ch);
             @curl_close($ch);
         }
         @curl_multi_close($multi);
-        return true;
+        return $allSent;
     } catch (Throwable $e) {
         // Log only a generic, non-sensitive diagnostic. Never expose service-account data.
         error_log('[afghan-rasanay] FCM push skipped/failed; user action was retained.');
@@ -1115,7 +1129,9 @@ try {
         $legacyCheck = q('SELECT id FROM user_sessions WHERE user_id = ? AND session_hash = ? LIMIT 1', [me(), sessionHash()])->fetchColumn();
         if (!$legacyCheck) { unset($_SESSION['uid']); session_regenerate_id(true); out(null); }
         q('UPDATE user_sessions SET last_seen=? WHERE id=?', [now(), (int)$legacyCheck]);
-        out(getUser(me()));
+        $user = getUser(me());
+        if (is_array($user)) $user['session_token'] = session_id();
+        out($user);
 
     case 'sendSignupCode': {
         $b = body();
@@ -1164,10 +1180,12 @@ try {
         notify($id, 'follow', 1);
         notify($id, 'welcome', null);
         q('INSERT INTO messages (from_id, to_id, text, created) VALUES (1, ?, ?, ?)', [$id, 'ښه راغلاست! که پوښتنه لرئ دلته راته ولیکئ.', now()]);
-        session_regenerate_id(true);
+        session_regenerate_id(false);
         $_SESSION['uid'] = $id;
         registerSession($id);
-        out(getUser($id));
+        $user = getUser($id);
+        if (is_array($user)) $user['session_token'] = session_id();
+        out($user);
     }
 
     case 'acceptTerms': {
@@ -1188,10 +1206,13 @@ try {
         if (!$r || !$ok) fail('کارن نوم یا پټنوم ناسم دی', 401);
         // Restricted accounts may sign in only to view and submit an appeal. Protected
         // application routes still pass through need(), which rejects restricted users.
-        session_regenerate_id(true);
+        // Preserve the previous account session for one-tap switching.
+        session_regenerate_id(false);
         $_SESSION['uid'] = (int) $r['id'];
         registerSession((int) $r['id']);
-        out(userJ($r));
+        $user = userJ($r);
+        $user['session_token'] = session_id();
+        out($user);
     }
 
     case 'savePushToken': {

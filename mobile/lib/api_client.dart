@@ -716,6 +716,38 @@ class RasanayApi {
     return base.resolve(path.startsWith('/') ? path.substring(1) : path).toString();
   }
 
+  String videoUrl(String? path) => resolveVideoUrl(path);
+
+  static String resolveVideoUrl(String? path) {
+    final value = path?.trim() ?? '';
+    if (value.isEmpty) return '';
+    final parsed = Uri.tryParse(value);
+    if (parsed != null && parsed.hasScheme) return value;
+    final base = Uri.parse(apiBaseUrl);
+    return base.resolve(value.startsWith('/') ? value.substring(1) : value).toString();
+  }
+
+  Future<Map<String, String>> videoHeaders(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return const <String, String>{};
+    }
+    try {
+      final cookies = await _cookies.loadForRequest(uri);
+      return {
+        'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
+        'Accept-Encoding': 'identity',
+        'User-Agent':
+            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+        'Referer': 'https://afghanrasanay.kesug.com/',
+        if (cookies.isNotEmpty)
+          'Cookie': cookies.map((cookie) => '${cookie.name}=${cookie.value}').join('; '),
+      };
+    } catch (_) {
+      return const <String, String>{};
+    }
+  }
+
   void close() => _dio.close(force: true);
 
   ApiException _error(DioException error) {

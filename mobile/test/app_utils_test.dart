@@ -1,12 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:afghan_rasanay_app/app_utils.dart';
+import 'package:afghan_rasanay_app/api_client.dart';
 
 void main() {
   tearDown(() {
     AppLanguage.set('ps');
     AppCalendar.set('gregorian');
     AppLanguage.selectedBeforeLogin = false;
+  });
+
+  test('video paths resolve to the complete website URL', () {
+    expect(
+      RasanayApi.resolveVideoUrl('uploads/videos/clip.mp4'),
+      'https://afghanrasanay.kesug.com/uploads/videos/clip.mp4',
+    );
+    expect(
+      RasanayApi.resolveVideoUrl('/uploads/videos/clip.mp4'),
+      'https://afghanrasanay.kesug.com/uploads/videos/clip.mp4',
+    );
+    const absolute = 'https://cdn.example.test/videos/clip.mp4';
+    expect(RasanayApi.resolveVideoUrl(absolute), absolute);
+    expect(RasanayApi.resolveVideoUrl(''), '');
   });
 
   test('all three app languages stay selectable and set correct direction', () {

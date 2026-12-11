@@ -452,12 +452,23 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   }
 
   Future<void> openAddAccount({bool? signup}) async {
-    final client = api;
-    if (client == null) return;
-    final result = await Navigator.push<AuthResult>(context, MaterialPageRoute(
-      builder: (_) => AuthPage(api: client, initialSignup: signup ?? false),
-    ));
-    if (result != null && mounted) await acceptAccount(result);
+    if (api == null) return;
+    final addClient = await RasanayApi.create(
+      accountKey: 'add_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    try {
+      final result = await Navigator.push<AuthResult>(context, MaterialPageRoute(
+        builder: (_) => AuthPage(api: addClient, initialSignup: signup ?? false),
+      ));
+      if (result != null && mounted) {
+        await acceptAccount(result);
+      } else {
+        addClient.close();
+      }
+    } catch (_) {
+      addClient.close();
+      rethrow;
+    }
   }
 
   Future<void> acceptAccount(AuthResult result) async {
@@ -1227,6 +1238,7 @@ class _AppShellState extends State<AppShell> {
                             icon: const Icon(Icons.switch_account_outlined),
                             onPressed: () => AccountSwitcherSheet.show(
                               context,
+                              api: widget.api,
                               currentHandle: txt(user['h']),
                               onSwitch: widget.onSwitchAccount,
                               onAddAccount: widget.onAddAccount,
@@ -2024,7 +2036,8 @@ class _ReelsPageState extends State<ReelsPage> {
 
 
 class VideoPostPlayer extends StatefulWidget {
-  const VideoPostPlayer({super.key, this.url, this.filePath});
+  const VideoPostPlayer({super.key, this.api, this.url, this.filePath});
+  final RasanayApi? api;
   final String? url;
   final String? filePath;
 
@@ -2036,30 +2049,84 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> {
   VideoPlayerController? controller;
   bool failed = false;
 
+  int _loadVersion = 0;
+
   @override
   void initState() {
     super.initState();
-    final path = widget.filePath;
-    final source = path != null
-        ? VideoPlayerController.file(File(path))
-        : VideoPlayerController.networkUrl(Uri.parse(widget.url ?? ''));
-    controller = source;
-    source.initialize().then((_) {
-      if (!source.value.isInitialized ||
-          source.value.duration <= Duration.zero ||
-          source.value.duration > const Duration(seconds: MAX_VIDEO_SECONDS)) {
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    final version = ++_loadVersion;
+    VideoPlayerController? source;
+    try {
+      final path = widget.filePath;
+      if (path != null && path.isNotEmpty) {
+        source = VideoPlayerController.file(File(path));
+      } else {
+        final rawUrl = widget.url?.trim() ?? '';
+        final uri = Uri.tryParse(rawUrl);
+        if (uri == null || uri.host.isEmpty ||
+            (uri.scheme != 'https' && uri.scheme != 'http')) {
+          if (mounted && version == _loadVersion) {
+            setState(() => failed = true);
+          }
+          return;
+        }
+        final headers = await widget.api?.videoHeaders(uri.toString()) ??
+            const <String, String>{};
+        if (!mounted || version != _loadVersion) return;
+        source = VideoPlayerController.networkUrl(uri, httpHeaders: headers);
+      }
+      if (!mounted || version != _loadVersion) {
+        await source?.dispose();
+        return;
+      }
+      final player = source!;
+      controller = player;
+      await player.initialize();
+      if (!mounted || version != _loadVersion) {
+        return;
+      }
+      if (!player.value.isInitialized ||
+          player.value.duration <= Duration.zero ||
+          player.value.duration > const Duration(seconds: MAX_VIDEO_SECONDS)) {
+        controller = null;
+        await player.dispose();
         if (mounted) setState(() => failed = true);
         return;
       }
-      if (mounted) setState(() {});
-    }).catchError((_) {
-      if (mounted) setState(() => failed = true);
-    });
+      setState(() {});
+    } catch (_) {
+      if (source != null && identical(controller, source)) {
+        controller = null;
+        await source.dispose();
+      }
+      if (mounted && version == _loadVersion) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant VideoPostPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url ||
+        oldWidget.filePath != widget.filePath ||
+        oldWidget.api != widget.api) {
+      final previous = controller;
+      controller = null;
+      failed = false;
+      if (previous != null) unawaited(previous.dispose());
+      _initialize();
+    }
   }
 
   @override
   void dispose() {
-    controller?.dispose();
+    _loadVersion++;
+    final player = controller;
+    controller = null;
+    player?.dispose();
     super.dispose();
   }
 
@@ -2710,6 +2777,9 @@ class _PostCardState extends State<PostCard> {
     }
     final pics = RasanayApi.list(post['images']).map((e) => txt(e)).where((e) => e.isNotEmpty).toList();
     if (pics.isEmpty && txt(post['img']).isNotEmpty) pics.add(txt(post['img']));
+    final videoPath = txt(post['video']).isNotEmpty
+        ? txt(post['video'])
+        : txt(post['video_path']);
     final mine = yes(post['mine']);
     final reposted = post['reposted_by'] != null;
     return Card(
@@ -2787,10 +2857,13 @@ class _PostCardState extends State<PostCard> {
             ),
           if (post['quote'] != null)
             _QuoteCard(quote: obj(post['quote'])),
-          if (txt(post['video']).isNotEmpty)
+          if (videoPath.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
-              child: VideoPostPlayer(url: widget.api.imageUrl(txt(post['video']))),
+              child: VideoPostPlayer(
+                api: widget.api,
+                url: widget.api.videoUrl(videoPath),
+              ),
             ),
           if (pics.isNotEmpty)
             Padding(
@@ -4583,23 +4656,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       TextButton(onPressed: busy ? null : save, child: const Text('خوندي کول')),
     ]),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      TextField(controller: name, decoration: InputDecoration(labelText: tr('نوم'))),
-      TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: InputDecoration(labelText: tr('لنډه پېژندنه'))),
-      TextField(controller: website, decoration: InputDecoration(labelText: tr('وېبپاڼه'))),
-      TextField(controller: location, decoration: InputDecoration(labelText: tr('ځای'))),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.cake_outlined),
-          title: const Text('د زېږون نېټه'),
-          subtitle: Text(
-            birthDate == null
-                ? 'معلومات نه دي ورکړل شوي'
-                : formatCalendarDate(birthDate),
-          ),
-          trailing: const Icon(Icons.edit_calendar_outlined),
-          onTap: busy ? null : chooseBirthDate,
-        ),
-      ),
       const SizedBox(height: 12),
       SizedBox(
         height: 220,
@@ -4650,6 +4706,24 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ),
         ]),
       ),
+      TextField(controller: name, decoration: InputDecoration(labelText: tr('نوم'))),
+      TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: InputDecoration(labelText: tr('لنډه پېژندنه'))),
+      TextField(controller: website, decoration: InputDecoration(labelText: tr('وېبپاڼه'))),
+      TextField(controller: location, decoration: InputDecoration(labelText: tr('ځای'))),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.cake_outlined),
+          title: const Text('د زېږون نېټه'),
+          subtitle: Text(
+            birthDate == null
+                ? 'معلومات نه دي ورکړل شوي'
+                : formatCalendarDate(birthDate),
+          ),
+          trailing: const Icon(Icons.edit_calendar_outlined),
+          onTap: busy ? null : chooseBirthDate,
+        ),
+      ),
+
       if (busy) const LinearProgressIndicator(),
     ]),
   );
@@ -7043,6 +7117,20 @@ class _AdminPageState extends State<AdminPage> {
     return value;
   }
 
+  Future<void> _openReportUrl(String value) async {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      if (mounted) showAppSnackBar(context, tr('د راپور لینک ناسم دی.'));
+      return;
+    }
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) showAppSnackBar(context, tr('لینک پرانیستل نه شو.'));
+    } catch (error) {
+      if (mounted) showAppSnackBar(context, '$error');
+    }
+  }
+
   Future<void> _reportAction(Map<String, dynamic> item, String action) async {
     final reason = await _reasonDialog('د راپور ارزونه');
     if (reason == null) return;
@@ -7463,6 +7551,21 @@ class _AdminPageState extends State<AdminPage> {
         itemBuilder: (context, index) {
           final item = obj(reports[index]);
           final target = obj(item['target']);
+          final targetType = txt(item['target_type']);
+          final reportedPostUrl = targetType == 'post' || targetType == 'comment'
+              ? txt(target['target_url'])
+              : '';
+          final reportedProfile = obj(
+            item['reported_profile'] ?? target['profile'],
+          );
+          final reportedProfileUrl = txt(
+            target['profile_url'],
+            txt(reportedProfile['url']),
+          );
+          final impersonatedUser = obj(
+            item['impersonated_user'] ?? target['impersonated_user'],
+          );
+          final impersonatedUrl = txt(impersonatedUser['url']);
           final reporterValue = item['reporter'] ??
               item['reported_by'] ??
               item['reporter_user'] ??
@@ -7505,6 +7608,46 @@ class _AdminPageState extends State<AdminPage> {
                   ),
                 const SizedBox(height: 5),
                 Text(txt(target['text'], txt(target['name'], 'منځپانګه'))),
+                if (reportedPostUrl.isNotEmpty ||
+                    reportedProfileUrl.isNotEmpty ||
+                    impersonatedUrl.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Wrap(
+                      spacing: 5,
+                      runSpacing: 2,
+                      children: [
+                        if (reportedPostUrl.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () => _openReportUrl(reportedPostUrl),
+                            icon: const Icon(Icons.article_outlined, size: 17),
+                            label: const Text('راپور شوی پوسټ'),
+                          ),
+                        if (reportedProfileUrl.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () => _openReportUrl(reportedProfileUrl),
+                            icon: const Icon(Icons.person_outline, size: 17),
+                            label: Text(
+                              'راپور شوی پروفایل' +
+                                  (txt(reportedProfile['handle']).isNotEmpty
+                                      ? ' @${txt(reportedProfile['handle'])}'
+                                      : ''),
+                            ),
+                          ),
+                        if (impersonatedUrl.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () => _openReportUrl(impersonatedUrl),
+                            icon: const Icon(Icons.person_search_outlined, size: 17),
+                            label: Text(
+                              'ځان‌ښودل شوی اصلي حساب' +
+                                  (txt(impersonatedUser['handle']).isNotEmpty
+                                      ? ' @${txt(impersonatedUser['handle'])}'
+                                      : ''),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 if (txt(item['note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['note'])),
                 Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                 Wrap(spacing: 5, children: [

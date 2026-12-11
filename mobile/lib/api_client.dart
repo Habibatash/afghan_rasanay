@@ -238,6 +238,56 @@ class RasanayApi {
   }) async =>
       map(await get('feed_new', {'tab': tab, 'since': since}));
 
+  Future<Map<String, dynamic>> notificationPoll({
+    int afterNotificationId = 0,
+    int afterMessageId = 0,
+  }) async => map(await get('notificationPoll', {
+    'after_notification_id': afterNotificationId,
+    'after_message_id': afterMessageId,
+  }));
+
+  Future<Map<String, dynamic>> reels() async =>
+      map(await get('reels'));
+
+  Future<Map<String, dynamic>> uploadVideo(String filePath, String text) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final token = await csrfToken();
+      try {
+        final form = FormData.fromMap({
+          'text': text,
+          'video': await MultipartFile.fromFile(
+            filePath,
+            filename: filePath.split('/').last,
+          ),
+        });
+        final response = await _dio.postUri<dynamic>(
+          _url('uploadVideo'),
+          data: form,
+          options: Options(headers: {
+            'X-Requested-With': 'fetch',
+            'X-CSRF-Token': token,
+          }),
+        );
+        return map(decodeResponse(response.data));
+      } on DioException catch (error) {
+        final responseBody = decodeResponse(error.response?.data);
+        final serverMessage = responseBody is Map
+            ? responseBody['error']?.toString() ?? ''
+            : '';
+        final staleCsrf = error.response?.statusCode == 403 &&
+            (serverMessage.contains('امنیت نښه') ||
+             serverMessage.contains('CSRF'));
+        if (attempt == 0 && staleCsrf) {
+          _csrf = null;
+          continue;
+        }
+        if (error.response?.statusCode == 401) _csrf = null;
+        throw _error(error);
+      }
+    }
+    throw const ApiException('د امنیت نښه تازه نه شوه؛ بیا هڅه وکړئ.');
+  }
+
   Future<Map<String, dynamic>> appUpdateInfo() async =>
       map(await get('appUpdateInfo'));
 

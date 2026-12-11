@@ -397,8 +397,6 @@ class RasanayApi {
     });
   }
 
-  Future<Map<String, dynamic>> notificationPoll() async =>
-      map(await get('notificationPoll'));
 
   Future<List<dynamic>> sponsoredAds() async =>
       list(await get('sponsoredAds'));

@@ -86,12 +86,10 @@ jobs:
                   1,
               )
           if "desugar_jdk_libs" not in source:
-              source = source.replace(
-                  "dependencies {",
-                  'dependencies {' + newline
-                  + '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
-                  1,
-              )
+              source = source.rstrip() + newline + newline
+              source += 'dependencies {' + newline
+              source += '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' + newline
+              source += '}' + newline
           gradle.write_text(source)
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")

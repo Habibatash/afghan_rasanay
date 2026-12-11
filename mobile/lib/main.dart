@@ -4107,7 +4107,35 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               return ListTile(
                                 tileColor: yes(n['read']) ? null : brand.withOpacity(.08),
                                 leading: actors.length > 1
-                                    ? _Avatar(api: widget.api, user: actors.first, size: 42)
+                                    ? SizedBox(
+                                        width: 54,
+                                        height: 46,
+                                        child: Stack(
+                                          alignment: AlignmentDirectional.centerStart,
+                                          children: [
+                                            for (var actorIndex = 0;
+                                                actorIndex < actors.length && actorIndex < 3;
+                                                actorIndex++)
+                                              PositionedDirectional(
+                                                start: actorIndex * 9.0,
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    border: Border.all(
+                                                      color: Theme.of(context).scaffoldBackgroundColor,
+                                                      width: 2,
+                                                    ),
+                                                  ),
+                                                  child: _Avatar(
+                                                    api: widget.api,
+                                                    user: obj(actors[actorIndex]),
+                                                    size: 34,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      )
                                     : _Avatar(api: widget.api, user: u, size: 42),
                                 title: Row(
                                   children: [

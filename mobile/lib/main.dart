@@ -2991,7 +2991,7 @@ class _ComposePageState extends State<ComposePage> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Flexible(child: Text(txt(widget.me['n'], 'کارن'), style: const TextStyle(fontWeight: FontWeight.bold))),
-              const _AccountBadges(user: widget.me, compact: true),
+              _AccountBadges(user: widget.me, compact: true),
             ]),
             Align(alignment: AlignmentDirectional.centerStart, child: Directionality(
               textDirection: TextDirection.ltr,

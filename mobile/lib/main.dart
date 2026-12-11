@@ -4214,12 +4214,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                     : _Avatar(api: widget.api, user: u, size: 42),
                                 title: Row(
                                   children: [
-                                    Expanded(child: Text(line(n))),
-                                    if (yes((actors.isNotEmpty ? actors.first : u)['v']))
-                                      const Padding(
-                                        padding: EdgeInsetsDirectional.only(start: 3),
-                                        child: Icon(Icons.verified, color: verifiedBlue, size: 15),
+                                    Expanded(
+                                      child: VerifiedName(
+                                        name: line(n),
+                                        verified: yes((actors.isNotEmpty ? actors.first : u)['v']),
+                                        verifiedTier: txt((actors.isNotEmpty ? actors.first : u)['verified_tier'], 'blue'),
+                                        miniBadge: txt((actors.isNotEmpty ? actors.first : u)['mini_badge']),
+                                        miniBadgeLogo: txt((actors.isNotEmpty ? actors.first : u)['organization_logo']),
+                                        isSpokesperson: yes((actors.isNotEmpty ? actors.first : u)['is_spokesperson']),
+                                        organizationName: txt((actors.isNotEmpty ? actors.first : u)['organization_name']),
                                       ),
+                                    ),
                                     if (!yes(n['read']))
                                       Container(
                                         margin: const EdgeInsetsDirectional.only(start: 6),
@@ -4301,15 +4306,19 @@ class _ChatsPageState extends State<ChatsPage> {
             tileColor: numOf(c['unread']) > 0 ? brand.withOpacity(.08) : null,
             leading: _Avatar(api: widget.api, user: u),
             title: Row(children: [
-              Flexible(
-                child: Text(txt(u['n']), style: const TextStyle(fontWeight: FontWeight.bold),
-                  overflow: TextOverflow.ellipsis),
-              ),
-              if (yes(u['v']))
-                const Padding(
-                  padding: EdgeInsetsDirectional.only(start: 4),
-                  child: Icon(Icons.verified, color: verifiedBlue, size: 16),
+              Expanded(
+                child: VerifiedName(
+                  name: txt(u['n']),
+                  verified: yes(u['v']),
+                  verifiedTier: txt(u['verified_tier'], 'blue'),
+                  miniBadge: txt(u['mini_badge']),
+                  miniBadgeLogo: txt(u['organization_logo']),
+                  isSpokesperson: yes(u['is_spokesperson']),
+                  organizationName: txt(u['organization_name']),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
                 ),
+              ),
               if (numOf(c['unread']) > 0)
                 const Padding(
                   padding: EdgeInsetsDirectional.only(start: 6),

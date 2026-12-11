@@ -323,6 +323,24 @@ class RasanayApi {
     });
   }
 
+  Future<Map<String, dynamic>> notificationPoll() async =>
+      map(await get('notificationPoll'));
+
+  Future<List<dynamic>> sponsoredAds() async =>
+      list(await get('sponsoredAds'));
+
+  Future<void> submitSponsoredAd({
+    required String text,
+    String image = '',
+    String linkUrl = '',
+  }) async {
+    await send('submitSponsoredAd', {
+      'text': text,
+      if (image.isNotEmpty) 'image': image,
+      'link_url': linkUrl,
+    });
+  }
+
   Future<Map<String, dynamic>> unreadCounts() async =>
       map(await get('unreadCounts'));
 
@@ -481,6 +499,38 @@ class RasanayApi {
 
   Future<List<dynamic>> adminVerifications() async =>
       list(await get('adminVerifications'));
+
+  Future<List<dynamic>> adminDeletionRequests() async =>
+      list(await get('adminDeletionRequests'));
+
+  Future<List<dynamic>> adminSponsoredAds() async =>
+      list(await get('adminSponsoredAds'));
+
+  Future<void> adminDeletionAction({
+    required String id,
+    required String action,
+    String reason = '',
+    bool identityConfirmed = false,
+  }) async {
+    await send('adminDeletionAction', {
+      'id': id,
+      'action': action,
+      'reason': reason,
+      'identity_confirmed': identityConfirmed,
+    });
+  }
+
+  Future<void> adminSponsoredAction({
+    required String id,
+    required String action,
+    String note = '',
+  }) async {
+    await send('adminSponsoredAction', {
+      'id': id,
+      'action': action,
+      'note': note,
+    });
+  }
 
   Future<List<dynamic>> adminAudit() async =>
       list(await get('adminAudit'));

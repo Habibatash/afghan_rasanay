@@ -1240,7 +1240,7 @@ class _AuthPageState extends State<AuthPage> {
       }
       if (signupMode && !codeSent) {
         final dob = birthDate;
-        if (dob == null) throw const ApiException('د زېږون نېټه ټاکل اړین دي.');
+        if (dob == null) throw const ApiException(tr('د زېږون نېټه ټاکل اړین دي.'));
         final now = DateTime.now();
         final minimumDate = DateTime(now.year - 16, now.month, now.day);
         if (dob.isAfter(minimumDate)) {
@@ -2384,7 +2384,7 @@ class _PostCardState extends State<PostCard> {
             title: const Text('پوسټ سمول'),
             content: TextField(controller: c, maxLines: 4, maxLength: yes(widget.me?['v']) ? 4000 : 280),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خوندي کول')),
             ],
           ),
@@ -4970,10 +4970,10 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
           if (visible('قانوني محرمیت شرایط د ټولنې اصول مرسته')) ...[
             _SettingsHeading(tr('قانوني معلومات او مرسته')),
-            _legalTile('د محرمیت تګلاره', 'privacy.html'),
-            _legalTile('د کارولو شرایط', 'terms.html'),
-            _legalTile('د ټولنې اصول', 'community-rules.html'),
-            _legalTile('د حساب حذفولو معلومات', 'account-deletion.html'),
+            _legalTile(tr('د محرمیت تګلاره'), 'privacy.html'),
+            _legalTile(tr('د کارولو شرایط'), 'terms.html'),
+            _legalTile(tr('د ټولنې اصول'), 'community-rules.html'),
+            _legalTile(tr('د حساب حذفولو معلومات'), 'account-deletion.html'),
           ],
           const SizedBox(height: 14),
           OutlinedButton.icon(
@@ -5002,7 +5002,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('حساب حذفول'),
+        title: Text(tr('حساب حذفول')),
         content: TextField(
           controller: password,
           obscureText: true,
@@ -5010,7 +5010,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذفول')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('حذفول'))),
         ],
       ),
     );
@@ -6272,7 +6272,7 @@ class _AdminPageState extends State<AdminPage> {
       );
     }
     if (tab == 'deletions') {
-      if (deletions.isEmpty) return const _EmptyPanel('د حساب د حذف نوې غوښتنه نشته.');
+      if (deletions.isEmpty) return _EmptyPanel(tr('د حساب د حذف نوې غوښتنه نشته.'));
       return ListView.builder(
         itemCount: deletions.length,
         itemBuilder: (context, index) {
@@ -6299,7 +6299,7 @@ class _AdminPageState extends State<AdminPage> {
       );
     }
     if (tab == 'sponsored') {
-      if (sponsoredAds.isEmpty) return const _EmptyPanel('د سپانسر شوي اعلان غوښتنه نشته.');
+      if (sponsoredAds.isEmpty) return _EmptyPanel(tr('د سپانسر شوي اعلان غوښتنه نشته.'));
       return ListView.builder(
         itemCount: sponsoredAds.length,
         itemBuilder: (context, index) {
@@ -6320,7 +6320,7 @@ class _AdminPageState extends State<AdminPage> {
                 if (txt(item['staff_note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['staff_note'])),
                 Wrap(spacing: 6, children: [
                   FilledButton.tonal(onPressed: () => _sponsoredAction(item, 'approve'), child: const Text('تادیه تایید او فعالول')),
-                  TextButton(onPressed: () => _sponsoredAction(item, 'pause'), child: const Text('درول')),
+                  TextButton(onPressed: () => _sponsoredAction(item, 'pause'), child: Text(tr('درول'))),
                   TextButton(onPressed: () => _sponsoredAction(item, 'reject'), child: const Text('ردول')),
                 ]),
               ]),

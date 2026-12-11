@@ -47,6 +47,14 @@ String fa(String value) {
   return value.replaceAllMapped(RegExp(r'[0-9]'), (m) => d[int.parse(m[0]!)]);
 }
 
+int postLimitFor(Map<String, dynamic>? user) {
+  final u = user ?? const <String, dynamic>{};
+  final role = txt(u['role']).toLowerCase();
+  final handle = txt(u['h'], txt(u['handle'])).replaceFirst(RegExp(r'^@'), '').toLowerCase();
+  final tier = txt(u['verified_tier'], yes(u['verified']) ? 'blue' : 'none');
+  return (['admin', 'moderator'].contains(role) || handle == 'afghan_rasanay' || ['blue', 'gold', 'gray'].contains(tier)) ? 4000 : 280;
+}
+
 String accountCookieScope(Map<String, dynamic>? user) {
   final handle = txt(user?['h'], txt(user?['handle'])).replaceFirst(RegExp(r'^@'), '').toLowerCase();
   final safe = handle.replaceAll(RegExp(r'[^a-z0-9_.-]'), '_');
@@ -744,7 +752,7 @@ class _AppShellState extends State<AppShell> {
     }
     final done = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => ComposePage(api: widget.api)),
+      MaterialPageRoute(builder: (_) => ComposePage(api: widget.api, me: widget.me!)),
     );
     if (done == true && mounted) {
       setState(() => index = 0);
@@ -1080,6 +1088,8 @@ class _AppShellState extends State<AppShell> {
           onDestinationSelected: (value) => setState(() {
             index = value;
             _showTopBar = true;
+            if (value == 3) counts['notifications'] = 0;
+            if (value == 4) counts['messages'] = 0;
           }),
           destinations: [
             const NavigationDestination(
@@ -1806,6 +1816,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     if (refresh) {
       cursor = null;
       since = 0;
+      newCount = 0;
     }
     if (loadingMore) return;
     setState(() { loading = items.isEmpty; error = null; });
@@ -1858,9 +1869,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     poll = Timer.periodic(const Duration(seconds: 30), (_) async {
       try {
         final result = await widget.api.feedNew(tab: 'fy', since: since);
-        if (mounted && numOf(result['count']) > 0) {
-          setState(() => newCount = numOf(result['count']));
-        }
+        if (!mounted) return;
+        final count = numOf(result['count']);
+        setState(() => newCount = count > 0 ? count : 0);
       } catch (_) {}
     });
   }
@@ -1935,6 +1946,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                       onRefresh: () => load(refresh: true),
                       child: ListView.builder(
                         controller: scroll,
+                        cacheExtent: 900,
                         physics: const AlwaysScrollableScrollPhysics(),
                         itemCount: items.length + (more ? 1 : 0),
                         itemBuilder: (context, i) {
@@ -1945,7 +1957,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                             );
                           }
                           final post = items[i];
-                          return PostCard(
+                          return RepaintBoundary(child: PostCard(
                             api: widget.api,
                             post: post,
                             me: widget.me,
@@ -1959,7 +1971,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                                 items[i] = value;
                               }
                             }),
-                          );
+                          ));
                         },
                       ),
                     ),
@@ -2831,8 +2843,9 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
 }
 
 class ComposePage extends StatefulWidget {
-  const ComposePage({super.key, required this.api});
+  const ComposePage({super.key, required this.api, required this.me});
   final RasanayApi api;
+  final Map<String, dynamic> me;
   @override
   State<ComposePage> createState() => _ComposePageState();
 }
@@ -2844,6 +2857,7 @@ class _ComposePageState extends State<ComposePage> {
   XFile? videoFile;
   bool busy = false;
   String? error;
+  int get characterLimit => postLimitFor(widget.me);
 
   Future<void> pickImages() async {
     if (videoFile != null) {
@@ -2911,6 +2925,10 @@ class _ComposePageState extends State<ComposePage> {
 
   Future<void> submit() async {
     if (text.text.trim().isEmpty && images.isEmpty && videoFile == null) return;
+    if (text.text.trim().length > characterLimit) {
+      setState(() => error = 'د پوسټ متن باید تر $characterLimit تورو زیات نه وي.');
+      return;
+    }
     setState(() { busy = true; error = null; });
     try {
       if (videoFile != null) {
@@ -2927,22 +2945,68 @@ class _ComposePageState extends State<ComposePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('نوی پوسټ'), actions: [
-      TextButton(onPressed: busy ? null : submit, child: const Text('خپرول')),
+      Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: FilledButton(
+          onPressed: busy ? null : submit,
+          style: FilledButton.styleFrom(shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 20)),
+          child: busy ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('خپرول'),
+        ),
+      ),
     ]),
-    body: Padding(
+    body: SafeArea(child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(children: [
+        Row(children: [
+          _Avatar(api: widget.api, user: widget.me, size: 42),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(txt(widget.me['n'], 'کارن'), style: const TextStyle(fontWeight: FontWeight.bold)),
+            Align(alignment: AlignmentDirectional.centerStart, child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text('@${txt(widget.me['h'])}', style: TextStyle(color: Theme.of(context).hintColor)),
+            )),
+          ])),
+        ]),
+        const SizedBox(height: 12),
         TextField(
-          controller: text, maxLength: 280, maxLines: 7,
+          controller: text, maxLength: characterLimit, maxLines: 7,
           decoration: const InputDecoration(
             hintText: 'څه خبره لرئ؟',
             border: InputBorder.none,
           ),
         ),
-        Wrap(spacing: 6, children: images.asMap().entries.map((e) => Chip(
-          label: Text('انځور ${fa('${e.key + 1}')}'),
-          onDeleted: () => setState(() => images.removeAt(e.key)),
-        )).toList()),
+        if (images.isNotEmpty)
+          SizedBox(
+            height: 112,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: images.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final encoded = images[index].split(',').last;
+                return Stack(children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(base64Decode(encoded), width: 112, height: 112, fit: BoxFit.cover),
+                  ),
+                  PositionedDirectional(
+                    top: 3, end: 3,
+                    child: Material(
+                      color: Colors.black54, shape: const CircleBorder(),
+                      child: IconButton(
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                        padding: EdgeInsets.zero,
+                        onPressed: busy ? null : () => setState(() => images.removeAt(index)),
+                        icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                      ),
+                    ),
+                  ),
+                ]);
+              },
+            ),
+          ),
         if (videoFile != null)
           Row(children: [
             Expanded(child: Text(videoFile!.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -2968,11 +3032,10 @@ class _ComposePageState extends State<ComposePage> {
             icon: const Icon(Icons.video_library_outlined)),
           const Text('ویډیو تر ۶۰ ثانیو'),
           const Spacer(),
-          FilledButton(onPressed: busy ? null : submit,
-            child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('خپرول')),
+          Text('${fa('${text.text.length}')}/${fa('$characterLimit')}', style: Theme.of(context).textTheme.bodySmall),
         ]),
       ]),
-    ),
+    )),
   );
   @override
   void dispose() { text.dispose(); super.dispose(); }

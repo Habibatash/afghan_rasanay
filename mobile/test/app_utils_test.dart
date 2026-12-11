@@ -104,6 +104,26 @@ void main() {
       'حساب خاموش شو.',
       'حساب بلاک شو.',
       'امستنې خوندي شوې.',
+      'رېلز',
+      'تر اوسه لنډې ویډیوګانې نشته.',
+      'ویډیو لرې کړئ، بیا انځورونه وټاکئ.',
+      'د ویډیو لپاره لومړی انځورونه لرې کړئ.',
+      'ویډیو باید تر ۵۰ MB کوچنۍ وي.',
+      'د ویډیو اعظمي موده ۶۰ ثانیې ده.',
+      'د پوسټ متن له ټاکلي حد څخه اوږد دی.',
+      'ویډیو زیاتول',
+      'ویډیو لرې کول',
+      'دا ویډیو نه شي پرانیستل کېدای.',
+      'د اپلیکیشن تازه کول',
+      'اجباري تازه کول فعالول',
+      'د لږ تر لږه Build څخه زړې نسخې به اپ ته دننه نه پرېږدي.',
+      'لږ تر لږه Build نمبر (min_version_code)',
+      'د نوې نسخې نوم',
+      'د تازه کولو پیغام',
+      'مستقیم APK ډاونلوډ URL',
+      'لوی APK د مستقیم HTTPS لینک له لارې ورکړئ.',
+      'امستنې خوندي کړئ',
+      'د اپ د تازه کولو امستنې خوندي شوې.',
     ];
 
     for (final language in ['fa', 'en']) {
@@ -116,6 +136,15 @@ void main() {
         );
       }
     }
+  });
+
+  test('verified and staff accounts receive 4000 characters, others 280', () {
+    expect(verifiedPostLimit(null), 280);
+    expect(verifiedPostLimit(<String, dynamic>{'v': false}), 280);
+    expect(verifiedPostLimit(<String, dynamic>{'v': true}), 4000);
+    expect(verifiedPostLimit(<String, dynamic>{'verified': 1}), 4000);
+    expect(verifiedPostLimit(<String, dynamic>{'role': 'moderator'}), 4000);
+    expect(verifiedPostLimit(<String, dynamic>{'role': 'admin'}), 4000);
   });
 
   test('number digits respect the selected UI language', () {

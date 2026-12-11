@@ -42,7 +42,9 @@ class FirebasePushService {
   }
 
   static Future<void> bindAccount(RasanayApi api, String accountId) async {
-    if (!_ready || !Platform.isAndroid || accountId.trim().isEmpty) return;
+    if (!Platform.isAndroid || accountId.trim().isEmpty) return;
+    if (!_ready) await initialize();
+    if (!_ready) return;
     final normalizedId = accountId.trim();
     if (_accountId != null && _accountId != normalizedId) {
       await unregister();

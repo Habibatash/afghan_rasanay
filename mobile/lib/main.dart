@@ -1067,14 +1067,14 @@ class _AppShellState extends State<AppShell> {
             }
           },
           destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
+            NavigationDestination(
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: const Icon(Icons.home_rounded),
               label: tr('کور'),
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.search_rounded),
-              selectedIcon: Icon(Icons.travel_explore_rounded),
+            NavigationDestination(
+              icon: const Icon(Icons.search_rounded),
+              selectedIcon: const Icon(Icons.travel_explore_rounded),
               label: tr('کشف'),
             ),
             NavigationDestination(

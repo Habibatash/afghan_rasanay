@@ -29,7 +29,8 @@
 - د محدود شوي حساب لپاره د بیاکتنې/Appeal غوښتنه او د اډمین ارزونه
 - د حساب د جوړېدو نېټه، د تایید حالت/نېټه او د کارن نوم د بدلونونو شمېر
 - د خوندي شوي څو حسابونو ترمنځ اوښتل، له هر حساب سره جلا سروري ناسته
-- د Android Status Bar خبرتیاوې د WorkManager د دوراني Polling له لارې؛ د پیغام لېږونکي نوم، د پیغام اصلي متن او د پروفایل انځور (Large Icon) کاروي؛ DMs د Notifications ټب ته نه داخلوي.
+- د Android او iPhone اصلي FCM/APNs Push خبرتیاوې؛ د خبرتیا پر ټک د اړوند پوسټ، پروفایل یا خبرو اترو پرانیستل.
+- د FCM د تنظیم د نشتون یا ثبت د لنډمهاله ناکامۍ پر مهال د Android لپاره د WorkManager ۱۵ دقیقې fallback؛ DMs د Notifications ټب ته نه داخلوي.
 
 ## د سرور د Database مهاجرتونه
 
@@ -38,23 +39,24 @@
 - `database_migrations/06_appeals_dob_verification_details.sql`
 - `database_migrations/07_account_metadata_calendar.sql`
 - `database_migrations/08_sponsored_ads.sql`
+- `database_migrations/09_push_devices.sql` (د FCM وسیلو د ثبت جدول؛ token په AES-256-GCM کوډ شوي ساتي)
 
-یوازې هغه مهاجرت اجرا کړئ چې په Database کې مخکې نه وي اجرا شوی. د 06 او 07 مهاجرتونه د پخوانیو Appeal/Account معلوماتو لپاره دي؛ 08 د Sponsored Ads جدول جوړوي. نوی `api.php` د موجود ویب‌سایټ د `config.php` او پخوانیو uploads ځای نه نیسي. د Firebase Service Account ته اړتیا نشته.
+یوازې هغه مهاجرت اجرا کړئ چې په Database کې مخکې نه وي اجرا شوی. د 06 او 07 مهاجرتونه د پخوانیو Appeal/Account معلوماتو لپاره دي؛ 08 د Sponsored Ads جدول جوړوي؛ 09 د Push وسیلو ثبتوي. د 09 تر اجرا مخکې د Database Backup واخلئ. نوی `api.php` د موجود ویب‌سایټ د `config.php` او پخوانیو uploads ځای نه نیسي.
 
-## د Android شالید خبرتیاوې
+## اصلي Push خبرتیاوې او د Android fallback
 
-اپ د `flutter_local_notifications` او `workmanager` له لارې د Android د سیسټم خبرتیاوې جوړوي. د کارن تر ننوتلو وروسته یو دوره‌یي کار ثبتېږي چې د فعال حساب په جلا Cookie Jar کې له `notificationPoll` مسیر څخه جلا عادي خبرتیاوې او نه‌لوستل شوي شخصي پیغامونه اخلي. پیغامونه د Notifications ټب او د هغه Badge ته نه داخلیږي؛ یوازې د Chats شمېر او د Status Bar خبرتیا تازه کوي. د پیغام لپاره د لېږونکي نوم، د پیغام اصلي Preview او د پروفایل انځور ښودل کېږي. د هر حساب د مخکې لیدل شويو خبرتیاوو پېژندونه جلا ساتل کېږي.
+اپ لومړی د Firebase Cloud Messaging (FCM) له لارې اصلي Android/iOS Push کاروي. د FCM token د کارن له ننوتلو وروسته د همدې وسیلې له پېژند سره سرور ته ثبتېږي؛ په Android کې که Firebase تنظیم نه وي یا token ثبت نه شي، `flutter_local_notifications` او `workmanager` د ۱۵ دقیقې fallback په توګه د فعال حساب له `notificationPoll` مسیر څخه خبرتیاوې اخلي. د هر حساب CookieJar جلا او په Android Keystore/iOS Keychain خوندي زېرمه کې ساتل کېږي. پیغامونه د Notifications ټب او د هغه Badge ته نه داخلیږي؛ یوازې د Chats شمېر او د Status Bar خبرتیا تازه کوي. د پیغام لپاره د لېږونکي نوم، د پیغام اصلي Preview او د پروفایل انځور ښودل کېږي. د هر حساب د مخکې لیدل شويو خبرتیاوو پېژندونه جلا ساتل کېږي.
 
 - د Android `POST_NOTIFICATIONS` اجازه د ننوتلو پر مهال غوښتل کېږي؛ د ورکولو لپاره یې کارن باید اجازه ومني.
 - WorkManager د لږ تر لږه ۱۵ دقیقو دوره کاروي؛ Android د بیټرۍ، شبکې او سیسټم د مهال‌وېش له مخې خبرتیا ځنډولای شي.
 - د Android له Settings څخه د اپ Force Stop کول د شالید کار تر هغې دروي چې اپ بیا پرانیستل شي.
-- د دې محلي Polling لپاره Firebase، FCM Token یا Firebase Service Account ته اړتیا نشته.
+- که Firebase/FCM تنظیم نه وي، Android fallback کار کوي؛ iOS Push د APNs Key او د Firebase Console اړوند تنظیماتو ته اړتیا لري.
 - که د کارن د Messages Notifications امستنه بنده وي، د Status Bar شخصي پیغامونه هم نه ښکاره کېږي.
 - د دې شالید خبرتیاوو لپاره جلا Database migration نشته؛ د حساب د معلوماتو لپاره د 07 کلیزې مهاجرت یوازې یو ځل اجرا کېږي.
 
 ## امنیت او Backend
 
-اپ د ویب‌سایټ موجود حسابونه او ډیټابېس کاروي؛ جلا Database نه جوړوي. د PHP HttpOnly session cookie د موبایل په cookie jar کې ساتل کېږي. هر POST د سرور له لارې د CSRF نښه اخلي. د ننوتلو ټوکن په localStorage یا SharedPreferences کې نه ساتل کېږي.
+اپ د ویب‌سایټ موجود حسابونه او ډیټابېس کاروي؛ جلا Database نه جوړوي. د هر حساب PHP HttpOnly session cookie په جلا `flutter_secure_storage` زېرمه کې ساتل کېږي؛ Android یې Android Keystore او iOS یې Keychain ته سپاري. د پخواني FileStorage cookie فایلونه یوازې د بریالي انتقال وروسته حذفېږي. هر POST د سرور له لارې د CSRF نښه اخلي. د ننوتلو پټنومونه نه ساتل کېږي.
 
 د API URL د اړتیا په صورت کې د Build پر مهال بدلولی شئ:
 
@@ -63,6 +65,22 @@ flutter build apk --dart-define=API_BASE_URL=https://YOUR-DOMAIN/api.php
 ```
 
 د ویب‌سایټ `config.php`، د Database پټنوم، ایمیل SMTP رمزونه او د Android لاسلیک کیلي دې Repository ته مه پورته کوئ.
+
+## د FCM/Push د فعالولو خوندي تنظیم
+
+د GitHub Actions → Repository Secrets کې د Firebase د اپ عام configuration ارزښتونه ثبت کړئ:
+- `FIREBASE_API_KEY`
+- `FIREBASE_APP_ID`
+- `FIREBASE_MESSAGING_SENDER_ID`
+- `FIREBASE_PROJECT_ID`
+- `FIREBASE_STORAGE_BUCKET` (اختیاري)
+
+د Google Service Account **شخصي key** د GitHub موبایل Build Secrets ته مه اچوئ. هغه یوازې د سرور د اصلي خصوصي `config.php` کې وساتئ او دا ثابتونه تنظیم کړئ:
+- `FCM_PROJECT_ID`
+- `FCM_SERVICE_ACCOUNT_JSON`
+- `PUSH_TOKEN_ENCRYPTION_KEY` — د `openssl rand -hex 32` له لارې جلا ۶۴-hex secret جوړ کړئ.
+
+سرور FCM tokenونه د AES-256-GCM ciphertext په بڼه ذخیره کوي؛ د خام token متن په ډیټابېس کې نه ساتي. د iPhone لپاره د Apple Developer APNs Authentication Key د Firebase Console ته پورته کول، APNs وړتیا او مناسب Provisioning اړین دي. تر دې تنظیماتو مخکې CI یوازې د کوډ Compile/Build تاییدوي، نه د حقیقي Push رسېدنه.
 
 ## GitHub Actions — Android APK
 

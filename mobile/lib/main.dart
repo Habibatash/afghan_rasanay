@@ -6553,7 +6553,7 @@ class _AdminPageState extends State<AdminPage> {
                 Text('@${txt(user['handle'])} • ${verificationCategoryLabel(item['category'])}',
                   textDirection: TextDirection.ltr),
                 if (txt(item['proof_links']).isNotEmpty) Text(txt(item['proof_links'])),
-                if (yes(item['has_private_id']))
+                if (isAdmin && yes(item['has_private_id']))
                   Align(alignment: AlignmentDirectional.centerStart,
                     child: TextButton.icon(
                       onPressed: () => _showVerificationId(txt(item['id'])),

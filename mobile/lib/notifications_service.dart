@@ -59,7 +59,7 @@ class RasanayNotifications {
     }
   }
 
-  static Future<void> initialize() async {
+  static Future<void> initialize({bool checkLaunchDetails = true}) async {
     if (_initialized) return;
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -71,12 +71,14 @@ class RasanayNotifications {
         _dispatchPayload(response.payload);
       },
     );
-    try {
-      final launch = await _plugin.getNotificationAppLaunchDetails();
-      if (launch?.didNotificationLaunchApp == true) {
-        _dispatchPayload(launch?.notificationResponse?.payload);
-      }
-    } catch (_) {}
+    if (checkLaunchDetails) {
+      try {
+        final launch = await _plugin.getNotificationAppLaunchDetails();
+        if (launch?.didNotificationLaunchApp == true) {
+          _dispatchPayload(launch?.notificationResponse?.payload);
+        }
+      } catch (_) {}
+    }
     _initialized = true;
   }
 

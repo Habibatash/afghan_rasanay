@@ -63,12 +63,39 @@ jobs:
           cp -R ../mobile/test ./test
           mkdir -p assets
           cp ../mobile/assets/icon.png assets/icon.png
+          mkdir -p android/app
+          cp ../mobile/android/app/google-services.json android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
           import re, plistlib
 
+          # Validate the submitted Firebase file and register the Google Services plugin.
+          firebase_config = json.loads(Path("android/app/google-services.json").read_text())
+          expected_package = "com.afghanrasanay.app"
+          if not any(
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected_package
+              for client in firebase_config.get("client", [])
+          ):
+              raise RuntimeError("google-services.json کې د Android package نوم له applicationId سره برابر نه دی.")
+
+          settings_gradle = Path("android/settings.gradle.kts")
+          settings_source = settings_gradle.read_text()
+          google_plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
+          if "com.google.gms.google-services" not in settings_source:
+              settings_source = settings_source.replace("plugins {", "plugins {\\n    " + google_plugin, 1)
+              settings_gradle.write_text(settings_source)
+
           gradle = Path("android/app/build.gradle.kts")
           source = gradle.read_text()
+          if 'id("com.google.gms.google-services")' not in source:
+              application_plugin = 'id("com.android.application")'
+              if application_plugin not in source:
+                  raise RuntimeError("په app/build.gradle.kts کې د Android application plugin ونه موندل شو.")
+              source = source.replace(
+                  application_plugin,
+                  application_plugin + "\\n    id(" + '"com.google.gms.google-services")',
+                  1,
+              )
           source = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.afghanrasanay.app"', source, count=1)
           source = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.afghanrasanay.app"', source, count=1)
           # Google Play submissions from 31 Aug 2026 require Android 16 / API 36.

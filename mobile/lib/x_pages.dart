@@ -116,7 +116,7 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
                                   child: CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : IconButton(
-                                  tooltip: 'دې حساب ته اوښتل',
+                                  tooltip: app.tr('دې حساب ته اوښتل'),
                                   icon: const Icon(Icons.switch_account),
                                   onPressed: () async {
                                     setState(() => switching = handle);

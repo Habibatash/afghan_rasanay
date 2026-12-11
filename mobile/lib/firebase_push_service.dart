@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 
+import 'account_store.dart';
 import 'api_client.dart';
 import 'notifications_service.dart';
 
@@ -127,10 +128,37 @@ class FirebasePushService {
     _token = null;
   }
 
+  static Future<void> advanceFallbackCursor(
+    Map<String, dynamic> data, {
+    String? accountId,
+  }) async {
+    try {
+      final owner = accountId ?? _accountId ?? await AccountStore.activeAccountId();
+      if (owner == null || owner.isEmpty) return;
+      final current = await AccountStore.notificationCursors(owner);
+      final incomingNotification = int.tryParse('${data['notification_id'] ?? ''}') ?? 0;
+      final incomingMessage = int.tryParse('${data['message_id'] ?? ''}') ?? 0;
+      final oldNotification = current['notification_id'] ?? 0;
+      final oldMessage = current['message_id'] ?? 0;
+      final nextNotification = incomingNotification > oldNotification ? incomingNotification : oldNotification;
+      final nextMessage = incomingMessage > oldMessage ? incomingMessage : oldMessage;
+      if (nextNotification != oldNotification || nextMessage != oldMessage) {
+        await AccountStore.saveNotificationCursors(
+          owner,
+          notificationId: nextNotification,
+          messageId: nextMessage,
+        );
+      }
+    } catch (_) {
+      // The next WorkManager poll remains available as a fallback.
+    }
+  }
+
   static Future<void> displayRemoteMessage(RemoteMessage message) async {
     final raw = message.data;
     final data = <String, dynamic>{};
     raw.forEach((key, value) => data[key] = value);
+    await advanceFallbackCursor(data);
     final type = _value(data['type'], 'message');
     final sender = _value(
       data['sender_name'],
@@ -171,6 +199,9 @@ Future<void> afghanRasanayFirebaseBackgroundHandler(
   try {
     if (Firebase.apps.isEmpty) await Firebase.initializeApp();
     await RasanayNotifications.initialize();
+    final data = <String, dynamic>{};
+    message.data.forEach((key, value) => data[key] = value);
+    await FirebasePushService.advanceFallbackCursor(data);
     // A notification payload is shown by Android itself while the app is in
     // the background or terminated. Render only data-only messages locally
     // to avoid duplicate status-bar notifications.

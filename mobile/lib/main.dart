@@ -2376,11 +2376,7 @@ class _PostCardState extends State<PostCard> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    if (yes(user['v']))
-                      const Padding(
-                        padding: EdgeInsetsDirectional.only(start: 4),
-                        child: Icon(Icons.verified, color: verifiedBlue, size: 17),
-                      ),
+                    const _AccountBadges(user: user, compact: true),
                   ]),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
@@ -2701,6 +2697,35 @@ class _PostAction extends StatelessWidget {
       ]),
     ),
   );
+}
+
+class _AccountBadges extends StatelessWidget {
+  const _AccountBadges({required this.user, this.compact = false});
+  final Map<String, dynamic> user;
+  final bool compact;
+  @override
+  Widget build(BuildContext context) {
+    final tier = txt(user['verified_tier'], yes(user['v']) || yes(user['verified']) ? 'blue' : 'none');
+    final color = tier == 'gold' ? const Color(0xFFFFB300)
+        : tier == 'gray' ? const Color(0xFF8A939B)
+        : verifiedBlue;
+    final staff = ['admin', 'moderator', 'staff'].contains(txt(user['role']).toLowerCase())
+        || txt(user['h']).toLowerCase() == 'afghan_rasanay';
+    final affiliate = yes(user['organization_affiliate']) || yes(user['affiliate_badge']);
+    final spokesperson = yes(user['spokesperson']) || txt(user['badge_label']) == 'ویاند';
+    return Wrap(
+      spacing: 3, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (tier != 'none' || yes(user['v']) || yes(user['verified']))
+          Icon(Icons.verified, color: color, size: compact ? 15 : 18),
+        if (staff)
+          Container(width: 15, height: 15, decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(3)),
+            alignment: Alignment.center, child: const Text('ر', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold))),
+        if (affiliate) const Icon(Icons.business, color: Color(0xFF0B8F68), size: 15),
+        if (spokesperson) const Text('ویاند', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF0B8F68))),
+      ],
+    );
+  }
 }
 
 class _Avatar extends StatelessWidget {
@@ -3490,7 +3515,7 @@ class _ExplorePageState extends State<ExplorePage> {
               leading: _Avatar(api: widget.api, user: user, size: 42),
               title: Row(children: [
                 Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
-                if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
+                const _AccountBadges(user: user, compact: true),
               ]),
               subtitle: Directionality(
                 textDirection: TextDirection.ltr,
@@ -3518,7 +3543,7 @@ class _ExplorePageState extends State<ExplorePage> {
               leading: _Avatar(api: widget.api, user: item),
               title: Row(children: [
                 Flexible(child: Text(txt(item['n']), overflow: TextOverflow.ellipsis)),
-                if (yes(item['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
+                const _AccountBadges(user: item, compact: true),
               ]),
               subtitle: Text('@${txt(item['h'])}', textDirection: TextDirection.ltr),
               onTap: () => widget.onProfile(txt(item['h'])),
@@ -3808,11 +3833,7 @@ class _ProfilePageState extends State<ProfilePage> {
             Row(children: [
               Flexible(child: Text(txt(user['n']),
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21))),
-              if (yes(user['v']))
-                const Padding(
-                  padding: EdgeInsetsDirectional.only(start: 4),
-                  child: Icon(Icons.verified, color: verifiedBlue, size: 20),
-                ),
+              const _AccountBadges(user: user),
             ]),
             const SizedBox(height: 2),
             Directionality(
@@ -3825,6 +3846,24 @@ class _ProfilePageState extends State<ProfilePage> {
             if (txt(user['bio']).isNotEmpty)
               Padding(padding: const EdgeInsets.only(top: 8),
                 child: Text(txt(user['bio']), style: const TextStyle(height: 1.7))),
+            if (txt(user['created']).isNotEmpty || txt(user['country']).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(spacing: 14, children: [
+                  if (txt(user['created']).isNotEmpty)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.calendar_month_outlined, size: 16),
+                      const SizedBox(width: 4), Text('له ${txt(user['created'])} راهیسې'),
+                    ]),
+                  if (txt(user['country']).isNotEmpty)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.public, size: 16), const SizedBox(width: 4), Text(txt(user['country'])),
+                    ]),
+                  TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => AboutAccountPage(user: user),
+                  )), child: const Text('د حساب په اړه')),
+                ]),
+              ),
             if (txt(user['location']).isNotEmpty || txt(user['website']).isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 7),
@@ -3915,6 +3954,22 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
+class AboutAccountPage extends StatelessWidget {
+  const AboutAccountPage({super.key, required this.user});
+  final Map<String, dynamic> user;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('د حساب په اړه')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      ListTile(leading: const Icon(Icons.person_outline), title: const Text('نوم'), subtitle: Text(txt(user['n'], 'نه دی ورکړل شوی'))),
+      ListTile(leading: const Icon(Icons.alternate_email), title: const Text('کارن نوم'), subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr)),
+      ListTile(leading: const Icon(Icons.calendar_month_outlined), title: const Text('د حساب د جوړېدو نېټه'), subtitle: Text(txt(user['created'], 'معلومات نشته'))),
+      ListTile(leading: const Icon(Icons.public), title: const Text('هېواد'), subtitle: Text(txt(user['country'], 'افغانستان'))),
+      ListTile(leading: const Icon(Icons.verified_outlined), title: const Text('د تایید حالت'), subtitle: _AccountBadges(user: user)),
+    ]),
+  );
+}
+
 class FollowListPage extends StatefulWidget {
   const FollowListPage({super.key, required this.api, required this.userId, required this.type, required this.onProfile});
   final RasanayApi api;
@@ -3956,7 +4011,7 @@ class _FollowListPageState extends State<FollowListPage> {
                   leading: _Avatar(api: widget.api, user: user),
                   title: Row(children: [
                     Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
-                    if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
+                    const _AccountBadges(user: user, compact: true),
                   ]),
                   subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
                   onTap: () => widget.onProfile(txt(user['h'])),

@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS push_devices (
   user_id INT UNSIGNED NOT NULL,
   device_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  token TEXT NOT NULL,
+  token_ciphertext TEXT NOT NULL,
   platform ENUM('android','ios') NOT NULL,
   created BIGINT NOT NULL,
   updated BIGINT NOT NULL,

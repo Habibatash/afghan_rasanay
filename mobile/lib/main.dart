@@ -178,7 +178,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final pending = _pendingPushOpen;
     if (pending == null || api == null || me == null) return;
     _pendingPushOpen = null;
-    _handlePushNotificationOpen(pending);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _handlePushNotificationOpen(pending);
+    });
   }
 
   void _handlePushNotificationOpen(Map<String, String> data) {

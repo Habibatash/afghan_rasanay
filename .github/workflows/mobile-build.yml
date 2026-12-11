@@ -116,6 +116,7 @@ jobs:
           data["CFBundleDisplayName"] = "افغان رسنۍ"
           data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
           data["NSCameraUsageDescription"] = "د پوسټ لپاره د انځور اخیستلو اجازه."
+          data["UIBackgroundModes"] = sorted(set(data.get("UIBackgroundModes", []) + ["remote-notification", "fetch"]))
           plist.write_bytes(plistlib.dumps(data))
           pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
           project = pbx.read_text()
@@ -161,7 +162,7 @@ jobs:
 
       - name: د Android ازمایښتي APK جوړول
         working-directory: mobile-build
-        run: flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+        run: flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
 
       - name: د Android APK د Artifact په توګه ساتل
         uses: actions/upload-artifact@v4
@@ -235,8 +236,8 @@ jobs:
                       rule = '\nallprojects { tasks.matching { it.name.contains("lintVital", ignoreCase = true) }.configureEach { enabled = false } }\n' if g.endswith('.kts') else '\nallprojects { tasks.matching { it.name.toLowerCase().contains("lintvital") }.configureEach { enabled = false } }\n'
                       gp.write_text(gp.read_text() + rule)
           PY
-          flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
-          flutter build appbundle --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+          flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          flutter build appbundle --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
           echo "built=true" >> "$GITHUB_OUTPUT"
 
       - name: لاسلیک شوی APK او AAB ساتل
@@ -283,6 +284,7 @@ jobs:
           data["CFBundleDisplayName"] = "افغان رسنۍ"
           data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
           data["NSCameraUsageDescription"] = "د پوسټ لپاره د انځور اخیستلو اجازه."
+          data["UIBackgroundModes"] = sorted(set(data.get("UIBackgroundModes", []) + ["remote-notification", "fetch"]))
           plist.write_bytes(plistlib.dumps(data))
           pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
           source = pbx.read_text()
@@ -302,7 +304,7 @@ jobs:
 
       - name: د iPhone unsigned App جوړول
         working-directory: mobile-build
-        run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php
+        run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
 
       - name: د iPhone App ZIP کول
         run: |

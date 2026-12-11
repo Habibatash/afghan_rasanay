@@ -5682,7 +5682,7 @@ class _VerificationPageState extends State<VerificationPage> {
 
   Future<void> pickPaymentReceipt() async {
     try {
-      final source = await chooseImageSource(context, title: 'د بانک تادیې رسید وټاکئ');
+      final source = await chooseImageSource(context, title: 'د بانک د تادیې رسید وټاکئ');
       if (source == null) return;
       final file = await ImagePicker().pickImage(
         source: source,

@@ -92,15 +92,16 @@ class RasanayNotifications {
     if (url.isEmpty) return null;
     HttpClient? client;
     try {
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
       final request = await client.getUrl(Uri.parse(url));
       request.headers.set(HttpHeaders.acceptHeader, 'image/*');
-      final response = await request.close().timeout(const Duration(seconds: 10));
+      final response = await request.close().timeout(const Duration(seconds: 3));
       if (response.statusCode != HttpStatus.ok) return null;
+      if (response.contentLength > 512 * 1024) return null;
       final bytes = await response.fold<List<int>>(
         <int>[],
         (buffer, chunk) => buffer..addAll(chunk),
-      );
+      ).timeout(const Duration(seconds: 3));
       if (bytes.isEmpty || bytes.length > 512 * 1024) return null;
       return Uint8List.fromList(bytes);
     } catch (_) {

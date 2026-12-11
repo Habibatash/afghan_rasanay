@@ -221,6 +221,38 @@ jobs:
           echo "د Future<void> د تابعو سرلیکونه:"
           grep -n "Future<void>" lib/main.dart | tail -30
 
+      - name: د بیک اېنډ ټول فایلونه په یوه ZIP کې بسته کول
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf backend-package
+          mkdir -p backend-package/vendor backend-package/sql
+          cp api.php index.html backend-package/
+          cp -R vendor/PHPMailer backend-package/vendor/
+          find . -type f -name '*.sql' -not -path './.git/*' -not -path './mobile-build/*' -print0 |
+            while IFS= read -r -d '' file; do
+              mkdir -p "backend-package/sql/$(dirname "$file")"
+              cp "$file" "backend-package/sql/$file"
+            done
+          cat > backend-package/README_PASHTU.txt <<'EOF'
+          د افغان رسنۍ بیک اېنډ ټولګه
+          - api.php او index.html د GitHub د همدې Commit څخه دي.
+          - vendor/PHPMailer د SMTP ایمېل لېږلو لپاره دی.
+          - sql/ کې د ریپو ټول SQL مهاجرتونه او schema شامل دي.
+          - config.php، SMTP پاسورډونه او Firebase Service Account شخصي کیلي قصداً نه دي شامل شوي.
+          - تر نصب مخکې Backup واخلئ؛ مهاجرتونه د 01 څخه تر 09 پورې په ترتیب اجرا کړئ.
+          EOF
+          cd backend-package
+          zip -qr ../Afghan-Rasanay-Backend-All-Files.zip .
+          cd ..
+      - name: د بیک اېنډ ZIP د Artifact په توګه ساتل
+        uses: actions/upload-artifact@v4
+        with:
+          name: afghan-rasanay-backend-combined
+          path: Afghan-Rasanay-Backend-All-Files.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: د Android ازمایښتي APK جوړول
         working-directory: mobile-build
         env:

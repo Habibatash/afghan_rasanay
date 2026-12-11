@@ -6118,31 +6118,101 @@ class _AdminPageState extends State<AdminPage> {
 
   Future<void> _userAction(Map<String, dynamic> item, String action) async {
     final user = obj(item['user']);
+    var apiAction = action;
+    String? role;
+    String? tier;
+    String? organizationId;
+    var identityConfirmed = false;
+    var days = 7;
+
+    if (action.startsWith('role_')) {
+      apiAction = 'role';
+      role = action.substring('role_'.length);
+    } else if (action.startsWith('tier_')) {
+      apiAction = 'tier';
+      tier = action.substring('tier_'.length);
+      if (tier == 'gold' || tier == 'gray') {
+        final controller = TextEditingController(text: '30');
+        final entered = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(tr('د تایید نښې د اعتبار ورځې')),
+            content: TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: tr('ورځې؛ ۳۰ میاشت او ۳۶۵ کال')),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
+              FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: Text(tr('تایید'))),
+            ],
+          ),
+        );
+        controller.dispose();
+        if (entered == null) return;
+        days = int.tryParse(entered) ?? 0;
+        if (days < 1 || days > 3650) {
+          showAppSnackBar(context, tr('د اعتبار ورځې باید له ۱ تر ۳۶۵۰ وي.'));
+          return;
+        }
+      } else {
+        days = 0;
+      }
+    } else if (action == 'org_link') {
+      final controller = TextEditingController();
+      final entered = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('د Gold سازمان پېژندشمېره')),
+          content: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: tr('Organization ID')),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: Text(tr('تایید'))),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (entered == null || entered.isEmpty) return;
+      organizationId = entered;
+    }
+
     if (action == 'delete') {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('د کارن حساب حذفول')),
-          content: Text(tr('ایا د @') + txt(user['h']) + tr(' حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.')), 
+          content: Text(tr('ایا د @') + txt(user['h']) + tr(' حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('حذف تاییدول'))),
           ],
         ),
       );
       if (confirmed != true) return;
+      identityConfirmed = true;
     }
+
     final reason = await _reasonDialog('د کارن مدیریت');
     if (reason == null) return;
     try {
       await widget.api.adminUserAction(
         userId: txt(user['id']),
-        action: action,
+        action: apiAction,
         reason: reason,
+        role: role,
+        tier: tier,
+        days: days,
+        organizationId: organizationId,
+        identityConfirmed: identityConfirmed,
       );
+      showAppSnackBar(context, tr('اداري اقدام ثبت شو.'));
       await load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -6218,6 +6288,32 @@ class _AdminPageState extends State<AdminPage> {
               if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
                 return Padding(padding: const EdgeInsets.all(18),
                   child: Text(tr('شخصي سند ونه لوستل شو: ') + (snapshot.error?.toString() ?? '')));
+              }
+              return InteractiveViewer(child: Image.memory(snapshot.data!, fit: BoxFit.contain));
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPaymentReceipt(String id, {String type = 'verification'}) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FutureBuilder<Uint8List>(
+            future: widget.api.adminPaymentReceipt(id, type: type),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
+              }
+              if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Text(tr('د تادیې رسید ونه لوستل شو: ') + (snapshot.error?.toString() ?? '')),
+                );
               }
               return InteractiveViewer(child: Image.memory(snapshot.data!, fit: BoxFit.contain));
             },
@@ -6392,9 +6488,16 @@ class _AdminPageState extends State<AdminPage> {
           final user = obj(item['user']);
           return ListTile(
             leading: _Avatar(api: widget.api, user: user, size: 42),
-            title: Text(txt(user['n'])),
+            title: VerifiedName(
+              name: txt(user['n']),
+              verified: yes(user['v']),
+              verifiedTier: txt(user['verified_tier'], 'blue'),
+              miniBadge: txt(user['mini_badge']),
+              isSpokesperson: yes(user['is_spokesperson']),
+              organizationName: txt(user['organization_name']),
+            ),
             subtitle: Text(
-              '@${txt(user['h'])} • ${roleLabel(item['role'])} • ${accountStatusLabel(item['status'])}',
+              '@' + txt(user['h']) + ' • ' + roleLabel(item['role']) + ' • ' + accountStatusLabel(item['status']),
               textDirection: TextDirection.ltr,
             ),
             trailing: PopupMenuButton<String>(
@@ -6403,10 +6506,19 @@ class _AdminPageState extends State<AdminPage> {
                 const PopupMenuItem(value: 'suspend', child: Text('ځنډول')),
                 const PopupMenuItem(value: 'ban', child: Text('دایمي بندول')),
                 const PopupMenuItem(value: 'unban', child: Text('بېرته فعالول')),
-                if (isAdmin) const PopupMenuItem(value: 'delete', child: Text('حساب ړنګول')),
                 if (isAdmin) ...[
-                  const PopupMenuItem(value: 'verify', child: Text('تایید نښه ورکول')),
-                  const PopupMenuItem(value: 'unverify', child: Text('تایید نښه لرې کول')),
+                  const PopupMenuItem(value: 'role_admin', child: Text('عمومي مدیر کول')),
+                  const PopupMenuItem(value: 'role_moderator', child: Text('څارونکی کول')),
+                  const PopupMenuItem(value: 'role_user', child: Text('عادي کارن ته اړول')),
+                  const PopupMenuItem(value: 'tier_blue', child: Text('آبي تایید ورکول')),
+                  const PopupMenuItem(value: 'tier_gold', child: Text('طلایي تایید ورکول')),
+                  const PopupMenuItem(value: 'tier_gray', child: Text('خړه تایید ورکول')),
+                  const PopupMenuItem(value: 'tier_none', child: Text('تایید نښه لرې کول')),
+                  const PopupMenuItem(value: 'spokesperson_on', child: Text('د ویاند نښه ورکول')),
+                  const PopupMenuItem(value: 'spokesperson_off', child: Text('د ویاند نښه لرې کول')),
+                  const PopupMenuItem(value: 'org_link', child: Text('له Gold سازمان سره تړل')),
+                  const PopupMenuItem(value: 'org_unlink', child: Text('د سازمان تړاو لرې کول')),
+                  const PopupMenuItem(value: 'delete', child: Text('حساب ړنګول')),
                 ],
               ],
             ),
@@ -6438,6 +6550,16 @@ class _AdminPageState extends State<AdminPage> {
                       label: const Text('د پېژندپاڼې سند کتل'),
                     )),
                 if (txt(item['details']).isNotEmpty) Text(tr('تفصیلي وضاحت: ') + txt(item['details'])),
+                Text(tr('د تایید غوښتل شوې کچه: ') + tr(txt(item['tier'], 'blue'))),
+                if (numOf(item['amount_afn']) > 0)
+                  Text(tr('د تادیې مبلغ: ') + fa('${numOf(item['amount_afn'])}') + tr(' افغانۍ')),
+                Text(tr('د تادیې حالت: ') + tr(txt(item['payment_status'], 'not_required'))),
+                if (isAdmin && yes(item['has_payment_receipt']))
+                  TextButton.icon(
+                    onPressed: () => _showPaymentReceipt(txt(item['id'])),
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: Text(tr('د بانکي رسید کتل')),
+                  ),
                 Text(tr('حالت: ') + verificationStatusLabel(item['status'])),
                 if (txt(item['status']) == 'pending')
                   Wrap(children: [
@@ -6495,6 +6617,12 @@ class _AdminPageState extends State<AdminPage> {
                 Text(txt(item['text'])),
                 if (txt(item['link_url']).isNotEmpty)
                   Text(txt(item['link_url']), textDirection: TextDirection.ltr),
+                if (isAdmin && yes(item['has_payment_receipt']))
+                  TextButton.icon(
+                    onPressed: () => _showPaymentReceipt(txt(item['id']), type: 'sponsored'),
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: Text(tr('د بانکي رسید کتل')),
+                  ),
                 Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                 if (txt(item['staff_note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['staff_note'])),
                 Wrap(spacing: 6, children: [

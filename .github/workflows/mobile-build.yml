@@ -7,8 +7,7 @@ on:
       - "mobile/**"
       - ".github/workflows/mobile-build.yml"
       - "backend/vendor/PHPMailer/**"
-      - "web-backend-part1.zip"
-      - "web-backend-part1.b64/**"
+      - "database_migrations/**"
   workflow_dispatch:
     inputs:
       build_ios:
@@ -348,53 +347,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-
-  web-backend-part1:
-    name: د Backend او Web PART 1 نحو او بسته
-    runs-on: ubuntu-latest
-    steps:
-      - name: د Repository کوډ ښکته کول
-        uses: actions/checkout@v4
-
-      - name: د PHP 8.4 نصب
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-
-      - name: د Web او Backend بسته خلاصول
-        run: |
-          set -euo pipefail
-          cat web-backend-part1.b64/part-*.txt | tr -d '\\n' | base64 -d > web-backend-part1.zip
-          test -s web-backend-part1.zip
-          mkdir -p web-backend-check
-          unzip -q web-backend-part1.zip -d web-backend-check
-          test -s web-backend-check/api.php
-          test -s web-backend-check/index.html
-          test -s web-backend-check/database_migrations/10_web_video_calendar.sql
-
-      - name: د Backend ټولو PHP فایلونو php -l
-        run: |
-          set -euo pipefail
-          find web-backend-check -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-
-      - name: د Web JavaScript نحو تاییدول
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-          html = Path('web-backend-check/index.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script\\b[^>]*>(.*?)</script\\s*>', html, re.I | re.S)
-          Path('/tmp/afghan-rasanay-web.js').write_text('\\n'.join(scripts), encoding='utf-8')
-          if not scripts:
-              raise SystemExit('index.html کې inline JavaScript ونه موندل شو')
-          PY
-          node --check /tmp/afghan-rasanay-web.js
-
-      - name: د PART 1 بشپړه بسته د Artifact په توګه ساتل
-        uses: actions/upload-artifact@v4
-        with:
-          name: afghan-rasanay-web-backend-part1
-          path: web-backend-part1.zip
-          if-no-files-found: error
-          retention-days: 14

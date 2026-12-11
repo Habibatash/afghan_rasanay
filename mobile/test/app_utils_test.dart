@@ -35,6 +35,33 @@ void main() {
     }
   });
 
+  test('settings and sponsored admin strings are translated in all languages', () {
+    const keys = [
+      'بڼه او ژبه',
+      'محرمیت او خوندیتوب',
+      'شمسي هجري',
+      'د موبایل له مخې',
+      'شخصي حساب',
+      'خبرتیاوې',
+      'د خبرتیا اجازه ورکړئ',
+      'زما معلومات ښکته کول',
+      'سپانسر شوی اعلان',
+      '۵۰۰ افغانۍ / میاشت',
+      'د حساب د حذف نوې غوښتنه نشته.',
+      'سپانسر شوی',
+    ];
+
+    for (final language in ['ps', 'fa', 'en']) {
+      AppLanguage.set(language);
+      for (final key in keys) {
+        expect(tr(key).trim(), isNotEmpty, reason: '$language translation missing: $key');
+      }
+    }
+    AppLanguage.set('en');
+    expect(tr('سپانسر شوی'), 'Ad');
+    expect(tr('۵۰۰ افغانۍ / میاشت'), 'AFN 500 / month');
+  });
+
   test('number digits respect the selected UI language', () {
     AppLanguage.set('ps');
     expect(localizeDigits('4000'), '۴۰۰۰');

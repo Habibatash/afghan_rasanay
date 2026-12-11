@@ -59,7 +59,7 @@ class PushNotifications {
     }
   }
 
-  static Future<void> bind(RasanayApi api, Map<String, dynamic> user) async {
+  static Future<void> bind(Map<String, dynamic> user) async {
     if (user['id'] == null) return;
     if (defaultTargetPlatform != TargetPlatform.android || !_workReady) return;
 

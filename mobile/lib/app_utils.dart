@@ -761,6 +761,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'لاسرسی، بڼه او ژبې': {'fa': 'دسترس‌پذیری، نمایش و زبان‌ها', 'en': 'Accessibility, display & languages'},
   'د نېټې ژوندۍ بېلګه': {'fa': 'پیش‌نمایش زنده تاریخ', 'en': 'Live calendar preview'},
   'معلومات صادر شول.': {'fa': 'اطلاعات صادر شد.', 'en': 'Data exported.'},
+
 };
 
 String tr(String source, [String? language]) {

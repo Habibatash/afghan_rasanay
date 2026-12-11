@@ -3652,10 +3652,8 @@ class _ProfilePageState extends State<ProfilePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             VerifiedName.fromUser(user, overflow: TextOverflow.ellipsis),
-            Text(
-              '${localizeDigits(numOf(counts['posts']).toString())} ${tr('پوسټونه')}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            Text('${localizeDigits(numOf(counts['posts']).toString())} ${tr('پوسټونه')}',
+              style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
         actions: [
@@ -4011,35 +4009,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Widget _coverPreview() {
-    if (cover != null) {
-      return Image.memory(cachedPreviewBytes(cover!), fit: BoxFit.cover);
-    }
+    if (cover != null) return Image.memory(cachedPreviewBytes(cover!), fit: BoxFit.cover);
     final path = txt(widget.user['cover']);
-    if (path.isNotEmpty) {
-      return Image.network(
-        widget.api.imageUrl(path),
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => Container(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        ),
-      );
-    }
-    return Container(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+    if (path.isEmpty) return Container(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+    return Image.network(widget.api.imageUrl(path), fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => Container(color: Theme.of(context).colorScheme.surfaceContainerHighest));
   }
 
   Widget _avatarPreview() {
-    if (avatar != null) {
-      return Image.memory(cachedPreviewBytes(avatar!), fit: BoxFit.cover);
-    }
+    if (avatar != null) return Image.memory(cachedPreviewBytes(avatar!), fit: BoxFit.cover);
     final path = txt(widget.user['avatar']);
-    if (path.isNotEmpty) {
-      return Image.network(
-        widget.api.imageUrl(path),
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.person_outline, size: 42)),
-      );
-    }
-    return const Center(child: Icon(Icons.person_outline, size: 42));
+    if (path.isEmpty) return const Center(child: Icon(Icons.person_outline, size: 42));
+    return Image.network(widget.api.imageUrl(path), fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.person_outline, size: 42)));
   }
 
   Future<void> save() async {
@@ -4091,62 +4073,52 @@ class _EditProfilePageState extends State<EditProfilePage> {
       const SizedBox(height: 12),
       SizedBox(
         height: 220,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              top: 0, left: 0, right: 0, height: 174,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _coverPreview(),
-                    PositionedDirectional(
-                      end: 10, bottom: 10,
-                      child: Material(
-                        color: Colors.black54,
-                        shape: const CircleBorder(),
-                        child: IconButton(
-                          tooltip: tr('د سر انځور وټاکئ'),
-                          onPressed: busy ? null : () => pick(true),
-                          icon: const Icon(Icons.camera_alt_outlined, color: Colors.white),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            PositionedDirectional(
-              start: 16, bottom: 0,
-              child: Container(
-                width: 104, height: 104, padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  shape: BoxShape.circle,
-                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
-                ),
-                child: Stack(children: [
-                  Positioned.fill(child: ClipOval(child: _avatarPreview())),
-                  PositionedDirectional(
-                    end: 0, bottom: 0,
-                    child: Material(
-                      color: brand, shape: const CircleBorder(),
-                      child: IconButton(
-                        tooltip: tr('د پروفایل انځور وټاکئ'),
-                        onPressed: busy ? null : () => pick(false),
-                        icon: const Icon(Icons.camera_alt_outlined, color: Colors.white, size: 18),
-                        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                        padding: EdgeInsets.zero,
-                      ),
+        child: Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            top: 0, left: 0, right: 0, height: 174,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Stack(fit: StackFit.expand, children: [
+                _coverPreview(),
+                PositionedDirectional(end: 10, bottom: 10,
+                  child: Material(
+                    color: Colors.black54, shape: const CircleBorder(),
+                    child: IconButton(
+                      tooltip: tr('د سر انځور وټاکئ'),
+                      onPressed: busy ? null : () => pick(true),
+                      icon: const Icon(Icons.camera_alt_outlined, color: Colors.white),
                     ),
                   ),
-                ]),
-              ),
+                ),
+              ]),
             ),
-          ],
-        ),
+          ),
+          PositionedDirectional(start: 16, bottom: 0,
+            child: Container(
+              width: 104, height: 104, padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                shape: BoxShape.circle,
+                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
+              ),
+              child: Stack(children: [
+                Positioned.fill(child: ClipOval(child: _avatarPreview())),
+                PositionedDirectional(end: 0, bottom: 0,
+                  child: Material(
+                    color: brand, shape: const CircleBorder(),
+                    child: IconButton(
+                      tooltip: tr('د پروفایل انځور وټاکئ'),
+                      onPressed: busy ? null : () => pick(false),
+                      icon: const Icon(Icons.camera_alt_outlined, color: Colors.white, size: 18),
+                      constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ]),
       ),
       if (busy) const LinearProgressIndicator(),
     ]),
@@ -4945,7 +4917,81 @@ class SettingsPage extends StatefulWidget {
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
-if (visible('حساب معلومات نوم کارن نوم برېښنالیک پټنوم حذف')) ...[
+class _SettingsPageState extends State<SettingsPage> {
+  Map<String, dynamic> settings = {};
+  final search = TextEditingController();
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final v = await widget.api.settings();
+      AppLanguage.set(txt(v['language'], 'ps'));
+      AppCalendar.set(txt(v['calendar'], 'gregorian'));
+      if (mounted) setState(() { settings = v; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { error = '$e'; loading = false; });
+    }
+  }
+
+  void setValue(String key, dynamic value) => setState(() => settings[key] = value);
+
+  bool visible(String words) {
+    final q = search.text.trim().toLowerCase();
+    return q.isEmpty || words.toLowerCase().contains(q);
+  }
+
+  Future<void> save() async {
+    try {
+      settings['language'] = AppLanguage.current;
+      settings['calendar'] = AppCalendar.current;
+      await widget.api.saveSettings(settings);
+      AppLanguage.selectedBeforeLogin = false;
+      widget.onSettingsChanged(settings);
+      if (mounted) showAppSnackBar(context, 'امستنې خوندي شوې.');
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> open(Widget page) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => page),
+    );
+    if (changed == true && mounted) await load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (error != null) return Scaffold(appBar: AppBar(), body: _ErrorPanel(message: error!, retry: load));
+    final notifications = obj(settings['notifications']);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('امستنې'), actions: [
+        TextButton(onPressed: save, child: const Text('خوندي کول')),
+      ]),
+      body: ListView(
+        padding: const EdgeInsets.all(13),
+        children: [
+          TextField(
+            controller: search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: tr('په امستنو کې لټون'),
+              prefixIcon: const Icon(Icons.search),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)),
+            ),
+          ),
+          const SizedBox(height: 16),
+                    if (visible('حساب معلومات نوم کارن نوم برېښنالیک پټنوم حذف')) ...[
             _SettingsHeading(tr('ستاسې حساب')),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -4988,9 +5034,10 @@ if (visible('حساب معلومات نوم کارن نوم برېښنالیک �
             ),
             const Divider(height: 30),
           ],
-                    if (visible('امنیت وسیله حسابونه ناستې تایید account')) ...[
+          
+          if (visible('امنیت وسیله حسابونه ناستې تایید account')) ...[
             _SettingsHeading(tr('امنیت او حساب ته لاسرسی')),
-if (visible('حسابونه account څو حسابونه اوښتل')) ...[
+            if (visible('حسابونه account څو حسابونه اوښتل')) ...[
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.switch_account_outlined),
@@ -5005,7 +5052,8 @@ if (visible('حسابونه account څو حسابونه اوښتل')) ...[
             ),
             const Divider(height: 30),
           ],
-          if (visible('امنیت وسیله ناستې logout')) ...[
+          
+            if (visible('امنیت وسیله ناستې logout')) ...[
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.devices_outlined),
@@ -5015,7 +5063,8 @@ if (visible('حسابونه account څو حسابونه اوښتل')) ...[
             ),
             const Divider(height: 30),
           ],
-          if (visible('تایید نښه خبریال سازمان عامه څېره')) ...[
+          
+            if (visible('تایید نښه خبریال سازمان عامه څېره')) ...[
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
@@ -5026,8 +5075,10 @@ if (visible('حسابونه account څو حسابونه اوښتل')) ...[
             ),
             const Divider(height: 30),
           ],
-                    ],
-if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب')) ...[
+          
+          ],
+
+          if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب')) ...[
             _SettingsHeading(tr('محرمیت او خوندیتوب')),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -5068,12 +5119,14 @@ if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب
             ),
             const Divider(height: 30),
           ],
+          
           if (visible('قانوني محرمیت شرایط د ټولنې اصول مرسته')) ...[
             _legalTile(tr('د محرمیت تګلاره'), 'privacy.html'),
             _legalTile(tr('د کارولو شرایط'), 'terms.html'),
             _legalTile(tr('د ټولنې اصول'), 'community-rules.html'),
             _legalTile(tr('د حساب حذفولو معلومات'), 'account-deletion.html'),
           ],
+          
           if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ')) ...[
             _SettingsHeading(tr('خبرتیاوې')),
             ...[
@@ -5110,6 +5163,7 @@ if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب
             ),
             const Divider(height: 30),
           ],
+          
           if (visible('ژبه پښتو بڼه ظاهري رڼا تیاره')) ...[
             _SettingsHeading(tr('لاسرسی، بڼه او ژبې')),
             DropdownButtonFormField<String>(
@@ -5146,10 +5200,7 @@ if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب
               child: ListTile(
                 leading: const Icon(Icons.calendar_today_outlined),
                 title: Text(tr('د نېټې ژوندۍ بېلګه')),
-                subtitle: Text(formatCalendarDate(
-                  DateTime.now(),
-                  calendar: AppCalendar.current,
-                )),
+                subtitle: Text(formatCalendarDate(DateTime.now(), calendar: AppCalendar.current)),
               ),
             ),
             const SizedBox(height: 10),
@@ -5165,7 +5216,65 @@ if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب
             ),
             const Divider(height: 30),
           ],
-                    const SizedBox(height: 14),
+          
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: widget.onLogout,
+            icon: const Icon(Icons.logout),
+            label: Text(tr('له حسابه وتل')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _legalTile(String label, String path) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.open_in_new),
+    title: Text(label),
+    trailing: const Icon(Icons.chevron_left),
+    onTap: () => launchUrl(
+      Uri.parse('https://afghanrasanay.kesug.com/$path'),
+      mode: LaunchMode.externalApplication,
+    ),
+  );
+
+  Future<void> deleteDialog() async {
+    final password = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('حساب حذفول')),
+        content: TextField(
+          controller: password,
+          obscureText: true,
+          decoration: InputDecoration(labelText: tr('اوسنی پټنوم')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('حذفول'))),
+        ],
+      ),
+    );
+    if (ok == true) {
+      try {
+        await widget.api.deleteAccount(password.text);
+        widget.onMeChanged(null);
+        await widget.onLogout();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    password.dispose();
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+}
+
 class SavedAccountsPage extends StatefulWidget {
   const SavedAccountsPage({
     super.key,
@@ -5399,10 +5508,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
   Future<void> exportMyData() async {
     try {
       final data = await widget.api.exportData();
-      await Share.share(
-        const JsonEncoder.withIndent('  ').convert(data),
-        subject: 'د افغان رسنۍ معلومات',
-      );
+      await Share.share(const JsonEncoder.withIndent('  ').convert(data), subject: 'د افغان رسنۍ معلومات');
       if (mounted) showAppSnackBar(context, 'معلومات صادر شول.');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -5415,11 +5521,8 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('حساب حذفول')),
-        content: TextField(
-          controller: password,
-          obscureText: true,
-          decoration: InputDecoration(labelText: tr('اوسنی پټنوم')),
-        ),
+        content: TextField(controller: password, obscureText: true,
+          decoration: InputDecoration(labelText: tr('اوسنی پټنوم'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('حذفول'))),
@@ -5470,11 +5573,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
               ),
               const SizedBox(height: 10),
               const Text('د زېږون نېټه'),
-              Text(
-                birthDate.isEmpty
-                    ? tr('معلومات نه دي ورکړل شوي')
-                    : formatCalendarDate(birthDate),
-              ),
+              Text(birthDate.isEmpty ? tr('معلومات نه دي ورکړل شوي') : formatCalendarDate(birthDate)),
               const SizedBox(height: 8),
               const Text('هېواد / سیمه'),
               Text(widget.country.trim().isEmpty ? 'افغانستان' : widget.country),

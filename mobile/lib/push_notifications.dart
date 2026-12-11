@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -105,8 +106,9 @@ void notificationBackgroundDispatcher() {
       final settings = await client.settings();
       AppLanguage.set((settings['language'] ?? 'ps').toString());
 
-      final page = await client.notifications(tab: 'all');
-      final items = RasanayApi.list(page['items'] ?? page['notifications']);
+      final pollData = await client.notificationPoll();
+      final notificationItems = RasanayApi.list(pollData['notifications']);
+      final messageItems = RasanayApi.list(pollData['messages']);
       final storageKey =
           'rasanay_background_seen_notification_ids_${activeSession.toLowerCase()}';
       const secure = FlutterSecureStorage();
@@ -120,67 +122,91 @@ void notificationBackgroundDispatcher() {
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         ),
       );
-      final details = NotificationDetails(
-        android: AndroidNotificationDetails(
-          'afghan_rasanay_updates',
-          tr('افغان رسنۍ خبرتیاوې'),
-          channelDescription: tr('د تعقیب، پیغام، یادونې او ځواب خبرتیاوې'),
-          importance: Importance.high,
-          priority: Priority.high,
-          category: AndroidNotificationCategory.social,
-        ),
-      );
 
       final typeText = <String, String>{
-        'follow': tr('یو کس مو تعقیب کړ.'),
+        'like': tr('ستاسې پوسټ یې خوښ کړ.'),
+        'repost': tr('ستاسې پوسټ یې بیا خپور کړ.'),
+        'follow': tr('تاسې یې تعقیب کړل.'),
         'follow_accepted': tr('ستاسې د تعقیب غوښتنه ومنل شوه.'),
-        'message': tr('تاسې ته نوی پیغام راغی.'),
         'mention': tr('تاسې په یوه پوسټ کې یاد شوي یاست.'),
         'reply': tr('ستاسې پوسټ ته نوی ځواب راغی.'),
         'comment': tr('ستاسې پوسټ ته نوې تبصره راغله.'),
+        'verification': tr('د حساب د تایید په اړه پرېکړه وشوه.'),
+        'moderation': tr('د حساب په اړه مهمه خبرتیا راغله.'),
       };
 
-      for (final value in items) {
+      for (final value in notificationItems) {
         if (value is! Map) continue;
         final item = value.map((key, value) => MapEntry(key.toString(), value));
-        if (item['read'] == true || item['read'] == 1 || item['read'] == '1') {
-          continue;
-        }
-        final type = (item['type'] ?? item['kind'] ?? '').toString();
-        final body = typeText[type];
-        if (body == null) continue;
-
-        final rawIds = item['ids'] is List
-            ? (item['ids'] as List)
-            : (item['id'] == null ? <dynamic>[] : <dynamic>[item['id']]);
-        final freshIds = rawIds
-            .map((id) => id.toString())
-            .where((id) => id.isNotEmpty && !seen.contains(id))
-            .toList();
-        if (freshIds.isEmpty) continue;
-
-        final actors = item['actors'] is List ? item['actors'] as List : const [];
-        final actor = actors.isNotEmpty && actors.first is Map
-            ? actors.first as Map
-            : item['actor'] is Map
-                ? item['actor'] as Map
-                : item['user'] is Map
-                    ? item['user'] as Map
-                    : const {};
+        final id = item['id']?.toString() ?? '';
+        final seenId = 'notification:' + id;
+        if (id.isEmpty || seen.contains(seenId)) continue;
+        final type = (item['type'] ?? '').toString();
+        final actor = item['user'] is Map ? item['user'] as Map : const {};
         final name = (actor['n'] ?? actor['name'] ?? tr('افغان رسنۍ')).toString();
-        final displayBody = actors.length > 1
-            ? name + ' ' + tr('او نورو: ') + body
-            : body;
-        await notifications.show(
-          id: _stableNotificationId(freshIds.first),
-          title: name.isEmpty ? tr('افغان رسنۍ') : name,
-          body: displayBody,
-          notificationDetails: details,
-          payload: type + ':' + freshIds.first,
+        final preview = type == 'moderation' && (item['detail']?.toString().isNotEmpty ?? false)
+            ? item['detail'].toString()
+            : (typeText[type] ?? tr('نوې خبرتیا راغله.'));
+        final avatarPath = actor['avatar']?.toString() ?? '';
+        final largeIcon = avatarPath.isEmpty
+            ? null
+            : await _downloadNotificationAvatar(client.imageUrl(avatarPath));
+        final detail = NotificationDetails(
+          android: AndroidNotificationDetails(
+            'afghan_rasanay_updates',
+            tr('افغان رسنۍ خبرتیاوې'),
+            channelDescription: tr('د تعقیب، پیغام، یادونې او ځواب خبرتیاوې'),
+            importance: Importance.high,
+            priority: Priority.high,
+            category: AndroidNotificationCategory.social,
+            largeIcon: largeIcon,
+          ),
         );
-        seen.addAll(freshIds);
+        await notifications.show(
+          id: _stableNotificationId(seenId),
+          title: name.isEmpty ? tr('افغان رسنۍ') : name,
+          body: preview,
+          notificationDetails: detail,
+          payload: type + ':' + id,
+        );
+        seen.add(seenId);
       }
 
+      for (final value in messageItems) {
+        if (value is! Map) continue;
+        final item = value.map((key, value) => MapEntry(key.toString(), value));
+        final id = item['id']?.toString() ?? '';
+        final seenId = 'message:' + id;
+        if (id.isEmpty || seen.contains(seenId)) continue;
+        final sender = item['user'] is Map ? item['user'] as Map : const {};
+        final name = (sender['n'] ?? sender['name'] ?? tr('افغان رسنۍ')).toString();
+        final preview = (item['text'] ?? '').toString().trim();
+        if (preview.isEmpty) continue;
+        final avatarPath = sender['avatar']?.toString() ?? '';
+        final largeIcon = avatarPath.isEmpty
+            ? null
+            : await _downloadNotificationAvatar(client.imageUrl(avatarPath));
+        final detail = NotificationDetails(
+          android: AndroidNotificationDetails(
+            'afghan_rasanay_updates',
+            tr('افغان رسنۍ خبرتیاوې'),
+            channelDescription: tr('د تعقیب، پیغام، یادونې او ځواب خبرتیاوې'),
+            importance: Importance.high,
+            priority: Priority.high,
+            category: AndroidNotificationCategory.message,
+            largeIcon: largeIcon,
+            styleInformation: BigTextStyleInformation(preview),
+          ),
+        );
+        await notifications.show(
+          id: _stableNotificationId(seenId),
+          title: name.isEmpty ? tr('افغان رسنۍ') : name,
+          body: preview,
+          notificationDetails: detail,
+          payload: 'message:' + id,
+        );
+        seen.add(seenId);
+      }
       final kept = seen.toList();
       final recent = kept.length > 250
           ? kept.sublist(kept.length - 250)
@@ -193,6 +219,29 @@ void notificationBackgroundDispatcher() {
       client?.close();
     }
   });
+}
+
+Future<FilePathAndroidBitmap?> _downloadNotificationAvatar(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) return null;
+  final http = HttpClient()..connectionTimeout = const Duration(seconds: 7);
+  try {
+    final request = await http.getUrl(uri).timeout(const Duration(seconds: 8));
+    request.headers.set(HttpHeaders.acceptHeader, 'image/*');
+    final response = await request.close().timeout(const Duration(seconds: 8));
+    if (response.statusCode != HttpStatus.ok) return null;
+    final bytes = await consolidateHttpClientResponseBytes(response)
+        .timeout(const Duration(seconds: 8));
+    if (bytes.isEmpty || bytes.length > 700000) return null;
+    final path = '${Directory.systemTemp.path}/afghan_rasanay_avatar_${_stableNotificationId(url)}.img';
+    final file = File(path);
+    await file.writeAsBytes(bytes, flush: true);
+    return FilePathAndroidBitmap(file.path);
+  } catch (_) {
+    return null;
+  } finally {
+    http.close(force: true);
+  }
 }
 
 List<dynamic> _decodeSeenIds(String value) {

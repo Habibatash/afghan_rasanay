@@ -157,6 +157,9 @@ class PushNotifications {
 
   static Future<void> bind(RasanayApi api, Map<String, dynamic> user) async {
     _api = api;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await requestLocalPermission();
+    }
     if (defaultTargetPlatform == TargetPlatform.android && _workReady) {
       try {
         await Workmanager().registerPeriodicTask(

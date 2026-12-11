@@ -187,7 +187,8 @@ void afghanRasanayBackgroundDispatcher() {
     if (accountId == null || accountId.isEmpty) return true;
 
     final cursors = await AccountStore.notificationCursors(accountId);
-    final api = await RasanayApi.create(cookieScope: 'account_' + accountId);
+    final cookieScope = await AccountStore.cookieScopeForAccountId(accountId);
+    final api = await RasanayApi.create(cookieScope: cookieScope);
     var nextNotification = cursors['notification_id'] ?? 0;
     var nextMessage = cursors['message_id'] ?? 0;
     try {

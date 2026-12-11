@@ -1917,7 +1917,7 @@ try {
 
     case 'settings': {
         $meId = need();
-        $r = q('SELECT email, dob, email_verified, private_account, message_privacy, hide_search, notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language
+        $r = q('SELECT email, dob, email_verified, private_account, message_privacy, hide_search, notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar
                 FROM users WHERE id = ?', [$meId])->fetch();
         out([
             'email' => $r['email'] ?: '', 'date_of_birth' => $r['dob'] ?: null,
@@ -1931,6 +1931,7 @@ try {
                 'messages' => (int) $r['notif_messages'],
             ],
             'theme' => $r['theme'], 'language' => $r['language'],
+            'calendar' => isset($r['calendar']) && in_array($r['calendar'], ['shamsi','gregorian','qamari'], true) ? $r['calendar'] : 'gregorian',
         ]);
     }
 
@@ -1942,15 +1943,17 @@ try {
         $messagePrivacy = isset($b['message_privacy']) && is_string($b['message_privacy']) ? $b['message_privacy'] : '';
         $theme = isset($b['theme']) && is_string($b['theme']) ? $b['theme'] : '';
         $language = isset($b['language']) && is_string($b['language']) ? $b['language'] : '';
+        $calendar = isset($b['calendar']) && is_string($b['calendar']) ? $b['calendar'] : 'gregorian';
         if (!in_array($messagePrivacy, ['everyone', 'followers', 'nobody'], true)) fail('د پیغامونو د محرمیت انتخاب ناسم دی');
         if (!in_array($theme, ['auto', 'light', 'dark'], true)) fail('د بڼې انتخاب ناسم دی');
         if (!in_array($language, ['ps', 'fa', 'en'], true)) fail('د ژبې انتخاب ناسم دی');
+        if (!in_array($calendar, ['shamsi', 'gregorian', 'qamari'], true)) fail('د کلیزې انتخاب ناسم دی');
         $flags = [];
         $notifArr = isset($b['notifications']) && is_array($b['notifications']) ? $b['notifications'] : [];
         foreach (['likes','replies','follows','mentions','messages'] as $k) $flags[$k] = boolField($notifArr, $k);
         $flags['reposts'] = array_key_exists('reposts', $notifArr) ? boolField($notifArr, 'reposts') : 1;
-        q('UPDATE users SET private_account = ?, message_privacy = ?, hide_search = ?, notif_likes = ?, notif_replies = ?, notif_follows = ?, notif_mentions = ?, notif_reposts = ?, notif_messages = ?, theme = ?, language = ? WHERE id = ?',
-          [$private, $messagePrivacy, $hide, $flags['likes'], $flags['replies'], $flags['follows'], $flags['mentions'], $flags['reposts'], $flags['messages'], $theme, $language, $meId]);
+        q('UPDATE users SET private_account = ?, message_privacy = ?, hide_search = ?, notif_likes = ?, notif_replies = ?, notif_follows = ?, notif_mentions = ?, notif_reposts = ?, notif_messages = ?, theme = ?, language = ?, calendar = ? WHERE id = ?',
+          [$private, $messagePrivacy, $hide, $flags['likes'], $flags['replies'], $flags['follows'], $flags['mentions'], $flags['reposts'], $flags['messages'], $theme, $language, $calendar, $meId]);
         out(['saved' => true]);
     }
 

@@ -5064,9 +5064,7 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!['ps', 'fa', 'en'].contains(selectedLanguage)) settings['language'] = 'ps';
       await widget.api.saveSettings(settings);
       widget.onSettingsChanged(settings);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('امستنې خوندي شوې.')),
-      );
+      if (mounted) showActionFeedback(context, 'saved');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -5100,7 +5098,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 16),
           if (visible('حساب معلومات نوم کارن نوم برېښنالیک پټنوم حذف')) ...[
-            const _SettingsHeading('ستاسې حساب'),
+            _SettingsHeading(uiText('ستاسې حساب', 'حساب شما', 'Your account')),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.manage_accounts_outlined),
@@ -5162,7 +5160,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('امنیت وسیله ناستې logout پټنوم بدلول پاسورډ')) ...[
-            const _SettingsHeading('امنیت او د حساب لاسرسی'),
+            _SettingsHeading(uiText('امنیت او د حساب لاسرسی', 'امنیت و دسترسی به حساب', 'Security & account access')),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_outline),
@@ -5183,7 +5181,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب')) ...[
-            const _SettingsHeading('محرمیت او خوندیتوب'),
+            _SettingsHeading(uiText('محرمیت او خوندیتوب', 'حریم خصوصی و ایمنی', 'Privacy & safety')),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('شخصي حساب'),
@@ -5230,7 +5228,7 @@ class _SettingsPageState extends State<SettingsPage> {
             _legalTile('د حساب حذفولو معلومات', 'account-deletion.html'),
           ],
           if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ د موبایل خبرتیا اجازه')) ...[
-            const _SettingsHeading('خبرتیاوې'),
+            _SettingsHeading(uiText('خبرتیاوې', 'اعلان‌ها', 'Notifications')),
             ...[
               ['likes', 'خوښونې'],
               ['reposts', 'بیاپوسټونه'],
@@ -5265,7 +5263,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('ژبه بڼه ظاهري رڼا تیاره پښتو دري English')) ...[
-            const _SettingsHeading('لاسرسی، ښودنه او ژبې'),
+            _SettingsHeading(uiText('لاسرسی، ښودنه او ژبې', 'دسترس‌پذیری، نمایش و زبان‌ها', 'Accessibility, display & languages')),
             DropdownButtonFormField<String>(
               value: txt(settings['language'], 'ps'),
               items: const [
@@ -5273,8 +5271,20 @@ class _SettingsPageState extends State<SettingsPage> {
                 DropdownMenuItem(value: 'fa', child: Text('دري')),
                 DropdownMenuItem(value: 'en', child: Text('English')),
               ],
-              onChanged: (v) => setValue('language', v ?? 'ps'),
-              decoration: const InputDecoration(labelText: 'ژبه'),
+              onChanged: (v) async {
+                final selected = v ?? 'ps';
+                final next = Map<String, dynamic>.from(settings)..['language'] = selected;
+                setState(() => settings = next);
+                try {
+                  await widget.api.saveSettings(next);
+                  if (!mounted) return;
+                  widget.onSettingsChanged(next);
+                  showActionFeedback(context, 'saved');
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                }
+              },
+              decoration: InputDecoration(labelText: uiText('ژبه', 'زبان', 'Language')),
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
@@ -5285,11 +5295,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 DropdownMenuItem(value: 'qamari', child: Text('هجري قمري')),
               ],
               onChanged: (v) => setValue('calendar', v ?? 'gregorian'),
-              decoration: const InputDecoration(labelText: 'کلیزه'),
+              decoration: InputDecoration(labelText: uiText('کلیزه', 'تقویم', 'Calendar')),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text('د کلیزې ژوندۍ مخکتنه: ${DateTime.now().year}/${DateTime.now().month}/${DateTime.now().day}'),
+              child: Text(uiText('د کلیزې ژوندۍ مخکتنه', 'پیش‌نمایش زندهٔ تقویم', 'Live calendar preview') + ': ' + calendarDatePreview(DateTime.now(), txt(settings['calendar'], 'gregorian'))),
             ),
             DropdownButtonFormField<String>(
               value: txt(settings['theme'], 'auto'),
@@ -5505,7 +5515,18 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     body: ListView(padding: const EdgeInsets.all(16), children: [
       TextField(controller: name, decoration: const InputDecoration(labelText: 'بشپړ نوم')),
       ListTile(leading: const Icon(Icons.alternate_email), title: const Text('کارن نوم'), subtitle: Text('@${txt(widget.user['h'])}', textDirection: TextDirection.ltr)),
-      ListTile(leading: Icon(yes(privateSettings['email_verified']) ? Icons.mark_email_read : Icons.mark_email_unread), title: const Text('تایید شوی برېښنالیک'), subtitle: Text(yes(privateSettings['email_verified']) ? 'برېښنالیک تایید شوی' : 'لا تایید شوی نه دی')),
+      ListTile(
+        leading: Icon(
+          yes(privateSettings['email_verified']) ? Icons.verified : Icons.mark_email_unread,
+          color: yes(privateSettings['email_verified']) ? brand : null,
+        ),
+        title: const Text('برېښنالیک'),
+        subtitle: Text(
+          txt(privateSettings['email']).isNotEmpty
+              ? txt(privateSettings['email'])
+              : (yes(privateSettings['email_verified']) ? 'برېښنالیک تایید شوی' : 'لا تایید شوی نه دی'),
+        ),
+      ),
       ListTile(leading: const Icon(Icons.cake_outlined), title: const Text('د زېږون نېټه'), subtitle: Text(txt(privateSettings['date_of_birth'], 'معلومات نشته'))),
       ListTile(leading: const Icon(Icons.public), title: const Text('هېواد'), subtitle: Text(txt(widget.user['country'], 'افغانستان'))),
       TextField(controller: handle, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'کارن نوم (سمون)')),

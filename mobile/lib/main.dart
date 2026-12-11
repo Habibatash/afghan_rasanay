@@ -4818,6 +4818,11 @@ class _AdminPageState extends State<AdminPage> {
         itemBuilder: (context, index) {
           final item = obj(reports[index]);
           final target = obj(item['target']);
+          final reported = obj(item['reported_profile'] ?? target['profile']);
+          final impersonated = obj(item['impersonated_user'] ?? target['impersonated_user']);
+          final targetUrl = txt(target['target_url']);
+          final reportedUrl = txt(reported['url']);
+          final impersonatedUrl = txt(impersonated['url']);
           return Card(
             margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
             child: Padding(
@@ -4827,6 +4832,24 @@ class _AdminPageState extends State<AdminPage> {
                   style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 5),
                 Text(txt(target['text'], txt(target['name'], 'منځپانګه'))),
+                if (targetUrl.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () => launchUrl(Uri.parse(targetUrl), mode: LaunchMode.externalApplication),
+                    icon: const Icon(Icons.open_in_new, size: 17),
+                    label: const Text('اصلي راپور شوی مورد پرانیزئ'),
+                  ),
+                if (reportedUrl.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () => launchUrl(Uri.parse(reportedUrl), mode: LaunchMode.externalApplication),
+                    icon: const Icon(Icons.person_outline, size: 17),
+                    label: Text('راپور شوی پروفایل: @${txt(reported['handle'])}'),
+                  ),
+                if (impersonatedUrl.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () => launchUrl(Uri.parse(impersonatedUrl), mode: LaunchMode.externalApplication),
+                    icon: const Icon(Icons.verified_user_outlined, size: 17),
+                    label: Text('اصلي/ځان‌ښودل شوی حساب: @${txt(impersonated['handle'])}'),
+                  ),
                 if (txt(item['note']).isNotEmpty) Text('یادونه: ${txt(item['note'])}'),
                 Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                 Wrap(spacing: 5, children: [

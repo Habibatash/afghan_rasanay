@@ -1240,7 +1240,7 @@ class _AuthPageState extends State<AuthPage> {
       }
       if (signupMode && !codeSent) {
         final dob = birthDate;
-        if (dob == null) throw const ApiException(tr('د زېږون نېټه ټاکل اړین دي.'));
+        if (dob == null) throw ApiException(tr('د زېږون نېټه ټاکل اړین دي.'));
         final now = DateTime.now();
         final minimumDate = DateTime(now.year - 16, now.month, now.day);
         if (dob.isAfter(minimumDate)) {
@@ -4763,7 +4763,7 @@ class _SettingsPageState extends State<SettingsPage> {
             DropdownButtonFormField<String>(
               value: txt(settings['calendar'], 'gregorian'),
               decoration: InputDecoration(labelText: tr('کلیزه')),
-              items: const [
+              items: [
                 DropdownMenuItem(value: 'shamsi', child: Text(tr('شمسي هجري'))),
                 DropdownMenuItem(value: 'gregorian', child: Text(tr('میلادي'))),
                 DropdownMenuItem(value: 'qamari', child: Text(tr('قمري هجري'))),
@@ -4777,7 +4777,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               value: txt(settings['theme'], 'auto'),
-              items: const [
+              items: [
                 DropdownMenuItem(value: 'auto', child: Text(tr('د موبایل له مخې'))),
                 DropdownMenuItem(value: 'light', child: Text(tr('روښانه'))),
                 DropdownMenuItem(value: 'dark', child: Text(tr('تیاره'))),
@@ -4804,7 +4804,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             DropdownButtonFormField<String>(
               value: txt(settings['message_privacy'], 'everyone'),
-              items: const [
+              items: [
                 DropdownMenuItem(value: 'everyone', child: Text(tr('هر څوک'))),
                 DropdownMenuItem(value: 'followers', child: Text(tr('یوازې تعقیبوونکي'))),
                 DropdownMenuItem(value: 'nobody', child: Text(tr('هیڅوک'))),

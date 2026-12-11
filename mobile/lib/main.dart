@@ -1242,6 +1242,15 @@ class _AuthPageState extends State<AuthPage> {
   final email = TextEditingController();
   final password = TextEditingController();
   final code = TextEditingController();
+  DateTime? birthDate;
+
+  String _formatBirthDate(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+  DateTime _latestAllowedBirthDate() {
+    final today = DateTime.now();
+    return DateTime(today.year - 16, today.month, today.day);
+  }
 
   bool signupMode = false;
   bool codeSent = false;
@@ -1300,12 +1309,17 @@ class _AuthPageState extends State<AuthPage> {
         if (!termsAccepted) {
           throw const ApiException('د کارولو شرایط او د ټولنې اصول ومنئ.');
         }
+        final dob = birthDate;
+        if (dob == null || dob.isAfter(_latestAllowedBirthDate())) {
+          throw const ApiException('د حساب جوړولو لپاره د ۱۶ کلنۍ یا تر هغې لوړه د زېږون نېټه وټاکئ.');
+        }
         await widget.api.sendSignupCode(
           name: name.text.trim(),
           handle: handle.text.trim().replaceFirst(RegExp(r'^@'), ''),
           email: email.text.trim(),
           password: password.text,
           termsAccepted: termsAccepted,
+          dob: _formatBirthDate(dob),
         );
         if (mounted) setState(() {
           codeSent = true;
@@ -1446,6 +1460,29 @@ class _AuthPageState extends State<AuthPage> {
                     const SizedBox(height: 13),
                     _field(email, 'برېښنالیک', ltr: true,
                       keyboard: TextInputType.emailAddress),
+                    const SizedBox(height: 13),
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : () async {
+                        final latest = _latestAllowedBirthDate();
+                        final initial = birthDate ?? DateTime(latest.year - 1, latest.month, latest.day);
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: initial,
+                          firstDate: DateTime(1900, 1, 1),
+                          lastDate: latest,
+                          helpText: 'د زېږون نېټه',
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => birthDate = picked);
+                        }
+                      },
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(
+                        birthDate == null
+                            ? 'د زېږون نېټه وټاکئ (۱۶+ کلن)'
+                            : 'د زېږون نېټه: ${_formatBirthDate(birthDate!)}',
+                      ),
+                    ),
                     const SizedBox(height: 13),
                     _field(password, 'پټنوم', obscure: true),
                     const SizedBox(height: 12),
@@ -3872,7 +3909,43 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final location = TextEditingController(text: txt(widget.user['location']));
   String? avatar;
   String? cover;
+  DateTime? birthDate;
   bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBirthDate();
+  }
+
+  String _formatBirthDate(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+  Future<void> _loadBirthDate() async {
+    try {
+      final settings = await widget.api.settings();
+      final raw = txt(settings['date_of_birth']);
+      final parsed = DateTime.tryParse(raw);
+      if (mounted && parsed != null) setState(() => birthDate = parsed);
+    } catch (_) {
+      // The settings endpoint is private; do not expose DOB in public profile data.
+    }
+  }
+
+  Future<void> _pickBirthDate() async {
+    final today = DateTime.now();
+    final latest = DateTime(today.year - 16, today.month, today.day);
+    var initial = birthDate ?? DateTime(latest.year - 1, latest.month, latest.day);
+    if (initial.isAfter(latest)) initial = latest;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1900, 1, 1),
+      lastDate: latest,
+      helpText: 'د زېږون نېټه',
+    );
+    if (picked != null && mounted) setState(() => birthDate = picked);
+  }
 
   Future<void> pick(bool isCover) async {
     final source = await chooseImageSource(
@@ -3901,6 +3974,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         'bio': bio.text.trim(),
         'website': website.text.trim(),
         'location': location.text.trim(),
+        if (birthDate != null) 'dob': _formatBirthDate(birthDate!),
         if (avatar != null) 'avatar': avatar,
         if (cover != null) 'cover': cover,
       });
@@ -3922,6 +3996,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
       TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: const InputDecoration(labelText: 'لنډه پېژندنه')),
       TextField(controller: website, decoration: const InputDecoration(labelText: 'وېبپاڼه')),
       TextField(controller: location, decoration: const InputDecoration(labelText: 'ځای')),
+      OutlinedButton.icon(
+        onPressed: busy ? null : _pickBirthDate,
+        icon: const Icon(Icons.cake_outlined),
+        label: Text(
+          birthDate == null
+              ? 'د زېږون نېټه وټاکئ'
+              : 'د زېږون نېټه: ${_formatBirthDate(birthDate!)}',
+        ),
+      ),
       const SizedBox(height: 12),
       Wrap(spacing: 8, children: [
         OutlinedButton.icon(onPressed: () => pick(false), icon: const Icon(Icons.person), label: const Text('د پروفایل انځور')),

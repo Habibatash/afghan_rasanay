@@ -191,6 +191,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       _pendingPushOpen = data;
       return;
     }
+    final targetAccountId = txt(data['recipient_id']);
+    final currentAccountId = txt(me?['id'], txt(me?['uid']));
+    if (targetAccountId.isNotEmpty && targetAccountId != currentAccountId) return;
     final type = txt(data['type']);
     final senderId = txt(data['sender_id']);
     final postId = txt(data['post_id']);

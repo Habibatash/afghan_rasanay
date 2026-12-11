@@ -136,7 +136,7 @@ class PushNotifications {
         FirebaseMessaging.onMessageOpenedApp.listen(_rememberOpenedMessage);
     _tokenRefreshSubscription =
         FirebaseMessaging.instance.onTokenRefresh.listen((token) {
-      unawaited(_registerTokenForActiveAccount(token));
+      unawaited(_handleRefreshedToken(token));
     });
   }
 
@@ -268,24 +268,37 @@ class PushNotifications {
     return '';
   }
 
-  static Future<void> _registerTokenForActiveAccount(String token) async {
+  static Future<bool> _registerTokenForActiveAccount(String token) async {
     final client = _activeApi;
     if (!_firebaseReady ||
         client == null ||
         _activeUserId.isEmpty ||
         token.isEmpty) {
-      return;
+      return false;
     }
     final platform = _platformName();
-    if (platform.isEmpty) return;
+    if (platform.isEmpty) return false;
     try {
       await client.registerPushDevice(
         token: token,
         deviceId: await _deviceId(),
         platform: platform,
       );
+      return true;
     } catch (_) {
       // WorkManager remains the delivery fallback until the next token bind.
+      return false;
+    }
+  }
+
+  static Future<void> _handleRefreshedToken(String token) async {
+    final registered = await _registerTokenForActiveAccount(token);
+    if (registered &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        _workReady) {
+      try {
+        await Workmanager().cancelByUniqueName(_backgroundUniqueName);
+      } catch (_) {}
     }
   }
 
@@ -299,42 +312,47 @@ class PushNotifications {
     _activeApi = api;
     _activeUserId = userId;
 
-    if (defaultTargetPlatform == TargetPlatform.android && _workReady) {
-      await requestLocalPermission();
+    var registered = false;
+    if (_firebaseReady) {
       try {
-        await Workmanager().registerPeriodicTask(
-          _backgroundUniqueName,
-          _backgroundTask,
-          frequency: const Duration(minutes: 15),
-          constraints: Constraints(networkType: NetworkType.connected),
+        final permission = await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+          provisional: false,
         );
+        if (permission.authorizationStatus != AuthorizationStatus.denied) {
+          await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+            alert: false,
+            badge: false,
+            sound: false,
+          );
+          final token = await FirebaseMessaging.instance.getToken();
+          if (token != null && token.isNotEmpty) {
+            registered = await _registerTokenForActiveAccount(token);
+          }
+        }
       } catch (_) {
-        // A temporary WorkManager issue must not block sign-in.
+        // APNs/FCM setup is optional in development builds.
       }
     }
 
-    if (!_firebaseReady) return;
-    try {
-      final permission = await FirebaseMessaging.instance.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-        provisional: false,
-      );
-      if (permission.authorizationStatus == AuthorizationStatus.denied) {
-        return;
+    if (defaultTargetPlatform == TargetPlatform.android && _workReady) {
+      try {
+        if (registered) {
+          await Workmanager().cancelByUniqueName(_backgroundUniqueName);
+        } else {
+          await requestLocalPermission();
+          await Workmanager().registerPeriodicTask(
+            _backgroundUniqueName,
+            _backgroundTask,
+            frequency: const Duration(minutes: 15),
+            constraints: Constraints(networkType: NetworkType.connected),
+          );
+        }
+      } catch (_) {
+        // A temporary WorkManager issue must not block sign-in.
       }
-      await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
-        alert: false,
-        badge: false,
-        sound: false,
-      );
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token != null && token.isNotEmpty) {
-        await _registerTokenForActiveAccount(token);
-      }
-    } catch (_) {
-      // APNs/FCM setup is optional in development builds.
     }
   }
 

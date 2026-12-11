@@ -24,13 +24,13 @@ The uploaded `google-services.json` is a public Android client configuration. It
 
 Both routes are authenticated POST + CSRF routes:
 
-- `savePushToken`: stores the signed-in user's current Android/iOS token (upsert, unique per token).
+- `savePushToken`: stores the signed-in user's current Android/iOS token (upsert, unique SHA-256 token hash).
 - `removePushToken`: removes the supplied token from the signed-in account, or all tokens if the token field is omitted.
 
 On login and app startup the app registers the FCM token; token refresh re-registers it; logout and account switching remove it from the previous account. FCM notifications are attempted after the DB write for DMs, follows, likes, replies/comments and mentions.
 
 ## Hosting behaviour
 
-The HTTP v1 sender uses RS256 JWT signing with OpenSSL and Google OAuth2, then FCM HTTP v1. Outbound requests use short timeouts and are best-effort. If PHP cURL/OpenSSL is unavailable, the service account is missing, or the host blocks outbound HTTPS, the push is skipped; sending a DM/like/follow/comment does not roll back or fail.
+The HTTP v1 sender uses RS256 JWT signing with OpenSSL and Google OAuth2, then FCM HTTP v1. Outbound requests use short timeouts and are best-effort. FCM payloads are data-only; the mobile background handler uses flutter_local_notifications to render the alert and advances the WorkManager notification/message cursor to avoid duplicate fallback alerts. If PHP cURL/OpenSSL is unavailable, the service account is missing, or the host blocks outbound HTTPS, the push is skipped; sending a DM/like/follow/comment does not roll back or fail.
 
 The existing WorkManager polling remains enabled as a slower fallback when the app is not receiving real-time push.

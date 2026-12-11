@@ -3658,7 +3658,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
-                    '${tr('له ')}${formatCalendarDate(user['created'] ?? user['created_at'])}${tr(' سره یوځای شوی')}',
+                    '${tr('له ')}${formatCalendarDate(user['created'] ?? user['created_at'])} ${tr('سره یوځای شوی')}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),

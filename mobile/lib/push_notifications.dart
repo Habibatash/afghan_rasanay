@@ -293,13 +293,19 @@ class PushNotifications {
 
   static Future<void> _handleRefreshedToken(String token) async {
     final registered = await _registerTokenForActiveAccount(token);
-    if (registered &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        _workReady) {
-      try {
+    if (defaultTargetPlatform != TargetPlatform.android || !_workReady) return;
+    try {
+      if (registered) {
         await Workmanager().cancelByUniqueName(_backgroundUniqueName);
-      } catch (_) {}
-    }
+      } else {
+        await Workmanager().registerPeriodicTask(
+          _backgroundUniqueName,
+          _backgroundTask,
+          frequency: const Duration(minutes: 15),
+          constraints: Constraints(networkType: NetworkType.connected),
+        );
+      }
+    } catch (_) {}
   }
 
   static Future<void> bind(
@@ -327,6 +333,18 @@ class PushNotifications {
             badge: false,
             sound: false,
           );
+          if (Platform.isIOS) {
+            String? apnsToken;
+            for (var attempt = 0; attempt < 5 && apnsToken == null; attempt++) {
+              apnsToken = await FirebaseMessaging.instance.getAPNSToken();
+              if (apnsToken == null && attempt < 4) {
+                await Future<void>.delayed(const Duration(seconds: 1));
+              }
+            }
+            if (apnsToken == null) {
+              throw StateError('APNs token is not available yet.');
+            }
+          }
           final token = await FirebaseMessaging.instance.getToken();
           if (token != null && token.isNotEmpty) {
             registered = await _registerTokenForActiveAccount(token);

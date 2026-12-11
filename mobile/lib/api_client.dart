@@ -330,14 +330,6 @@ class RasanayApi {
     await send('markMessagesRead');
   }
 
-  Future<void> registerPushToken(String token, String platform) async {
-    await send('registerPushToken', {'token': token, 'platform': platform});
-  }
-
-  Future<void> unregisterPushToken(String token) async {
-    await send('unregisterPushToken', {'token': token});
-  }
-
   Future<List<dynamic>> chats() async => list(await get('chats'));
 
   Future<Map<String, dynamic>> thread(String userId) async =>

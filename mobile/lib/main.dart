@@ -936,6 +936,10 @@ class _AppShellState extends State<AppShell> {
                       VerifiedName(
                         name: txt(user['n'], 'کارن'),
                         verified: yes(user['v']),
+                        verifiedTier: txt(user['verified_tier'], 'blue'),
+                        miniBadge: txt(user['mini_badge']),
+                        isSpokesperson: yes(user['is_spokesperson']),
+                        organizationName: txt(user['organization_name']),
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 2),
@@ -2197,12 +2201,15 @@ class _PostCardState extends State<PostCard> {
                 onTap: () => widget.onProfile(txt(user['h'])),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    if (yes(user['v']))
-                      const Padding(
-                        padding: EdgeInsetsDirectional.only(start: 4),
-                        child: Icon(Icons.verified, color: verifiedBlue, size: 17),
-                      ),
+                    VerifiedName(
+                      name: txt(user['n']),
+                      verified: yes(user['v']),
+                      verifiedTier: txt(user['verified_tier'], 'blue'),
+                      miniBadge: txt(user['mini_badge']),
+                      isSpokesperson: yes(user['is_spokesperson']),
+                      organizationName: txt(user['organization_name']),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ]),
                   Text(
                     '${txt(user['h']).isEmpty ? '' : '@${txt(user['h'])}'} · ${relativeTime(post['activity_at'] ?? post['t'])}',
@@ -2532,7 +2539,15 @@ class _QuoteCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        VerifiedName(name: txt(user['n']), verified: yes(user['v']), style: const TextStyle(fontWeight: FontWeight.bold)),
+        VerifiedName(
+          name: txt(user['n']),
+          verified: yes(user['v']),
+          verifiedTier: txt(user['verified_tier'], 'blue'),
+          miniBadge: txt(user['mini_badge']),
+          isSpokesperson: yes(user['is_spokesperson']),
+          organizationName: txt(user['organization_name']),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
         Text(txt(quote['text'])),
       ]),
     );
@@ -2720,6 +2735,10 @@ class _ComposePageState extends State<ComposePage> {
                 child: VerifiedName(
                   name: txt(widget.user['n'], 'کارن'),
                   verified: yes(widget.user['v']),
+                  verifiedTier: txt(widget.user['verified_tier'], 'blue'),
+                  miniBadge: txt(widget.user['mini_badge']),
+                  isSpokesperson: yes(widget.user['is_spokesperson']),
+                  organizationName: txt(widget.user['organization_name']),
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
               ),
@@ -3507,7 +3526,14 @@ class _ProfilePageState extends State<ProfilePage> {
     };
     return Scaffold(
       appBar: AppBar(
-        title: VerifiedName(name: txt(user['n']), verified: yes(user['v'])),
+        title: VerifiedName(
+          name: txt(user['n']),
+          verified: yes(user['v']),
+          verifiedTier: txt(user['verified_tier'], 'blue'),
+          miniBadge: txt(user['mini_badge']),
+          isSpokesperson: yes(user['is_spokesperson']),
+          organizationName: txt(user['organization_name']),
+        ),
         actions: [
           PopupMenuButton<String>(
             tooltip: tr('د پروفایل نور انتخابونه'),
@@ -5538,7 +5564,10 @@ class _VerificationPageState extends State<VerificationPage> {
   final links = TextEditingController();
   final details = TextEditingController();
   String category = 'journalist';
+  String tier = 'blue';
+  String period = 'month';
   String? idImage;
+  String? paymentReceipt;
   bool busy = false;
   dynamic status;
 
@@ -5571,7 +5600,29 @@ class _VerificationPageState extends State<VerificationPage> {
     }
   }
 
+  Future<void> pickPaymentReceipt() async {
+    try {
+      final source = await chooseImageSource(context, title: 'د بانک تادیې رسید وټاکئ');
+      if (source == null) return;
+      final file = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 88,
+        maxWidth: 1440,
+        maxHeight: 1440,
+      );
+      if (file == null) return;
+      final value = await compressImage(file);
+      if (mounted) setState(() => paymentReceipt = value);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
   Future<void> submit() async {
+    if (tier != 'blue' && (paymentReceipt == null || paymentReceipt!.isEmpty)) {
+      showAppSnackBar(context, tr('د Gold/Gray تایید لپاره د تادیې رسید ورزیات کړئ.'));
+      return;
+    }
     setState(() => busy = true);
     try {
       await widget.api.requestVerification(
@@ -5579,6 +5630,9 @@ class _VerificationPageState extends State<VerificationPage> {
         category,
         links.text.trim(),
         details: details.text.trim(),
+        tier: tier,
+        period: period,
+        paymentReceipt: paymentReceipt,
         idImage: idImage,
       );
       final updatedStatus = await widget.api.verificationStatus();
@@ -5617,6 +5671,12 @@ class _VerificationPageState extends State<VerificationPage> {
                 Text(tr('د ثبوت لینکونه: ') + txt(obj(status)['proof_links'])),
               if (txt(obj(status)['details']).isNotEmpty)
                 Text(tr('تفصیلي وضاحت: ') + txt(obj(status)['details'])),
+              if (txt(obj(status)['tier']).isNotEmpty)
+                Text(tr('د تایید کچه: ') + tr(txt(obj(status)['tier']))),
+              if (numOf(obj(status)['amount_afn']) > 0)
+                Text(tr('د تادیې مبلغ: ') + fa(txt(obj(status)['amount_afn'])) + tr(' افغانۍ')),
+              if (txt(obj(status)['payment_status']).isNotEmpty)
+                Text(tr('د تادیې حالت: ') + tr(txt(obj(status)['payment_status']))),
               if (txt(obj(status)['staff_note']).isNotEmpty)
                 Text(tr('د ادارې یادونه: ') + txt(obj(status)['staff_note'])),
             ],
@@ -5627,13 +5687,61 @@ class _VerificationPageState extends State<VerificationPage> {
       DropdownButtonFormField<String>(
         value: category,
         items: const [
-          DropdownMenuItem(value: 'journalist', child: Text('خبریال')),
-          DropdownMenuItem(value: 'organization', child: Text('سازمان')),
+          DropdownMenuItem(value: 'journalist', child: Text('خبریال / رسنۍ')),
+          DropdownMenuItem(value: 'organization', child: Text('سازمان / شرکت')),
           DropdownMenuItem(value: 'public_figure', child: Text('عامه څېره')),
           DropdownMenuItem(value: 'creator', child: Text('منځپانګه جوړوونکی')),
+          DropdownMenuItem(value: 'government_official', child: Text('دولتي چارواکی')),
         ],
-        onChanged: (v) => setState(() => category = v ?? 'journalist'),
+        onChanged: (v) {
+          setState(() {
+            category = v ?? 'journalist';
+            if (tier == 'gray' && category != 'government_official') tier = 'blue';
+            if (category == 'government_official' && tier == 'gold') tier = 'gray';
+          });
+        },
       ),
+      const SizedBox(height: 10),
+      const _BankPaymentCard(),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        value: tier,
+        decoration: InputDecoration(labelText: tr('د تایید نښه او بیه')),
+        items: [
+          DropdownMenuItem(value: 'blue', child: Text(tr('آبي — وړیا (د ادارې تایید)'))),
+          if (category != 'government_official')
+            DropdownMenuItem(value: 'gold', child: Text(tr('طلایي — ۵۰۰ افغانۍ / میاشت یا ۶۰۰۰ / کال'))),
+          if (category == 'government_official')
+            DropdownMenuItem(value: 'gray', child: Text(tr('خړه — ۳۰۰ افغانۍ / میاشت یا ۳۶۰۰ / کال'))),
+        ],
+        onChanged: busy ? null : (v) => setState(() => tier = v ?? 'blue'),
+      ),
+      if (tier != 'blue') ...[
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: period,
+          decoration: InputDecoration(labelText: tr('د تادیې موده')),
+          items: const [
+            DropdownMenuItem(value: 'month', child: Text('میاشتنی')),
+            DropdownMenuItem(value: 'year', child: Text('کلنی')),
+          ],
+          onChanged: busy ? null : (v) => setState(() => period = v ?? 'month'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: busy ? null : pickPaymentReceipt,
+          icon: const Icon(Icons.receipt_long_outlined),
+          label: Text(paymentReceipt == null ? tr('د بانک د تادیې رسید اپلوډ کړئ (حتمي)') : tr('د تادیې رسید ټاکل شوی؛ بدلول')),
+        ),
+        if (paymentReceipt != null)
+          SizedBox(
+            height: 110,
+            child: Image.memory(
+              base64Decode(paymentReceipt!.split(',').last),
+              fit: BoxFit.contain,
+            ),
+          ),
+      ],
       const SizedBox(height: 10),
       TextField(
         controller: links,
@@ -5686,6 +5794,34 @@ class _VerificationPageState extends State<VerificationPage> {
   }
 }
 
+class _BankPaymentCard extends StatelessWidget {
+  const _BankPaymentCard();
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('د بانکي تادیې معلومات'),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Text(tr('بانک: نوی کابل بانک')),
+              SelectableText(tr('د حساب شمېره: 94180038')),
+              SelectableText(tr('د کارت شمېره: 9004 0809 4180 0382')),
+              Text(tr('د حساب خاوند: HABIBULLAH')),
+              const SizedBox(height: 4),
+              Text(
+                tr('رسید باید اپلوډ شي؛ د حساب د تایید یا اعلان فعالول د مدیر له لاسي تایید وروسته کېږي.'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
 class SponsoredAdsPage extends StatefulWidget {
   const SponsoredAdsPage({super.key, required this.api});
   final RasanayApi api;
@@ -5697,6 +5833,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
   final text = TextEditingController();
   final link = TextEditingController();
   String image = '';
+  String? paymentReceipt;
   List<dynamic> items = [];
   bool loading = true, submitting = false;
   String? error;
@@ -5727,18 +5864,44 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
     }
   }
 
+  Future<void> pickAdReceipt() async {
+    try {
+      final source = await chooseImageSource(context, title: 'د اعلان د بانک رسید وټاکئ');
+      if (source == null) return;
+      final file = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 88,
+        maxWidth: 1440,
+        maxHeight: 1440,
+      );
+      if (file == null) return;
+      final encoded = await compressImage(file);
+      if (mounted) setState(() => paymentReceipt = encoded);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
   Future<void> submit() async {
     if (text.text.trim().length < 10) {
       showAppSnackBar(context, tr('د اعلان متن لږ تر لږه ۱۰ توري ولیکئ.'));
       return;
     }
+    if (paymentReceipt == null || paymentReceipt!.isEmpty) {
+      showAppSnackBar(context, tr('د اعلان لپاره د بانک د تادیې رسید اړین دی.'));
+      return;
+    }
     setState(() { submitting = true; error = null; });
     try {
-      await widget.api.submitSponsoredAd(text: text.text.trim(),
-        image: image, linkUrl: link.text.trim());
+      await widget.api.submitSponsoredAd(
+        text: text.text.trim(),
+        paymentReceipt: paymentReceipt!,
+        image: image,
+        linkUrl: link.text.trim(),
+      );
       text.clear();
       link.clear();
-      if (mounted) setState(() => image = '');
+      if (mounted) setState(() { image = ''; paymentReceipt = null; });
       await load();
       if (mounted) showAppSnackBar(context, tr('اعلان د ارزونې لپاره ولېږل شو.'));
     } catch (e) {
@@ -5766,6 +5929,22 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           const Text('اعلان د مدیر تر تایید او د فیس تر بهرني تایید وروسته فعالېږي. په اپ کې آنلاین تادیه نشته.'),
+          const SizedBox(height: 10),
+          const _BankPaymentCard(),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: submitting ? null : pickAdReceipt,
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: Text(paymentReceipt == null ? 'د ۵۰۰ افغانیو د تادیې رسید اپلوډ کړئ (حتمي)' : 'رسید ټاکل شوی؛ بیا بدلول'),
+          ),
+          if (paymentReceipt != null)
+            SizedBox(
+              height: 110,
+              child: Image.memory(
+                base64Decode(paymentReceipt!.split(',').last),
+                fit: BoxFit.contain,
+              ),
+            ),
           const SizedBox(height: 12),
           TextField(controller: text, minLines: 3, maxLines: 6, maxLength: 1000,
             decoration: const InputDecoration(labelText: 'د اعلان متن', border: OutlineInputBorder())),

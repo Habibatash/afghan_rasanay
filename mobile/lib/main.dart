@@ -162,7 +162,6 @@ const Map<String, Map<String, String>> _uiPhraseTranslations = {
   'له خپل نظر سره خپرول': {'fa': 'انتشار همراه دیدگاه شما', 'en': 'Quote post'},
   'بیاپوسټ بېرته اخیستل': {'fa': 'لغو بازنشر', 'en': 'Undo repost'},
   'پیغام': {'fa': 'پیام', 'en': 'Message'},
-  'د حساب د جوړېدو نېټه': {'fa': 'تاریخ ایجاد حساب', 'en': 'Joined'},
   'د تایید حالت': {'fa': 'وضعیت تأیید', 'en': 'Verification status'},
 };
 

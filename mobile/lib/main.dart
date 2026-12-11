@@ -982,7 +982,7 @@ class _AppShellState extends State<AppShell> {
                       ),
                       ListTile(
                         leading: const Icon(Icons.person_add_alt_1_outlined),
-                        title: const Text('د تعقیب غوښتنې'),
+                        title: Text(tr('د تعقیب غوښتنې')),
                         onTap: () { Navigator.pop(context); _openFollowRequests(); },
                       ),
                       ListTile(
@@ -2128,7 +2128,7 @@ class _PostCardState extends State<PostCard> {
               Expanded(child: GestureDetector(
                 onTap: () => widget.onProfile(txt(user['h'])),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  VerifiedName(name: txt(user['n'], 'اعلان ورکوونکی'),
+                  VerifiedName(name: txt(user['n'], tr('اعلان ورکوونکی')),
                     verified: yes(user['v']),
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text('@' + txt(user['h']), textDirection: TextDirection.ltr,
@@ -2183,7 +2183,7 @@ class _PostCardState extends State<PostCard> {
           if (reposted)
             Padding(
               padding: const EdgeInsets.only(bottom: 7),
-              child: Text('${txt(obj(post['reposted_by'])['n'])} بیا پوسټ کړ',
+              child: Text('${txt(obj(post['reposted_by'])['n'])} ${tr('بیا پوسټ کړ')}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor)),
             ),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -3030,7 +3030,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                 children: [
                   if (replyParentId != null)
                     Row(children: [
-                      Expanded(child: Text('د @${replyParentHandle ?? ''} تبصرې ته ځواب',
+                      Expanded(child: Text(tr('د @') + (replyParentHandle ?? '') + tr(' تبصرې ته ځواب'),
                         style: Theme.of(context).textTheme.bodySmall)),
                       IconButton(
                         tooltip: tr('ځواب لغوه کول'),
@@ -3640,14 +3640,14 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             const SizedBox(height: 11),
             Wrap(spacing: 17, runSpacing: 6, children: [
-              Text('${shortCount(counts['posts'])} پوسټونه'),
+              Text('${shortCount(counts['posts'])} ${tr('پوسټونه')}'),
               InkWell(
                 onTap: () => _openFollowList('followers', txt(user['id'])),
-                child: Text('${shortCount(counts['followers'])} تعقیبوونکي'),
+                child: Text('${shortCount(counts['followers'])} ${tr('تعقیبوونکي')}'),
               ),
               InkWell(
                 onTap: () => _openFollowList('following', txt(user['id'])),
-                child: Text('${shortCount(counts['following'])} تعقیب'),
+                child: Text('${shortCount(counts['following'])} ${tr('تعقیب')}'),
               ),
             ]),
             const SizedBox(height: 10),
@@ -4744,7 +4744,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 16),
           if (visible('ژبه پښتو بڼه ظاهري رڼا تیاره')) ...[
-            const _SettingsHeading('بڼه او ژبه'),
+            _SettingsHeading(tr('بڼه او ژبه')),
             DropdownButtonFormField<String>(
               value: txt(settings['language'], 'ps'),
               decoration: InputDecoration(labelText: tr('د اپ ژبه')),
@@ -4764,9 +4764,9 @@ class _SettingsPageState extends State<SettingsPage> {
               value: txt(settings['calendar'], 'gregorian'),
               decoration: InputDecoration(labelText: tr('کلیزه')),
               items: const [
-                DropdownMenuItem(value: 'shamsi', child: Text('شمسي هجري')),
-                DropdownMenuItem(value: 'gregorian', child: Text('میلادي')),
-                DropdownMenuItem(value: 'qamari', child: Text('قمري هجري')),
+                DropdownMenuItem(value: 'shamsi', child: Text(tr('شمسي هجري'))),
+                DropdownMenuItem(value: 'gregorian', child: Text(tr('میلادي'))),
+                DropdownMenuItem(value: 'qamari', child: Text(tr('قمري هجري'))),
               ],
               onChanged: (value) {
                 if (value == null) return;
@@ -4778,9 +4778,9 @@ class _SettingsPageState extends State<SettingsPage> {
             DropdownButtonFormField<String>(
               value: txt(settings['theme'], 'auto'),
               items: const [
-                DropdownMenuItem(value: 'auto', child: Text('د موبایل له مخې')),
-                DropdownMenuItem(value: 'light', child: Text('روښانه')),
-                DropdownMenuItem(value: 'dark', child: Text('تیاره')),
+                DropdownMenuItem(value: 'auto', child: Text(tr('د موبایل له مخې'))),
+                DropdownMenuItem(value: 'light', child: Text(tr('روښانه'))),
+                DropdownMenuItem(value: 'dark', child: Text(tr('تیاره'))),
               ],
               onChanged: (v) => setValue('theme', v ?? 'auto'),
               decoration: InputDecoration(labelText: tr('د اپ بڼه')),
@@ -4788,26 +4788,26 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب')) ...[
-            const _SettingsHeading('محرمیت او خوندیتوب'),
+            _SettingsHeading(tr('محرمیت او خوندیتوب')),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('شخصي حساب'),
-              subtitle: const Text('یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.'),
+              title: Text(tr('شخصي حساب')),
+              subtitle: Text(tr('یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.')),
               value: yes(settings['private_account']),
               onChanged: (v) => setValue('private_account', v),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('په لټون کې مې مه ښکاره کوه'),
+              title: Text(tr('په لټون کې مې مه ښکاره کوه')),
               value: yes(settings['hide_search']),
               onChanged: (v) => setValue('hide_search', v),
             ),
             DropdownButtonFormField<String>(
               value: txt(settings['message_privacy'], 'everyone'),
               items: const [
-                DropdownMenuItem(value: 'everyone', child: Text('هر څوک')),
-                DropdownMenuItem(value: 'followers', child: Text('یوازې تعقیبوونکي')),
-                DropdownMenuItem(value: 'nobody', child: Text('هیڅوک')),
+                DropdownMenuItem(value: 'everyone', child: Text(tr('هر څوک'))),
+                DropdownMenuItem(value: 'followers', child: Text(tr('یوازې تعقیبوونکي'))),
+                DropdownMenuItem(value: 'nobody', child: Text(tr('هیڅوک'))),
               ],
               onChanged: (v) => setValue('message_privacy', v ?? 'everyone'),
               decoration: InputDecoration(labelText: tr('څوک پیغام رالېږلی شي؟')),
@@ -4822,14 +4822,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.block_outlined),
-              title: const Text('بلاک شوي او خاموش شوي'),
+              title: Text(tr('بلاک شوي او خاموش شوي')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => open(BlockListsPage(api: widget.api)),
             ),
             const Divider(height: 30),
           ],
           if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ')) ...[
-            const _SettingsHeading('خبرتیاوې'),
+            _SettingsHeading(tr('خبرتیاوې')),
             ...[
               ['likes', 'خوښونې'],
               ['reposts', 'بیاپوسټونه'],
@@ -4839,7 +4839,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ['messages', 'پیغامونه'],
             ].map((entry) => SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(entry[1]),
+              title: Text(tr(entry[1])),
               value: yes(notifications[entry[0]] ?? true),
               onChanged: (v) => setState(() {
                 notifications[entry[0]] = v;
@@ -4849,8 +4849,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.notifications_active_outlined),
-              title: const Text('د خبرتیا اجازه ورکړئ'),
-              subtitle: const Text('د اپ له تړلو وروسته د نوو پیغامونو او یادونو خبرتیاوې.'),
+              title: Text(tr('د خبرتیا اجازه ورکړئ')),
+              subtitle: Text(tr('د اپ له تړلو وروسته د نوو پیغامونو او یادونو خبرتیاوې.')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () async {
                 final granted = await PushNotifications.requestLocalPermission();
@@ -4865,11 +4865,11 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('حساب معلومات نوم کارن نوم برېښنالیک پټنوم حذف')) ...[
-            const _SettingsHeading('ستاسې حساب'),
+            _SettingsHeading(tr('ستاسې حساب')),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.manage_accounts_outlined),
-              title: const Text('د حساب معلومات'),
+              title: Text(tr('د حساب معلومات')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => open(AccountSettingsPage(
                 api: widget.api,
@@ -4887,10 +4887,10 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.mark_email_unread_outlined),
-              title: const Text('د برېښنالیک تایید'),
+              title: Text(tr('د برېښنالیک تایید')),
               subtitle: Text(
                 !yes(settings['email_set'])
-                    ? 'برېښنالیک نه دی ثبت شوی'
+                    ? tr('برېښنالیک نه دی ثبت شوی')
                     : yes(settings['email_verified']) ? 'تایید شوی' : 'لا تایید شوی نه دی',
               ),
               trailing: const Icon(Icons.chevron_left),
@@ -4899,14 +4899,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_outline),
-              title: const Text('پټنوم بدلول'),
+              title: Text(tr('پټنوم بدلول')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => open(ChangePasswordPage(api: widget.api)),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.download_outlined),
-              title: const Text('زما معلومات ښکته کول'),
+              title: Text(tr('زما معلومات ښکته کول')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () async {
                 try {
@@ -4923,19 +4923,19 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
-              title: const Text('حساب حذفول', style: TextStyle(color: Colors.red)),
+              title: Text(tr('حساب حذفول'), style: const TextStyle(color: Colors.red)),
               trailing: const Icon(Icons.chevron_left),
               onTap: deleteDialog,
             ),
             const Divider(height: 30),
           ],
           if (visible('حسابونه account څو حسابونه اوښتل')) ...[
-            const _SettingsHeading('حسابونه'),
+            _SettingsHeading(tr('حسابونه')),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.switch_account_outlined),
-              title: const Text('د حسابونو ترمنځ اوښتل'),
-              subtitle: const Text('خپل خوندي شوي حسابونه اداره کړئ.'),
+              title: Text(tr('د حسابونو ترمنځ اوښتل')),
+              subtitle: Text(tr('خپل خوندي شوي حسابونه اداره کړئ.')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => open(SavedAccountsPage(
                 currentHandle: txt(widget.me['h']),
@@ -4946,30 +4946,30 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('امنیت وسیله ناستې logout')) ...[
-            const _SettingsHeading('امنیت'),
+            _SettingsHeading(tr('امنیت')),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.devices_outlined),
-              title: const Text('فعالې ناستې او وسایل'),
+              title: Text(tr('فعالې ناستې او وسایل')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => open(SessionsPage(api: widget.api)),
             ),
             const Divider(height: 30),
           ],
           if (visible('تایید نښه خبریال سازمان عامه څېره')) ...[
-            const _SettingsHeading('د حساب تایید'),
+            _SettingsHeading(tr('د حساب تایید')),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
-              title: const Text('د تایید نښې غوښتنه'),
-              subtitle: const Text('د خبریال، سازمان یا عامه څېرې لپاره'),
+              title: Text(tr('د تایید نښې غوښتنه')),
+              subtitle: Text(tr('د خبریال، سازمان یا عامه څېرې لپاره')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => open(VerificationPage(api: widget.api)),
             ),
             const Divider(height: 30),
           ],
           if (visible('قانوني محرمیت شرایط د ټولنې اصول مرسته')) ...[
-            const _SettingsHeading('قانوني معلومات او مرسته'),
+            _SettingsHeading(tr('قانوني معلومات او مرسته')),
             _legalTile('د محرمیت تګلاره', 'privacy.html'),
             _legalTile('د کارولو شرایط', 'terms.html'),
             _legalTile('د ټولنې اصول', 'community-rules.html'),
@@ -4979,7 +4979,7 @@ class _SettingsPageState extends State<SettingsPage> {
           OutlinedButton.icon(
             onPressed: widget.onLogout,
             icon: const Icon(Icons.logout),
-            label: const Text('له حسابه وتل'),
+            label: Text(tr('له حسابه وتل')),
           ),
         ],
       ),
@@ -6283,10 +6283,10 @@ class _AdminPageState extends State<AdminPage> {
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('@' + txt(item['handle']), style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('د تماس پته: ' + txt(item['contact_email'])),
-                Text('برېښنالیک له حساب سره برابر: ' + (yes(item['email_matches']) ? 'هو' : 'نه')),
-                if (txt(item['note']).isNotEmpty) Text('یادونه: ' + txt(item['note'])),
-                Text('غوښتنه: ' + relativeTime(item['created'])),
+                Text(tr('د تماس پته: ') + txt(item['contact_email'])),
+                Text(tr('برېښنالیک له حساب سره برابر: ') + (yes(item['email_matches']) ? tr('هو') : tr('نه'))),
+                if (txt(item['note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['note'])),
+                Text(tr('غوښتنه: ') + relativeTime(item['created'])),
                 Wrap(spacing: 6, children: [
                   TextButton(onPressed: () => _deletionAction(item, 'contacted'), child: const Text('اړیکه نیول شوې')),
                   TextButton(onPressed: () => _deletionAction(item, 'reject'), child: const Text('ردول')),
@@ -6312,12 +6312,12 @@ class _AdminPageState extends State<AdminPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(txt(user['name']) + ' (@' + txt(user['handle']) + ')',
                   style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('۵۰۰ افغانۍ / میاشت • ' + tr(txt(item['status']))),
+                Text(tr('۵۰۰ افغانۍ / میاشت') + ' • ' + tr(txt(item['status']))),
                 Text(txt(item['text'])),
                 if (txt(item['link_url']).isNotEmpty)
                   Text(txt(item['link_url']), textDirection: TextDirection.ltr),
                 Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
-                if (txt(item['staff_note']).isNotEmpty) Text('یادونه: ' + txt(item['staff_note'])),
+                if (txt(item['staff_note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['staff_note'])),
                 Wrap(spacing: 6, children: [
                   FilledButton.tonal(onPressed: () => _sponsoredAction(item, 'approve'), child: const Text('تادیه تایید او فعالول')),
                   TextButton(onPressed: () => _sponsoredAction(item, 'pause'), child: const Text('درول')),

@@ -5827,6 +5827,8 @@ class _AdminPageState extends State<AdminPage> {
   List<dynamic> appeals = [];
   List<dynamic> users = [];
   List<dynamic> verifications = [];
+  List<dynamic> deletions = [];
+  List<dynamic> sponsoredAds = [];
   List<dynamic> audit = [];
 
   bool get isAdmin => widget.role == 'admin';
@@ -5849,6 +5851,10 @@ class _AdminPageState extends State<AdminPage> {
         users = await widget.api.adminUsers(search.text.trim());
       } else if (tab == 'verification') {
         verifications = await widget.api.adminVerifications();
+      } else if (tab == 'deletions' && isAdmin) {
+        deletions = await widget.api.adminDeletionRequests();
+      } else if (tab == 'sponsored' && isAdmin) {
+        sponsoredAds = await widget.api.adminSponsoredAds();
       } else if (tab == 'audit' && isAdmin) {
         audit = await widget.api.adminAudit();
       }
@@ -5933,6 +5939,20 @@ class _AdminPageState extends State<AdminPage> {
 
   Future<void> _userAction(Map<String, dynamic> item, String action) async {
     final user = obj(item['user']);
+    if (action == 'delete') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('د کارن حساب حذفول'),
+          content: Text('ایا د @' + txt(user['h']) + ' حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف تاییدول')),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
     final reason = await _reasonDialog('د کارن مدیریت');
     if (reason == null) return;
     try {
@@ -5947,9 +5967,90 @@ class _AdminPageState extends State<AdminPage> {
     }
   }
 
+  Future<void> _deletionAction(Map<String, dynamic> item, String action) async {
+    var identityConfirmed = false;
+    if (action == 'complete') {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('د حذف غوښتنه بشپړول'),
+          content: const Text('یوازې هغه وخت ادامه ورکړئ چې د حساب د مالک هویت مو له بهرني تماس څخه تایید کړی وي.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('هویت تایید شوی؛ حذف یې کړه')),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+      identityConfirmed = true;
+    }
+    final reason = await _reasonDialog('د حذف غوښتنې یادونه');
+    if (reason == null) return;
+    try {
+      await widget.api.adminDeletionAction(
+        id: txt(item['id']), action: action,
+        reason: reason, identityConfirmed: identityConfirmed,
+      );
+      showAppSnackBar(context, tr('اداري اقدام ثبت شو.'));
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _sponsoredAction(Map<String, dynamic> item, String action) async {
+    if (action == 'approve') {
+      final paymentConfirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('اعلان فعالول'),
+          content: const Text('د ۵۰۰ افغانۍ د یوې میاشتې فیس له اعلان ورکوونکي څخه په بهرني ډول تایید کړئ؛ د اپ دننه تادیه نه ترسره کېږي. ایا تادیه تایید ده؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تادیه تایید او فعالول')),
+          ],
+        ),
+      );
+      if (paymentConfirmed != true) return;
+    }
+    final note = await _reasonDialog('د اعلان ارزونه');
+    if (note == null) return;
+    try {
+      await widget.api.adminSponsoredAction(id: txt(item['id']), action: action, note: note);
+      showAppSnackBar(context, tr('اداري اقدام ثبت شو.'));
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _showVerificationId(String id) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FutureBuilder<Uint8List>(
+            future: widget.api.adminVerificationImage(id),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
+              }
+              if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+                return Padding(padding: const EdgeInsets.all(18),
+                  child: Text(tr('شخصي سند ونه لوستل شو: ') + (snapshot.error?.toString() ?? '')));
+              }
+              return InteractiveViewer(child: Image.memory(snapshot.data!, fit: BoxFit.contain));
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (tab == 'audit' && !isAdmin) {
+    if ((tab == 'audit' || tab == 'deletions' || tab == 'sponsored') && !isAdmin) {
       return Scaffold(
         appBar: AppBar(title: const Text('اداري برخه')),
         body: const _EmptyPanel('د پلټنې ثبت یوازې عمومي مدیر لیدلی شي.'),
@@ -5967,6 +6068,8 @@ class _AdminPageState extends State<AdminPage> {
                 _AdminTab(label: 'بیا غوښتنې', selected: tab == 'appeals', onTap: () { setState(() => tab = 'appeals'); load(); }),
                 _AdminTab(label: 'کارنان', selected: tab == 'users', onTap: () { setState(() => tab = 'users'); load(); }),
                 _AdminTab(label: 'تایید غوښتنې', selected: tab == 'verification', onTap: () { setState(() => tab = 'verification'); load(); }),
+                if (isAdmin) _AdminTab(label: 'حذف غوښتنې', selected: tab == 'deletions', onTap: () { setState(() => tab = 'deletions'); load(); }),
+                if (isAdmin) _AdminTab(label: 'سپانسر شوي', selected: tab == 'sponsored', onTap: () { setState(() => tab = 'sponsored'); load(); }),
                 if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
               ],
             ),
@@ -6121,6 +6224,7 @@ class _AdminPageState extends State<AdminPage> {
                 const PopupMenuItem(value: 'suspend', child: Text('ځنډول')),
                 const PopupMenuItem(value: 'ban', child: Text('دایمي بندول')),
                 const PopupMenuItem(value: 'unban', child: Text('بېرته فعالول')),
+                if (isAdmin) const PopupMenuItem(value: 'delete', child: Text('حساب ړنګول')),
                 if (isAdmin) ...[
                   const PopupMenuItem(value: 'verify', child: Text('تایید نښه ورکول')),
                   const PopupMenuItem(value: 'unverify', child: Text('تایید نښه لرې کول')),
@@ -6147,6 +6251,13 @@ class _AdminPageState extends State<AdminPage> {
                 Text('@${txt(user['handle'])} • ${verificationCategoryLabel(item['category'])}',
                   textDirection: TextDirection.ltr),
                 if (txt(item['proof_links']).isNotEmpty) Text(txt(item['proof_links'])),
+                if (yes(item['has_private_id']))
+                  Align(alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => _showVerificationId(txt(item['id'])),
+                      icon: const Icon(Icons.badge_outlined),
+                      label: const Text('د پېژندپاڼې سند کتل'),
+                    )),
                 if (txt(item['details']).isNotEmpty) Text(tr('تفصیلي وضاحت: ') + txt(item['details'])),
                 Text(tr('حالت: ') + verificationStatusLabel(item['status'])),
                 if (txt(item['status']) == 'pending')
@@ -6154,6 +6265,64 @@ class _AdminPageState extends State<AdminPage> {
                     TextButton(onPressed: () => _verificationAction(item, 'approve'), child: const Text('منل')),
                     TextButton(onPressed: () => _verificationAction(item, 'reject'), child: const Text('ردول')),
                   ]),
+              ]),
+            ),
+          );
+        },
+      );
+    }
+    if (tab == 'deletions') {
+      if (deletions.isEmpty) return const _EmptyPanel('د حساب د حذف نوې غوښتنه نشته.');
+      return ListView.builder(
+        itemCount: deletions.length,
+        itemBuilder: (context, index) {
+          final item = obj(deletions[index]);
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('@' + txt(item['handle']), style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('د تماس پته: ' + txt(item['contact_email'])),
+                Text('برېښنالیک له حساب سره برابر: ' + (yes(item['email_matches']) ? 'هو' : 'نه')),
+                if (txt(item['note']).isNotEmpty) Text('یادونه: ' + txt(item['note'])),
+                Text('غوښتنه: ' + relativeTime(item['created'])),
+                Wrap(spacing: 6, children: [
+                  TextButton(onPressed: () => _deletionAction(item, 'contacted'), child: const Text('اړیکه نیول شوې')),
+                  TextButton(onPressed: () => _deletionAction(item, 'reject'), child: const Text('ردول')),
+                  FilledButton.tonal(onPressed: () => _deletionAction(item, 'complete'), child: const Text('هویت تایید او حذف')),
+                ]),
+              ]),
+            ),
+          );
+        },
+      );
+    }
+    if (tab == 'sponsored') {
+      if (sponsoredAds.isEmpty) return const _EmptyPanel('د سپانسر شوي اعلان غوښتنه نشته.');
+      return ListView.builder(
+        itemCount: sponsoredAds.length,
+        itemBuilder: (context, index) {
+          final item = obj(sponsoredAds[index]);
+          final user = obj(item['user']);
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(txt(user['name']) + ' (@' + txt(user['handle']) + ')',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('۵۰۰ افغانۍ / میاشت • ' + tr(txt(item['status']))),
+                Text(txt(item['text'])),
+                if (txt(item['link_url']).isNotEmpty)
+                  Text(txt(item['link_url']), textDirection: TextDirection.ltr),
+                Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
+                if (txt(item['staff_note']).isNotEmpty) Text('یادونه: ' + txt(item['staff_note'])),
+                Wrap(spacing: 6, children: [
+                  FilledButton.tonal(onPressed: () => _sponsoredAction(item, 'approve'), child: const Text('تادیه تایید او فعالول')),
+                  TextButton(onPressed: () => _sponsoredAction(item, 'pause'), child: const Text('درول')),
+                  TextButton(onPressed: () => _sponsoredAction(item, 'reject'), child: const Text('ردول')),
+                ]),
               ]),
             ),
           );

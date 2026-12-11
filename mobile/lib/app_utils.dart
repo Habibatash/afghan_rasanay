@@ -511,6 +511,11 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'شمېره باید تر ۲۰ تورو کمه وي.': {'fa': 'تعداد باید کمتر از ۲۰ نویسه باشد.', 'en': 'The value must be under 20 characters.'},
   'کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ. د نوي برېښنالیک تایید به اړین وي.': {'fa': 'نام کاربری فقط هر ۳۰ روز قابل تغییر است. ایمیل جدید باید تأیید شود.', 'en': 'You can change your username once every 30 days. A new email must be verified.'},
   'کارن نوم بدلونونه': {'fa': 'تغییرات نام کاربری', 'en': 'Username changes'},
+  'پښتو': {'fa': 'پشتو', 'en': 'Pashto'},
+  'دري': {'fa': 'دری', 'en': 'Dari'},
+  'شمسي هجري': {'fa': 'هجری شمسی', 'en': 'Solar Hijri'},
+  'میلادي': {'fa': 'میلادی', 'en': 'Gregorian'},
+  'قمري هجري': {'fa': 'هجری قمری', 'en': 'Lunar Hijri'},
 };
 
 String tr(String source, [String? language]) {

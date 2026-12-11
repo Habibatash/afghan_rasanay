@@ -407,7 +407,6 @@ class _RasanayAppState extends State<RasanayApp> {
       ),
     );
     return MaterialApp(
-      scaffoldMessengerKey: PushNotifications.scaffoldMessengerKey,
       title: 'افغان رسنۍ',
       debugShowCheckedModeBanner: false,
       theme: light,
@@ -682,8 +681,6 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     refreshBadges();
-    PushNotifications.openedMessage.addListener(_handlePushOpened);
-    _handlePushOpened();
     badgeTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         refreshBadges();
@@ -691,13 +688,6 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
-  void _handlePushOpened() {
-    final message = PushNotifications.openedMessage.value;
-    if (message == null || !mounted) return;
-    final type = txt(message.data['type']);
-    setState(() => index = type == 'message' ? 3 : 2);
-    PushNotifications.consumeOpenedMessage();
-  }
 
   Future<void> refreshBadges() async {
     if (widget.me == null) return;
@@ -1105,7 +1095,6 @@ class _AppShellState extends State<AppShell> {
   }
   @override
   void dispose() {
-    PushNotifications.openedMessage.removeListener(_handlePushOpened);
     badgeTimer?.cancel();
     super.dispose();
   }

@@ -238,6 +238,20 @@ class RasanayApi {
     }
   }
 
+  Future<void> savePushToken(String token, {String platform = 'android'}) async {
+    if (token.trim().isEmpty) return;
+    await send('savePushToken', {
+      'token': token.trim(),
+      'platform': platform,
+    });
+  }
+
+  Future<void> removePushToken([String? token]) async {
+    await send('removePushToken', {
+      if (token != null && token.trim().isNotEmpty) 'token': token.trim(),
+    });
+  }
+
   Future<Map<String, dynamic>> feed({
     String tab = 'fy',
     String? cursor,

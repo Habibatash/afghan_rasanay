@@ -724,6 +724,18 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'تایید شوی': {'fa': 'تأییدشده', 'en': 'Verified'},
   'تایید غوښتنې': {'fa': 'درخواست‌های تأیید', 'en': 'Verification requests'},
   'بانکي تادیه': {'fa': 'پرداخت بانکی', 'en': 'Bank payment'},
+  'blue': {'fa': 'آبی', 'en': 'Blue'},
+  'gold': {'fa': 'طلایی', 'en': 'Gold'},
+  'gray': {'fa': 'خاکستری', 'en': 'Gray'},
+  'none': {'fa': 'بدون نشان', 'en': 'No badge'},
+  'not_required': {'fa': 'نیازی نیست', 'en': 'Not required'},
+  'organization': {'fa': 'سازمان', 'en': 'Organization'},
+  'government_official': {'fa': 'مقام دولتی', 'en': 'Government official'},
+  'د تایید کچه': {'fa': 'سطح تأیید', 'en': 'Verification tier'},
+  'رسید ټاکل شوی؛ بدلول': {'fa': 'رسید انتخاب شده؛ تغییر', 'en': 'Receipt selected; change'},
+  'د ۵۰۰ افغانیو د تادیې رسید اپلوډ کړئ (حتمي)': {'fa': 'رسید پرداخت ۵۰۰ افغانی را بارگذاری کنید (الزامی)', 'en': 'Upload AFN 500 payment receipt (required)'},
+  'د بانک د تادیې رسید اپلوډ کړئ (حتمي)': {'fa': 'رسید پرداخت بانکی را بارگذاری کنید (الزامی)', 'en': 'Upload bank payment receipt (required)'},
+  'د اعلان د بانک رسید وټاکئ': {'fa': 'رسید بانکی آگهی را انتخاب کنید', 'en': 'Choose ad bank receipt'},
   'او': {'fa': 'و', 'en': 'and'},
 };
 

@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material;
 import 'package:flutter/rendering.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image/image.dart' as img;
@@ -55,6 +56,8 @@ int postLimitFor(Map<String, dynamic>? user) {
   return (['admin', 'moderator', 'staff', 'super_admin'].contains(role) || handle == 'afghan_rasanay' || ['blue', 'gold', 'gray'].contains(tier)) ? 4000 : 280;
 }
 
+const supportedAppLanguages = <String>['ps', 'fa', 'en'];
+
 String appLanguage = 'ps';
 
 String uiText(String pashto, String dari, String english) {
@@ -64,6 +67,164 @@ String uiText(String pashto, String dari, String english) {
     default: return pashto;
   }
 }
+
+/// Exact phrase dictionary used by the Text adapter so existing screens
+/// participate in language switching without changing every screen widget.
+const Map<String, Map<String, String>> _uiPhraseTranslations = {
+  'کور': {'fa': 'خانه', 'en': 'Home'},
+  'کشف': {'fa': 'کاوش', 'en': 'Explore'},
+  'رېلز': {'fa': 'ریلز', 'en': 'Reels'},
+  'خبرتیاوې': {'fa': 'اعلان‌ها', 'en': 'Notifications'},
+  'پیغامونه': {'fa': 'پیام‌ها', 'en': 'Messages'},
+  'نوی پوسټ': {'fa': 'پست جدید', 'en': 'New post'},
+  'امستنې': {'fa': 'تنظیمات', 'en': 'Settings'},
+  'خوندي کول': {'fa': 'ذخیره', 'en': 'Save'},
+  'خپرول': {'fa': 'انتشار', 'en': 'Publish'},
+  'ستاسې حسابونه': {'fa': 'حساب‌های شما', 'en': 'Your accounts'},
+  'بل حساب ورزیات کړئ': {'fa': 'افزودن حساب دیگر', 'en': 'Add another account'},
+  'حسابونه بدلول': {'fa': 'تغییر حساب‌ها', 'en': 'Switch accounts'},
+  'پروفایل سمول': {'fa': 'ویرایش نمایه', 'en': 'Edit profile'},
+  'پروفایل': {'fa': 'نمایه', 'en': 'Profile'},
+  'د حساب په اړه': {'fa': 'درباره حساب', 'en': 'About account'},
+  'د حساب معلومات': {'fa': 'اطلاعات حساب', 'en': 'Account information'},
+  'ستاسې حساب': {'fa': 'حساب شما', 'en': 'Your account'},
+  'امنیت او د حساب لاسرسی': {'fa': 'امنیت و دسترسی به حساب', 'en': 'Security & account access'},
+  'محرمیت او خوندیتوب': {'fa': 'حریم خصوصی و ایمنی', 'en': 'Privacy & safety'},
+  'لاسرسی، ښودنه او ژبې': {'fa': 'دسترس‌پذیری، نمایش و زبان‌ها', 'en': 'Accessibility, display & languages'},
+  'د برېښنالیک تایید': {'fa': 'تأیید ایمیل', 'en': 'Email verification'},
+  'پټنوم بدلول': {'fa': 'تغییر رمز عبور', 'en': 'Change password'},
+  'پټ نوم مو هېر شوی؟': {'fa': 'رمز عبور را فراموش کرده‌اید؟', 'en': 'Forgot password?'},
+  'شخصي حساب': {'fa': 'حساب خصوصی', 'en': 'Private account'},
+  'خوندي شوي پوسټونه': {'fa': 'پست‌های ذخیره‌شده', 'en': 'Saved posts'},
+  'له حسابه وتل': {'fa': 'خروج از حساب', 'en': 'Log out'},
+  'اوسنی پټنوم': {'fa': 'رمز عبور فعلی', 'en': 'Current password'},
+  'نوی پټنوم': {'fa': 'رمز عبور جدید', 'en': 'New password'},
+  'بشپړ نوم': {'fa': 'نام کامل', 'en': 'Full name'},
+  'نوم': {'fa': 'نام', 'en': 'Name'},
+  'کارن نوم': {'fa': 'نام کاربری', 'en': 'Username'},
+  'برېښنالیک': {'fa': 'ایمیل', 'en': 'Email'},
+  'هېواد': {'fa': 'کشور', 'en': 'Country'},
+  'د زېږون نېټه': {'fa': 'تاریخ تولد', 'en': 'Date of birth'},
+  'ځای': {'fa': 'موقعیت', 'en': 'Location'},
+  'لنډه پېژندنه': {'fa': 'معرفی کوتاه', 'en': 'Bio'},
+  'وېبپاڼه': {'fa': 'وب‌سایت', 'en': 'Website'},
+  'ستاسو لپاره': {'fa': 'برای شما', 'en': 'For you'},
+  'تعقیبوونکي': {'fa': 'دنبال‌شوندگان', 'en': 'Following'},
+  'پوسټونه': {'fa': 'پست‌ها', 'en': 'Posts'},
+  'خوښ شوي': {'fa': 'پسندیده‌ها', 'en': 'Likes'},
+  'رسنۍ': {'fa': 'رسانه', 'en': 'Media'},
+  'ځوابونه': {'fa': 'پاسخ‌ها', 'en': 'Replies'},
+  'لا تر اوسه پوسټ نشته.': {'fa': 'هنوز پستی وجود ندارد.', 'en': 'No posts yet.'},
+  'اوس خبرتیا نشته.': {'fa': 'در حال حاضر اعلانی وجود ندارد.', 'en': 'No notifications yet.'},
+  'د تایید نښې غوښتنه': {'fa': 'درخواست نشان تأیید', 'en': 'Request verification badge'},
+  'د پوسټ راپور': {'fa': 'گزارش پست', 'en': 'Report post'},
+  'د حساب راپور': {'fa': 'گزارش حساب', 'en': 'Report account'},
+  'تعقیبول': {'fa': 'دنبال کردن', 'en': 'Follow'},
+  'خاموشول': {'fa': 'بی‌صدا کردن', 'en': 'Mute'},
+  'بلاک کول': {'fa': 'مسدود کردن', 'en': 'Block'},
+  'شریکول': {'fa': 'اشتراک‌گذاری', 'en': 'Share'},
+  'لینک کاپي کول': {'fa': 'کپی پیوند', 'en': 'Copy link'},
+  'پوسټ سمول': {'fa': 'ویرایش پست', 'en': 'Edit post'},
+  'پوسټ ړنګول': {'fa': 'حذف پست', 'en': 'Delete post'},
+  'پروفایل ته پین کول': {'fa': 'سنجاق به نمایه', 'en': 'Pin to profile'},
+  'سپانسر کول / Boost post · ۵۰۰ AFN / میاشت': {'fa': 'حمایت مالی پست / Boost post · ۵۰۰ AFN / ماه', 'en': 'Boost post · 500 AFN / month'},
+  'خوندي کول / لرې کول': {'fa': 'ذخیره / حذف از ذخیره', 'en': 'Bookmark / remove'},
+  'څه خبره لرئ؟': {'fa': 'چه خبر؟', 'en': "What's happening?"},
+  'انځور له کومې لارې واخلئ؟': {'fa': 'چگونه تصویر را انتخاب می‌کنید؟', 'en': 'Choose image source'},
+  'کمره': {'fa': 'دوربین', 'en': 'Camera'},
+  'د موبایل ګالري': {'fa': 'گالری موبایل', 'en': 'Phone gallery'},
+  'ویډیو تر ۶۰ ثانیو': {'fa': 'ویدیو تا ۶۰ ثانیه', 'en': 'Video up to 60 seconds'},
+  'تر څلورو انځورونو': {'fa': 'تا چهار تصویر', 'en': 'Up to four images'},
+  'په امستنو کې لټون': {'fa': 'جستجو در تنظیمات', 'en': 'Search settings'},
+  'د موبایل له مخې': {'fa': 'مطابق تلفن', 'en': 'System default'},
+  'روښانه': {'fa': 'روشن', 'en': 'Light'},
+  'تیاره': {'fa': 'تیره', 'en': 'Dark'},
+  'کلیزه': {'fa': 'تقویم', 'en': 'Calendar'},
+  'هجري شمسي': {'fa': 'هجری شمسی', 'en': 'Solar Hijri'},
+  'میلادي': {'fa': 'میلادی', 'en': 'Gregorian'},
+  'هجري قمري': {'fa': 'هجری قمری', 'en': 'Lunar Hijri'},
+  'د حساب د جوړېدو نېټه': {'fa': 'تاریخ ایجاد حساب', 'en': 'Account creation date'},
+  'معلومات نشته': {'fa': 'اطلاعات موجود نیست', 'en': 'Information unavailable'},
+  'د وتلو لپاره بیا د بېرته تګ تڼۍ ووهئ': {'fa': 'برای خروج دوباره دکمه بازگشت را بزنید', 'en': 'Press back again to exit'},
+  'بل حساب نه دی خوندي شوی.': {'fa': 'حساب دیگری ذخیره نشده است.', 'en': 'No other account is saved.'},
+  'د پروفایل لینک کاپي': {'fa': 'کپی پیوند نمایه', 'en': 'Copy profile link'},
+  'بلاک او خاموش شوي': {'fa': 'مسدود و بی‌صداشده‌ها', 'en': 'Blocked and muted'},
+  'فعالې ناستې او وسایل': {'fa': 'نشست‌ها و دستگاه‌های فعال', 'en': 'Active sessions and devices'},
+  'فعالې ناستې': {'fa': 'نشست‌های فعال', 'en': 'Active sessions'},
+  'زما معلومات ښکته کول': {'fa': 'دریافت اطلاعات من', 'en': 'Export my data'},
+  'حساب حذفول': {'fa': 'حذف حساب', 'en': 'Delete account'},
+  'د تعقیب غوښتنې': {'fa': 'درخواست‌های دنبال‌کردن', 'en': 'Follow requests'},
+  'د موبایل خبرتیا اجازه فعاله کړئ': {'fa': 'اجازه اعلان‌های تلفن را فعال کنید', 'en': 'Enable device notifications'},
+  'ټول': {'fa': 'همه', 'en': 'All'},
+  'یادونې': {'fa': 'اشاره‌ها', 'en': 'Mentions'},
+  'نورې خبرتیاوې': {'fa': 'اعلان‌های بیشتر', 'en': 'More notifications'},
+  'بیا پوسټ کول': {'fa': 'بازنشر', 'en': 'Repost'},
+  'له خپل نظر سره خپرول': {'fa': 'انتشار همراه دیدگاه شما', 'en': 'Quote post'},
+  'بیاپوسټ بېرته اخیستل': {'fa': 'لغو بازنشر', 'en': 'Undo repost'},
+  'پیغام': {'fa': 'پیام', 'en': 'Message'},
+  'د حساب د جوړېدو نېټه': {'fa': 'تاریخ ایجاد حساب', 'en': 'Joined'},
+  'د تایید حالت': {'fa': 'وضعیت تأیید', 'en': 'Verification status'},
+};
+
+String localizeUiText(String source, {String? language}) {
+  final lang = language ?? appLanguage;
+  if (lang == 'ps' || source.isEmpty) return source;
+  return _uiPhraseTranslations[source]?[lang] ?? source;
+}
+
+class Text extends StatelessWidget {
+  const Text(
+    this.data, {
+    super.key,
+    this.style,
+    this.strutStyle,
+    this.textAlign,
+    this.textDirection,
+    this.locale,
+    this.softWrap,
+    this.overflow,
+    this.textScaler,
+    this.maxLines,
+    this.semanticsLabel,
+    this.textWidthBasis,
+    this.textHeightBehavior,
+    this.selectionColor,
+  });
+
+  final String? data;
+  final material.TextStyle? style;
+  final material.StrutStyle? strutStyle;
+  final material.TextAlign? textAlign;
+  final material.TextDirection? textDirection;
+  final material.Locale? locale;
+  final bool? softWrap;
+  final material.TextOverflow? overflow;
+  final material.TextScaler? textScaler;
+  final int? maxLines;
+  final String? semanticsLabel;
+  final material.TextWidthBasis? textWidthBasis;
+  final material.TextHeightBehavior? textHeightBehavior;
+  final material.Color? selectionColor;
+
+  @override
+  Widget build(BuildContext context) => material.Text(
+    localizeUiText(data ?? ''),
+    style: style,
+    strutStyle: strutStyle,
+    textAlign: textAlign,
+    textDirection: textDirection,
+    locale: locale,
+    softWrap: softWrap,
+    overflow: overflow,
+    textScaler: textScaler,
+    maxLines: maxLines,
+    semanticsLabel: semanticsLabel,
+    textWidthBasis: textWidthBasis,
+    textHeightBehavior: textHeightBehavior,
+    selectionColor: selectionColor,
+  );
+}
+
 
 String actionFeedbackText(String key) {
   const messages = <String, Map<String, String>>{
@@ -77,7 +238,7 @@ String actionFeedbackText(String key) {
       'blocked': 'حساب بلاک شو.', 'saved': 'بدلونونه خوندي شول.',
       'followed': 'د تعقیب غوښتنه ثبت شوه.', 'boost_sent': 'د سپانسر غوښتنه واستول شوه.',
       'sent': 'پوسټ په پیغام کې ولېږل شو.', 'liked': 'غبرګون ثبت شو.',
-      'profile_saved': 'پروفایل تازه شو.',
+      'profile_saved': 'پروفایل تازه شو.', 'exported': 'ستاسې معلومات شریک شول.',
     },
     'fa': {
       'published': 'پست منتشر شد.', 'reposted': 'بازنشر به‌روزرسانی شد.',
@@ -89,7 +250,7 @@ String actionFeedbackText(String key) {
       'blocked': 'حساب مسدود شد.', 'saved': 'تغییرات ذخیره شد.',
       'followed': 'درخواست دنبال‌کردن ثبت شد.', 'boost_sent': 'درخواست تبلیغ فرستاده شد.',
       'sent': 'پست در پیام فرستاده شد.', 'liked': 'واکنش ثبت شد.',
-      'profile_saved': 'نمایه به‌روز شد.',
+      'profile_saved': 'نمایه به‌روز شد.', 'exported': 'اطلاعات حساب شما به اشتراک گذاشته شد.',
     },
     'en': {
       'published': 'Post published.', 'reposted': 'Repost updated.',
@@ -101,7 +262,7 @@ String actionFeedbackText(String key) {
       'blocked': 'Account blocked.', 'saved': 'Changes saved.',
       'followed': 'Follow request submitted.', 'boost_sent': 'Boost request submitted.',
       'sent': 'Post sent in a message.', 'liked': 'Reaction saved.',
-      'profile_saved': 'Profile updated.',
+      'profile_saved': 'Profile updated.', 'exported': 'Your account data was shared.',
     },
   };
   return messages[appLanguage]?[key] ?? messages['ps']![key] ?? key;
@@ -435,7 +596,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       // If the update endpoint is unreachable, checkForcedUpdate fails open.
       await checkForcedUpdate(client);
       if (!mounted) return;
-      appLanguage = ['ps', 'fa', 'en'].contains(lang) ? lang : 'ps';
+      appLanguage = supportedAppLanguages.contains(lang) ? lang : 'ps';
       setState(() {
         api = client;
         me = user;
@@ -495,7 +656,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   void applySettings(Map<String, dynamic> settings) {
     final lang = txt(settings['language'], language);
     final t = txt(settings['theme'], 'auto');
-    appLanguage = ['ps', 'fa', 'en'].contains(lang) ? lang : 'ps';
+    appLanguage = supportedAppLanguages.contains(lang) ? lang : 'ps';
     if (!mounted) return;
     setState(() {
       language = appLanguage;
@@ -824,6 +985,8 @@ class _AppShellState extends State<AppShell> {
       await AccountStore.setActiveAccountId(id);
       widget.onMeChanged(user);
       await FirebasePushService.bindAccount(widget.api, id);
+      final settings = await widget.api.settings();
+      widget.onSettingsChanged(settings);
       await refreshBadges();
     } catch (e) {
       try {
@@ -2288,8 +2451,11 @@ class _StoriesStripState extends State<StoriesStrip> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(txt(user['n'], 'کیسه'), maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11)),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(child: Text(txt(user['n'], 'کیسه'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11))),
+                      _AccountBadges(user: user, compact: true),
+                    ]),
                   ]),
                 ),
               );
@@ -2318,6 +2484,7 @@ class StoryViewerPage extends StatelessWidget {
           _Avatar(api: api, user: user, size: 34),
           const SizedBox(width: 9),
           Text(txt(user['n'])),
+          _AccountBadges(user: user, compact: true),
         ]),
       ),
       body: Center(
@@ -2945,7 +3112,10 @@ class _QuoteCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
+          _AccountBadges(user: user, compact: true),
+        ]),
         Text(txt(quote['text'])),
       ]),
     );
@@ -3141,7 +3311,10 @@ class _ComposePageState extends State<ComposePage> {
       } else {
         await widget.api.createPost(text.text.trim(), images);
       }
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) {
+        showActionFeedback(context, 'published');
+        Navigator.pop(context, true);
+      }
     } catch (e) {
       if (mounted) setState(() { error = '$e'; busy = false; });
     }
@@ -3536,11 +3709,7 @@ class _CommentTile extends StatelessWidget {
               onTap: () => onProfile(txt(user['h'])),
               child: Text(txt(user['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
-            if (yes(user['v']))
-              const Padding(
-                padding: EdgeInsetsDirectional.only(start: 3),
-                child: Icon(Icons.verified, color: verifiedBlue, size: 15),
-              ),
+            _AccountBadges(user: user, compact: true),
             Directionality(
               textDirection: TextDirection.ltr,
               child: Text(
@@ -3945,9 +4114,12 @@ class _ProfilePageState extends State<ProfilePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(txt(user['n']),
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.bold)),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(txt(user['n']),
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.bold))),
+              _AccountBadges(user: user, compact: true),
+            ]),
             Text('${fa(txt(counts['posts'], '0'))} پوسټونه',
               style: Theme.of(context).textTheme.bodySmall),
           ],
@@ -4622,7 +4794,10 @@ class _ChatsPageState extends State<ChatsPage> {
           final u = obj(c['user']);
           return ListTile(
             leading: _Avatar(api: widget.api, user: u),
-            title: Text(txt(u['n']), style: const TextStyle(fontWeight: FontWeight.bold)),
+            title: Row(children: [
+              Flexible(child: Text(txt(u['n']), style: const TextStyle(fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis)),
+              _AccountBadges(user: u, compact: true),
+            ]),
             subtitle: Text(txt(c['last']), maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: numOf(c['unread']) > 0
                 ? CircleAvatar(radius: 12, backgroundColor: brand,
@@ -4792,6 +4967,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         _Avatar(api: widget.api, user: widget.user, size: 34),
         const SizedBox(width: 8),
         Text(txt(widget.user['n'])),
+        _AccountBadges(user: widget.user, compact: true),
       ]),
       actions: [
         PopupMenuButton<String>(
@@ -4953,8 +5129,15 @@ class _SendPostToChatPageState extends State<SendPostToChatPage> {
                       final user = obj(item['user']);
                       return ListTile(
                         leading: _Avatar(api: widget.api, user: user),
-                        title: Text(txt(user['n'])),
-                        subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
+                        title: Row(children: [
+                          Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
+                          _AccountBadges(user: user, compact: true),
+                        ]),
+                        subtitle: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Directionality(textDirection: TextDirection.ltr,
+                            child: Text('@${txt(user['h'])}')),
+                        ),
                         trailing: FilledButton.tonal(
                           onPressed: sendingTo == null ? () => send(user) : null,
                           child: sendingTo == txt(user['id'])
@@ -5061,7 +5244,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> save() async {
     try {
       final selectedLanguage = txt(settings['language'], 'ps');
-      if (!['ps', 'fa', 'en'].contains(selectedLanguage)) settings['language'] = 'ps';
+      if (!supportedAppLanguages.contains(selectedLanguage)) settings['language'] = 'ps';
       await widget.api.saveSettings(settings);
       widget.onSettingsChanged(settings);
       if (mounted) showActionFeedback(context, 'saved');
@@ -5108,6 +5291,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 api: widget.api,
                 user: widget.me,
                 onMeChanged: widget.onMeChanged,
+                onLogout: widget.onLogout,
               )),
             ),
             ListTile(
@@ -5488,10 +5672,17 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
 }
 
 class AccountSettingsPage extends StatefulWidget {
-  const AccountSettingsPage({super.key, required this.api, required this.user, required this.onMeChanged});
+  const AccountSettingsPage({
+    super.key,
+    required this.api,
+    required this.user,
+    required this.onMeChanged,
+    required this.onLogout,
+  });
   final RasanayApi api;
   final Map<String, dynamic> user;
   final ValueChanged<Map<String, dynamic>?> onMeChanged;
+  final Future<void> Function() onLogout;
   @override
   State<AccountSettingsPage> createState() => _AccountSettingsPageState();
 }
@@ -5509,6 +5700,48 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       if (mounted) setState(() => privateSettings = value);
     }).catchError((_) {});
   }
+  Future<void> _exportData() async {
+    try {
+      final data = await widget.api.exportData();
+      await Share.share(
+        const JsonEncoder.withIndent('  ').convert(data),
+        subject: 'د افغان رسنۍ معلومات',
+      );
+      if (mounted) showActionFeedback(context, 'exported');
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _deleteAccount() async {
+    final password = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حساب حذفول'),
+        content: TextField(
+          controller: password,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'اوسنی پټنوم'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذفول')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      try {
+        await widget.api.deleteAccount(password.text);
+        widget.onMeChanged(null);
+        await widget.onLogout();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    password.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('د حساب معلومات')),
@@ -5529,6 +5762,19 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       ),
       ListTile(leading: const Icon(Icons.cake_outlined), title: const Text('د زېږون نېټه'), subtitle: Text(txt(privateSettings['date_of_birth'], 'معلومات نشته'))),
       ListTile(leading: const Icon(Icons.public), title: const Text('هېواد'), subtitle: Text(txt(widget.user['country'], 'افغانستان'))),
+      ListTile(
+        leading: const Icon(Icons.download_outlined),
+        title: const Text('زما معلومات ښکته کول'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: _exportData,
+      ),
+      ListTile(
+        leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
+        title: const Text('حساب حذفول', style: TextStyle(color: Colors.red)),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: _deleteAccount,
+      ),
+      const Divider(height: 18),
       TextField(controller: handle, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'کارن نوم (سمون)')),
       TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
         decoration: const InputDecoration(labelText: 'نوی برېښنالیک', helperText: 'اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.')),
@@ -5552,7 +5798,10 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
               clearEmail: clearEmail,
             );
             widget.onMeChanged(obj(result['user']));
-            if (mounted) Navigator.pop(context);
+            if (mounted) {
+              showActionFeedback(context, 'saved');
+              Navigator.pop(context);
+            }
           } catch (e) {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
           } finally {
@@ -5762,8 +6011,15 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
               final user = obj(row['user']);
               return ListTile(
                 leading: _Avatar(api: widget.api, user: user),
-                title: Text(txt(user['n'])),
-                subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
+                title: Row(children: [
+                  Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
+                  _AccountBadges(user: user, compact: true),
+                ]),
+                subtitle: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Directionality(textDirection: TextDirection.ltr,
+                    child: Text('@${txt(user['h'])}')),
+                ),
                 trailing: Wrap(children: [
                   IconButton(
                     tooltip: 'منل',
@@ -5874,8 +6130,15 @@ class _BlockListsPageState extends State<BlockListsPage> {
     final user = obj(value);
     return ListTile(
       leading: _Avatar(api: widget.api, user: user),
-      title: Text(txt(user['n'])),
-      subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
+      title: Row(children: [
+        Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
+        _AccountBadges(user: user, compact: true),
+      ]),
+      subtitle: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Directionality(textDirection: TextDirection.ltr,
+          child: Text('@${txt(user['h'])}')),
+      ),
       trailing: TextButton(
         onPressed: () async { await widget.api.relation(route, txt(user['id'])); await load(); },
         child: Text(label),
@@ -6286,7 +6549,10 @@ class _AdminPageState extends State<AdminPage> {
           final user = obj(item['user']);
           return ListTile(
             leading: _Avatar(api: widget.api, user: user, size: 42),
-            title: Text(txt(user['n'])),
+            title: Row(children: [
+              Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
+              _AccountBadges(user: user, compact: true),
+            ]),
             subtitle: Text('@${txt(user['h'])} • ${txt(item['role'])} • ${txt(item['status'])}',
               textDirection: TextDirection.ltr),
             trailing: PopupMenuButton<String>(

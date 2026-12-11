@@ -3173,16 +3173,19 @@ class _CommentTile extends StatelessWidget {
                 Flexible(
                   child: GestureDetector(
                     onTap: () => onProfile(txt(user['h'])),
-                    child: Text(txt(user['n']),
+                    child: VerifiedName(
+                      name: txt(user['n']),
+                      verified: yes(user['v']),
+                      verifiedTier: txt(user['verified_tier'], 'blue'),
+                      miniBadge: txt(user['mini_badge']),
+                      miniBadgeLogo: txt(user['organization_logo']),
+                      isSpokesperson: yes(user['is_spokesperson']),
+                      organizationName: txt(user['organization_name']),
                       style: const TextStyle(fontWeight: FontWeight.bold),
-                      overflow: TextOverflow.ellipsis),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
-                if (yes(user['v']))
-                  const Padding(
-                    padding: EdgeInsetsDirectional.only(start: 3),
-                    child: Icon(Icons.verified, color: verifiedBlue, size: 15),
-                  ),
                 const SizedBox(width: 5),
                 Text(relativeTime(comment['t']),
                   style: Theme.of(context).textTheme.bodySmall),
@@ -3338,10 +3341,16 @@ class _ExplorePageState extends State<ExplorePage> {
             final user = obj(item['user']);
             return ListTile(
               leading: _Avatar(api: widget.api, user: user, size: 42),
-              title: Row(children: [
-                Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
-                if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
-              ]),
+              title: VerifiedName(
+                name: txt(user['n']),
+                verified: yes(user['v']),
+                verifiedTier: txt(user['verified_tier'], 'blue'),
+                miniBadge: txt(user['mini_badge']),
+                miniBadgeLogo: txt(user['organization_logo']),
+                isSpokesperson: yes(user['is_spokesperson']),
+                organizationName: txt(user['organization_name']),
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: Directionality(
                 textDirection: TextDirection.ltr,
                 child: Align(alignment: AlignmentDirectional.centerStart, child: Text('@${txt(user['h'])}')),
@@ -3366,10 +3375,16 @@ class _ExplorePageState extends State<ExplorePage> {
           if (type == 'people') {
             return ListTile(
               leading: _Avatar(api: widget.api, user: item),
-              title: Row(children: [
-                Flexible(child: Text(txt(item['n']), overflow: TextOverflow.ellipsis)),
-                if (yes(item['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
-              ]),
+              title: VerifiedName(
+                name: txt(item['n']),
+                verified: yes(item['v']),
+                verifiedTier: txt(item['verified_tier'], 'blue'),
+                miniBadge: txt(item['mini_badge']),
+                miniBadgeLogo: txt(item['organization_logo']),
+                isSpokesperson: yes(item['is_spokesperson']),
+                organizationName: txt(item['organization_name']),
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: Text('@${txt(item['h'])}', textDirection: TextDirection.ltr),
               onTap: () => widget.onProfile(txt(item['h'])),
             );
@@ -3672,15 +3687,17 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
             ]),
             const SizedBox(height: 10),
-            Row(children: [
-              Flexible(child: Text(txt(user['n']),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21))),
-              if (yes(user['v']))
-                const Padding(
-                  padding: EdgeInsetsDirectional.only(start: 4),
-                  child: Icon(Icons.verified, color: verifiedBlue, size: 20),
-                ),
-            ]),
+            VerifiedName(
+              name: txt(user['n']),
+              verified: yes(user['v']),
+              verifiedTier: txt(user['verified_tier'], 'blue'),
+              miniBadge: txt(user['mini_badge']),
+              miniBadgeLogo: txt(user['organization_logo']),
+              isSpokesperson: yes(user['is_spokesperson']),
+              organizationName: txt(user['organization_name']),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
+              overflow: TextOverflow.ellipsis,
+            ),
             const SizedBox(height: 2),
             Directionality(
               textDirection: TextDirection.ltr,
@@ -3844,10 +3861,16 @@ class _FollowListPageState extends State<FollowListPage> {
                 final user = obj(users[index]);
                 return ListTile(
                   leading: _Avatar(api: widget.api, user: user),
-                  title: Row(children: [
-                    Flexible(child: Text(txt(user['n']), overflow: TextOverflow.ellipsis)),
-                    if (yes(user['v'])) const Icon(Icons.verified, color: verifiedBlue, size: 16),
-                  ]),
+                  title: VerifiedName(
+                    name: txt(user['n']),
+                    verified: yes(user['v']),
+                    verifiedTier: txt(user['verified_tier'], 'blue'),
+                    miniBadge: txt(user['mini_badge']),
+                    miniBadgeLogo: txt(user['organization_logo']),
+                    isSpokesperson: yes(user['is_spokesperson']),
+                    organizationName: txt(user['organization_name']),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
                   onTap: () => widget.onProfile(txt(user['h'])),
                 );
@@ -4485,14 +4508,16 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(children: [
-                Flexible(child: Text(txt(widget.user['n']), overflow: TextOverflow.ellipsis)),
-                if (yes(widget.user['v']))
-                  const Padding(
-                    padding: EdgeInsetsDirectional.only(start: 4),
-                    child: Icon(Icons.verified, color: verifiedBlue, size: 16),
-                  ),
-              ]),
+              VerifiedName(
+                name: txt(widget.user['n']),
+                verified: yes(widget.user['v']),
+                verifiedTier: txt(widget.user['verified_tier'], 'blue'),
+                miniBadge: txt(widget.user['mini_badge']),
+                miniBadgeLogo: txt(widget.user['organization_logo']),
+                isSpokesperson: yes(widget.user['is_spokesperson']),
+                organizationName: txt(widget.user['organization_name']),
+                overflow: TextOverflow.ellipsis,
+              ),
               if (txt(widget.user['h']).isNotEmpty)
                 Text('@${txt(widget.user['h'])}',
                   style: Theme.of(context).textTheme.bodySmall,

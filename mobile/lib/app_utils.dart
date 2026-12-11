@@ -743,6 +743,20 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'افغانستان': {'fa': 'افغانستان', 'en': 'Afghanistan'},
   'غوښتنه د ادارې ارزونې ته واستول شوه.': {'fa': 'درخواست برای بررسی مدیریت ارسال شد.', 'en': 'Request submitted for admin review.'},
   'د پوسټ د سپانسر لپاره بانکي رسید اړین دی.': {'fa': 'رسید بانکی برای تبلیغ پست الزامی است.', 'en': 'A bank receipt is required to boost this post.'},
+
+  'اعلان به د مدیر له تایید او د بانک له لاسي تصدیق وروسته فعال شي.': {'fa': 'اعلان پس از تأیید مدیر و تأیید دستی پرداخت بانکی فعال می‌شود.', 'en': 'The ad activates after admin approval and manual bank-payment verification.'},
+  'حساب: 94180038': {'fa': 'حساب: 94180038', 'en': 'Account: 94180038'},
+  'د ادارې تایید ته لېږل': {'fa': 'ارسال برای تأیید مدیریت', 'en': 'Submit for admin review'},
+  'د حساب لرونکی: HABIBULLAH': {'fa': 'صاحب حساب: HABIBULLAH', 'en': 'Account holder: HABIBULLAH'},
+  'د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)': {'fa': 'تبلیغ پست — ۵۰۰ افغانی / ماه (۳۰ روز)', 'en': 'Boost post — AFN 500 / month (30 days)'},
+  'د کارت د ختمېدو نېټه نه غواړي.': {'fa': 'تاریخ انقضای کارت لازم نیست.', 'en': 'Card expiry date is not required.'},
+  'نوی کابل بانک': {'fa': 'بانک نو کابل', 'en': 'New Kabul Bank'},
+  'هدفمنه سیمه': {'fa': 'منطقه هدف', 'en': 'Target region'},
+  'هېر شوی پټنوم؟': {'fa': 'گذرواژه را فراموش کرده‌اید؟', 'en': 'Forgot password?'},
+  'کارت: 9004 0809 4180 0382': {'fa': 'کارت: 9004 0809 4180 0382', 'en': 'Card: 9004 0809 4180 0382'},
+  'د بانک رسید اپلوډ کړئ': {'fa': 'رسید بانکی را بارگذاری کنید', 'en': 'Upload the bank receipt'},
+  'د Gold/Gray نښې لپاره د هویت سند هم اپلوډ کړئ.': {'fa': 'برای نشان طلایی/خاکستری، سند هویتی را نیز بارگذاری کنید.', 'en': 'Upload an identity document too for a Gold/Gray badge.'},
+
 };
 
 String tr(String source, [String? language]) {

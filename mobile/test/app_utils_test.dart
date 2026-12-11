@@ -64,6 +64,49 @@ void main() {
     expect(tr('۵۰۰ افغانۍ / میاشت'), 'AFN 500 / month');
   });
 
+  test('all remaining visible labels and action feedback are translated in fa and en', () {
+    const keys = [
+      'اعلان به د مدیر له تایید او د بانک له لاسي تصدیق وروسته فعال شي.',
+      'حساب: 94180038',
+      'د ادارې تایید ته لېږل',
+      'د حساب لرونکی: HABIBULLAH',
+      'د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)',
+      'د کارت د ختمېدو نېټه نه غواړي.',
+      'نوی کابل بانک',
+      'هدفمنه سیمه',
+      'هېر شوی پټنوم؟',
+      'کارت: 9004 0809 4180 0382',
+      'د بانک رسید اپلوډ کړئ',
+      'د Gold/Gray نښې لپاره د هویت سند هم اپلوډ کړئ.',
+      'پوسټ خپور شو.',
+      'پوسټ بیا خپور شو.',
+      'بیاپوسټ بېرته واخیستل شو.',
+      'پوسټ شریک شو.',
+      'د پوسټ لینک کاپي شو.',
+      'پوسټ سم شو.',
+      'پوسټ ړنګ شو.',
+      'پوسټ پین شو.',
+      'له پروفایل څخه پین لرې شو.',
+      'پوسټ خوندي شو.',
+      'له خوندي شوو لرې شو.',
+      'راپور ولېږل شو.',
+      'حساب خاموش شو.',
+      'حساب بلاک شو.',
+      'امستنې خوندي شوې.',
+    ];
+
+    for (final language in ['fa', 'en']) {
+      AppLanguage.set(language);
+      for (final key in keys) {
+        expect(
+          tr(key).trim(),
+          isNot(key),
+          reason: '$language translation missing: $key',
+        );
+      }
+    }
+  });
+
   test('number digits respect the selected UI language', () {
     AppLanguage.set('ps');
     expect(localizeDigits('4000'), '۴۰۰۰');

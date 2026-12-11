@@ -12,15 +12,20 @@ const apiBaseUrl = String.fromEnvironment(
 );
 
 class RasanayApi {
-  RasanayApi._(this._dio, this._cookies);
+  RasanayApi._(this._dio, this._cookies, this._cookieManager, this._cookieScope);
 
   final Dio _dio;
-  final PersistCookieJar _cookies;
+  PersistCookieJar _cookies;
+  CookieManager _cookieManager;
+  String _cookieScope;
   String? _csrf;
 
-  static Future<RasanayApi> create() async {
+  String get cookieScope => _cookieScope;
+
+  static Future<RasanayApi> create({String cookieScope = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
-    final cookiePath = '${dir.path}/rasanay-session-cookies';
+    final cookieRoot = '${dir.path}/rasanay-session-cookies';
+    final cookiePath = cookieScope == 'default' ? cookieRoot : '$cookieRoot/$cookieScope';
     await Directory(cookiePath).create(recursive: true);
     final jar = PersistCookieJar(
       storage: FileStorage(cookiePath),
@@ -39,7 +44,8 @@ class RasanayApi {
       },
       responseType: ResponseType.plain,
     ));
-    dio.interceptors.add(CookieManager(jar));
+    final cookieManager = CookieManager(jar);
+    dio.interceptors.add(cookieManager);
     dio.interceptors.add(
       InterceptorsWrapper(
         onResponse: (response, handler) async {
@@ -66,7 +72,32 @@ class RasanayApi {
         },
       ),
     );
-    return RasanayApi._(dio, jar);
+    return RasanayApi._(dio, jar, cookieManager, cookieScope);
+  }
+
+  Future<void> switchCookieScope(String nextScope, {bool copyCurrent = false}) async {
+    final clean = nextScope.trim();
+    if (clean.isEmpty || clean.contains('..') || clean.contains('/') || clean.contains('\\\\')) {
+      throw const ApiException('د حساب د کوکي فولډر نوم ناسم دی.');
+    }
+    if (clean == _cookieScope) return;
+    final dir = await getApplicationSupportDirectory();
+    final root = '${dir.path}/rasanay-session-cookies';
+    final path = clean == 'default' ? root : '$root/$clean';
+    await Directory(path).create(recursive: true);
+    final nextJar = PersistCookieJar(storage: FileStorage(path), ignoreExpires: false);
+    if (copyCurrent) {
+      final existing = await _cookies.loadForRequest(Uri.parse(apiBaseUrl));
+      if (existing.isNotEmpty) {
+        await nextJar.saveFromResponse(Uri.parse(apiBaseUrl), existing);
+      }
+    }
+    _dio.interceptors.remove(_cookieManager);
+    _cookies = nextJar;
+    _cookieManager = CookieManager(nextJar);
+    _dio.interceptors.add(_cookieManager);
+    _cookieScope = clean;
+    _csrf = null;
   }
 
   Uri _url(String route, [Map<String, dynamic>? query]) {
@@ -224,6 +255,33 @@ class RasanayApi {
     List<String> images,
   ) async =>
       map(await send('post', {'text': text, 'images': images}));
+
+  Future<void> boostPost(String postId, String receiptData) async {
+    await send('boostPost', {
+      'pid': postId,
+      'payment_receipt': receiptData,
+      'target_region': 'افغانستان',
+      'period': 'month',
+    });
+  }
+
+  Future<Map<String, dynamic>> appUpdateInfo() async =>
+      map(await get('appUpdateInfo'));
+
+  Future<Map<String, dynamic>> adminAppUpdate() async =>
+      map(await get('adminAppUpdate'));
+
+  Future<void> saveAdminAppUpdate(Map<String, dynamic> settings) async {
+    await send('adminAppUpdateSave', settings);
+  }
+
+  Future<Map<String, dynamic>> notificationPoll({
+    int afterNotificationId = 0,
+    int afterMessageId = 0,
+  }) async => map(await get('notificationPoll', {
+    'after_notification_id': afterNotificationId,
+    'after_message_id': afterMessageId,
+  }));
 
   Future<Map<String, dynamic>> reels() async =>
       map(await get('reels'));

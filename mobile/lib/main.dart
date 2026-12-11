@@ -26,6 +26,40 @@ String txt(dynamic v, [String fallback = '']) => RasanayApi.str(v, fallback);
 int numOf(dynamic v) => RasanayApi.integer(v);
 bool yes(dynamic v) => RasanayApi.boolean(v);
 
+final Map<String, Uint8List> _previewImageByteCache = <String, Uint8List>{};
+final Map<String, ImageProvider> _feedImageProviderCache = <String, ImageProvider>{};
+
+Uint8List cachedPreviewBytes(String data) {
+  final cached = _previewImageByteCache.remove(data);
+  if (cached != null) {
+    _previewImageByteCache[data] = cached;
+    return cached;
+  }
+  final comma = data.indexOf(',');
+  final bytes = Uint8List.fromList(
+    base64Decode(comma >= 0 ? data.substring(comma + 1) : data),
+  );
+  _previewImageByteCache[data] = bytes;
+  if (_previewImageByteCache.length > 16) {
+    _previewImageByteCache.remove(_previewImageByteCache.keys.first);
+  }
+  return bytes;
+}
+
+ImageProvider cachedFeedImageProvider(String url) {
+  final cached = _feedImageProviderCache.remove(url);
+  if (cached != null) {
+    _feedImageProviderCache[url] = cached;
+    return cached;
+  }
+  final provider = NetworkImage(url);
+  _feedImageProviderCache[url] = provider;
+  if (_feedImageProviderCache.length > 64) {
+    _feedImageProviderCache.remove(_feedImageProviderCache.keys.first);
+  }
+  return provider;
+}
+
 String roleLabel(dynamic value) {
   const labels = {
     'admin': 'عمومي مدیر',
@@ -2585,8 +2619,8 @@ class _PhotoGrid extends StatelessWidget {
         onTap: () => Navigator.push(context, MaterialPageRoute(
           builder: (_) => PhotoViewerPage(api: api, paths: paths, initialIndex: i),
         )),
-        child: Image.network(
-          api.imageUrl(paths[i]),
+        child: Image(
+           image: cachedFeedImageProvider(api.imageUrl(paths[i])),
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => Container(
             color: Colors.black12,
@@ -2796,7 +2830,7 @@ class _ComposePageState extends State<ComposePage> {
                       fit: StackFit.expand,
                       children: [
                         Image.memory(
-                          base64Decode(images[index].split(',').last),
+                          cachedPreviewBytes(images[index]),
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => Container(
                             color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -5753,7 +5787,7 @@ class _VerificationPageState extends State<VerificationPage> {
           SizedBox(
             height: 110,
             child: Image.memory(
-              base64Decode(paymentReceipt!.split(',').last),
+              cachedPreviewBytes(paymentReceipt!),
               fit: BoxFit.contain,
             ),
           ),
@@ -5957,7 +5991,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
             SizedBox(
               height: 110,
               child: Image.memory(
-                base64Decode(paymentReceipt!.split(',').last),
+                cachedPreviewBytes(paymentReceipt!),
                 fit: BoxFit.contain,
               ),
             ),
@@ -5975,7 +6009,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
           if (image.isNotEmpty)
             Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: Image.memory(base64Decode(image.split(',').last), height: 140, fit: BoxFit.cover))),
+              child: Image.memory(cachedPreviewBytes(image), height: 140, fit: BoxFit.cover))),
           const SizedBox(height: 12),
           FilledButton(onPressed: submitting ? null : submit,
             child: submitting ? const CircularProgressIndicator() : const Text('اعلان د تایید لپاره لېږل')),

@@ -354,7 +354,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     if (result != null && mounted) {
       final id = txt(result['id'], txt(result['uid']));
       if (id.isNotEmpty) {
-        final scope = accountCookieScope(user);
+        final scope = accountCookieScope(result);
         if (client.cookieScope != scope) {
           await client.switchCookieScope(scope, copyCurrent: true);
         }
@@ -683,25 +683,29 @@ class _AppShellState extends State<AppShell> {
     try {
       await FirebasePushService.unregister();
       await widget.api.switchCookieScope(pendingScope);
-      await widget.onLogin();
-      final user = extractUser(await widget.api.session());
-      final id = txt(user?['id'], txt(user?['uid']));
-      if (user != null && id.isNotEmpty) {
-        final permanentScope = accountCookieScope(user);
-        if (widget.api.cookieScope != permanentScope) {
-          await widget.api.switchCookieScope(permanentScope, copyCurrent: true);
-        }
-        await AccountStore.saveAccount(user);
-        await AccountStore.setActiveAccountId(id);
-        widget.onMeChanged(user);
-        await refreshBadges();
-      } else {
+      final user = await Navigator.push<Map<String, dynamic>>(
+        context,
+        MaterialPageRoute(builder: (_) => AuthPage(api: widget.api)),
+      );
+      if (user == null || !mounted) {
         await widget.api.switchCookieScope(previousScope);
-        await AccountStore.setActiveAccountId(previousId.isEmpty ? null : previousId);
         if (previousId.isNotEmpty) {
+          await AccountStore.setActiveAccountId(previousId);
           await FirebasePushService.bindAccount(widget.api, previousId);
         }
+        return;
       }
+      final id = txt(user['id'], txt(user['uid']));
+      if (id.isEmpty) throw const ApiException('د نوي حساب پېژندنه ترلاسه نه شوه.');
+      final permanentScope = accountCookieScope(user);
+      if (widget.api.cookieScope != permanentScope) {
+        await widget.api.switchCookieScope(permanentScope, copyCurrent: true);
+      }
+      await AccountStore.saveAccount(user);
+      await AccountStore.setActiveAccountId(id);
+      widget.onMeChanged(user);
+      await FirebasePushService.bindAccount(widget.api, id);
+      await refreshBadges();
     } catch (e) {
       try {
         await widget.api.switchCookieScope(previousScope);

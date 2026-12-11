@@ -809,6 +809,7 @@ class VerifiedName extends StatelessWidget {
     required this.verified,
     this.verifiedTier = 'blue',
     this.miniBadge = '',
+    this.miniBadgeLogo = '',
     this.isSpokesperson = false,
     this.organizationName = '',
     this.style,
@@ -818,6 +819,7 @@ class VerifiedName extends StatelessWidget {
   final bool verified;
   final String verifiedTier;
   final String miniBadge;
+  final String miniBadgeLogo;
   final bool isSpokesperson;
   final String organizationName;
   final TextStyle? style;
@@ -870,17 +872,30 @@ class VerifiedName extends StatelessWidget {
               message: organizationName.isEmpty
                   ? tr('د تایید شوي سازمان غړی')
                   : tr('د سازمان غړی: ') + organizationName,
-              child: Container(
-                width: 16,
-                height: 16,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFD4AF37).withOpacity(.14),
-                  border: Border.all(color: const Color(0xFFD4AF37), width: 1),
-                  borderRadius: BorderRadius.circular(4),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: miniBadgeLogo.isEmpty
+                      ? Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD4AF37).withOpacity(.14),
+                            border: Border.all(color: const Color(0xFFD4AF37), width: 1),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(Icons.apartment_rounded, size: 11, color: Color(0xFFD4AF37)),
+                        )
+                      : Image.network(
+                          miniBadgeLogo,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            color: const Color(0xFFD4AF37).withOpacity(.14),
+                            alignment: Alignment.center,
+                            child: const Icon(Icons.apartment_rounded, size: 11, color: Color(0xFFD4AF37)),
+                          ),
+                        ),
                 ),
-                alignment: Alignment.center,
-                child: const Icon(Icons.apartment_rounded,
-                    size: 11, color: Color(0xFFD4AF37)),
               ),
             ),
           if (isSpokesperson)

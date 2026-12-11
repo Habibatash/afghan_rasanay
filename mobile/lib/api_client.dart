@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -11,6 +12,38 @@ const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'https://afghanrasanay.kesug.com/api.php',
 );
+
+class SecureCookieStorage extends Storage {
+  SecureCookieStorage(this._prefix);
+
+  final String _prefix;
+  static const FlutterSecureStorage _secure = FlutterSecureStorage();
+
+  String _key(String key) {
+    final encoded = base64Url.encode(utf8.encode(key)).replaceAll('=', '');
+    return '$_prefix$encoded';
+  }
+
+  @override
+  Future<void> init(bool persistSession, bool ignoreExpires) async {}
+
+  @override
+  Future<String?> read(String key) => _secure.read(key: _key(key));
+
+  @override
+  Future<void> write(String key, String value) =>
+      _secure.write(key: _key(key), value: value);
+
+  @override
+  Future<void> delete(String key) => _secure.delete(key: _key(key));
+
+  @override
+  Future<void> deleteAll(List<String> keys) async {
+    for (final key in keys) {
+      await delete(key);
+    }
+  }
+}
 
 class RasanayApi {
   RasanayApi._(this._dio, this._cookies);
@@ -25,11 +58,34 @@ class RasanayApi {
     final cookiePath = safeKey == 'default'
         ? '${dir.path}/rasanay-session-cookies'
         : '${dir.path}/rasanay-session-cookies-$safeKey';
-    await Directory(cookiePath).create(recursive: true);
-    final jar = PersistCookieJar(
-      storage: FileStorage(cookiePath),
+    final legacyDirectory = Directory(cookiePath);
+    final secureJar = PersistCookieJar(
+      storage: SecureCookieStorage('rasanay_cookie_${safeKey}_'),
       ignoreExpires: false,
     );
+    // Migrate cookies from the previous plaintext FileStorage only after
+    // they have been copied into Android Keystore / iOS Keychain storage.
+    try {
+      final baseUri = Uri.parse(apiBaseUrl);
+      final currentCookies = await secureJar.loadForRequest(baseUri);
+      if (currentCookies.isEmpty && await legacyDirectory.exists()) {
+        final legacyJar = PersistCookieJar(
+          storage: FileStorage(cookiePath),
+          ignoreExpires: false,
+        );
+        final legacyCookies = await legacyJar.loadForRequest(baseUri);
+        if (legacyCookies.isNotEmpty) {
+          await secureJar.saveFromResponse(baseUri, legacyCookies);
+          await legacyDirectory.delete(recursive: true);
+        }
+      } else if (currentCookies.isNotEmpty && await legacyDirectory.exists()) {
+        await legacyDirectory.delete(recursive: true);
+      }
+    } catch (_) {
+      // A failed migration must not discard a legacy session. Sign-in can
+      // continue through the old session store on the next app launch.
+    }
+    final jar = secureJar;
     final dio = Dio(BaseOptions(
       baseUrl: apiBaseUrl,
       connectTimeout: const Duration(seconds: 20),
@@ -349,6 +405,25 @@ class RasanayApi {
 
   Future<Map<String, dynamic>> unreadCounts() async =>
       map(await get('unreadCounts'));
+
+  Future<void> registerPushDevice({
+    required String token,
+    required String deviceId,
+    required String platform,
+  }) async {
+    await send('registerPushDevice', {
+      'token': token,
+      'device_id': deviceId,
+      'platform': platform,
+    });
+  }
+
+  Future<void> unregisterPushDevice({
+    required String deviceId,
+  }) async {
+    await send('unregisterPushDevice', {'device_id': deviceId});
+  }
+
 
   Future<void> markMessagesRead() async {
     await send('markMessagesRead');

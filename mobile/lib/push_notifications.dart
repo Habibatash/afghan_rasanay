@@ -76,10 +76,10 @@ class PushNotifications {
       await _localNotifications
           .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>()
-          ?.createNotificationChannel(const AndroidNotificationChannel(
+          ?.createNotificationChannel(AndroidNotificationChannel(
             'afghan_rasanay_updates',
-            'افغان رسنۍ خبرتیاوې',
-            description: 'د تعقیب، پیغام، یادونې او ځواب خبرتیاوې',
+            tr('افغان رسنۍ خبرتیاوې'),
+            description: tr('د تعقیب، پیغام، یادونې او ځواب خبرتیاوې'),
             importance: Importance.high,
           ));
     } catch (_) {}
@@ -111,8 +111,8 @@ class PushNotifications {
           permission.authorizationStatus == AuthorizationStatus.provisional;
 
       _foregroundSubscription ??= FirebaseMessaging.onMessage.listen((message) {
-        final title = message.notification?.title ?? 'افغان رسنۍ';
-        final body = message.notification?.body ?? 'تاسې نوې خبرتیا لرئ.';
+        final title = message.notification?.title ?? tr('افغان رسنۍ');
+        final body = message.notification?.body ?? tr('تاسې نوې خبرتیا لرئ.');
         final messenger = scaffoldMessengerKey.currentState;
         if (messenger != null) {
           messenger
@@ -239,7 +239,7 @@ void notificationBackgroundDispatcher() {
 
       final page = await client.notifications(tab: 'all');
       final items = RasanayApi.list(page['items'] ?? page['notifications']);
-      const storageKey = 'rasanay_background_seen_notification_ids';
+      final storageKey = 'rasanay_background_seen_notification_ids_${activeSession.toLowerCase()}';
       const secure = FlutterSecureStorage();
       final previous = await secure.read(key: storageKey);
       final decoded = previous == null ? <dynamic>[] : _decodeSeenIds(previous);
@@ -251,24 +251,24 @@ void notificationBackgroundDispatcher() {
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         ),
       );
-      const details = NotificationDetails(
+      final details = NotificationDetails(
         android: AndroidNotificationDetails(
           'afghan_rasanay_updates',
-          'افغان رسنۍ خبرتیاوې',
-          channelDescription: 'د تعقیب، پیغام، یادونې او ځواب خبرتیاوې',
+          tr('افغان رسنۍ خبرتیاوې'),
+          channelDescription: tr('د تعقیب، پیغام، یادونې او ځواب خبرتیاوې'),
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.social,
         ),
       );
 
-      const typeText = <String, String>{
-        'follow': 'یو کس مو تعقیب کړ.',
-        'follow_accepted': 'ستاسې د تعقیب غوښتنه ومنل شوه.',
-        'message': 'تاسې ته نوی پیغام راغی.',
-        'mention': 'تاسې په یوه پوسټ کې یاد شوي یاست.',
-        'reply': 'ستاسې پوسټ ته نوی ځواب راغی.',
-        'comment': 'ستاسې پوسټ ته نوې تبصره راغله.',
+      final typeText = <String, String>{
+        'follow': tr('یو کس مو تعقیب کړ.'),
+        'follow_accepted': tr('ستاسې د تعقیب غوښتنه ومنل شوه.'),
+        'message': tr('تاسې ته نوی پیغام راغی.'),
+        'mention': tr('تاسې په یوه پوسټ کې یاد شوي یاست.'),
+        'reply': tr('ستاسې پوسټ ته نوی ځواب راغی.'),
+        'comment': tr('ستاسې پوسټ ته نوې تبصره راغله.'),
       };
 
       for (final value in items) {
@@ -298,14 +298,14 @@ void notificationBackgroundDispatcher() {
                 : item['user'] is Map
                     ? item['user'] as Map
                     : const {};
-        final name = (actor['n'] ?? actor['name'] ?? 'افغان رسنۍ').toString();
+        final name = (actor['n'] ?? actor['name'] ?? tr('افغان رسنۍ')).toString();
         final displayBody = actors.length > 1
-            ? name + ' او نورو: ' + body
+            ? name + ' ' + tr('او نورو: ') + body
             : body;
         final notificationId = _stableNotificationId(freshIds.first);
         await notifications.show(
           id: notificationId,
-          title: name.isEmpty ? 'افغان رسنۍ' : name,
+          title: name.isEmpty ? tr('افغان رسنۍ') : name,
           body: displayBody,
           notificationDetails: details,
           payload: type + ':' + freshIds.first,

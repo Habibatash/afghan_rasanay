@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart' hide Text;
@@ -964,6 +965,17 @@ class _AppShellState extends State<AppShell> {
                         onTap: () { Navigator.pop(context); _openBookmarks(user); },
                       ),
                       ListTile(
+                        leading: const Icon(Icons.campaign_outlined),
+                        title: const Text('سپانسر شوی اعلان'),
+                        subtitle: const Text('۵۰۰ افغانۍ / میاشت'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => SponsoredAdsPage(api: widget.api),
+                          ));
+                        },
+                      ),
+                      ListTile(
                         leading: const Icon(Icons.settings_outlined),
                         title: const Text('امستنې'),
                         onTap: () { Navigator.pop(context); _openSettings(user); },
@@ -1790,6 +1802,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                       child: ListView.builder(
                         controller: scroll,
                         physics: const AlwaysScrollableScrollPhysics(),
+                        cacheExtent: 900,
                         itemCount: items.length + (more ? 1 : 0),
                         itemBuilder: (context, i) {
                           if (i >= items.length) {
@@ -1799,7 +1812,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                             );
                           }
                           final post = items[i];
-                          return PostCard(
+                          return RepaintBoundary(
+                            child: PostCard(
+                            key: ValueKey(txt(post['id'])),
                             api: widget.api,
                             post: post,
                             me: widget.me,
@@ -1813,6 +1828,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                                 items[i] = value;
                               }
                             }),
+                          ),
                           );
                         },
                       ),
@@ -2103,6 +2119,63 @@ class _PostCardState extends State<PostCard> {
   @override
   Widget build(BuildContext context) {
     final user = obj(post['user']);
+    if (yes(post['sponsored'])) {
+      final imagePath = txt(post['img']);
+      final link = txt(post['link_url']);
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              _Avatar(api: widget.api, user: user, size: 40),
+              const SizedBox(width: 9),
+              Expanded(child: GestureDetector(
+                onTap: () => widget.onProfile(txt(user['h'])),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  VerifiedName(name: txt(user['n'], 'اعلان ورکوونکی'),
+                    verified: yes(user['v']),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('@' + txt(user['h']), textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.bodySmall),
+                ]),
+              )),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(color: brand.withOpacity(.12),
+                  borderRadius: BorderRadius.circular(20)),
+                child: Text(tr('سپانسر شوی'),
+                  style: const TextStyle(color: brand, fontWeight: FontWeight.bold, fontSize: 12)),
+              ),
+            ]),
+            const SizedBox(height: 9),
+            if (txt(post['text']).isNotEmpty)
+              Align(alignment: AlignmentDirectional.centerStart,
+                child: SelectableText(txt(post['text']), style: const TextStyle(fontSize: 15, height: 1.8))),
+            if (imagePath.isNotEmpty) ...[
+              const SizedBox(height: 9),
+              ClipRRect(borderRadius: BorderRadius.circular(13),
+                child: Image.network(widget.api.imageUrl(imagePath),
+                  width: double.infinity, fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+            ],
+            if (link.isNotEmpty) ...[
+              const SizedBox(height: 9),
+              Align(alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.tonalIcon(
+                  onPressed: () async {
+                    final uri = Uri.tryParse(link);
+                    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
+                  },
+                  icon: const Icon(Icons.open_in_new, size: 17),
+                  label: Text(tr('اعلان پرانیستل')),
+                )),
+            ],
+          ]),
+        ),
+      );
+    }
     final pics = RasanayApi.list(post['images']).map((e) => txt(e)).where((e) => e.isNotEmpty).toList();
     if (pics.isEmpty && txt(post['img']).isNotEmpty) pics.add(txt(post['img']));
     final mine = yes(post['mine']);

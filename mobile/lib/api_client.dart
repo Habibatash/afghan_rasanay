@@ -206,12 +206,14 @@ class RasanayApi {
     required String email,
     required String password,
     required bool termsAccepted,
+    required String dob,
   }) =>
       send('sendSignupCode', {
         'n': name,
         'h': handle,
         'email': email,
         'pw': password,
+        'dob': dob,
         'terms_accepted': termsAccepted,
       });
 

@@ -198,7 +198,7 @@ Future<void> afghanRasanayFirebaseBackgroundHandler(
   DartPluginRegistrant.ensureInitialized();
   try {
     if (Firebase.apps.isEmpty) await Firebase.initializeApp();
-    await RasanayNotifications.initialize();
+    await RasanayNotifications.initialize(checkLaunchDetails: false);
     final data = <String, dynamic>{};
     message.data.forEach((key, value) => data[key] = value);
     await FirebasePushService.advanceFallbackCursor(data);

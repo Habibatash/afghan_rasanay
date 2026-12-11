@@ -123,7 +123,7 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
                                     try {
                                       await widget.onSwitch(handle);
                                       if (context.mounted) {
-                                        Navigator.pop(sheetContext);
+                                        Navigator.pop(context);
                                       }
                                     } catch (error) {
                                       if (context.mounted) {
@@ -143,7 +143,7 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
                   leading: const Icon(Icons.person_add_alt_1),
                   title: const app.Text('بل حساب ورزیات کړئ'),
                   onTap: () async {
-                    Navigator.pop(sheetContext);
+                    Navigator.pop(context);
                     await widget.onAddAccount(signup: false);
                     await _load();
                   },

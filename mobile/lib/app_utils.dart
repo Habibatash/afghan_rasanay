@@ -673,6 +673,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'په پیغام کې لېږل': {'fa': 'ارسال در پیام', 'en': 'Send in message'},
   'خوندي کول / لرې کول': {'fa': 'ذخیره / برداشتن', 'en': 'Bookmark / remove'},
   'حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.': {'fa': 'حساب و اطلاعات مربوط به آن حذف شود؟ این کار برگشت‌ناپذیر است.', 'en': 'and its related data? This cannot be undone.'},
+  'او': {'fa': 'و', 'en': 'and'},
 };
 
 String tr(String source, [String? language]) {

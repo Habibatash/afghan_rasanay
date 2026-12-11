@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
@@ -15,6 +16,48 @@ class RasanayNotifications {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
+  static void Function(Map<String, String> data)? _notificationOpenHandler;
+  static Map<String, String>? _pendingOpen;
+
+  static void setNotificationOpenHandler(
+    void Function(Map<String, String> data)? handler,
+  ) {
+    _notificationOpenHandler = handler;
+    final pending = _pendingOpen;
+    if (handler != null && pending != null) {
+      _pendingOpen = null;
+      handler(pending);
+    }
+  }
+
+  static void dispatchRemoteOpen(Map<String, dynamic> data) {
+    final normalized = <String, String>{};
+    data.forEach((key, value) {
+      if (value != null) normalized[key] = value.toString();
+    });
+    if (normalized.isEmpty) return;
+    final handler = _notificationOpenHandler;
+    if (handler == null) {
+      _pendingOpen = normalized;
+    } else {
+      handler(normalized);
+    }
+  }
+
+  static void _dispatchPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map) {
+        dispatchRemoteOpen(Map<String, dynamic>.from(decoded));
+        return;
+      }
+    } catch (_) {}
+    final split = payload.split(':');
+    if (split.length >= 2) {
+      dispatchRemoteOpen({'type': split.first, 'id': split.sublist(1).join(':')});
+    }
+  }
 
   static Future<void> initialize() async {
     if (_initialized) return;
@@ -22,7 +65,12 @@ class RasanayNotifications {
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       iOS: DarwinInitializationSettings(),
     );
-    await _plugin.initialize(settings: settings);
+    await _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: (response) {
+        _dispatchPayload(response.payload);
+      },
+    );
     _initialized = true;
   }
 
@@ -88,6 +136,7 @@ class RasanayNotifications {
     required String sender,
     required String body,
     required String avatarUrl,
+    Map<String, String>? payloadData,
   }) async {
     await initialize();
     final bytes = await _avatarBytes(avatarUrl);
@@ -110,7 +159,10 @@ class RasanayNotifications {
       title: sender.isEmpty ? 'افغان رسنۍ' : sender,
       body: body,
       notificationDetails: NotificationDetails(android: android),
-      payload: type + ':' + id,
+      payload: jsonEncode(payloadData ?? <String, String>{
+        'type': type,
+        'id': id,
+      }),
     );
   }
 }

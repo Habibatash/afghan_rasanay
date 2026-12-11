@@ -5686,6 +5686,129 @@ class _VerificationPageState extends State<VerificationPage> {
   }
 }
 
+class SponsoredAdsPage extends StatefulWidget {
+  const SponsoredAdsPage({super.key, required this.api});
+  final RasanayApi api;
+  @override
+  State<SponsoredAdsPage> createState() => _SponsoredAdsPageState();
+}
+
+class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
+  final text = TextEditingController();
+  final link = TextEditingController();
+  String image = '';
+  List<dynamic> items = [];
+  bool loading = true, submitting = false;
+  String? error;
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    try {
+      final values = await widget.api.sponsoredAds();
+      if (mounted) setState(() { items = values; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = '$e'; });
+    }
+  }
+
+  Future<void> pickAdImage() async {
+    try {
+      final source = await chooseImageSource(context, title: 'د اعلان انځور');
+      if (source == null) return;
+      final file = await ImagePicker().pickImage(source: source, imageQuality: 85,
+        maxWidth: 1400, maxHeight: 1400);
+      if (file == null) return;
+      final encoded = await compressImage(file);
+      if (mounted) setState(() => image = encoded);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> submit() async {
+    if (text.text.trim().length < 10) {
+      showAppSnackBar(context, tr('د اعلان متن لږ تر لږه ۱۰ توري ولیکئ.'));
+      return;
+    }
+    setState(() { submitting = true; error = null; });
+    try {
+      await widget.api.submitSponsoredAd(text: text.text.trim(),
+        image: image, linkUrl: link.text.trim());
+      text.clear();
+      link.clear();
+      if (mounted) setState(() => image = '');
+      await load();
+      if (mounted) showAppSnackBar(context, tr('اعلان د ارزونې لپاره ولېږل شو.'));
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
+  }
+
+  String statusLabel(String value) {
+    const labels = {
+      'pending':'تر ارزونې لاندې','active':'فعال','paused':'درول شوی',
+      'rejected':'رد شوی','expired':'مهلت پای ته رسېدلی'
+    };
+    return tr(labels[value] ?? value);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('سپانسر شوی اعلان')),
+    body: ListView(padding: const EdgeInsets.all(14), children: [
+      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('۵۰۰ افغانۍ / میاشت (۳۰ ورځې)',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          const Text('اعلان د مدیر تر تایید او د فیس تر بهرني تایید وروسته فعالېږي. په اپ کې آنلاین تادیه نشته.'),
+          const SizedBox(height: 12),
+          TextField(controller: text, minLines: 3, maxLines: 6, maxLength: 1000,
+            decoration: const InputDecoration(labelText: 'د اعلان متن', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          TextField(controller: link, keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(labelText: 'د اعلان لینک (اختیاري)', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(onPressed: submitting ? null : pickAdImage,
+            icon: const Icon(Icons.image_outlined),
+            label: Text(image.isEmpty ? 'انځور زیاتول (اختیاري)' : 'انځور ټاکل شوی؛ بیا بدلول')),
+          if (image.isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.memory(base64Decode(image.split(',').last), height: 140, fit: BoxFit.cover))),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: submitting ? null : submit,
+            child: submitting ? const CircularProgressIndicator() : const Text('اعلان د تایید لپاره لېږل')),
+          if (error != null) Padding(padding: const EdgeInsets.only(top: 8),
+            child: Text(error!, style: const TextStyle(color: Colors.red))),
+        ],
+      ))),
+      const SizedBox(height: 8),
+      Text('زما اعلانونه', style: Theme.of(context).textTheme.titleMedium),
+      if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+      else if (items.isEmpty) const _EmptyPanel('تر اوسه مو اعلان نه دی لېږلی.')
+      else ...items.map((value) {
+        final item = obj(value);
+        final note = txt(item['staff_note']);
+        return Card(child: ListTile(
+          title: Text(txt(item['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text(statusLabel(txt(item['status'])) + ' • ۵۰۰ افغانۍ / میاشت' +
+            (note.isNotEmpty ? '\n' + note : '')),
+          isThreeLine: note.isNotEmpty,
+        ));
+      }),
+    ]),
+  );
+
+  @override
+  void dispose() { text.dispose(); link.dispose(); super.dispose(); }
+}
+
 class AdminPage extends StatefulWidget {
   const AdminPage({super.key, required this.api, required this.role});
   final RasanayApi api;

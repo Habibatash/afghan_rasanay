@@ -4522,107 +4522,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: 16),
-          if (visible('ژبه بڼه ظاهري رڼا تیاره پښتو دري English')) ...[
-            const _SettingsHeading('لاسرسی، ښودنه او ژبې'),
-            DropdownButtonFormField<String>(
-              value: txt(settings['language'], 'ps'),
-              items: const [
-                DropdownMenuItem(value: 'ps', child: Text('پښتو')),
-                DropdownMenuItem(value: 'fa', child: Text('دري')),
-                DropdownMenuItem(value: 'en', child: Text('English')),
-              ],
-              onChanged: (v) => setValue('language', v ?? 'ps'),
-              decoration: const InputDecoration(labelText: 'ژبه'),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              value: txt(settings['theme'], 'auto'),
-              items: const [
-                DropdownMenuItem(value: 'auto', child: Text('د موبایل له مخې')),
-                DropdownMenuItem(value: 'light', child: Text('روښانه')),
-                DropdownMenuItem(value: 'dark', child: Text('تیاره')),
-              ],
-              onChanged: (v) => setValue('theme', v ?? 'auto'),
-              decoration: const InputDecoration(labelText: 'د اپ بڼه'),
-            ),
-            const Divider(height: 30),
-          ],
-          if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب')) ...[
-            const _SettingsHeading('محرمیت او خوندیتوب'),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('شخصي حساب'),
-              subtitle: const Text('یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.'),
-              value: yes(settings['private_account']),
-              onChanged: (v) => setValue('private_account', v),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('په لټون کې مې مه ښکاره کوه'),
-              value: yes(settings['hide_search']),
-              onChanged: (v) => setValue('hide_search', v),
-            ),
-            DropdownButtonFormField<String>(
-              value: txt(settings['message_privacy'], 'everyone'),
-              items: const [
-                DropdownMenuItem(value: 'everyone', child: Text('هر څوک')),
-                DropdownMenuItem(value: 'followers', child: Text('یوازې تعقیبوونکي')),
-                DropdownMenuItem(value: 'nobody', child: Text('هیڅوک')),
-              ],
-              onChanged: (v) => setValue('message_privacy', v ?? 'everyone'),
-              decoration: const InputDecoration(labelText: 'څوک پیغام رالېږلی شي؟'),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.person_add_alt_1_outlined),
-              title: const Text('د تعقیب غوښتنې'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => open(FollowRequestsPage(api: widget.api)),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.block_outlined),
-              title: const Text('بلاک شوي او خاموش شوي'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => open(BlockListsPage(api: widget.api)),
-            ),
-            const Divider(height: 30),
-          ],
-          if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ د موبایل خبرتیا اجازه')) ...[
-            const _SettingsHeading('خبرتیاوې'),
-            ...[
-              ['likes', 'خوښونې'],
-              ['reposts', 'بیاپوسټونه'],
-              ['replies', 'تبصرې او ځوابونه'],
-              ['follows', 'تعقیبول'],
-              ['mentions', 'یادونې'],
-              ['messages', 'پیغامونه'],
-            ].map((entry) => SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(entry[1]),
-              value: yes(notifications[entry[0]] ?? true),
-              onChanged: (v) => setState(() {
-                notifications[entry[0]] = v;
-                settings['notifications'] = notifications;
-              }),
-            )),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.notifications_active_outlined),
-              title: const Text('د Android خبرتیا اجازه فعاله کړئ'),
-              subtitle: const Text('د پیغامونو، خوښونو، تبصرو او تعقیب لپاره.'),
-              onTap: () async {
-                final granted = await RasanayNotifications.requestPermission();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(granted == true
-                    ? 'د خبرتیا اجازه فعاله شوه.'
-                    : 'د خبرتیا اجازه لا فعاله نه ده.')),
-                );
-              },
-            ),
-            const Divider(height: 30),
-          ],
           if (visible('حساب معلومات نوم کارن نوم برېښنالیک پټنوم حذف')) ...[
             const _SettingsHeading('ستاسې حساب'),
             ListTile(
@@ -4674,6 +4573,17 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const Divider(height: 30),
           ],
+          if (visible('تایید نښه خبریال سازمان عامه څېره')) ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
+              title: const Text('د تایید نښې غوښتنه'),
+              subtitle: const Text('د خبریال، سازمان یا عامه څېرې لپاره'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(VerificationPage(api: widget.api)),
+            ),
+            const Divider(height: 30),
+          ],
           if (visible('امنیت وسیله ناستې logout پټنوم بدلول پاسورډ')) ...[
             const _SettingsHeading('امنیت او د حساب لاسرسی'),
             ListTile(
@@ -4695,14 +4605,44 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const Divider(height: 30),
           ],
-          if (visible('تایید نښه خبریال سازمان عامه څېره')) ...[
+          if (visible('محرمیت شخصي حساب لټون پیغامونه تعقیب')) ...[
+            const _SettingsHeading('محرمیت او خوندیتوب'),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('شخصي حساب'),
+              subtitle: const Text('یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.'),
+              value: yes(settings['private_account']),
+              onChanged: (v) => setValue('private_account', v),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('په لټون کې مې مه ښکاره کوه'),
+              value: yes(settings['hide_search']),
+              onChanged: (v) => setValue('hide_search', v),
+            ),
+            DropdownButtonFormField<String>(
+              value: txt(settings['message_privacy'], 'everyone'),
+              items: const [
+                DropdownMenuItem(value: 'everyone', child: Text('هر څوک')),
+                DropdownMenuItem(value: 'followers', child: Text('یوازې تعقیبوونکي')),
+                DropdownMenuItem(value: 'nobody', child: Text('هیڅوک')),
+              ],
+              onChanged: (v) => setValue('message_privacy', v ?? 'everyone'),
+              decoration: const InputDecoration(labelText: 'څوک پیغام رالېږلی شي؟'),
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
-              title: const Text('د تایید نښې غوښتنه'),
-              subtitle: const Text('د خبریال، سازمان یا عامه څېرې لپاره'),
+              leading: const Icon(Icons.person_add_alt_1_outlined),
+              title: const Text('د تعقیب غوښتنې'),
               trailing: const Icon(Icons.chevron_left),
-              onTap: () => open(VerificationPage(api: widget.api)),
+              onTap: () => open(FollowRequestsPage(api: widget.api)),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.block_outlined),
+              title: const Text('بلاک شوي او خاموش شوي'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(BlockListsPage(api: widget.api)),
             ),
             const Divider(height: 30),
           ],
@@ -4711,6 +4651,66 @@ class _SettingsPageState extends State<SettingsPage> {
             _legalTile('د کارولو شرایط', 'terms.html'),
             _legalTile('د ټولنې اصول', 'community-rules.html'),
             _legalTile('د حساب حذفولو معلومات', 'account-deletion.html'),
+          ],
+          if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ د موبایل خبرتیا اجازه')) ...[
+            const _SettingsHeading('خبرتیاوې'),
+            ...[
+              ['likes', 'خوښونې'],
+              ['reposts', 'بیاپوسټونه'],
+              ['replies', 'تبصرې او ځوابونه'],
+              ['follows', 'تعقیبول'],
+              ['mentions', 'یادونې'],
+              ['messages', 'پیغامونه'],
+            ].map((entry) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(entry[1]),
+              value: yes(notifications[entry[0]] ?? true),
+              onChanged: (v) => setState(() {
+                notifications[entry[0]] = v;
+                settings['notifications'] = notifications;
+              }),
+            )),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: const Text('د Android خبرتیا اجازه فعاله کړئ'),
+              subtitle: const Text('د پیغامونو، خوښونو، تبصرو او تعقیب لپاره.'),
+              onTap: () async {
+                final granted = await RasanayNotifications.requestPermission();
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(granted == true
+                    ? 'د خبرتیا اجازه فعاله شوه.'
+                    : 'د خبرتیا اجازه لا فعاله نه ده.')),
+                );
+              },
+            ),
+            const Divider(height: 30),
+          ],
+          if (visible('ژبه بڼه ظاهري رڼا تیاره پښتو دري English')) ...[
+            const _SettingsHeading('لاسرسی، ښودنه او ژبې'),
+            DropdownButtonFormField<String>(
+              value: txt(settings['language'], 'ps'),
+              items: const [
+                DropdownMenuItem(value: 'ps', child: Text('پښتو')),
+                DropdownMenuItem(value: 'fa', child: Text('دري')),
+                DropdownMenuItem(value: 'en', child: Text('English')),
+              ],
+              onChanged: (v) => setValue('language', v ?? 'ps'),
+              decoration: const InputDecoration(labelText: 'ژبه'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: txt(settings['theme'], 'auto'),
+              items: const [
+                DropdownMenuItem(value: 'auto', child: Text('د موبایل له مخې')),
+                DropdownMenuItem(value: 'light', child: Text('روښانه')),
+                DropdownMenuItem(value: 'dark', child: Text('تیاره')),
+              ],
+              onChanged: (v) => setValue('theme', v ?? 'auto'),
+              decoration: const InputDecoration(labelText: 'د اپ بڼه'),
+            ),
+            const Divider(height: 30),
           ],
           const SizedBox(height: 14),
           OutlinedButton.icon(

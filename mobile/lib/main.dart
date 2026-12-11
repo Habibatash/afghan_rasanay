@@ -1401,7 +1401,7 @@ class _AuthPageState extends State<AuthPage> {
                       labelText: tr('ژبه'),
                       border: const OutlineInputBorder(),
                     ),
-                    items: const [
+                    items: [
                       DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
                       DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
                       DropdownMenuItem(value: 'en', child: Text('English')),
@@ -4684,7 +4684,7 @@ class _SettingsPageState extends State<SettingsPage> {
             DropdownButtonFormField<String>(
               value: txt(settings['language'], 'ps'),
               decoration: InputDecoration(labelText: tr('د اپ ژبه')),
-              items: const [
+              items: [
                 DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
                 DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
                 DropdownMenuItem(value: 'en', child: Text('English')),

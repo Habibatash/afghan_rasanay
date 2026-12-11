@@ -1685,6 +1685,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   List<Map<String, dynamic>> items = [];
   String? cursor;
   bool more = false, loading = true, loadingMore = false, followingTab = false;
+  bool refreshing = false;
   int since = 0, newCount = 0;
   Timer? poll;
   String? error;
@@ -1705,16 +1706,20 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   Future<void> reload() => load(refresh: true);
 
   Future<void> load({bool refresh = false}) async {
+    if (loadingMore) return;
+    if (!mounted) return;
     if (refresh) {
       cursor = null;
-      items.clear();
       since = 0;
       newCount = 0;
     }
-    if (loadingMore) return;
-    setState(() { loading = items.isEmpty; error = null; });
+    setState(() {
+      loading = items.isEmpty;
+      refreshing = refresh && items.isNotEmpty;
+      error = null;
+    });
     try {
-      final data = await widget.api.feed(tab: tab, cursor: cursor);
+      final data = await widget.api.feed(tab: tab, cursor: refresh ? null : cursor);
       final values = RasanayApi.list(data['items']).map(obj).toList();
       if (!mounted) return;
       setState(() {
@@ -1723,18 +1728,20 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);
         loading = false;
-        since = values.fold<int>(
-          since,
-          (m, p) {
-            final stamp = numOf(p['activity_at'] ?? p['t']);
-            return m > stamp ? m : stamp;
-          },
-        );
+        refreshing = false;
+        since = values.fold<int>(refresh ? 0 : since, (m, p) {
+          final stamp = numOf(p['activity_at'] ?? p['t']);
+          return m > stamp ? m : stamp;
+        });
         if (since == 0) since = DateTime.now().millisecondsSinceEpoch;
       });
       startPolling();
     } catch (e) {
-      if (mounted) setState(() { loading = false; error = '$e'; });
+      if (mounted) setState(() {
+        loading = false;
+        refreshing = false;
+        error = '$e';
+      });
     }
   }
 
@@ -1830,29 +1837,42 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         ),
       ),
     Expanded(
-      child: loading
-          ? const Center(child: CircularProgressIndicator())
-          : error != null
-              ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
-              : items.isEmpty
-                  ? const _EmptyPanel('لا تر اوسه پوسټ نشته.')
-                  : RefreshIndicator(
-                      onRefresh: () => load(refresh: true),
-                      child: ListView.builder(
-                        controller: scroll,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        cacheExtent: 900,
-                        itemCount: items.length + (more ? 1 : 0),
-                        itemBuilder: (context, i) {
-                          if (i >= items.length) {
-                            return const Padding(
-                              padding: EdgeInsets.all(22),
-                              child: Center(child: CircularProgressIndicator()),
-                            );
-                          }
-                          final post = items[i];
-                          return RepaintBoundary(
-                            child: PostCard(
+      child: items.isEmpty
+          ? loading
+              ? const Center(child: CircularProgressIndicator())
+              : error != null
+                  ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
+                  : const _EmptyPanel('لا تر اوسه پوسټ نشته.')
+          : Column(
+              children: [
+                if (refreshing) const LinearProgressIndicator(minHeight: 2),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
+                    child: Row(children: [
+                      Expanded(child: Text(tr('پوسټونه تازه نه شول: ') + error!,
+                        style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                      TextButton(onPressed: () => load(refresh: true), child: Text(tr('بیا هڅه'))),
+                    ]),
+                  ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () => load(refresh: true),
+                    child: ListView.builder(
+                      controller: scroll,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      cacheExtent: 900,
+                      itemCount: items.length + (more ? 1 : 0),
+                      itemBuilder: (context, i) {
+                        if (i >= items.length) {
+                          return const Padding(
+                            padding: EdgeInsets.all(22),
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+                        final post = items[i];
+                        return RepaintBoundary(
+                          child: PostCard(
                             key: ValueKey(txt(post['id'])),
                             api: widget.api,
                             post: post,
@@ -1868,10 +1888,13 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                               }
                             }),
                           ),
-                          );
-                        },
-                      ),
+                        );
+                      },
                     ),
+                  ),
+                ),
+              ],
+            ),
     ),
   ]);
 
@@ -3255,6 +3278,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Timer? debounce;
   String type = 'posts';
   bool loading = false;
+  bool refreshing = false;
   List<dynamic> results = [];
   List<dynamic> trends = [];
   List<dynamic> suggestions = [];
@@ -3300,16 +3324,33 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Future<void> runSearch() async {
     final value = search.text.trim();
-    if (value.isEmpty) { setState(() => results = []); return; }
-    setState(() { loading = true; error = null; });
+    if (value.isEmpty) {
+      setState(() {
+        results = [];
+        loading = false;
+        refreshing = false;
+        error = null;
+      });
+      return;
+    }
+    setState(() {
+      loading = results.isEmpty;
+      refreshing = results.isNotEmpty;
+      error = null;
+    });
     try {
       final data = await widget.api.search(value, type);
       if (mounted) setState(() {
         results = RasanayApi.list(data['items']);
         loading = false;
+        refreshing = false;
       });
     } catch (e) {
-      if (mounted) setState(() { loading = false; error = '$e'; });
+      if (mounted) setState(() {
+        loading = false;
+        refreshing = false;
+        error = '$e';
+      });
     }
   }
 
@@ -3380,14 +3421,16 @@ class _ExplorePageState extends State<ExplorePage> {
             );
           }),
         ],
-      ] else if (loading)
-        const Padding(padding: EdgeInsets.all(25), child: Center(child: CircularProgressIndicator()))
-      else if (error != null)
-        Text(error!, style: const TextStyle(color: Colors.red))
-      else if (results.isEmpty)
-        const _EmptyPanel('پایله ونه موندل شوه.')
-      else
-        ...results.map((v) {
+      ] else ...[
+        if (refreshing) const LinearProgressIndicator(minHeight: 2),
+        if (error != null)
+          Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        if (results.isEmpty && loading)
+          const Padding(padding: EdgeInsets.all(25), child: Center(child: CircularProgressIndicator()))
+        else if (results.isEmpty && error == null)
+          const _EmptyPanel('پایله ونه موندل شوه.')
+        else
+          ...results.map((v) {
           final item = obj(v);
           if (type == 'people') {
             return ListTile(
@@ -4042,6 +4085,7 @@ class NotificationsPage extends StatefulWidget {
 class _NotificationsPageState extends State<NotificationsPage> {
   List<dynamic> items = [];
   bool loading = true;
+  bool refreshing = false;
   bool more = false;
   String? cursor;
   String? error;
@@ -4060,14 +4104,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<void> load({bool refresh = false}) async {
-    if (refresh) {
-      cursor = null;
-      items = [];
-      loading = true;
-    }
+    if (refresh) cursor = null;
+    if (mounted) setState(() {
+      loading = items.isEmpty;
+      refreshing = refresh && items.isNotEmpty;
+      error = null;
+    });
     try {
       final data = await widget.api.notifications(
-        cursor: cursor,
+        cursor: refresh ? null : cursor,
         tab: tab,
       );
       final values = RasanayApi.list(data['items']);
@@ -4075,9 +4120,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       for (final value in values) {
         ids.addAll(RasanayApi.list(obj(value)['ids']).map((e) => '$e'));
       }
-      if (widget.isActive && ids.isNotEmpty) {
-        await widget.api.markNotificationsRead(ids);
-      }
+      if (widget.isActive && ids.isNotEmpty) await widget.api.markNotificationsRead(ids);
       final readValues = values.map((value) {
         final item = Map<String, dynamic>.from(obj(value));
         item['read'] = widget.isActive || yes(item['read']);
@@ -4090,11 +4133,16 @@ class _NotificationsPageState extends State<NotificationsPage> {
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);
         loading = false;
+        refreshing = false;
         error = null;
       });
       if (widget.isActive) await widget.onRead();
     } catch (e) {
-      if (mounted) setState(() { loading = false; error = e.toString(); });
+      if (mounted) setState(() {
+        loading = false;
+        refreshing = false;
+        error = e.toString();
+      });
     }
   }
 
@@ -4173,14 +4221,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ],
           ),
         ),
+        if (refreshing) const LinearProgressIndicator(minHeight: 2),
+        if (error != null && items.isNotEmpty)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
+            child: Row(children: [
+              Expanded(child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+              TextButton(onPressed: () => load(refresh: true), child: Text(tr('بیا هڅه'))),
+            ]),
+          ),
         Expanded(
-          child: loading
-              ? const Center(child: CircularProgressIndicator())
-              : error != null
-                  ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
-                  : items.isEmpty
-                      ? const _EmptyPanel('اوس خبرتیا نشته.')
-                      : RefreshIndicator(
+          child: items.isEmpty
+              ? loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : error != null
+                      ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
+                      : const _EmptyPanel('اوس خبرتیا نشته.')
+              : RefreshIndicator(
                           onRefresh: () => load(refresh: true),
                           child: ListView.separated(
                             itemCount: items.length + (more ? 1 : 0),
@@ -6218,6 +6275,7 @@ class AdminPage extends StatefulWidget {
 class _AdminPageState extends State<AdminPage> {
   String tab = 'reports';
   bool loading = true;
+  bool refreshing = false;
   String? error;
   final search = TextEditingController();
   List<dynamic> reports = [];
@@ -6236,9 +6294,27 @@ class _AdminPageState extends State<AdminPage> {
     load();
   }
 
+  bool _hasCurrentTabData() {
+    switch (tab) {
+      case 'reports': return reports.isNotEmpty;
+      case 'appeals': return appeals.isNotEmpty;
+      case 'users': return users.isNotEmpty;
+      case 'verification': return verifications.isNotEmpty;
+      case 'deletions': return deletions.isNotEmpty;
+      case 'sponsored': return sponsoredAds.isNotEmpty;
+      case 'audit': return audit.isNotEmpty;
+      default: return false;
+    }
+  }
+
   Future<void> load() async {
     if (!mounted) return;
-    setState(() { loading = true; error = null; });
+    final hasData = _hasCurrentTabData();
+    setState(() {
+      loading = !hasData;
+      refreshing = hasData;
+      error = null;
+    });
     try {
       if (tab == 'reports') {
         reports = await widget.api.adminReports();
@@ -6255,9 +6331,13 @@ class _AdminPageState extends State<AdminPage> {
       } else if (tab == 'audit' && isAdmin) {
         audit = await widget.api.adminAudit();
       }
-      if (mounted) setState(() => loading = false);
+      if (mounted) setState(() { loading = false; refreshing = false; });
     } catch (e) {
-      if (mounted) setState(() { loading = false; error = e.toString(); });
+      if (mounted) setState(() {
+        loading = false;
+        refreshing = false;
+        error = e.toString();
+      });
     }
   }
 
@@ -6583,10 +6663,25 @@ class _AdminPageState extends State<AdminPage> {
             ),
           if (loading)
             const Expanded(child: Center(child: CircularProgressIndicator()))
-          else if (error != null)
+          else if (error != null && !_hasCurrentTabData())
             Expanded(child: _ErrorPanel(message: error!, retry: load))
           else
-            Expanded(child: _body()),
+            Expanded(
+              child: Column(
+                children: [
+                  if (refreshing) const LinearProgressIndicator(minHeight: 2),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      child: Row(children: [
+                        Expanded(child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                        TextButton(onPressed: load, child: Text(tr('بیا هڅه'))),
+                      ]),
+                    ),
+                  Expanded(child: _body()),
+                ],
+              ),
+            ),
         ],
       ),
     );

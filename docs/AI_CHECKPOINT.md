@@ -18,8 +18,8 @@
 - تایید شوی: `RasanayApi.create(accountKey: ...)` جلا cookie folder جوړوي؛ SavedAccountStore خوندي لیست ساتي؛ AccountSwitcherSheet د AuthPage callback فعالوي او AppShell یوازې د بریالي authentication وروسته حساب ثبتوي.
 
 ## 11. Smooth Feed & Badges
-- [ ] Feed cacheExtent/RepaintBoundary؛ د refresh پر مهال د موجودو پوسټونو ساتل او top-only indicator؛ د مثبت newCount banner؛ badge پاکول د پرانیستلو پر مهال؛ unread/read بصري توپیر.
-- موجود: cacheExtent او RepaintBoundary شته، newCount مثبت حالت ښيي او د Refresh پر مهال صفر کېږي. اوسنی refresh items پاکوي او full-page spinner ښيي؛ non-destructive top-only refresh باید اصلاح شي.
+- [x] Feed د `cacheExtent`، `RepaintBoundary` او له build بهر decoded image cache کاروي؛ refresh موجود پوسټونه/خبرتیاوې/لټون پایلې نه پاکوي او top-only progress ښيي؛ `newCount` یوازې مثبت وي او د refresh/صفر count پر مهال پاکېږي؛ NavigationBar د خبرتیا/پیغام پرانیستلو سره badge صفر کوي؛ unread خبرتیاوې د X په شان رنګ او نقطه لري.
+- تایید: Feed، Notifications، Explore او Admin refresh غیرتخریبي شول؛ Chats او Bookmarks لا له وړاندې د RefreshIndicator سره خپل محتوا ساتي.
 
 ## 12. X-Style Settings, Account & Profile
 - [ ] پنځه واضح Settings sections، ژبه/Theme/درې تقویمونه او live preview؛ Account info د username/email verification/DOB/country/password/export/delete سره؛ Profile cover/overlap avatar/joined/about او edit overlays/DOB.

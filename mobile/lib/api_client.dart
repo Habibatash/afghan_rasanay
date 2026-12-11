@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
@@ -575,6 +576,18 @@ class RasanayApi {
       'action': action,
       'reason': reason,
     });
+  }
+
+  Future<Uint8List> adminVerificationImage(String requestId) async {
+    try {
+      final response = await _dio.getUri<List<int>>(
+        _url('adminVerificationFile', {'id': requestId}),
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return Uint8List.fromList(response.data ?? const <int>[]);
+    } on DioException catch (error) {
+      throw _error(error);
+    }
   }
 
   String imageUrl(String? path) {

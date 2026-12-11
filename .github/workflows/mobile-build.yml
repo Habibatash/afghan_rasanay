@@ -231,8 +231,9 @@ jobs:
           cp -R vendor/PHPMailer backend-package/vendor/
           find . -type f -name '*.sql' -not -path './.git/*' -not -path './mobile-build/*' -print0 |
             while IFS= read -r -d '' file; do
-              mkdir -p "backend-package/sql/$(dirname "$file")"
-              cp "$file" "backend-package/sql/$file"
+              relative="${file#./}"
+              mkdir -p "backend-package/sql/$(dirname "$relative")"
+              cp "$file" "backend-package/sql/$relative"
             done
           cat > backend-package/README_PASHTU.txt <<'EOF'
           د افغان رسنۍ بیک اېنډ ټولګه

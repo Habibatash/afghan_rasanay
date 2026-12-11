@@ -27,7 +27,7 @@ int numOf(dynamic v) => RasanayApi.integer(v);
 bool yes(dynamic v) => RasanayApi.boolean(v);
 
 final Map<String, Uint8List> _previewImageByteCache = <String, Uint8List>{};
-final Map<String, ImageProvider> _feedImageProviderCache = <String, ImageProvider>{};
+final Map<String, ImageProvider<Object>> _feedImageProviderCache = <String, ImageProvider>{};
 
 Uint8List cachedPreviewBytes(String data) {
   final cached = _previewImageByteCache.remove(data);
@@ -46,7 +46,7 @@ Uint8List cachedPreviewBytes(String data) {
   return bytes;
 }
 
-ImageProvider cachedFeedImageProvider(String url) {
+ImageProvider<Object> cachedFeedImageProvider(String url) {
   final cached = _feedImageProviderCache.remove(url);
   if (cached != null) {
     _feedImageProviderCache[url] = cached;

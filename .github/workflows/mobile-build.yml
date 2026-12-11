@@ -85,7 +85,7 @@ jobs:
                   + "        targetCompatibility = JavaVersion.VERSION_17",
                   1,
               )
-          if "desugar_jdk_libs" not in source:
+          if 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' not in source:
               source = source.rstrip() + newline + newline
               source += 'dependencies {' + newline
               source += '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' + newline

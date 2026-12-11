@@ -807,23 +807,97 @@ class VerifiedName extends StatelessWidget {
     super.key,
     required this.name,
     required this.verified,
+    this.verifiedTier = 'blue',
+    this.miniBadge = '',
+    this.isSpokesperson = false,
+    this.organizationName = '',
     this.style,
     this.overflow,
   });
   final String name;
   final bool verified;
+  final String verifiedTier;
+  final String miniBadge;
+  final bool isSpokesperson;
+  final String organizationName;
   final TextStyle? style;
   final TextOverflow? overflow;
 
+  Color get _tierColor {
+    switch (verifiedTier) {
+      case 'gold':
+        return const Color(0xFFD4AF37);
+      case 'gray':
+        return const Color(0xFF536471);
+      default:
+        return const Color(0xFF1D9BF0);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 3,
+        runSpacing: 2,
         children: [
-          Flexible(child: Text(name, style: style, overflow: overflow)),
+          Text(name, style: style, overflow: overflow),
           if (verified)
-            const Padding(
-              padding: EdgeInsetsDirectional.only(start: 4),
-              child: Icon(Icons.verified, color: Color(0xFF1D9BF0), size: 17),
+            Tooltip(
+              message: tr(
+                verifiedTier == 'gold'
+                    ? 'طلایي تایید'
+                    : verifiedTier == 'gray'
+                        ? 'خړه تایید'
+                        : 'آبي تایید',
+              ),
+              child: Icon(Icons.verified, color: _tierColor, size: 17),
+            ),
+          if (miniBadge == 'staff')
+            Tooltip(
+              message: tr('د افغان رسنۍ کارکوونکی'),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: Image.asset(
+                  'assets/icon.png',
+                  width: 16,
+                  height: 16,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            )
+          else if (miniBadge == 'organization')
+            Tooltip(
+              message: organizationName.isEmpty
+                  ? tr('د تایید شوي سازمان غړی')
+                  : tr('د سازمان غړی: ') + organizationName,
+              child: Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD4AF37).withOpacity(.14),
+                  border: Border.all(color: const Color(0xFFD4AF37), width: 1),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(Icons.apartment_rounded,
+                    size: 11, color: Color(0xFFD4AF37)),
+              ),
+            ),
+          if (isSpokesperson)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: const Color(0xFF536471).withOpacity(.12),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                tr('ویاند'),
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF536471),
+                ),
+              ),
             ),
         ],
       );

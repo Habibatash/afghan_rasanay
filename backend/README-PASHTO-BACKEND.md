@@ -25,6 +25,7 @@ Migration 09 یو ځل اجرا کړئ. که جدول مخکې موجود وي،
 ```php
 define('FCM_PROJECT_ID', 'your-firebase-project-id');
 define('FCM_SERVICE_ACCOUNT_JSON', '...'); // د Service Account بشپړ JSON
+define('PUSH_TOKEN_ENCRYPTION_KEY', '...'); // د openssl rand -hex 32 له لارې جلا secret
 ```
 د Service Account لپاره یوازې د Firebase Cloud Messaging لېږلو اجازه وټاکئ. د private key JSON هېڅکله GitHub، عام فایل، یا Chat ته مه پورته کوئ. PHP باید cURL او OpenSSL ولري؛ د FCM د لېږلو ناکامي د پوسټ/پیغام اصلي API عملیات نه دروي.
 

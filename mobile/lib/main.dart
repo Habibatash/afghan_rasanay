@@ -4516,7 +4516,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 16),
           if (visible('ژبه بڼه ظاهري رڼا تیاره پښتو دري English')) ...[
-            const _SettingsHeading('بڼه او ژبه'),
+            const _SettingsHeading('لاسرسی، ښودنه او ژبې'),
             DropdownButtonFormField<String>(
               value: txt(settings['language'], 'ps'),
               items: const [
@@ -4581,7 +4581,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const Divider(height: 30),
           ],
-          if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ')) ...[
+          if (visible('خبرتیاوې خوښونې تبصرې تعقیبول یادونې پیغامونه بیاپوسټ د موبایل خبرتیا اجازه')) ...[
             const _SettingsHeading('خبرتیاوې'),
             ...[
               ['likes', 'خوښونې'],
@@ -4599,6 +4599,21 @@ class _SettingsPageState extends State<SettingsPage> {
                 settings['notifications'] = notifications;
               }),
             )),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: const Text('د Android خبرتیا اجازه فعاله کړئ'),
+              subtitle: const Text('د پیغامونو، خوښونو، تبصرو او تعقیب لپاره.'),
+              onTap: () async {
+                final granted = await RasanayNotifications.requestPermission();
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(granted == true
+                    ? 'د خبرتیا اجازه فعاله شوه.'
+                    : 'د خبرتیا اجازه لا فعاله نه ده.')),
+                );
+              },
+            ),
             const Divider(height: 30),
           ],
           if (visible('حساب معلومات نوم کارن نوم برېښنالیک پټنوم حذف')) ...[
@@ -4628,13 +4643,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.lock_outline),
-              title: const Text('پټنوم بدلول'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => open(ChangePasswordPage(api: widget.api)),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.download_outlined),
               title: const Text('زما معلومات ښکته کول'),
               trailing: const Icon(Icons.chevron_left),
@@ -4659,8 +4667,18 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const Divider(height: 30),
           ],
-          if (visible('امنیت وسیله ناستې logout')) ...[
-            const _SettingsHeading('امنیت'),
+          if (visible('امنیت وسیله ناستې logout پټنوم بدلول پاسورډ')) ...[
+            const _SettingsHeading('امنیت او د حساب لاسرسی'),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.lock_outline),
+              title: const Text('پټنوم بدلول'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => open(ChangePasswordPage(
+                api: widget.api,
+                identifier: txt(widget.me['email'], txt(widget.me['h'])),
+              )),
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.devices_outlined),
@@ -4671,7 +4689,6 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('تایید نښه خبریال سازمان عامه څېره')) ...[
-            const _SettingsHeading('د حساب تایید'),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
@@ -4683,7 +4700,6 @@ class _SettingsPageState extends State<SettingsPage> {
             const Divider(height: 30),
           ],
           if (visible('قانوني محرمیت شرایط د ټولنې اصول مرسته')) ...[
-            const _SettingsHeading('قانوني معلومات او مرسته'),
             _legalTile('د محرمیت تګلاره', 'privacy.html'),
             _legalTile('د کارولو شرایط', 'terms.html'),
             _legalTile('د ټولنې اصول', 'community-rules.html'),
@@ -4915,39 +4931,167 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
 }
 
 class ChangePasswordPage extends StatefulWidget {
-  const ChangePasswordPage({super.key, required this.api});
+  const ChangePasswordPage({
+    super.key,
+    required this.api,
+    required this.identifier,
+  });
   final RasanayApi api;
+  final String identifier;
+
   @override
   State<ChangePasswordPage> createState() => _ChangePasswordPageState();
 }
+
 class _ChangePasswordPageState extends State<ChangePasswordPage> {
   final current = TextEditingController();
   final next = TextEditingController();
+  final identifier = TextEditingController();
+  final code = TextEditingController();
+  final forgotPassword = TextEditingController();
   bool busy = false;
+  bool forgotMode = false;
+  bool codeSent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    identifier.text = widget.identifier;
+  }
+
+  Future<void> _sendForgotCode() async {
+    setState(() => busy = true);
+    try {
+      await widget.api.forgotPassword(identifier.text.trim());
+      if (mounted) setState(() => codeSent = true);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('که د حساب برېښنالیک ثبت وي، شپږ عددي کوډ ورته ولېږل شو.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _resetForgotPassword() async {
+    setState(() => busy = true);
+    try {
+      await widget.api.resetPassword(
+        identifier.text.trim(),
+        code.text.trim(),
+        forgotPassword.text,
+      );
+      if (mounted) {
+        setState(() {
+          forgotMode = false;
+          codeSent = false;
+          current.clear();
+          next.clear();
+          code.clear();
+          forgotPassword.clear();
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('پټنوم بدل شو؛ اوس له نوي پټنوم سره ننوځئ.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _changePassword() async {
+    setState(() => busy = true);
+    try {
+      await widget.api.changePassword(current.text, next.text);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('پټنوم بدلول')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      TextField(controller: current, obscureText: true, decoration: const InputDecoration(labelText: 'اوسنی پټنوم')),
-      TextField(controller: next, obscureText: true, decoration: const InputDecoration(labelText: 'نوی پټنوم')),
-      FilledButton(
-        onPressed: busy ? null : () async {
-          setState(() => busy = true);
-          try {
-            await widget.api.changePassword(current.text, next.text);
-            if (mounted) Navigator.pop(context);
-          } catch (e) {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-          } finally {
-            if (mounted) setState(() => busy = false);
-          }
-        },
-        child: const Text('بدلول'),
-      ),
+      if (!forgotMode) ...[
+        TextField(
+          controller: current,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'اوسنی پټنوم'),
+        ),
+        TextField(
+          controller: next,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'نوی پټنوم'),
+        ),
+        FilledButton(
+          onPressed: busy ? null : _changePassword,
+          child: const Text('بدلول'),
+        ),
+        TextButton(
+          onPressed: busy ? null : () => setState(() => forgotMode = true),
+          child: const Text('پټ نوم مو هېر شوی؟'),
+        ),
+      ] else ...[
+        TextField(
+          controller: identifier,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'کارن نوم یا برېښنالیک'),
+        ),
+        if (!codeSent)
+          FilledButton(
+            onPressed: busy ? null : _sendForgotCode,
+            child: const Text('د شپږ عددي کوډ غوښتنه'),
+          )
+        else ...[
+          TextField(
+            controller: code,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(labelText: 'شپږ عددي کوډ'),
+          ),
+          TextField(
+            controller: forgotPassword,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'نوی پټنوم'),
+          ),
+          FilledButton(
+            onPressed: busy ? null : _resetForgotPassword,
+            child: const Text('نوی پټنوم خوندي کړئ'),
+          ),
+          TextButton(
+            onPressed: busy ? null : _sendForgotCode,
+            child: const Text('کوډ بیا ولېږئ'),
+          ),
+        ],
+        TextButton(
+          onPressed: busy ? null : () => setState(() {
+            forgotMode = false;
+            codeSent = false;
+            code.clear();
+            forgotPassword.clear();
+          }),
+          child: const Text('بېرته د پټنوم بدلولو ته'),
+        ),
+      ],
     ]),
   );
+
   @override
-  void dispose() { current.dispose(); next.dispose(); super.dispose(); }
+  void dispose() {
+    current.dispose();
+    next.dispose();
+    identifier.dispose();
+    code.dispose();
+    forgotPassword.dispose();
+    super.dispose();
+  }
 }
 
 class FollowRequestsPage extends StatefulWidget {

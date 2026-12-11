@@ -5257,6 +5257,12 @@ class _AdminPageState extends State<AdminPage> {
   List<dynamic> users = [];
   List<dynamic> verifications = [];
   List<dynamic> audit = [];
+  Map<String, dynamic> appUpdateSettings = {};
+  final minVersionController = TextEditingController();
+  final latestVersionController = TextEditingController();
+  final updateMessageController = TextEditingController();
+  final apkUrlController = TextEditingController();
+  bool savingAppUpdate = false;
 
   bool get isAdmin => widget.role == 'admin';
 
@@ -5278,10 +5284,39 @@ class _AdminPageState extends State<AdminPage> {
         verifications = await widget.api.adminVerifications();
       } else if (tab == 'audit' && isAdmin) {
         audit = await widget.api.adminAudit();
+      } else if (tab == 'app_update' && isAdmin) {
+        appUpdateSettings = await widget.api.adminAppUpdate();
+        minVersionController.text = txt(appUpdateSettings['min_version_code']);
+        latestVersionController.text = txt(appUpdateSettings['latest_version_name']);
+        updateMessageController.text = txt(appUpdateSettings['update_message']);
+        apkUrlController.text = txt(appUpdateSettings['apk_download_url']);
       }
       if (mounted) setState(() => loading = false);
     } catch (e) {
       if (mounted) setState(() { loading = false; error = e.toString(); });
+    }
+  }
+
+  Future<void> _saveAppUpdate() async {
+    if (savingAppUpdate) return;
+    setState(() => savingAppUpdate = true);
+    try {
+      await widget.api.saveAdminAppUpdate({
+        'force_update': yes(appUpdateSettings['force_update']),
+        'min_version_code': int.tryParse(minVersionController.text.trim()) ?? 0,
+        'latest_version_name': latestVersionController.text.trim(),
+        'update_message': updateMessageController.text.trim(),
+        'apk_download_url': apkUrlController.text.trim(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('د اپ د تازه کولو امستنې خوندي شوې.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+    } finally {
+      if (mounted) setState(() => savingAppUpdate = false);
     }
   }
 
@@ -5377,6 +5412,7 @@ class _AdminPageState extends State<AdminPage> {
                 _AdminTab(label: 'کارنان', selected: tab == 'users', onTap: () { setState(() => tab = 'users'); load(); }),
                 _AdminTab(label: 'تایید غوښتنې', selected: tab == 'verification', onTap: () { setState(() => tab = 'verification'); load(); }),
                 if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
+                if (isAdmin) _AdminTab(label: 'د اپ تازه کول', selected: tab == 'app_update', onTap: () { setState(() => tab = 'app_update'); load(); }),
               ],
             ),
           ),
@@ -5516,6 +5552,57 @@ class _AdminPageState extends State<AdminPage> {
         },
       );
     }
+    if (tab == 'app_update' && isAdmin) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('د اپلیکیشن تازه کول',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('اجباري تازه کول فعالول'),
+            subtitle: const Text('د لږ تر لږه Build څخه زړې نسخې به اپ ته دننه نه پرېږدي.'),
+            value: yes(appUpdateSettings['force_update']),
+            onChanged: (value) => setState(() => appUpdateSettings['force_update'] = value),
+          ),
+          TextField(
+            controller: minVersionController,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'لږ تر لږه Build نمبر (min_version_code)',
+            ),
+          ),
+          TextField(
+            controller: latestVersionController,
+            decoration: const InputDecoration(labelText: 'د نوې نسخې نوم'),
+          ),
+          TextField(
+            controller: updateMessageController,
+            minLines: 2,
+            maxLines: 5,
+            decoration: const InputDecoration(labelText: 'د تازه کولو پیغام'),
+          ),
+          TextField(
+            controller: apkUrlController,
+            keyboardType: TextInputType.url,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              labelText: 'مستقیم APK ډاونلوډ URL',
+              helperText: 'لوی APK د مستقیم HTTPS لینک له لارې ورکړئ.',
+            ),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: savingAppUpdate ? null : _saveAppUpdate,
+            icon: const Icon(Icons.save_outlined),
+            label: savingAppUpdate
+                ? const CircularProgressIndicator()
+                : const Text('امستنې خوندي کړئ'),
+          ),
+        ],
+      );
+    }
     if (tab == 'audit') {
       return ListView.builder(
         itemCount: audit.length,
@@ -5535,6 +5622,10 @@ class _AdminPageState extends State<AdminPage> {
   @override
   void dispose() {
     search.dispose();
+    minVersionController.dispose();
+    latestVersionController.dispose();
+    updateMessageController.dispose();
+    apkUrlController.dispose();
     super.dispose();
   }
 }

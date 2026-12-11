@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
@@ -11,6 +12,8 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'api_client.dart';
 import 'app_utils.dart';
@@ -251,6 +254,9 @@ class _RasanayAppState extends State<RasanayApp> {
   String language = 'ps';
   ThemeMode themeMode = ThemeMode.light;
   bool loading = true;
+  bool forceUpdateLocked = false;
+  bool checkingUpdate = false;
+  Map<String, dynamic> updateInfo = {};
   String? startupError;
 
   @override
@@ -269,6 +275,28 @@ class _RasanayAppState extends State<RasanayApp> {
   void _calendarChanged() {
     if (!mounted) return;
     setState(() {});
+  }
+
+  Future<void> checkForcedUpdate(RasanayApi client) async {
+    if (checkingUpdate) return;
+    checkingUpdate = true;
+    try {
+      final package = await PackageInfo.fromPlatform();
+      final build = int.tryParse(package.buildNumber) ?? 0;
+      final remote = await client.appUpdateInfo();
+      final minimum = numOf(remote['min_version_code']);
+      final required = yes(remote['force_update']) && minimum > 0 && build < minimum;
+      if (!mounted) return;
+      setState(() {
+        updateInfo = remote;
+        forceUpdateLocked = required &&
+            txt(remote['apk_download_url']).startsWith('https://');
+      });
+    } catch (_) {
+      // An unreachable update endpoint must not prevent normal sign-in.
+    } finally {
+      checkingUpdate = false;
+    }
   }
 
   Future<void> start() async {
@@ -296,6 +324,7 @@ class _RasanayAppState extends State<RasanayApp> {
                   : ThemeMode.system;
         } catch (_) {}
       }
+      await checkForcedUpdate(client);
       AppLanguage.set(lang);
       AppCalendar.set(calendar);
       if (!mounted) return;
@@ -474,7 +503,13 @@ class _RasanayAppState extends State<RasanayApp> {
           ? const LaunchScreen()
           : api == null
               ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
-              : me == null
+              : forceUpdateLocked
+                  ? ForceUpdatePage(
+                      message: txt(updateInfo['update_message'], 'د افغان رسنۍ نوې نسخه نصب کړئ.'),
+                      version: txt(updateInfo['latest_version_name']),
+                      downloadUrl: txt(updateInfo['apk_download_url']),
+                    )
+                  : me == null
                   ? AuthPage(
                       api: api!,
                       onAuthenticated: (result) { acceptAccount(result); },
@@ -633,6 +668,65 @@ class _AppealPageState extends State<AppealPage> {
 
   @override
   void dispose() { text.dispose(); super.dispose(); }
+}
+
+class ForceUpdatePage extends StatelessWidget {
+  const ForceUpdatePage({
+    super.key,
+    required this.message,
+    required this.version,
+    required this.downloadUrl,
+  });
+  final String message;
+  final String version;
+  final String downloadUrl;
+
+  @override
+  Widget build(BuildContext context) => PopScope<void>(
+    canPop: false,
+    child: Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset('assets/icon.png', width: 88, height: 88),
+                const SizedBox(height: 22),
+                const Icon(Icons.system_update_alt_rounded, size: 44, color: brand),
+                const SizedBox(height: 14),
+                const Text('د افغان رسنۍ نوې نسخه اړینه ده',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                if (version.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Text('نسخه $version'),
+                  ),
+                const SizedBox(height: 14),
+                Text(message, textAlign: TextAlign.center,
+                  style: const TextStyle(height: 1.7)),
+                const SizedBox(height: 26),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => launchUrl(
+                      Uri.parse(downloadUrl),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    icon: const Icon(Icons.download_rounded),
+                    label: const Text('نوی اپلیکیشن ډاونلوډ کړئ'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class LaunchScreen extends StatelessWidget {
@@ -922,8 +1016,15 @@ class _AppShellState extends State<AppShell> {
         onProfile: openProfile,
         onRead: refreshBadges,
       ),
+      ReelsPage(
+        api: widget.api,
+        me: widget.me,
+        onLogin: widget.onLogin,
+        onProfile: openProfile,
+        onOpenPost: openPost,
+      ),
     ];
-    final safeIndex = index.clamp(0, 3).toInt();
+    final safeIndex = index.clamp(0, 4).toInt();
 
     return PopScope<void>(
       canPop: false,
@@ -1173,6 +1274,11 @@ class _AppShellState extends State<AppShell> {
               selectedIcon: _BadgeIcon(icon: Icons.mail_rounded,
                 count: numOf(counts['messages'])),
               label: tr('پیغامونه'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.video_library_outlined),
+              selectedIcon: const Icon(Icons.video_library_rounded),
+              label: tr('رېلز'),
             ),
           ],
         ),
@@ -1711,6 +1817,192 @@ class _BrandLogo extends StatelessWidget {
     ),
   );
 }
+
+class ReelsPage extends StatefulWidget {
+  const ReelsPage({
+    super.key, required this.api, required this.me, required this.onLogin,
+    required this.onProfile, required this.onOpenPost,
+  });
+  final RasanayApi api;
+  final Map<String, dynamic>? me;
+  final LoginAction onLogin;
+  final ValueChanged<String> onProfile;
+  final ValueChanged<String> onOpenPost;
+
+  @override
+  State<ReelsPage> createState() => _ReelsPageState();
+}
+
+class _ReelsPageState extends State<ReelsPage> {
+  List<Map<String, dynamic>> items = [];
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (mounted) setState(() { loading = items.isEmpty; error = null; });
+    try {
+      final data = await widget.api.reels();
+      final values = RasanayApi.list(data['items']).map(obj).toList();
+      if (mounted) setState(() { items = values; loading = false; });
+    } catch (e) {
+      if (mounted) setState(() { error = '$e'; loading = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading && items.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (items.isEmpty && error != null) {
+      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(error!, textAlign: TextAlign.center),
+        const SizedBox(height: 10),
+        TextButton(onPressed: load, child: Text(tr('بیا هڅه'))),
+      ]));
+    }
+    if (items.isEmpty) return Center(child: Text(tr('تر اوسه لنډې ویډیوګانې نشته.')));
+    return Column(
+      children: [
+        if (loading) const LinearProgressIndicator(minHeight: 2),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(error!, style: const TextStyle(color: Colors.red)),
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: load,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              cacheExtent: 1100,
+              itemCount: items.length,
+              itemBuilder: (context, index) => RepaintBoundary(child: PostCard(
+                api: widget.api,
+                post: items[index],
+                me: widget.me,
+                onLogin: widget.onLogin,
+                onProfile: widget.onProfile,
+                onOpen: () => widget.onOpenPost(txt(items[index]['id'])),
+                onUpdated: (updated) {
+                  if (!mounted) return;
+                  setState(() {
+                    final id = txt(updated['id']);
+                    final at = items.indexWhere((p) => txt(p['id']) == id);
+                    if (at >= 0) items[at] = updated;
+                  });
+                },
+              )),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+
+class VideoPostPlayer extends StatefulWidget {
+  const VideoPostPlayer({super.key, this.url, this.filePath});
+  final String? url;
+  final String? filePath;
+
+  @override
+  State<VideoPostPlayer> createState() => _VideoPostPlayerState();
+}
+
+class _VideoPostPlayerState extends State<VideoPostPlayer> {
+  VideoPlayerController? controller;
+  bool failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.filePath;
+    final source = path != null
+        ? VideoPlayerController.file(File(path))
+        : VideoPlayerController.networkUrl(Uri.parse(widget.url ?? ''));
+    controller = source;
+    source.initialize().then((_) {
+      if (mounted) setState(() {});
+    }).catchError((_) {
+      if (mounted) setState(() => failed = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = controller;
+    if (failed) {
+      return const Padding(
+        padding: EdgeInsets.all(14),
+        child: Text('دا ویډیو نه شي پرانیستل کېدای.'),
+      );
+    }
+    if (player == null || !player.value.isInitialized) {
+      return const AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final ratio = player.value.aspectRatio > 0 ? player.value.aspectRatio : 16 / 9;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: AspectRatio(
+        aspectRatio: ratio,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            VideoPlayer(player),
+            Material(
+              color: Colors.black38,
+              shape: const CircleBorder(),
+              child: IconButton(
+                color: Colors.white,
+                iconSize: 38,
+                onPressed: () {
+                  setState(() {
+                    if (player.value.isPlaying) {
+                      player.pause();
+                    } else {
+                      player.play();
+                    }
+                  });
+                },
+                icon: Icon(player.value.isPlaying ? Icons.pause : Icons.play_arrow),
+              ),
+            ),
+            Positioned(
+              left: 8, right: 8, bottom: 5,
+              child: VideoProgressIndicator(
+                player,
+                allowScrubbing: true,
+                colors: const VideoProgressColors(
+                  playedColor: brand,
+                  bufferedColor: Colors.white54,
+                  backgroundColor: Colors.white24,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 
 class FeedPage extends StatefulWidget {
   const FeedPage({
@@ -2374,6 +2666,11 @@ class _PostCardState extends State<PostCard> {
             ),
           if (post['quote'] != null)
             _QuoteCard(quote: obj(post['quote'])),
+          if (txt(post['video']).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: VideoPostPlayer(url: widget.api.imageUrl(txt(post['video']))),
+            ),
           if (pics.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
@@ -2794,11 +3091,16 @@ class _ComposePageState extends State<ComposePage> {
   final text = TextEditingController();
   final picker = ImagePicker();
   final images = <String>[];
+  XFile? videoFile;
   bool busy = false;
   String? error;
   int get characterLimit => verifiedPostLimit(widget.user);
 
   Future<void> pickImages() async {
+    if (videoFile != null) {
+      setState(() => error = tr('ویډیو لرې کړئ، بیا انځورونه وټاکئ.'));
+      return;
+    }
     try {
       final source = await chooseImageSource(context);
       if (source == null) return;
@@ -2826,11 +3128,48 @@ class _ComposePageState extends State<ComposePage> {
     }
   }
 
+  Future<void> pickVideo() async {
+    if (images.isNotEmpty) {
+      setState(() => error = tr('د ویډیو لپاره لومړی انځورونه لرې کړئ.'));
+      return;
+    }
+    try {
+      final picked = await picker.pickVideo(
+        source: ImageSource.gallery,
+        maxDuration: const Duration(seconds: 60),
+      );
+      if (picked == null) return;
+      final file = File(picked.path);
+      final length = await file.length();
+      if (length < 1 || length > 50 * 1024 * 1024) {
+        throw ApiException(tr('ویډیو باید تر ۵۰ MB کوچنۍ وي.'));
+      }
+      final probe = VideoPlayerController.file(file);
+      await probe.initialize();
+      final duration = probe.value.duration;
+      await probe.dispose();
+      if (duration <= Duration.zero || duration > const Duration(seconds: 60)) {
+        throw ApiException(tr('د ویډیو اعظمي موده ۶۰ ثانیې ده.'));
+      }
+      if (mounted) setState(() { videoFile = picked; error = null; });
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    }
+  }
+
   Future<void> submit() async {
-    if (text.text.trim().isEmpty && images.isEmpty) return;
+    if (text.text.trim().isEmpty && images.isEmpty && videoFile == null) return;
+    if (text.text.trim().length > characterLimit) {
+      setState(() => error = tr('د پوسټ متن له ټاکلي حد څخه اوږد دی.'));
+      return;
+    }
     setState(() { busy = true; error = null; });
     try {
-      await widget.api.createPost(text.text.trim(), images);
+      if (videoFile != null) {
+        await widget.api.uploadVideo(videoFile!.path, text.text.trim());
+      } else {
+        await widget.api.createPost(text.text.trim(), images);
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() { error = '$e'; busy = false; });
@@ -2961,7 +3300,26 @@ class _ComposePageState extends State<ComposePage> {
               onPressed: images.length >= 4 || busy ? null : pickImages,
               icon: const Icon(Icons.add_photo_alternate_outlined),
             ),
+            IconButton(
+              tooltip: tr('ویډیو زیاتول'),
+              onPressed: busy || images.isNotEmpty || videoFile != null ? null : pickVideo,
+              icon: const Icon(Icons.video_library_outlined),
+            ),
           ]),
+          if (videoFile != null)
+            Row(children: [
+              Expanded(child: Text(videoFile!.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              IconButton(
+                tooltip: tr('ویډیو لرې کول'),
+                onPressed: busy ? null : () => setState(() => videoFile = null),
+                icon: const Icon(Icons.close),
+              ),
+            ]),
+          if (videoFile != null)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240),
+              child: VideoPostPlayer(filePath: videoFile!.path),
+            ),
           if (error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),

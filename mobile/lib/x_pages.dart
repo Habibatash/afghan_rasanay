@@ -18,7 +18,7 @@ class AccountSwitcherSheet {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheetContext) => _AccountSwitcherContent(
+      builder: (_) => _AccountSwitcherContent(
         currentHandle: currentHandle,
         onSwitch: onSwitch,
         onAddAccount: onAddAccount,

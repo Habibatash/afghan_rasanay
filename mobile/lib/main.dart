@@ -5709,7 +5709,11 @@ class _VerificationPageState extends State<VerificationPage> {
           setState(() {
             category = v ?? 'journalist';
             if (tier == 'gray' && category != 'government_official') tier = 'blue';
-            if (category == 'government_official' && tier == 'gold') tier = 'gray';
+            if (tier == 'gold' &&
+                !const {'journalist', 'organization'}.contains(category)) {
+              tier = 'blue';
+            }
+            if (category == 'government_official' && tier == 'gold') tier = 'blue';
           });
         },
       ),
@@ -5721,7 +5725,7 @@ class _VerificationPageState extends State<VerificationPage> {
         decoration: InputDecoration(labelText: tr('د تایید نښه او بیه')),
         items: [
           DropdownMenuItem(value: 'blue', child: Text(tr('آبي — وړیا (د ادارې تایید)'))),
-          if (category != 'government_official')
+          if (category == 'journalist' || category == 'organization')
             DropdownMenuItem(value: 'gold', child: Text(tr('طلایي — ۵۰۰ افغانۍ / میاشت یا ۶۰۰۰ / کال'))),
           if (category == 'government_official')
             DropdownMenuItem(value: 'gray', child: Text(tr('خړه — ۳۰۰ افغانۍ / میاشت یا ۳۶۰۰ / کال'))),

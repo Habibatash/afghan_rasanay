@@ -57,6 +57,12 @@ class AccountStore {
     return null;
   }
 
+  static Future<String> cookieScopeForAccountId(String id) async {
+    final handle = await handleFor(id);
+    final safe = (handle ?? '').toLowerCase().replaceAll(RegExp(r'[^a-z0-9_.-]'), '_');
+    return 'account_${safe.isEmpty ? id : safe}';
+  }
+
   static Future<void> setActiveAccountId(String? id) async {
     final data = await _read();
     if (id == null || id.isEmpty) {

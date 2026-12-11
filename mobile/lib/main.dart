@@ -1312,7 +1312,7 @@ class _AuthPageState extends State<AuthPage> {
       textInputAction: TextInputAction.next,
       style: const TextStyle(fontSize: 19),
       decoration: InputDecoration(
-        hintText: label,
+        hintText: tr(label),
                 suffixIcon: suffix,
         filled: true,
         fillColor: Theme.of(context).brightness == Brightness.dark
@@ -1402,8 +1402,8 @@ class _AuthPageState extends State<AuthPage> {
                       border: const OutlineInputBorder(),
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'ps', child: Text('پښتو')),
-                      DropdownMenuItem(value: 'fa', child: Text('دري')),
+                      DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
+                      DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
                       DropdownMenuItem(value: 'en', child: Text('English')),
                     ],
                     onChanged: (value) {
@@ -4684,8 +4684,8 @@ class _SettingsPageState extends State<SettingsPage> {
               value: txt(settings['language'], 'ps'),
               decoration: InputDecoration(labelText: tr('د اپ ژبه')),
               items: const [
-                DropdownMenuItem(value: 'ps', child: Text('پښتو')),
-                DropdownMenuItem(value: 'fa', child: Text('دري')),
+                DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
+                DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
                 DropdownMenuItem(value: 'en', child: Text('English')),
               ],
               onChanged: (value) {

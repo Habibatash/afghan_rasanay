@@ -52,7 +52,112 @@ int postLimitFor(Map<String, dynamic>? user) {
   final role = txt(u['role']).toLowerCase();
   final handle = txt(u['h'], txt(u['handle'])).replaceFirst(RegExp(r'^@'), '').toLowerCase();
   final tier = txt(u['verified_tier'], yes(u['verified']) ? 'blue' : 'none');
-  return (['admin', 'moderator'].contains(role) || handle == 'afghan_rasanay' || ['blue', 'gold', 'gray'].contains(tier)) ? 4000 : 280;
+  return (['admin', 'moderator', 'staff', 'super_admin'].contains(role) || handle == 'afghan_rasanay' || ['blue', 'gold', 'gray'].contains(tier)) ? 4000 : 280;
+}
+
+String appLanguage = 'ps';
+
+String uiText(String pashto, String dari, String english) {
+  switch (appLanguage) {
+    case 'fa': return dari;
+    case 'en': return english;
+    default: return pashto;
+  }
+}
+
+String actionFeedbackText(String key) {
+  const messages = <String, Map<String, String>>{
+    'ps': {
+      'published': 'پوسټ خپور شو.', 'reposted': 'بیاپوسټ تازه شو.',
+      'copied': 'لینک کاپي شو.', 'shared': 'د شریکولو کړکۍ پرانیستل شوه.',
+      'edited': 'پوسټ سم شو.', 'deleted': 'پوسټ ړنګ شو.',
+      'pinned': 'پوسټ پروفایل ته پین شو.', 'unpinned': 'پوسټ له پروفایل څخه لرې شو.',
+      'bookmarked': 'پوسټ خوندي شو.', 'unbookmarked': 'پوسټ له خوندي شوو لرې شو.',
+      'reported': 'راپور واستول شو.', 'muted': 'حساب خاموش شو.',
+      'blocked': 'حساب بلاک شو.', 'saved': 'بدلونونه خوندي شول.',
+      'followed': 'د تعقیب غوښتنه ثبت شوه.', 'boost_sent': 'د سپانسر غوښتنه واستول شوه.',
+      'sent': 'پوسټ په پیغام کې ولېږل شو.', 'liked': 'غبرګون ثبت شو.',
+      'profile_saved': 'پروفایل تازه شو.',
+    },
+    'fa': {
+      'published': 'پست منتشر شد.', 'reposted': 'بازنشر به‌روزرسانی شد.',
+      'copied': 'پیوند کپی شد.', 'shared': 'پنجرهٔ اشتراک‌گذاری باز شد.',
+      'edited': 'پست ویرایش شد.', 'deleted': 'پست حذف شد.',
+      'pinned': 'پست در نمایه سنجاق شد.', 'unpinned': 'سنجاق پست برداشته شد.',
+      'bookmarked': 'پست ذخیره شد.', 'unbookmarked': 'پست از ذخیره‌ها برداشته شد.',
+      'reported': 'گزارش فرستاده شد.', 'muted': 'حساب بی‌صدا شد.',
+      'blocked': 'حساب مسدود شد.', 'saved': 'تغییرات ذخیره شد.',
+      'followed': 'درخواست دنبال‌کردن ثبت شد.', 'boost_sent': 'درخواست تبلیغ فرستاده شد.',
+      'sent': 'پست در پیام فرستاده شد.', 'liked': 'واکنش ثبت شد.',
+      'profile_saved': 'نمایه به‌روز شد.',
+    },
+    'en': {
+      'published': 'Post published.', 'reposted': 'Repost updated.',
+      'copied': 'Link copied.', 'shared': 'Share sheet opened.',
+      'edited': 'Post edited.', 'deleted': 'Post deleted.',
+      'pinned': 'Post pinned to profile.', 'unpinned': 'Post unpinned from profile.',
+      'bookmarked': 'Post bookmarked.', 'unbookmarked': 'Post removed from bookmarks.',
+      'reported': 'Report submitted.', 'muted': 'Account muted.',
+      'blocked': 'Account blocked.', 'saved': 'Changes saved.',
+      'followed': 'Follow request submitted.', 'boost_sent': 'Boost request submitted.',
+      'sent': 'Post sent in a message.', 'liked': 'Reaction saved.',
+      'profile_saved': 'Profile updated.',
+    },
+  };
+  return messages[appLanguage]?[key] ?? messages['ps']![key] ?? key;
+}
+
+void showActionFeedback(BuildContext context, String key) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(actionFeedbackText(key)),
+      duration: const Duration(seconds: 2),
+    ));
+}
+
+String calendarDatePreview(DateTime date, String calendar) {
+  final gy = date.year;
+  final gm = date.month;
+  final gd = date.day;
+  if (calendar == 'shamsi') {
+    const monthDays = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    final gy2 = gm > 2 ? gy + 1 : gy;
+    var days = 355666 + 365 * gy + ((gy2 + 3) ~/ 4) -
+        ((gy2 + 99) ~/ 100) + ((gy2 + 399) ~/ 400) + gd;
+    for (var month = 0; month < gm; month++) {
+      days += monthDays[month];
+    }
+    if (gm > 2 && ((gy % 4 == 0 && gy % 100 != 0) || gy % 400 == 0)) days++;
+    var jy = -1595 + 33 * (days ~/ 12053);
+    days %= 12053;
+    jy += 4 * (days ~/ 1461);
+    days %= 1461;
+    if (days > 365) {
+      jy += (days - 1) ~/ 365;
+      days = (days - 1) % 365;
+    }
+    final jm = days < 186 ? 1 + days ~/ 31 : 7 + (days - 186) ~/ 30;
+    final jd = days < 186 ? 1 + days % 31 : 1 + (days - 186) % 30;
+    return fa(jy.toString() + '/' + jm.toString().padLeft(2, '0') + '/' + jd.toString().padLeft(2, '0'));
+  }
+  if (calendar == 'qamari') {
+    final a = (14 - gm) ~/ 12;
+    final y = gy + 4800 - a;
+    final m = gm + 12 * a - 3;
+    final jd = gd + (153 * m + 2) ~/ 5 + 365 * y + y ~/ 4 - y ~/ 100 + y ~/ 400 - 32045;
+    final days = jd - 1948440;
+    final hijriYear = (30 * days + 10646) ~/ 10631;
+    final yearStart = 1948440 + 354 * (hijriYear - 1) + (3 + 11 * hijriYear) ~/ 30;
+    final dayOfYear = jd - yearStart;
+    var hijriMonth = ((dayOfYear * 2 + 58) / 59).floor() + 1;
+    if (hijriMonth < 1) hijriMonth = 1;
+    if (hijriMonth > 12) hijriMonth = 12;
+    final beforeMonth = (59 * (hijriMonth - 1) + 1) ~/ 2;
+    final hijriDay = dayOfYear - beforeMonth + 1;
+    return fa(hijriYear.toString() + '/' + hijriMonth.toString().padLeft(2, '0') + '/' + hijriDay.toString().padLeft(2, '0'));
+  }
+  return fa(gy.toString() + '/' + gm.toString().padLeft(2, '0') + '/' + gd.toString().padLeft(2, '0'));
 }
 
 String accountCookieScope(Map<String, dynamic>? user) {
@@ -163,6 +268,9 @@ final GlobalKey<NavigatorState> rasanayNavigatorKey = GlobalKey<NavigatorState>(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final imageCache = PaintingBinding.instance.imageCache;
+  imageCache.maximumSize = 300;
+  imageCache.maximumSizeBytes = 80 << 20;
   await RasanayNotifications.initialize();
   await FirebasePushService.initialize();
   await AfghanRasanayNotificationScheduler.initialize();
@@ -327,10 +435,11 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       // If the update endpoint is unreachable, checkForcedUpdate fails open.
       await checkForcedUpdate(client);
       if (!mounted) return;
+      appLanguage = ['ps', 'fa', 'en'].contains(lang) ? lang : 'ps';
       setState(() {
         api = client;
         me = user;
-        language = lang;
+        language = appLanguage;
         themeMode = theme;
         loading = false;
         startupError = null;
@@ -386,9 +495,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   void applySettings(Map<String, dynamic> settings) {
     final lang = txt(settings['language'], language);
     final t = txt(settings['theme'], 'auto');
+    appLanguage = ['ps', 'fa', 'en'].contains(lang) ? lang : 'ps';
     if (!mounted) return;
     setState(() {
-      language = lang;
+      language = appLanguage;
       themeMode = t == 'dark'
           ? ThemeMode.dark
           : t == 'light'
@@ -448,6 +558,8 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     );
     return MaterialApp(
       navigatorKey: rasanayNavigatorKey,
+      locale: Locale(language),
+      supportedLocales: const [Locale('ps'), Locale('fa'), Locale('en')],
       title: 'افغان رسنۍ',
       debugShowCheckedModeBanner: false,
       theme: light,

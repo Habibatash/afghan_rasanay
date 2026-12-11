@@ -26,6 +26,10 @@ class PushNotifications {
   static StreamSubscription<String>? _tokenRefreshSubscription;
   static StreamSubscription<RemoteMessage>? _foregroundSubscription;
   static StreamSubscription<RemoteMessage>? _openedSubscription;
+  static final StreamController<Map<String, String>> _openedController =
+      StreamController<Map<String, String>>.broadcast();
+
+  static Stream<Map<String, String>> get onOpened => _openedController.stream;
 
   static final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
@@ -71,6 +75,9 @@ class PushNotifications {
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
           iOS: DarwinInitializationSettings(),
         ),
+        onDidReceiveNotificationResponse: (response) {
+          _handleLocalNotificationTap(response.payload);
+        },
       );
       await _localNotifications
           .resolvePlatformSpecificImplementation<
@@ -96,7 +103,13 @@ class PushNotifications {
       }
     }
 
-    if (_firebaseReady) _installFirebaseListeners();
+    if (_firebaseReady) {
+      _installFirebaseListeners();
+      try {
+        final initial = await FirebaseMessaging.instance.getInitialMessage();
+        if (initial != null) await _rememberOpenedMessage(initial);
+      } catch (_) {}
+    }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
@@ -133,6 +146,29 @@ class PushNotifications {
         value: jsonEncode(payload),
       );
     } catch (_) {}
+    if (!_openedController.isClosed) _openedController.add(payload);
+  }
+
+  static void _handleLocalNotificationTap(String? raw) {
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final payload = decoded.map((key, value) =>
+            MapEntry(key.toString(), value.toString()));
+        if (!_openedController.isClosed && payload.isNotEmpty) {
+          _openedController.add(payload);
+        }
+        return;
+      }
+    } catch (_) {}
+    final separator = raw.indexOf(':');
+    if (separator <= 0) return;
+    final payload = <String, String>{
+      'type': raw.substring(0, separator),
+      'id': raw.substring(separator + 1),
+    };
+    if (!_openedController.isClosed) _openedController.add(payload);
   }
 
   static Future<Map<String, String>?> takeOpenedMessage() async {

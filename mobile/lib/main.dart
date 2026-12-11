@@ -4637,6 +4637,7 @@ class _SettingsPageState extends State<SettingsPage> {
       settings['language'] = AppLanguage.current;
       settings['calendar'] = AppCalendar.current;
       await widget.api.saveSettings(settings);
+      AppLanguage.selectedBeforeLogin = false;
       widget.onSettingsChanged(settings);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('امستنې خوندي شوې.')),

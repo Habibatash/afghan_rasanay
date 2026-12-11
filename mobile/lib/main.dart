@@ -449,14 +449,12 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   }
 
   Future<void> openAddAccount({bool? signup}) async {
-    final key = 'account_${DateTime.now().microsecondsSinceEpoch}';
-    final client = await RasanayApi.create(accountKey: key);
-    try {
-      final result = await Navigator.push<AuthResult>(context, MaterialPageRoute(
-        builder: (_) => AuthPage(api: client, initialSignup: signup ?? false, accountKeyOverride: key),
-      ));
-      if (result != null && mounted) await acceptAccount(result); else client.close();
-    } catch (_) { client.close(); rethrow; }
+    final client = api;
+    if (client == null) return;
+    final result = await Navigator.push<AuthResult>(context, MaterialPageRoute(
+      builder: (_) => AuthPage(api: client, initialSignup: signup ?? false),
+    ));
+    if (result != null && mounted) await acceptAccount(result);
   }
 
   Future<void> acceptAccount(AuthResult result) async {

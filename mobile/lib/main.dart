@@ -3463,6 +3463,7 @@ class _ExplorePageState extends State<ExplorePage> {
             onUpdated: (_) => runSearch(),
           );
         }),
+      ],
     ],
   );
 

@@ -307,7 +307,7 @@ class _RasanayAppState extends State<RasanayApp> {
         loading = false;
         startupError = null;
       });
-      if (user != null) unawaited(PushNotifications.bind(user));
+      if (user != null) unawaited(PushNotifications.bind(user, client));
     } catch (e) {
       if (mounted) setState(() {
         loading = false;
@@ -333,7 +333,7 @@ class _RasanayAppState extends State<RasanayApp> {
     if (!identical(api, result.api)) api?.close();
     if (!mounted) return;
     setState(() { api = result.api; me = result.user; startupError = null; });
-    unawaited(PushNotifications.bind(result.user));
+    unawaited(PushNotifications.bind(result.user, result.api));
     if (!yes(result.user['_restricted'])) {
       try {
         final settings = await result.api.settings();
@@ -367,7 +367,7 @@ class _RasanayAppState extends State<RasanayApp> {
       api?.close();
       if (!mounted) { client.close(); return; }
       setState(() { api = client; me = user; });
-      unawaited(PushNotifications.bind(user));
+      unawaited(PushNotifications.bind(user, client));
       if (!yes(user['_restricted'])) {
         try { applySettings(await client.settings()); } catch (_) {}
       }
@@ -397,7 +397,7 @@ class _RasanayAppState extends State<RasanayApp> {
     final client = api;
     if (client == null) return;
     final handle = txt(me?['h']);
-    await PushNotifications.unbind();
+    await PushNotifications.unbind(client);
     try { await client.logout(); } catch (_) {}
     if (handle.isNotEmpty) await SavedAccountStore.remove(handle);
     final saved = await SavedAccountStore.all();

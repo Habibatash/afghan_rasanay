@@ -17,7 +17,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'api_client.dart';
 import 'app_utils.dart';
-import 'push_notifications.dart';
+import 'account_store.dart';
+import 'firebase_push_service.dart';
+import 'notifications_service.dart';
 import 'x_pages.dart';
 
 const brand = Color(0xFF2FB886);
@@ -236,9 +238,14 @@ Future<String> compressImage(XFile file) async {
   return 'data:image/jpeg;base64,${base64Encode(out)}';
 }
 
+final GlobalKey<NavigatorState> rasanayNavigatorKey =
+    GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await PushNotifications.initialize();
+  await RasanayNotifications.initialize();
+  await FirebasePushService.initialize();
+  await AfghanRasanayNotificationScheduler.initialize();
   runApp(const RasanayApp());
 }
 
@@ -248,7 +255,7 @@ class RasanayApp extends StatefulWidget {
   State<RasanayApp> createState() => _RasanayAppState();
 }
 
-class _RasanayAppState extends State<RasanayApp> {
+class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   RasanayApi? api;
   Map<String, dynamic>? me;
   String language = 'ps';
@@ -260,10 +267,15 @@ class _RasanayAppState extends State<RasanayApp> {
   String? startupError;
 
   @override
+  Map<String, String>? _pendingPushOpen;
+
+  @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     AppLanguage.notifier.addListener(_languageChanged);
     AppCalendar.notifier.addListener(_calendarChanged);
+    RasanayNotifications.setNotificationOpenHandler(_handlePushNotificationOpen);
     start();
   }
 
@@ -275,6 +287,79 @@ class _RasanayAppState extends State<RasanayApp> {
   void _calendarChanged() {
     if (!mounted) return;
     setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && api != null) {
+      checkForcedUpdate(api!);
+    }
+  }
+
+  void _drainPendingPushOpen() {
+    final pending = _pendingPushOpen;
+    if (pending == null || api == null || me == null) return;
+    _pendingPushOpen = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _handlePushNotificationOpen(pending);
+    });
+  }
+
+  void _handlePushNotificationOpen(Map<String, String> data) {
+    final client = api;
+    final currentUser = me;
+    final navigator = rasanayNavigatorKey.currentState;
+    if (client == null || currentUser == null || navigator == null) {
+      _pendingPushOpen = data;
+      return;
+    }
+    final targetAccountId = txt(data['recipient_id']);
+    final currentAccountId = txt(currentUser['id'], txt(currentUser['uid']));
+    if (targetAccountId.isNotEmpty && targetAccountId != currentAccountId) return;
+
+    final type = txt(data['type']).toLowerCase();
+    final senderId = txt(data['sender_id']);
+    final postId = txt(data['post_id']);
+    if (type == 'message' && senderId.isNotEmpty) {
+      navigator.push(MaterialPageRoute(
+        builder: (_) => ThreadPage(
+          api: client,
+          user: {
+            'id': senderId,
+            'n': txt(data['sender_name'], 'کارن'),
+            'h': txt(data['sender_handle']),
+            'avatar': txt(data['sender_avatar']),
+          },
+        ),
+      ));
+      return;
+    }
+    if (postId.isNotEmpty) {
+      navigator.push(MaterialPageRoute(
+        builder: (_) => PostDetailPage(
+          api: client,
+          postId: postId,
+          me: currentUser,
+          onLogin: openLogin,
+          onProfile: _openProfileFromPush,
+        ),
+      ));
+    }
+  }
+
+  void _openProfileFromPush(String handle) {
+    final client = api;
+    final navigator = rasanayNavigatorKey.currentState;
+    if (client == null || navigator == null) return;
+    navigator.push(MaterialPageRoute(
+      builder: (_) => ProfilePage(
+        api: client,
+        handle: handle,
+        me: me,
+        onLogin: openLogin,
+        onProfile: _openProfileFromPush,
+      ),
+    ));
   }
 
   Future<void> checkForcedUpdate(RasanayApi client) async {
@@ -305,8 +390,13 @@ class _RasanayAppState extends State<RasanayApp> {
       final client = await RasanayApi.create(accountKey: active ?? 'default');
       final session = await client.session();
       final Map<String, dynamic>? user = extractUser(session);
-      if (active == null && user != null) {
-        await SavedAccountStore.save(user, sessionKey: 'default');
+      if (user != null) {
+        await SavedAccountStore.save(user, sessionKey: client.accountKey);
+        final userId = txt(user['id'], txt(user['uid']));
+        if (userId.isNotEmpty) {
+          await AccountStore.saveAccount(user, cookieKey: client.accountKey);
+          await AccountStore.setActiveAccountId(userId);
+        }
       }
       var lang = 'ps';
       var calendar = 'gregorian';
@@ -336,7 +426,11 @@ class _RasanayAppState extends State<RasanayApp> {
         loading = false;
         startupError = null;
       });
-      if (user != null) unawaited(PushNotifications.bind(user, client));
+      final signedInId = txt(user?['id'], txt(user?['uid']));
+      if (user != null && signedInId.isNotEmpty) {
+        await FirebasePushService.bindAccount(client, signedInId);
+        _drainPendingPushOpen();
+      }
     } catch (e) {
       if (mounted) setState(() {
         loading = false;
@@ -366,14 +460,26 @@ class _RasanayAppState extends State<RasanayApp> {
   }
 
   Future<void> acceptAccount(AuthResult result) async {
-    await SavedAccountStore.save(result.user, sessionKey: result.api.accountKey);
     if (!identical(api, result.api) && api != null && me != null) {
-      await PushNotifications.unbind(api);
+      await FirebasePushService.unregister();
+    }
+    await SavedAccountStore.save(result.user, sessionKey: result.api.accountKey);
+    final id = txt(result.user['id'], txt(result.user['uid']));
+    if (id.isNotEmpty) {
+      await AccountStore.saveAccount(
+        result.user,
+        cookieKey: result.api.accountKey,
+      );
+      await AccountStore.setActiveAccountId(id);
     }
     if (!identical(api, result.api)) api?.close();
     if (!mounted) return;
     setState(() { api = result.api; me = result.user; startupError = null; });
-    unawaited(PushNotifications.bind(result.user, result.api));
+    if (id.isNotEmpty) {
+      await FirebasePushService.bindAccount(result.api, id);
+      _drainPendingPushOpen();
+    }
+    await checkForcedUpdate(result.api);
     if (!yes(result.user['_restricted'])) {
       try {
         final settings = await result.api.settings();
@@ -403,12 +509,21 @@ class _RasanayAppState extends State<RasanayApp> {
         await SavedAccountStore.remove(handle);
         throw const ApiException('دا حساب بېرته ننوتلو ته اړتیا لري؛ بیا یې ورزیات کړئ.');
       }
-      if (api != null && me != null) await PushNotifications.unbind(api);
+      if (api != null && me != null) await FirebasePushService.unregister();
       await SavedAccountStore.setActive(sessionKey);
+      final id = txt(user['id'], txt(user['uid']));
+      if (id.isNotEmpty) {
+        await AccountStore.saveAccount(user, cookieKey: sessionKey);
+        await AccountStore.setActiveAccountId(id);
+      }
       api?.close();
       if (!mounted) { client.close(); return; }
       setState(() { api = client; me = user; });
-      unawaited(PushNotifications.bind(user, client));
+      if (id.isNotEmpty) {
+        await FirebasePushService.bindAccount(client, id);
+        _drainPendingPushOpen();
+      }
+      await checkForcedUpdate(client);
       if (!yes(user['_restricted'])) {
         try { applySettings(await client.settings()); } catch (_) {}
       }
@@ -438,14 +553,17 @@ class _RasanayAppState extends State<RasanayApp> {
     final client = api;
     if (client == null) return;
     final handle = txt(me?['h']);
-    await PushNotifications.unbind(client);
+    await FirebasePushService.unregister();
+    final oldId = txt(me?['id'], txt(me?['uid']));
     try { await client.logout(); } catch (_) {}
     if (handle.isNotEmpty) await SavedAccountStore.remove(handle);
+    if (oldId.isNotEmpty) await AccountStore.removeAccount(oldId);
     final saved = await SavedAccountStore.all();
     if (saved.isNotEmpty) {
       await switchAccount(txt(saved.first['handle']));
       return;
     }
+    await AccountStore.setActiveAccountId(null);
     if (mounted) setState(() => me = null);
   }
 
@@ -483,6 +601,7 @@ class _RasanayAppState extends State<RasanayApp> {
       ),
     );
     return MaterialApp(
+      navigatorKey: rasanayNavigatorKey,
       title: 'افغان رسنۍ',
       debugShowCheckedModeBanner: false,
       theme: light,
@@ -532,8 +651,10 @@ class _RasanayAppState extends State<RasanayApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     AppLanguage.notifier.removeListener(_languageChanged);
     AppCalendar.notifier.removeListener(_calendarChanged);
+    RasanayNotifications.setNotificationOpenHandler(null);
     api?.close();
     super.dispose();
   }
@@ -817,18 +938,10 @@ class _AppShellState extends State<AppShell> {
   final feedKey = GlobalKey<FeedPageState>();
   Map<String, dynamic> counts = {'notifications': 0, 'messages': 0};
   Timer? badgeTimer;
-  StreamSubscription<Map<String, String>>? _pushOpenSubscription;
-
   @override
   void initState() {
     super.initState();
     refreshBadges();
-    _pushOpenSubscription = PushNotifications.onOpened.listen(_handlePushOpened);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final pending = await PushNotifications.takeOpenedMessage();
-      if (!mounted || pending == null) return;
-      _handlePushOpened(pending);
-    });
     badgeTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         refreshBadges();
@@ -1288,7 +1401,6 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     badgeTimer?.cancel();
-    _pushOpenSubscription?.cancel();
     super.dispose();
   }
 }
@@ -5557,7 +5669,7 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: Text(tr('د اپ له تړلو وروسته د نوو پیغامونو او یادونو خبرتیاوې.')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () async {
-                final granted = await PushNotifications.requestLocalPermission();
+                final granted = (await RasanayNotifications.requestPermission()) == true;
                 if (mounted) {
                   showAppSnackBar(
                     context,

@@ -11593,15 +11593,12 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               FilledButton.icon(
                 onPressed: requested || busy ? null : _requestSpaceMic,
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF7856FF),
+                  backgroundColor: requested ? const Color(0xFF218A59) : const Color(0xFF7856FF),
                   foregroundColor: Colors.white,
                   shape: const StadiumBorder(),
                 ),
                 icon: Icon(requested ? Icons.check_circle : Icons.mic_none),
                 label: Text(requested ? 'غوښتنه ولېږل شوه' : 'مایک وغواړئ'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: requested ? const Color(0xFF218A59) : const Color(0xFF7856FF),
-                ),
               ),
               const SizedBox(height: 2),
               const Text('اورېدونکی', style: TextStyle(color: Colors.white54, fontSize: 10)),

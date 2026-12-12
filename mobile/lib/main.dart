@@ -2302,7 +2302,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                     icon:Icon(muted?Icons.volume_off:Icons.volume_up)),
                   PopupMenuButton<double>(initialValue:speed,color:Colors.black87,
                     onSelected:(v){speed=v;player.setPlaybackSpeed(v);setState((){});},
-                    itemBuilder:(_)=>[0.5,0.75,1,1.25,1.5,2].map((v)=>PopupMenuItem(
+                    itemBuilder:(_)=><double>[0.5,0.75,1,1.25,1.5,2].map((v)=>PopupMenuItem<double>(
                       value:v,child:Text('${v}x',style:const TextStyle(color:Colors.white)))).toList(),
                     child:Padding(padding:const EdgeInsets.all(8),child:Text('${speed}x',style:const TextStyle(color:Colors.white)))),
                 ])),

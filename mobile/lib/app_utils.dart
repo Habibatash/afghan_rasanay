@@ -809,7 +809,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'نوی لېست': {'fa': 'فهرست جدید', 'en': 'New list'},
   'لېست سمول': {'fa': 'ویرایش فهرست', 'en': 'Edit list'},
   'د لېست نوم': {'fa': 'نام فهرست', 'en': 'List name'},
-  'محرمیت': {'fa': 'حریم خصوصی', 'en': 'Privacy'},
+  
   'عام': {'fa': 'عمومی', 'en': 'Public'},
   'شخصي': {'fa': 'خصوصی', 'en': 'Private'},
   'نوی انجمن جوړول': {'fa': 'ساخت انجمن جدید', 'en': 'Create community'},

@@ -807,9 +807,11 @@ function ensureUploadsDirectory($directory) {
     foreach ($targets as $target) {
         $guard = $target . '/.htaccess';
         $current = @file_get_contents($guard);
-        if (!is_string($current) || strpos($current, '# Afghan Rasanay protected uploads') === false ||
+        if (!is_string($current)) $current = '';
+        if (strpos($current, '# Afghan Rasanay protected uploads') === false ||
             strpos($current, 'Require all denied') === false || strpos($current, 'php_flag engine off') === false) {
-            if (@file_put_contents($guard, $rules, LOCK_EX) === false) fail('د اپلوډونو امنیتي .htaccess نه شي جوړېدای؛ اپلوډ بند شو', 503);
+            $updated = trim($current) === '' ? $rules : rtrim($current) . "\n\n" . $rules;
+            if (@file_put_contents($guard, $updated, LOCK_EX) === false) fail('د اپلوډونو امنیتي .htaccess نه شي جوړېدای؛ اپلوډ بند شو', 503);
             @chmod($guard, 0644);
             $current = @file_get_contents($guard);
         }

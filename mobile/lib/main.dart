@@ -10224,7 +10224,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
     final handle = txt(user['h']);
     final tier = txt(user['verified_tier'], 'none').toLowerCase();
     final verified = yes(user['v']) && const {'blue', 'gold', 'gray'}.contains(tier);
-    final date = _joinedMonthYear(user['verified_at'] ?? user['created'] ?? user['created_at']);
+    final date = formatCalendarDate(user['verified_at'] ?? user['created'] ?? user['created_at']);
     final isGold = tier == 'gold';
     return Scaffold(
       backgroundColor: _xTimelineBackground(context),

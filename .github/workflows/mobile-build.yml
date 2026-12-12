@@ -122,6 +122,13 @@ jobs:
           m = re.sub(r'android:label="[^"]+"', 'android:label="افغان رسنۍ"', m, count=1)
           for permission in [
               "android.permission.INTERNET",
+              "android.permission.CAMERA",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.CHANGE_NETWORK_STATE",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.BLUETOOTH",
+              "android.permission.BLUETOOTH_CONNECT",
               "android.permission.POST_NOTIFICATIONS",
               "android.permission.RECEIVE_BOOT_COMPLETED",
               "android.permission.VIBRATE",
@@ -147,7 +154,8 @@ jobs:
           data = plistlib.loads(plist.read_bytes())
           data["CFBundleDisplayName"] = "افغان رسنۍ"
           data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
-          data["NSCameraUsageDescription"] = "د پوسټ لپاره د انځور اخیستلو اجازه."
+          data["NSCameraUsageDescription"] = "د پوسټ او ژوندۍ ویډیو لپاره د کمرې اجازه."
+          data["NSMicrophoneUsageDescription"] = "د ژوندۍ غږیزې ناستې او ویډیو لپاره د مایکروفون اجازه."
           plist.write_bytes(plistlib.dumps(data))
           pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
           project = pbx.read_text()
@@ -314,7 +322,8 @@ jobs:
           data = plistlib.loads(plist.read_bytes())
           data["CFBundleDisplayName"] = "افغان رسنۍ"
           data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
-          data["NSCameraUsageDescription"] = "د پوسټ لپاره د انځور اخیستلو اجازه."
+          data["NSCameraUsageDescription"] = "د پوسټ او ژوندۍ ویډیو لپاره د کمرې اجازه."
+          data["NSMicrophoneUsageDescription"] = "د ژوندۍ غږیزې ناستې او ویډیو لپاره د مایکروفون اجازه."
           plist.write_bytes(plistlib.dumps(data))
           pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
           source = pbx.read_text()
@@ -389,6 +398,21 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
+
+      - name: د index.html JavaScript نحو تاییدول
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>', source, re.I | re.S)
+          if not scripts:
+              raise SystemExit("index.html کې inline JavaScript ونه موندل شو.")
+          Path("/tmp/afghan-rasanay-inline.js").write_text("\n;\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/afghan-rasanay-inline.js
 
       - name: د Backend او PHPMailer نحو تاییدول
         shell: bash

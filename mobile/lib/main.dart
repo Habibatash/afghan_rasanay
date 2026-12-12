@@ -16,6 +16,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:livekit_client/livekit_client.dart' as lk;
+import 'package:permission_handler/permission_handler.dart';
 
 import 'api_client.dart';
 import 'app_utils.dart';
@@ -251,6 +253,7 @@ class RasanayNavigator {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await lk.LiveKitClient.initialize();
   await RasanayNotifications.initialize();
   await FirebasePushService.initialize();
   await AfghanRasanayNotificationScheduler.initialize();
@@ -463,7 +466,12 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       accountKey: 'add_${DateTime.now().microsecondsSinceEpoch}',
     );
     try {
-      final result = await RasanayNavigator.navigatorKey.currentState!.push<AuthResult>(MaterialPageRoute(
+      final navigator = RasanayNavigator.navigatorKey.currentState;
+      if (!mounted || navigator == null) {
+        addClient.close();
+        return;
+      }
+      final result = await navigator.push<AuthResult>(MaterialPageRoute(
         builder: (_) => AuthPage(api: addClient, initialSignup: signup ?? false),
       ));
       if (result != null && mounted) {
@@ -1161,6 +1169,8 @@ class _AppShellState extends State<AppShell> {
         onLogin: widget.onLogin,
         onProfile: openProfile,
         onOpenPost: openPost,
+        onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
+        onOpenSearch: () => setState(() => index = 1),
       ),
       ExplorePage(
         api: widget.api,
@@ -1199,7 +1209,7 @@ class _AppShellState extends State<AppShell> {
       child: Scaffold(
         key: _scaffoldKey,
         onDrawerChanged: (opened) => _drawerOpen = opened,
-        appBar: _showTopBar ? AppBar(
+        appBar: safeIndex != 0 && _showTopBar ? AppBar(
           automaticallyImplyLeading: false,
           centerTitle: true,
           leading: Builder(
@@ -2437,12 +2447,15 @@ class FeedPage extends StatefulWidget {
   const FeedPage({
     super.key, required this.api, required this.me, required this.onLogin,
     required this.onProfile, required this.onOpenPost,
+    required this.onOpenDrawer, required this.onOpenSearch,
   });
   final RasanayApi api;
   final Map<String, dynamic>? me;
   final LoginAction onLogin;
   final ValueChanged<String> onProfile;
   final ValueChanged<String> onOpenPost;
+  final VoidCallback onOpenDrawer;
+  final VoidCallback onOpenSearch;
   @override
   FeedPageState createState() => FeedPageState();
 }
@@ -2455,7 +2468,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   bool more = false, loading = true, loadingMore = false, followingTab = false;
   bool refreshing = false;
   int since = 0, newCount = 0;
+  List<Map<String, dynamic>> newAuthors = [];
   Timer? poll;
+  Timer? liveSpacePoll;
   String? error;
   String get tab => followingTab ? 'fl' : 'fy';
 
@@ -2466,9 +2481,21 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     scroll.addListener(_scrollListen);
     load(refresh: true);
     unawaited(loadFollowedLiveSessions());
+    _startLiveSpacePolling();
+  }
+
+  void _startLiveSpacePolling() {
+    liveSpacePoll?.cancel();
+    if (widget.me == null || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    liveSpacePoll = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(loadFollowedLiveSessions());
+      }
+    });
   }
 
   void _scrollListen() {
+    if (!scroll.hasClients || !scroll.position.hasContentDimensions) return;
     if (scroll.position.pixels > scroll.position.maxScrollExtent - 450) loadMore();
   }
 
@@ -2503,7 +2530,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
       }).toList();
       if (mounted) setState(() => followedLiveSessions = next);
     } catch (_) {
-      // Keep the last successful list visible if a refresh temporarily fails.
+      // Never keep a stale LIVE marker when the server cannot confirm an active room.
+      if (mounted && followedLiveSessions.isNotEmpty) setState(() => followedLiveSessions = []);
     }
   }
 
@@ -2646,6 +2674,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
       cursor = null;
       since = 0;
       newCount = 0;
+      newAuthors = [];
     }
     setState(() {
       loading = items.isEmpty;
@@ -2706,29 +2735,36 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         final result = await widget.api.feedNew(tab: 'fy', since: since);
         if (mounted) {
           final count = numOf(result['count']);
-          setState(() => newCount = count > 0 ? count : 0);
+          setState(() {
+            newCount = count > 0 ? count : 0;
+            newAuthors = RasanayApi.list(result['avatars']).map(obj).toList();
+          });
         }
       } catch (_) {}
     });
   }
 
   Future<void> insertNewPosts() async {
-    await load(refresh: true);
-    if (mounted) {
-      setState(() => newCount = 0);
-      if (scroll.hasClients) scroll.animateTo(
-        0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut,
+    if (scroll.hasClients) {
+      await scroll.animateTo(
+        0, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic,
       );
     }
+    if (!mounted) return;
+    await load(refresh: true);
+    if (mounted) setState(() { newCount = 0; newAuthors = []; });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       startPolling();
+      _startLiveSpacePolling();
       unawaited(loadFollowedLiveSessions());
+    } else {
+      poll?.cancel();
+      liveSpacePoll?.cancel();
     }
-    else poll?.cancel();
   }
 
   @override
@@ -2743,122 +2779,215 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-    if (widget.me != null)
-      Row(children: [
-        Expanded(child: _FeedTab(
-          label: 'ستاسو لپاره', active: !followingTab,
-          onTap: () {
-            if (!followingTab) return;
-            setState(() { followingTab = false; });
-            load(refresh: true);
-          },
-        )),
-        Expanded(child: _FeedTab(
-          label: 'تعقیبوونکي', active: followingTab,
-          onTap: () {
-            if (followingTab) return;
-            setState(() { followingTab = true; });
-            poll?.cancel();
-            load(refresh: true);
-          },
-        )),
-      ]),
-    if (widget.me != null && followedLiveSessions.isNotEmpty)
-      _followedLiveBanner(),
-    if (widget.me != null)
-      StoriesStrip(api: widget.api, me: widget.me!, onProfile: widget.onProfile),
-    if (newCount > 0)
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: FilledButton.tonalIcon(
-          onPressed: insertNewPosts,
-          icon: const Icon(Icons.arrow_upward),
-          label: Text('${localizeDigits('$newCount')} ${tr('نوي پوسټونه')}'),
-        ),
-      ),
-    Expanded(
-      child: items.isEmpty
-          ? loading
-              ? const Center(child: CircularProgressIndicator())
-              : error != null
-                  ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
-                  : const _EmptyPanel('لا تر اوسه پوسټ نشته.')
-          : Column(
-              children: [
-                if (refreshing) const LinearProgressIndicator(minHeight: 2),
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
-                    child: Row(children: [
-                      Expanded(child: Text(tr('پوسټونه تازه نه شول: ') + error!,
-                        style: TextStyle(color: Theme.of(context).colorScheme.error))),
-                      TextButton(onPressed: () => load(refresh: true), child: Text(tr('بیا هڅه'))),
-                    ]),
-                  ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () => load(refresh: true),
-                    child: ListView.builder(
-                      controller: scroll,
-                      primary: false,
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      physics: const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics(),
-                      ),
-                      cacheExtent: 1200,
-                      itemCount: items.length + (more ? 1 : 0),
-                      itemBuilder: (context, i) {
-                        if (i >= items.length) {
-                          return const Padding(
-                            padding: EdgeInsets.all(22),
-                            child: Center(child: CircularProgressIndicator()),
-                          );
-                        }
-                        final post = items[i];
-                        return RepaintBoundary(
-                          child: PostCard(
-                            key: ValueKey(txt(post['id'])),
-                            api: widget.api,
-                            post: post,
-                            me: widget.me,
-                            onLogin: widget.onLogin,
-                            onProfile: widget.onProfile,
-                            onOpen: () => widget.onOpenPost(txt(post['id'])),
-                            onOpenVideo: () {
-                              final videos = items.where((p) => txt(p['video'], txt(p['video_path'])).isNotEmpty).toList();
-                              final start = videos.indexWhere((p) => txt(p['id']) == txt(post['id']));
-                              if (start >= 0) Navigator.push(context, MaterialPageRoute(
-                                builder: (_) => VideoSwipePlayerPage(api: widget.api, posts: videos, startIndex: start,
-                                  me: widget.me, onLogin: widget.onLogin, onProfile: widget.onProfile),
-                              ));
-                            },
-                            onUpdated: (value) => setState(() {
-                              if (yes(value['_deleted'])) {
-                                if (i < items.length) items.removeAt(i);
-                              } else if (i < items.length) {
-                                items[i] = value;
-                              }
-                            }),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+  Widget build(BuildContext context) => Stack(
+    children: [
+      RefreshIndicator(
+        onRefresh: () => load(refresh: true),
+        child: CustomScrollView(
+          controller: scroll,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          cacheExtent: 1200,
+          slivers: [
+            SliverAppBar(
+              floating: true, snap: true, pinned: false,
+              automaticallyImplyLeading: false, titleSpacing: 0,
+              leading: IconButton(
+                tooltip: tr('د حساب مېنو پرانیستل'),
+                onPressed: widget.onOpenDrawer,
+                icon: CircleAvatar(
+                  radius: 17,
+                  backgroundColor: brand.withOpacity(.16),
+                  backgroundImage: txt(widget.me?['avatar']).isNotEmpty
+                      ? NetworkImage(widget.api.imageUrl(txt(widget.me?['avatar'])))
+                      : null,
+                  child: txt(widget.me?['avatar']).isEmpty
+                      ? const Icon(Icons.person_outline, color: brand, size: 19)
+                      : null,
                 ),
+              ),
+              title: Row(mainAxisSize: MainAxisSize.min, children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset('assets/icon.png', width: 30, height: 30,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.public, color: brand)),
+                ),
+                const SizedBox(width: 8),
+                const Text('افغان رسنۍ', style: TextStyle(fontWeight: FontWeight.w800)),
+              ]),
+              actions: [
+                IconButton(tooltip: tr('لټون'), onPressed: widget.onOpenSearch,
+                  icon: const Icon(Icons.search_rounded)),
+                const SizedBox(width: 4),
               ],
             ),
-    ),
-  ]);
+            if (widget.me != null)
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _FeedTabsDelegate(
+                  child: Row(children: [
+                    Expanded(child: _FeedTab(
+                      label: 'ستاسو لپاره', active: !followingTab,
+                      onTap: () {
+                        if (!followingTab) return;
+                        setState(() { followingTab = false; });
+                        load(refresh: true);
+                      },
+                    )),
+                    Expanded(child: _FeedTab(
+                      label: 'تعقیبوونکي', active: followingTab,
+                      onTap: () {
+                        if (followingTab) return;
+                        setState(() { followingTab = true; });
+                        poll?.cancel();
+                        load(refresh: true);
+                      },
+                    )),
+                  ]),
+                ),
+              ),
+            if (widget.me != null && followedLiveSessions.isNotEmpty)
+              SliverToBoxAdapter(child: _followedLiveBanner()),
+            if (widget.me != null)
+              SliverToBoxAdapter(
+                child: StoriesStrip(api: widget.api, me: widget.me!, onProfile: widget.onProfile),
+              ),
+            if (refreshing)
+              const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
+            if (error != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
+                  child: Row(children: [
+                    Expanded(child: Text(tr('پوسټونه تازه نه شول: ') + error!,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                    TextButton(onPressed: () => load(refresh: true), child: Text(tr('بیا هڅه'))),
+                  ]),
+                ),
+              ),
+            if (items.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : error != null
+                        ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
+                        : const _EmptyPanel('لا تر اوسه پوسټ نشته.'),
+              )
+            else
+              SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, i) {
+                    final post = items[i];
+                    return RepaintBoundary(
+                      child: PostCard(
+                        key: ValueKey(txt(post['id'])),
+                        api: widget.api, post: post, me: widget.me,
+                        onLogin: widget.onLogin, onProfile: widget.onProfile,
+                        onOpen: () => widget.onOpenPost(txt(post['id'])),
+                        onOpenVideo: () {
+                          final videos = items.where((p) => txt(p['video'], txt(p['video_path'])).isNotEmpty).toList();
+                          final start = videos.indexWhere((p) => txt(p['id']) == txt(post['id']));
+                          if (start >= 0) Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => VideoSwipePlayerPage(api: widget.api, posts: videos, startIndex: start,
+                              me: widget.me, onLogin: widget.onLogin, onProfile: widget.onProfile),
+                          ));
+                        },
+                        onUpdated: (value) {
+                          if (!mounted) return;
+                          setState(() {
+                            if (yes(value['_deleted'])) {
+                              if (i < items.length) items.removeAt(i);
+                            } else if (i < items.length) {
+                              items[i] = value;
+                            }
+                          });
+                        },
+                      ),
+                    );
+                  },
+                  childCount: items.length,
+                ),
+              ),
+            if (more)
+              const SliverToBoxAdapter(
+                child: Padding(padding: EdgeInsets.all(22),
+                  child: Center(child: CircularProgressIndicator())),
+              ),
+          ],
+        ),
+      ),
+      if (newCount > 0)
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 105,
+          left: 0, right: 0,
+          child: Center(
+            child: Material(
+              color: brand, elevation: 5, borderRadius: BorderRadius.circular(24),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(24), onTap: insertNewPosts,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 7, 15, 7),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
+                    if (newAuthors.isNotEmpty) ...[
+                      const SizedBox(width: 7),
+                      SizedBox(
+                        width: (newAuthors.length.clamp(0, 3) * 20.0 + 14.0).toDouble(),
+                        height: 28,
+                        child: Stack(children: [
+                          for (var i = 0; i < newAuthors.length.clamp(0, 3); i++)
+                            PositionedDirectional(
+                              start: i * 18.0,
+                              child: CircleAvatar(
+                                radius: 14, backgroundColor: Colors.white,
+                                backgroundImage: txt(newAuthors[i]['avatar']).isNotEmpty
+                                    ? NetworkImage(widget.api.imageUrl(txt(newAuthors[i]['avatar'])))
+                                    : null,
+                                child: txt(newAuthors[i]['avatar']).isEmpty
+                                    ? Text(txt(newAuthors[i]['n'], 'ر').substring(0, 1),
+                                        style: const TextStyle(color: brand, fontSize: 10, fontWeight: FontWeight.bold))
+                                    : null,
+                              ),
+                            ),
+                        ]),
+                      ),
+                    ],
+                    const SizedBox(width: 7),
+                    Text('${localizeDigits('$newCount')} ${tr('نوي پوسټونه')}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     poll?.cancel();
+    liveSpacePoll?.cancel();
     scroll.removeListener(_scrollListen);
     scroll.dispose();
     super.dispose();
   }
+}
+
+class _FeedTabsDelegate extends SliverPersistentHeaderDelegate {
+  const _FeedTabsDelegate({required this.child});
+  final Widget child;
+  @override
+  double get minExtent => 48;
+  @override
+  double get maxExtent => 48;
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      Material(color: Theme.of(context).scaffoldBackgroundColor, child: child);
+  @override
+  bool shouldRebuild(covariant _FeedTabsDelegate oldDelegate) => oldDelegate.child != child;
 }
 
 class StoriesStrip extends StatefulWidget {
@@ -2898,17 +3027,19 @@ class _StoriesStripState extends State<StoriesStrip> {
         context,
         title: 'د ۲۴ ساعته کیسې انځور',
       );
-      if (source == null) return;
+      if (!mounted || source == null) return;
       final file = await ImagePicker().pickImage(
         source: source,
         imageQuality: 90,
         maxWidth: 1440,
         maxHeight: 1440,
       );
-      if (file == null) return;
+      if (!mounted || file == null) return;
       setState(() => uploading = true);
       final data = await compressImage(file);
+      if (!mounted) return;
       await widget.api.createStory(data);
+      if (!mounted) return;
       await load();
       if (mounted) showAppSnackBar(context, 'ستاسې ۲۴ ساعته کیسه خپره شوه.');
     } catch (e) {
@@ -3496,6 +3627,7 @@ class _PostCardState extends State<PostCard> {
         ]),
       ),
     );
+    if (!mounted || choice == null) return;
     if (choice == 'repost') {
       await react('rt');
     } else if (choice == 'undo') {
@@ -4924,7 +5056,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   void _openFollowList(String type, String userId) {
     Navigator.push(context, MaterialPageRoute(
-      builder: (_) => FollowListPage(api: widget.api, userId: userId, type: type, onProfile: widget.onProfile),
+      builder: (_) => FollowListPage(
+        api: widget.api, userId: userId, type: type,
+        onProfile: widget.onProfile, me: widget.me, onLogin: widget.onLogin,
+      ),
     ));
   }
 
@@ -5189,61 +5324,168 @@ class _ProfilePageState extends State<ProfilePage> {
 }
 
 class FollowListPage extends StatefulWidget {
-  const FollowListPage({super.key, required this.api, required this.userId, required this.type, required this.onProfile});
+  const FollowListPage({
+    super.key, required this.api, required this.userId, required this.type,
+    required this.onProfile, required this.me, required this.onLogin,
+  });
   final RasanayApi api;
   final String userId;
   final String type;
   final ValueChanged<String> onProfile;
+  final Map<String, dynamic>? me;
+  final LoginAction onLogin;
 
   @override
   State<FollowListPage> createState() => _FollowListPageState();
 }
 class _FollowListPageState extends State<FollowListPage> {
+  static const tabs = <String, String>{
+    'verified_followers': 'تایید شوي تعقیبوونکي',
+    'followers_you_know': 'ګډ تعقیبوونکي',
+    'followers': 'تعقیبوونکي',
+    'following': 'تعقیب شوي',
+  };
+  late String selectedTab;
   List<dynamic> users = [];
-  bool loading = true;
+  bool loading = true, busy = false;
   String? error;
+
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    selectedTab = tabs.containsKey(widget.type) ? widget.type : 'followers';
+    load();
+  }
+
   Future<void> load() async {
+    if (!mounted) return;
+    setState(() { loading = true; error = null; });
     try {
-      final result = await widget.api.followList(widget.userId, widget.type);
+      final result = await widget.api.followList(widget.userId, selectedTab);
       if (mounted) setState(() { users = result; loading = false; error = null; });
     } catch (e) {
       if (mounted) setState(() { loading = false; error = e.toString(); });
     }
   }
+
+  Future<void> toggleFollow(Map<String, dynamic> user) async {
+    if (busy) return;
+    if (widget.me == null) { await widget.onLogin(); return; }
+    if (txt(widget.me?['id'], txt(widget.me?['uid'])) == txt(user['id'])) return;
+    setState(() => busy = true);
+    try {
+      final result = await widget.api.follow(txt(user['id']));
+      if (!mounted) return;
+      if (txt(obj(result)['status']) == 'requested') {
+        showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
+      }
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget _userRow(Map<String, dynamic> user) {
+    final followsMe = yes(user['follows_me']);
+    final followedByMe = yes(user['followed_by_me']);
+    final own = txt(widget.me?['id'], txt(widget.me?['uid'])) == txt(user['id']);
+    final label = followedByMe ? 'تعقیبوئ' : followsMe ? 'بېرته تعقیب' : 'تعقیب';
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        GestureDetector(
+          onTap: () => widget.onProfile(txt(user['h'])),
+          child: _Avatar(api: widget.api, user: user, size: 48),
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: InkWell(
+            onTap: () => widget.onProfile(txt(user['h'])),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (followsMe)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text('تاسو تعقیبوي', style: TextStyle(
+                    color: Theme.of(context).hintColor, fontSize: 11,
+                  )),
+                ),
+              VerifiedName(
+                name: txt(user['n']),
+                verified: yes(user['v']),
+                verifiedTier: txt(user['verified_tier'], 'blue'),
+                miniBadge: txt(user['mini_badge']),
+                miniBadgeLogo: txt(user['organization_logo']),
+                isSpokesperson: yes(user['is_spokesperson']),
+                organizationName: txt(user['organization_name']),
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Text('@${txt(user['h'])}', textDirection: TextDirection.ltr,
+                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+              if (txt(user['bio']).trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(txt(user['bio']), maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, height: 1.35)),
+                ),
+            ]),
+          ),
+        ),
+        if (!own) Padding(
+          padding: const EdgeInsetsDirectional.only(start: 6),
+          child: OutlinedButton(
+            onPressed: busy ? null : () => toggleFollow(user),
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+              shape: const StadiumBorder(),
+            ),
+            child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.type == 'followers' ? 'تعقیبوونکي' : 'تعقیب شوي')),
-    body: loading
-      ? const Center(child: CircularProgressIndicator())
-      : error != null
-        ? _ErrorPanel(message: error!, retry: load)
-        : users.isEmpty
-          ? const _EmptyPanel('دا لېست تش دی.')
-          : ListView.builder(
-              itemCount: users.length,
-              itemBuilder: (context, index) {
-                final user = obj(users[index]);
-                return ListTile(
-                  leading: _Avatar(api: widget.api, user: user),
-                  title: VerifiedName(
-                    name: txt(user['n']),
-                    verified: yes(user['v']),
-                    verifiedTier: txt(user['verified_tier'], 'blue'),
-                    miniBadge: txt(user['mini_badge']),
-                    miniBadgeLogo: txt(user['organization_logo']),
-                    isSpokesperson: yes(user['is_spokesperson']),
-                    organizationName: txt(user['organization_name']),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text('@${txt(user['h'])}', textDirection: TextDirection.ltr),
-                  onTap: () => widget.onProfile(txt(user['h'])),
-                );
-              },
-            ),
+    appBar: AppBar(title: const Text('تعقیبوونکي او تعقیب شوي')),
+    body: Column(children: [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: tabs.entries.map((entry) => Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(7, 8, 2, 5),
+          child: ChoiceChip(
+            label: Text(entry.value, style: const TextStyle(fontSize: 12)),
+            selected: selectedTab == entry.key,
+            onSelected: (selected) {
+              if (!selected || selectedTab == entry.key) return;
+              setState(() => selectedTab = entry.key);
+              load();
+            },
+          ),
+        )).toList()),
+      ),
+      const Divider(height: 1),
+      Expanded(
+        child: loading
+          ? const Center(child: CircularProgressIndicator())
+          : error != null
+            ? _ErrorPanel(message: error!, retry: load)
+            : users.isEmpty
+              ? const _EmptyPanel('دا لېست تش دی.')
+              : ListView.separated(
+                  itemCount: users.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
+                  itemBuilder: (context, index) => _userRow(obj(users[index])),
+                ),
+      ),
+    ]),
   );
 }
+
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key, required this.api, required this.user});
@@ -5299,14 +5541,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
       context,
       title: isCover ? 'د سر انځور وټاکئ' : 'د پروفایل انځور وټاکئ',
     );
-    if (source == null) return;
+    if (!mounted || source == null) return;
     final file = await ImagePicker().pickImage(
       source: source,
       imageQuality: 90,
       maxWidth: isCover ? 1600 : 900,
       maxHeight: isCover ? 900 : 900,
     );
-    if (file == null) return;
+    if (!mounted || file == null) return;
     final data = await compressImage(file);
     if (mounted) {
       setState(() { if (isCover) cover = data; else avatar = data; });
@@ -5930,7 +6172,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
           ],
         ),
       );
-      if (ok != true) return;
+      if (!mounted || ok != true) return;
       try {
         await widget.api.deleteMessage(txt(message['id']));
         await load();
@@ -9450,28 +9692,170 @@ class LiveSessionPage extends StatefulWidget {
 }
 class _LiveSessionPageState extends State<LiveSessionPage> {
   Map<String, dynamic> session = {};
-  bool loading = true, busy = false;
+  bool loading = true, busy = false, micEnabled = false, cameraEnabled = false;
+  bool mediaBusy = false;
+  lk.Room? room;
+  String? connectingToken;
+  String? mediaMessage;
   String? error;
+
   @override
   void initState() { super.initState(); load(); }
+
   Future<void> load() async {
     try {
       final value = await widget.api.liveSessionDetail(widget.sessionId);
-      if (mounted) setState(() { session = value; loading = false; error = null; });
-    } catch (e) { if (mounted) setState(() { error = '$e'; loading = false; }); }
-  }
-  Future<void> runAction(String action) async {
-    if (busy) return; setState(() => busy = true);
-    try {
-      if (action == 'end') await widget.api.endLiveSession(widget.sessionId);
-      else if (action == 'leave') await widget.api.leaveLiveSession(widget.sessionId);
-      else await widget.api.joinLiveSession(widget.sessionId);
       if (!mounted) return;
-      if (action == 'end') { Navigator.pop(context); return; }
-      await load();
-    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
-    finally { if (mounted) setState(() => busy = false); }
+      setState(() { session = value; loading = false; error = null; });
+      if (txt(value['status']) == 'ended') {
+        await _disconnectLiveKit();
+        return;
+      }
+      final host = widget.isHost || numOf(value['host_user_id']) == numOf(widget.me['id']);
+      if (yes(value['joined']) && yes(value['livekit_configured']) && txt(value['token']).isNotEmpty) {
+        unawaited(_connectLiveKit(value, host, txt(value['type']) == 'video'));
+      } else if (!yes(value['livekit_configured'])) {
+        setState(() => mediaMessage = txt(value['livekit_message']));
+      }
+    } catch (e) {
+      if (mounted) setState(() { error = '$e'; loading = false; });
+    }
   }
+
+  Future<void> _connectLiveKit(Map<String, dynamic> credentials, bool host, bool video) async {
+    final token = txt(credentials['token']);
+    if (room != null || mediaBusy || token.isEmpty || connectingToken == token) return;
+    connectingToken = token;
+    if (mounted) setState(() { mediaBusy = true; mediaMessage = null; });
+    lk.Room? nextRoom;
+    try {
+      if (host) {
+        final microphone = await Permission.microphone.request();
+        if (!microphone.isGranted) throw const ApiException('د ژوندۍ ناستې لپاره د مایکروفون اجازه اړینه ده.');
+        if (video) {
+          final camera = await Permission.camera.request();
+          if (!camera.isGranted) throw const ApiException('د ژوندۍ ویډیو لپاره د کمرې اجازه اړینه ده.');
+        }
+      }
+      nextRoom = lk.Room();
+      nextRoom.addListener(_roomChanged);
+      await nextRoom.connect(
+        txt(credentials['livekit_url']),
+        token,
+        roomOptions: const lk.RoomOptions(adaptiveStream: true, dynacast: true),
+      );
+      if (host) {
+        await nextRoom.localParticipant.setMicrophoneEnabled(true);
+        if (video) await nextRoom.localParticipant.setCameraEnabled(true);
+      }
+      if (!mounted) {
+        nextRoom.removeListener(_roomChanged);
+        await nextRoom.disconnect();
+        return;
+      }
+      setState(() {
+        room = nextRoom;
+        micEnabled = host;
+        cameraEnabled = host && video;
+        mediaBusy = false;
+        mediaMessage = null;
+      });
+    } catch (e) {
+      nextRoom?.removeListener(_roomChanged);
+      try { await nextRoom?.disconnect(); } catch (_) {}
+      if (mounted) setState(() { mediaBusy = false; mediaMessage = '$e'; });
+      connectingToken = null;
+    }
+  }
+
+  void _roomChanged() { if (mounted) setState(() {}); }
+
+  Future<void> _toggleMicrophone() async {
+    final current = room;
+    if (current == null) return;
+    try {
+      final next = !micEnabled;
+      await current.localParticipant.setMicrophoneEnabled(next);
+      if (mounted) setState(() => micEnabled = next);
+    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  Future<void> _toggleCamera() async {
+    final current = room;
+    if (current == null) return;
+    try {
+      final next = !cameraEnabled;
+      await current.localParticipant.setCameraEnabled(next);
+      if (mounted) setState(() => cameraEnabled = next);
+    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  Future<void> _disconnectLiveKit() async {
+    final current = room;
+    room = null;
+    if (current != null) {
+      current.removeListener(_roomChanged);
+      try { await current.disconnect(); } catch (_) {}
+    }
+    if (mounted) setState(() { micEnabled = false; cameraEnabled = false; });
+  }
+
+  Widget _remoteVideo() {
+    final current = room;
+    if (current != null) {
+      final participants = <lk.Participant>[
+        current.localParticipant,
+        ...current.remoteParticipants.values,
+      ];
+      for (final participant in participants) {
+        for (final publication in participant.videoTracks.values) {
+          final track = publication.track;
+          if (publication.subscribed && !publication.muted && track is lk.VideoTrack) {
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: lk.VideoTrackRenderer(track),
+            );
+          }
+        }
+      }
+    }
+    return Container(
+      height: 220,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Icon(Icons.videocam_outlined, size: 52),
+    );
+  }
+
+  Future<void> runAction(String action) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      if (action == 'end') {
+        await widget.api.endLiveSession(widget.sessionId);
+        await _disconnectLiveKit();
+      } else if (action == 'leave') {
+        await widget.api.leaveLiveSession(widget.sessionId);
+        await _disconnectLiveKit();
+      } else {
+        await widget.api.joinLiveSession(widget.sessionId);
+      }
+      if (!mounted) return;
+      if (action == 'end' || action == 'leave') {
+        Navigator.of(context).pop();
+        return;
+      }
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final audio = txt(session['type']) == 'audio';
@@ -9491,19 +9875,69 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
           Text('@' + txt(session['host_handle']), textAlign: TextAlign.center, textDirection: TextDirection.ltr),
           Text(shortCount(session['member_count']) + ' ' + tr('ګډونوال'), textAlign: TextAlign.center),
           const SizedBox(height: 18),
-          if (txt(session['status']) == 'ended') _EmptyPanel(tr('دا ژوندۍ ناسته پای ته رسېدلې ده.'))
-          else if (host) FilledButton.icon(onPressed: busy ? null : () => runAction('end'),
-            icon: const Icon(Icons.stop_circle), label: Text(tr('خپرونه ختمول')))
-          else if (joined) OutlinedButton.icon(onPressed: busy ? null : () => runAction('leave'),
-            icon: const Icon(Icons.logout), label: Text(tr('ناسته پرېښودل')))
+          if (!audio) _remoteVideo(),
+          if (mediaBusy) const Center(child: Padding(
+            padding: EdgeInsets.all(12), child: CircularProgressIndicator(),
+          )),
+          if (mediaMessage != null && mediaMessage!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(mediaMessage!, textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          if (room != null && host) ...[
+            Wrap(alignment: WrapAlignment.center, spacing: 10, children: [
+              FilledButton.tonalIcon(
+                onPressed: _toggleMicrophone,
+                icon: Icon(micEnabled ? Icons.mic : Icons.mic_off),
+                label: Text(micEnabled ? tr('مایکروفون بندول') : tr('مایکروفون پرانیستل')),
+              ),
+              if (!audio) FilledButton.tonalIcon(
+                onPressed: _toggleCamera,
+                icon: Icon(cameraEnabled ? Icons.videocam : Icons.videocam_off),
+                label: Text(cameraEnabled ? tr('کمره بندول') : tr('کمره پرانیستل')),
+              ),
+            ]),
+          ],
+          const SizedBox(height: 18),
+          if (txt(session['status']) == 'ended')
+            _EmptyPanel(tr('دا ژوندۍ ناسته پای ته رسېدلې ده.'))
+          else if (host)
+            FilledButton.icon(onPressed: busy ? null : () => runAction('end'),
+              icon: const Icon(Icons.stop_circle), label: Text(tr('خپرونه ختمول')))
+          else if (joined)
+            OutlinedButton.icon(onPressed: busy ? null : () => runAction('leave'),
+              icon: const Icon(Icons.logout), label: Text(tr('ناسته پرېښودل')))
           else FilledButton.icon(onPressed: busy ? null : () => runAction('join'),
             icon: const Icon(Icons.login), label: Text(tr('ګډون کول'))),
-          const SizedBox(height: 18),
-          Text(tr('د ناستې د پیل، ګډون او پای حالت همغږي کېږي. د واقعي غږ او ژوندۍ ویډیو لپاره د WebRTC/LiveKit رسنیز اتصال جلا تنظیم ته اړتیا لري.'),
-            textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor, height: 1.6)),
           OutlinedButton.icon(onPressed: load, icon: const Icon(Icons.refresh), label: Text(tr('تازه کول'))),
         ]),
     );
+  }
+
+  @override
+  void dispose() {
+    final current = room;
+    final isHost = widget.isHost ||
+        numOf(session['host_user_id']) == numOf(widget.me['id']);
+    final isLive = txt(session['status'], 'live') != 'ended';
+    final sessionId = widget.sessionId;
+    if (current != null) {
+      current.removeListener(_roomChanged);
+      unawaited(() async {
+        try { await current.disconnect(); } catch (_) {}
+      }());
+    }
+    if (isLive && isHost) {
+      unawaited(() async {
+        try { await widget.api.endLiveSession(sessionId); } catch (_) {}
+      }());
+    } else if (isLive && yes(session['joined'])) {
+      unawaited(() async {
+        try { await widget.api.leaveLiveSession(sessionId); } catch (_) {}
+      }());
+    }
+    super.dispose();
   }
 }
 

@@ -1085,7 +1085,7 @@ class VerifiedName extends StatelessWidget {
       case 'gold':
         return const Color(0xFFD4AF37);
       case 'gray':
-        return const Color(0xFF536471);
+        return const Color(0xFF829AAB);
       default:
         return const Color(0xFF1D9BF0);
     }

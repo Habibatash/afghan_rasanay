@@ -73,6 +73,35 @@ function q($sql, $args = []) {
     return $st;
 }
 function now() { return (int) round(microtime(true) * 1000); }
+function liveKitBase64Url($value) {
+    return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+}
+function liveKitCredentials($uid, $sessionId, $canPublish) {
+    foreach (['LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'] as $required) {
+        if (!defined($required) || trim((string)constant($required)) === '') {
+            return ['livekit_configured'=>false,'livekit_message'=>'د LiveKit خدمت لا نه دی تنظیم شوی؛ په config.php کې LIVEKIT_URL، LIVEKIT_API_KEY او LIVEKIT_API_SECRET تعریف کړئ.'];
+        }
+    }
+    $url = trim((string)LIVEKIT_URL);
+    $apiKey = trim((string)LIVEKIT_API_KEY);
+    $apiSecret = (string)LIVEKIT_API_SECRET;
+    if (!preg_match('#^wss?://#i', $url)) {
+        return ['livekit_configured'=>false,'livekit_message'=>'د LIVEKIT_URL ارزښت باید د LiveKit معتبر ws:// یا wss:// پته وي.'];
+    }
+    $nowSeconds = time();
+    $roomName = 'afghan-rasanay-live-' . (int)$sessionId;
+    $header = liveKitBase64Url(json_encode(['alg'=>'HS256','typ'=>'JWT'], JSON_UNESCAPED_SLASHES));
+    $claims = [
+        'iss'=>$apiKey,'sub'=>'u'.(int)$uid,'nbf'=>$nowSeconds-5,'exp'=>$nowSeconds+3600,
+        'video'=>['room'=>$roomName,'roomJoin'=>true,'canPublish'=>(bool)$canPublish,
+            'canPublishData'=>(bool)$canPublish,'canSubscribe'=>true],
+    ];
+    $payload = liveKitBase64Url(json_encode($claims, JSON_UNESCAPED_SLASHES));
+    $unsigned = $header . '.' . $payload;
+    return ['livekit_configured'=>true,'livekit_url'=>$url,
+        'token'=>$unsigned . '.' . liveKitBase64Url(hash_hmac('sha256',$unsigned,$apiSecret,true)),
+        'room_name'=>$roomName];
+}
 function me() { return isset($_SESSION['uid']) ? (int) $_SESSION['uid'] : 0; }
 function ip() { return isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : '0'; }
 function signupCountry() {
@@ -1502,25 +1531,27 @@ try {
         $title = validText($b['title'] ?? ($kind === 'audio' ? 'د خبرو خونه' : 'ژوندۍ خپرونه'), 1, 120, 'د خپرونې نوم ولیکئ');
         $description = s($b['description'] ?? '');
         if (len($description) > 500) fail('تشریح تر ۵۰۰ تورو اوږده نه شي');
+        $liveKit = liveKitCredentials($uid, 0, true);
+        if (empty($liveKit['livekit_configured'])) fail($liveKit['livekit_message'], 503);
         throttle('live-start:' . $uid, 3, 3600);
         q('INSERT INTO live_sessions (host_user_id,session_type,title,description,status,created) VALUES (?,?,?,?,?,?)', [$uid,$kind,$title,$description,'live',now()]);
         $sid = (int)db()->lastInsertId();
         q('INSERT INTO live_session_members (session_id,user_id,joined,left_at) VALUES (?,?,?,NULL)', [$sid,$uid,now()]);
-        out(['id'=>$sid,'type'=>$kind,'title'=>$title,'status'=>'live']);
+        out(array_merge(['id'=>$sid,'type'=>$kind,'title'=>$title,'status'=>'live'], liveKitCredentials($uid, $sid, true)));
     }
 
     case 'liveSessions': {
         $uid = need();
         $rows = q("SELECT l.id,l.host_user_id,l.session_type,l.title,l.description,l.created,
-                          u.handle AS host_handle,u.name AS host_name,
+                          u.handle AS host_handle,u.name AS host_name,u.avatar AS host_avatar,
                           (SELECT COUNT(*) FROM live_session_members lm WHERE lm.session_id=l.id AND lm.left_at IS NULL) AS member_count,
                           EXISTS(SELECT 1 FROM live_session_members mine WHERE mine.session_id=l.id AND mine.user_id=? AND mine.left_at IS NULL) AS joined
                    FROM live_sessions l JOIN users u ON u.id=l.host_user_id
-                   WHERE l.status='live' ORDER BY l.created DESC LIMIT 50", [$uid])->fetchAll();
+                   WHERE l.status='live' AND l.ended IS NULL ORDER BY l.created DESC LIMIT 50", [$uid])->fetchAll();
         out(array_map(static function($r) {
             return ['id'=>(int)$r['id'],'host_user_id'=>(int)$r['host_user_id'],'type'=>$r['session_type'],
                 'title'=>$r['title'],'description'=>$r['description'],'created'=>(int)$r['created'],
-                'host_handle'=>$r['host_handle'],'host_name'=>$r['host_name'],
+                'host_handle'=>$r['host_handle'],'host_name'=>$r['host_name'],'host_avatar'=>$r['host_avatar'],
                 'member_count'=>(int)$r['member_count'],'joined'=>(bool)$r['joined']];
         }, $rows));
     }
@@ -1534,20 +1565,28 @@ try {
                   FROM live_sessions l JOIN users u ON u.id=l.host_user_id WHERE l.id=?", [$uid,$sid])->fetch();
         if (!$row) fail('خونه ونه موندل شوه',404);
         $members = q("SELECT u.id,u.handle,u.name,u.avatar FROM live_session_members lm JOIN users u ON u.id=lm.user_id WHERE lm.session_id=? AND lm.left_at IS NULL ORDER BY lm.joined ASC LIMIT 100", [$sid])->fetchAll();
-        out(['id'=>(int)$row['id'],'host_user_id'=>(int)$row['host_user_id'],'type'=>$row['session_type'],
+        $isActive = $row['status'] === 'live' && $row['ended'] === null;
+        $media = $isActive && (bool)$row['joined']
+            ? liveKitCredentials($uid, $sid, (int)$row['host_user_id'] === $uid)
+            : ['livekit_configured'=>false,'livekit_message'=>$isActive ? '' : 'دا ژوندۍ ناسته پای ته رسېدلې ده.'];
+        out(array_merge([
+            'id'=>(int)$row['id'],'host_user_id'=>(int)$row['host_user_id'],'type'=>$row['session_type'],
             'title'=>$row['title'],'description'=>$row['description'],'status'=>$row['status'],
             'created'=>(int)$row['created'],'ended'=>$row['ended']===null?null:(int)$row['ended'],
             'host_handle'=>$row['host_handle'],'host_name'=>$row['host_name'],
-            'member_count'=>(int)$row['member_count'],'joined'=>(bool)$row['joined'],'members'=>$members]);
+            'member_count'=>(int)$row['member_count'],'joined'=>(bool)$row['joined'],'members'=>$members,
+        ], $media));
     }
 
     case 'joinLiveSession': {
         $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
         if (!$sid) fail('خونه ونه موندل شوه',404);
-        $session = q("SELECT id,status FROM live_sessions WHERE id=?",[$sid])->fetch();
-        if (!$session || $session['status'] !== 'live') fail('دا خپرونه پای ته رسېدلې ده',409);
+        $session = q("SELECT id,host_user_id,status,ended FROM live_sessions WHERE id=?",[$sid])->fetch();
+        if (!$session || $session['status'] !== 'live' || $session['ended'] !== null) fail('دا خپرونه پای ته رسېدلې ده',409);
+        $media = liveKitCredentials($uid, $sid, (int)$session['host_user_id'] === $uid);
+        if (empty($media['livekit_configured'])) fail($media['livekit_message'], 503);
         q('INSERT INTO live_session_members (session_id,user_id,joined,left_at) VALUES (?,?,?,NULL) ON DUPLICATE KEY UPDATE joined=VALUES(joined),left_at=NULL',[$sid,$uid,now()]);
-        out(['joined'=>true,'id'=>(int)$sid]);
+        out(array_merge(['joined'=>true,'id'=>(int)$sid], $media));
     }
 
     case 'leaveLiveSession': {
@@ -1560,11 +1599,21 @@ try {
     case 'endLiveSession': {
         $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
         if (!$sid) fail('خونه ونه موندل شوه',404);
-        $session = q('SELECT host_user_id,status FROM live_sessions WHERE id=?',[$sid])->fetch();
-        if (!$session) fail('خونه ونه موندل شوه',404);
-        if ((int)$session['host_user_id'] !== $uid) fail('یوازې جوړوونکی خپرونه ختمولای شي',403);
-        q("UPDATE live_sessions SET status='ended',ended=? WHERE id=? AND status='live'",[now(),$sid]);
-        q('UPDATE live_session_members SET left_at=? WHERE session_id=? AND left_at IS NULL',[now(),$sid]);
+        db()->beginTransaction();
+        try {
+            $session = q('SELECT host_user_id,status,ended FROM live_sessions WHERE id=? FOR UPDATE',[$sid])->fetch();
+            if (!$session) fail('خونه ونه موندل شوه',404);
+            if ((int)$session['host_user_id'] !== $uid) fail('یوازې جوړوونکی خپرونه ختمولای شي',403);
+            if ($session['status'] === 'live' && $session['ended'] === null) {
+                $endedAt = now();
+                q("UPDATE live_sessions SET status='ended',ended=? WHERE id=? AND status='live' AND ended IS NULL",[$endedAt,$sid]);
+                q('UPDATE live_session_members SET left_at=? WHERE session_id=? AND left_at IS NULL',[$endedAt,$sid]);
+            }
+            db()->commit();
+        } catch (Throwable $error) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $error;
+        }
         out(['ended'=>true,'id'=>(int)$sid]);
     }
 
@@ -1957,14 +2006,35 @@ try {
 
     case 'followList': {
         $meId=need(); $uid=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT); $type=isset($_GET['type'])?(string)$_GET['type']:'';
-        if (!$uid || !in_array($type,['followers','following'],true)) fail('د لېست غوښتنه ناسمه ده');
+        if (!$uid || !in_array($type,['followers','following','verified_followers','followers_you_know'],true)) fail('د لېست غوښتنه ناسمه ده');
         if (isBlockedPair($meId,$uid)) fail('دا لېست نه شي ښکاره کېدای',404);
         $privacy=q('SELECT private_account FROM users WHERE id=?',[$uid])->fetchColumn();
         $isFollow=(bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$meId,$uid])->fetchColumn();
         if ((int)$privacy===1 && (int)$uid!==$meId && !$isFollow) fail('دا شخصي لېست یوازې تعقیبوونکو ته ښکاري',403);
-        $sql=$type==='followers'?'SELECT u.* FROM follows f JOIN users u ON u.id=f.follower_id WHERE f.followee_id=?':'SELECT u.* FROM follows f JOIN users u ON u.id=f.followee_id WHERE f.follower_id=?';
-        $rows=q($sql.' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY u.id DESC LIMIT 100',[$uid,$meId,$meId])->fetchAll();
-        out(array_map('userJ',$rows));
+        $followersTab = in_array($type, ['followers','verified_followers','followers_you_know'], true);
+        $sql = $followersTab
+            ? 'SELECT u.*, EXISTS(SELECT 1 FROM follows viewer_follow WHERE viewer_follow.follower_id=? AND viewer_follow.followee_id=u.id) AS followed_by_me,
+                      EXISTS(SELECT 1 FROM follows user_follow WHERE user_follow.follower_id=u.id AND user_follow.followee_id=?) AS follows_me
+               FROM follows f JOIN users u ON u.id=f.follower_id WHERE f.followee_id=?'
+            : 'SELECT u.*, EXISTS(SELECT 1 FROM follows viewer_follow WHERE viewer_follow.follower_id=? AND viewer_follow.followee_id=u.id) AS followed_by_me,
+                      EXISTS(SELECT 1 FROM follows user_follow WHERE user_follow.follower_id=u.id AND user_follow.followee_id=?) AS follows_me
+               FROM follows f JOIN users u ON u.id=f.followee_id WHERE f.follower_id=?';
+        $params = [$meId, $meId, $uid, $meId, $meId];
+        $filters = ' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';
+        if ($type === 'verified_followers') {
+            $filters .= " AND (u.verified=1 OR (u.verified_tier IN ('blue','gold','gray') AND (COALESCE(u.badge_expires_at,u.verified_until) IS NULL OR COALESCE(u.badge_expires_at,u.verified_until)<=0 OR COALESCE(u.badge_expires_at,u.verified_until)>?)))";
+            $params[] = now();
+        } elseif ($type === 'followers_you_know') {
+            $filters .= ' AND EXISTS(SELECT 1 FROM follows common_follow WHERE common_follow.follower_id=? AND common_follow.followee_id=u.id)';
+            $params[] = $meId;
+        }
+        $rows = q($sql . $filters . ' ORDER BY u.id DESC LIMIT 100', $params)->fetchAll();
+        out(array_map(static function($row) {
+            $user = userJ($row);
+            $user['followed_by_me'] = (bool)($row['followed_by_me'] ?? false);
+            $user['follows_me'] = (bool)($row['follows_me'] ?? false);
+            return $user;
+        }, $rows));
     }
 
     case 'suggest': {

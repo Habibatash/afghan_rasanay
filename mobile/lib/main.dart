@@ -5866,6 +5866,12 @@ class _ComposePageState extends State<ComposePage> {
     setState(() => suggestions.clear());
   }
 
+  void _removeThreadPart(int index) {
+    if (index < 0 || index >= threadParts.length || busy) return;
+    threadParts.removeAt(index).dispose();
+    setState(() {});
+  }
+
   void _undo() {
     if (undoStack.isEmpty || busy) return;
     redoStack.add(text.text);

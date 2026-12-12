@@ -333,23 +333,27 @@ jobs:
 
           # CocoaPods builds must explicitly compile the camera and microphone permission handlers.
           podfile = Path("ios/Podfile")
-          pod_source = podfile.read_text()
-          if "PERMISSION_CAMERA=1" not in pod_source or "PERMISSION_MICROPHONE=1" not in pod_source:
-              hook = re.search(r"^(?P<indent>\s*)flutter_additional_ios_build_settings\(target\)\s*$", pod_source, re.M)
-              if not hook:
-                  raise RuntimeError("په iOS Podfile کې flutter_additional_ios_build_settings(target) ونه موندل شو.")
-              indent = hook.group("indent")
-              macros = (
-                  indent + "target.build_configurations.each do |config|" + chr(10) +
-                  indent + "  config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [" + chr(10) +
-                  indent + "    '$(inherited)'," + chr(10) +
-                  indent + "    'PERMISSION_CAMERA=1'," + chr(10) +
-                  indent + "    'PERMISSION_MICROPHONE=1'," + chr(10) +
-                  indent + "  ]" + chr(10) +
-                  indent + "end"
-              )
-              pod_source = pod_source[:hook.end()] + chr(10) + macros + pod_source[hook.end():]
-              podfile.write_text(pod_source)
+          # Flutter 3.50+ uses Swift Package Manager by default; permission_handler
+          # reads the camera/microphone usage descriptions from Info.plist there.
+          # Keep CocoaPods support for older generated iOS projects.
+          if podfile.exists():
+              pod_source = podfile.read_text()
+              if "PERMISSION_CAMERA=1" not in pod_source or "PERMISSION_MICROPHONE=1" not in pod_source:
+                  hook = re.search(r"^(?P<indent>\s*)flutter_additional_ios_build_settings\(target\)\s*$", pod_source, re.M)
+                  if not hook:
+                      raise RuntimeError("په iOS Podfile کې flutter_additional_ios_build_settings(target) ونه موندل شو.")
+                  indent = hook.group("indent")
+                  macros = (
+                      indent + "target.build_configurations.each do |config|" + chr(10) +
+                      indent + "  config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [" + chr(10) +
+                      indent + "    '$(inherited)'," + chr(10) +
+                      indent + "    'PERMISSION_CAMERA=1'," + chr(10) +
+                      indent + "    'PERMISSION_MICROPHONE=1'," + chr(10) +
+                      indent + "  ]" + chr(10) +
+                      indent + "end"
+                  )
+                  pod_source = pod_source[:hook.end()] + chr(10) + macros + pod_source[hook.end():]
+                  podfile.write_text(pod_source)
           PY
 
       - name: د iOS کتابتونونه او د کوډ کتنه

@@ -3190,31 +3190,44 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   }
 
   Future<void> _downloadShareVideo() async {
-    final client = HttpClient();
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+    File? temporaryFile;
     try {
-      final request = await client.getUrl(Uri.parse(_currentVideoUrl));
+      final request = await client.getUrl(Uri.parse(_currentVideoUrl))
+          .timeout(const Duration(seconds: 20));
       final headers = await widget.api.videoHeaders(_currentVideoUrl);
       headers.forEach((key, value) => request.headers.set(key, value));
-      final response = await request.close();
+      final response = await request.close()
+          .timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('ویډیو ډاونلوډ نه شوه؛ د سرور ځواب ناسم دی.');
       }
-      final bytes = BytesBuilder(copy: false);
-      await for (final chunk in response) {
-        bytes.add(chunk);
-      }
-      final file = File('${Directory.systemTemp.path}/afghan-rasanay-video-${DateTime.now().microsecondsSinceEpoch}.mp4');
-      await file.writeAsBytes(bytes.takeBytes(), flush: true);
+
+      // Preserve the actual MP4/MOV format when saving to Android MediaStore.
+      final videoPath = Uri.parse(_currentVideoUrl).path.toLowerCase();
+      final extension = videoPath.endsWith('.mov') ? 'mov' : 'mp4';
+      final mimeType = extension == 'mov' ? 'video/quicktime' : 'video/mp4';
+      temporaryFile = File(
+        '${Directory.systemTemp.path}/afghan-rasanay-video-${DateTime.now().microsecondsSinceEpoch}.$extension',
+      );
+      await _streamMediaResponseToFile(response, temporaryFile);
       await GalleryMediaSaver.saveFile(
-        file,
-        displayName: 'afghan-rasanay-video-${DateTime.now().millisecondsSinceEpoch}.mp4',
-        mimeType: 'video/mp4',
+        temporaryFile,
+        displayName: 'afghan-rasanay-video-${DateTime.now().millisecondsSinceEpoch}.$extension',
+        mimeType: mimeType,
       );
       if (mounted) showAppSnackBar(context, 'ګالري ته خوندي شو.');
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
     } finally {
       client.close(force: true);
+      final temp = temporaryFile;
+      if (temp != null) {
+        try {
+          if (await temp.exists()) await temp.delete();
+        } catch (_) {}
+      }
     }
   }
 
@@ -5358,6 +5371,27 @@ class PhotoViewerPage extends StatefulWidget {
   State<PhotoViewerPage> createState() => _PhotoViewerPageState();
 }
 
+Future<void> _streamMediaResponseToFile(
+  HttpClientResponse response,
+  File destination, {
+  int? maximumBytes,
+}) async {
+  final sink = destination.openWrite();
+  var written = 0;
+  try {
+    await for (final chunk in response) {
+      written += chunk.length;
+      if (maximumBytes != null && written > maximumBytes) {
+        throw StateError('د رسنۍ فایل د خوندي کولو له ټاکلي حد څخه لوی دی.');
+      }
+      sink.add(chunk);
+    }
+    await sink.flush();
+  } finally {
+    await sink.close();
+  }
+}
+
 class _PhotoViewerPageState extends State<PhotoViewerPage> {
   late final PageController controller = PageController(initialPage: widget.initialIndex);
   int index = 0;
@@ -5423,29 +5457,48 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
   }
 
   Future<void> _savePhotoForDevice() async {
-    final client = HttpClient();
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+    File? temporaryFile;
     try {
-      final request = await client.getUrl(Uri.parse(_currentUrl));
-      final response = await request.close();
+      final request = await client.getUrl(Uri.parse(_currentUrl))
+          .timeout(const Duration(seconds: 15));
+      request.headers.set(HttpHeaders.acceptHeader, 'image/*');
+      final response = await request.close()
+          .timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('عکس ډاونلوډ نه شو: د سرور ځواب ناسم دی.');
       }
-      final data = BytesBuilder(copy: false);
-      await for (final chunk in response) {
-        data.add(chunk);
+      const maximumImageBytes = 32 * 1024 * 1024;
+      if (response.contentLength > maximumImageBytes) {
+        throw StateError('د عکس فایل تر ۳۲ MB لوی دی؛ کوچنی انځور وټاکئ.');
       }
-      final uri = Uri.parse(_currentUrl);
-      final path = uri.path.toLowerCase();
-      final extension = path.endsWith('.png') ? 'png' : path.endsWith('.webp') ? 'webp' : 'jpg';
-      final file = File('${Directory.systemTemp.path}/afghan-rasanay-photo-${DateTime.now().microsecondsSinceEpoch}.$extension');
-      await file.writeAsBytes(data.takeBytes(), flush: true);
-      final mimeType = extension == 'png'
-          ? 'image/png'
-          : extension == 'webp'
-              ? 'image/webp'
-              : 'image/jpeg';
+
+      final uriPath = Uri.parse(_currentUrl).path.toLowerCase();
+      final extension = uriPath.endsWith('.png')
+          ? 'png'
+          : uriPath.endsWith('.webp')
+              ? 'webp'
+              : uriPath.endsWith('.gif')
+                  ? 'gif'
+                  : 'jpg';
+      temporaryFile = File(
+        '${Directory.systemTemp.path}/afghan-rasanay-photo-${DateTime.now().microsecondsSinceEpoch}.$extension',
+      );
+      await _streamMediaResponseToFile(
+        response,
+        temporaryFile,
+        maximumBytes: maximumImageBytes,
+      );
+
+      final mimeType = switch (extension) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'gif' => 'image/gif',
+        _ => 'image/jpeg',
+      };
       await GalleryMediaSaver.saveFile(
-        file,
+        temporaryFile,
         displayName: 'afghan-rasanay-photo-${DateTime.now().millisecondsSinceEpoch}.$extension',
         mimeType: mimeType,
       );
@@ -5454,6 +5507,12 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
       if (mounted) showAppSnackBar(context, '$e');
     } finally {
       client.close(force: true);
+      final temp = temporaryFile;
+      if (temp != null) {
+        try {
+          if (await temp.exists()) await temp.delete();
+        } catch (_) {}
+      }
     }
   }
 

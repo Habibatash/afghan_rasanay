@@ -282,7 +282,7 @@ function throttle($key, $max, $seconds) {
 }
 function throttleDuplicateContent($type, $uid, $fingerprint, $seconds = 5) {
     $scope = $type === 'comment' ? 'c' : 'p';
-    $key = 'd:' . $scope . ':' . (int)$uid . ':' . hash('sha256', (string)$fingerprint);
+    $key = 'd:' . $scope . ':' . hash('sha256', (string)(int)$uid . "\0" . (string)$fingerprint);
     $cutoff = now() - max(1, (int)$seconds) * 1000;
     if (q('SELECT 1 FROM throttle WHERE k=? AND t>? LIMIT 1', [$key, $cutoff])->fetchColumn()) {
         fail('ورته منځپانګه تازه لېږل شوې؛ څو شېبې وروسته بیا هڅه وکړئ', 429);
@@ -1417,9 +1417,6 @@ try {
         throttle('signup:' . hash('sha256', ip()), 5, 3600);
         if (!preg_match('/^[a-z0-9_]{3,20}$/', $h)) fail('کارن نوم: ۳ تر ۲۰ انګلیسي توري، شمېرې یا _');
         if (strlen($pw) < 6 || strlen($pw) > 72) fail('پټنوم باید ۶ تر ۷۲ توري وي');
-        if (q('SELECT id FROM users WHERE handle = ? OR email = ? LIMIT 1', [$h, $email])->fetchColumn()) {
-            fail('د حساب جوړولو غوښتنه بشپړه نه شوه؛ معلومات بیا وګورئ یا لږ وروسته هڅه وکړئ');
-        }
         $code = (string) random_int(100000, 999999);
         $mailResult = sendMailCode($email, 'افغان رسنۍ — د حساب جوړولو ۶ عددي کوډ', "ستاسې د نوي حساب جوړولو ۶ عددي تایید کوډ: " . $code . "\nدا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
         requireMailSent($mailResult);
@@ -2185,10 +2182,10 @@ try {
         $maxLen = postLimit($meId);
         if (len($text)>$maxLen || ($text==='' && count($images)===0)) fail('پوسټ باید متن یا لږ تر لږه یو انځور ولري؛ متن تر ' . $maxLen . ' تورو وي');
         throttle('post:' . $meId, 30, 600);
+        if (count($images) > 4) fail('په یوه پوسټ کې تر څلورو ډېر انځورونه نه شي ورزیاتېدای');
         $imageFingerprints = [];
         foreach ($images as $imageData) if (is_string($imageData) && $imageData !== '') $imageFingerprints[] = hash('sha256', $imageData);
         throttleDuplicateContent('post', $meId, $text . "\0" . implode("\0", $imageFingerprints), 5);
-        if (count($images) > 4) fail('په یوه پوسټ کې تر څلورو ډېر انځورونه نه شي ورزیاتېدای');
         db()->beginTransaction();
         try {
             q('INSERT INTO posts (user_id, text, img, created) VALUES (?, ?, NULL, ?)', [$meId, $text, now()]);
@@ -3545,7 +3542,7 @@ try {
 دا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
             if (empty($mailResult['ok'])) {
                 q('UPDATE users SET reset_code=NULL,reset_expires=NULL WHERE id=?', [(int)$u['id']]);
-                requireMailSent($mailResult);
+                error_log('[afghan-rasanay] Password recovery email delivery failed.');
             }
         }
         out(['sent' => true, 'message' => 'که دا حساب برېښنالیک ولري، ۶ عددي کوډ ورته ولېږل شو.']);

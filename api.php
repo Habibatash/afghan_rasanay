@@ -883,11 +883,38 @@ function readIsoBmffBoxes($data, $start, $end, $depth = 0) {
     }
     return null;
 }
-function videoDurationSeconds($file) {
+function validVideoMagicBytes($data, $extension) {
+    if (!is_string($data) || strlen($data) < 16 || substr($data, 4, 4) !== 'ftyp') return false;
+    $ftypSize = (int)unpack('N', substr($data, 0, 4))[1];
+    if ($ftypSize < 16 || $ftypSize > 4096 || $ftypSize > strlen($data)) return false;
+
+    // Confirm the ISO-BMFF major/compatible brands instead of trusting the filename or browser MIME.
+    $allowedBrands = ['isom','iso2','iso3','iso4','iso5','iso6','mp41','mp42','M4V ','avc1','dash','MSNV','3gp4','3gp5','3gp6','F4V '];
+    $brands = [substr($data, 8, 4)];
+    for ($offset = 16; $offset + 4 <= $ftypSize; $offset += 4) {
+        $brands[] = substr($data, $offset, 4);
+    }
+    $hasMp4Brand = (bool)array_intersect($allowedBrands, $brands);
+    $hasQuickTimeBrand = in_array('qt  ', $brands, true);
+    if (strtolower((string)$extension) === 'mov') {
+        if (!$hasQuickTimeBrand) return false;
+    } elseif (strtolower((string)$extension) === 'mp4') {
+        if (!$hasMp4Brand || $hasQuickTimeBrand && !$hasMp4Brand) return false;
+    } else {
+        return false;
+    }
+
+    // Reject obvious script/HTML polyglot payloads, including code appended to a valid-looking media file.
+    foreach (['<?php', '<?=', '<script', '<!doctype html', '<html', '<iframe', '<svg'] as $marker) {
+        if (stripos($data, $marker) !== false) return false;
+    }
+    return true;
+}
+function videoDurationSeconds($file, $extension = '') {
     $size = @filesize($file);
     if (!$size || $size > MAX_VIDEO_BYTES) return null;
     $data = @file_get_contents($file);
-    if (!is_string($data) || strlen($data) < 16 || substr($data, 4, 4) !== 'ftyp') return null;
+    if (!is_string($data) || !validVideoMagicBytes($data, $extension)) return null;
     return readIsoBmffBoxes($data, 0, strlen($data));
 }
 function saveImg($data, $maxSide = 1200) {
@@ -1549,11 +1576,12 @@ try {
         if (!is_uploaded_file($tmp) || $size < 1) fail('د ویډیو اپلوډ شوی فایل ناسم دی');
         if ($size > MAX_VIDEO_BYTES) fail('ویډیو باید تر ۵۰ MB کوچنۍ وي.', 413);
         if (!in_array($extension, ['mp4','mov'], true)) fail('یوازې MP4 او MOV ویډیوګانې منل کېږي');
+        if (!class_exists('finfo')) fail('د ویډیو MIME ډول په دې سرور کې نه شي تاییدېدای', 503);
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($tmp);
         $allowedMime = $extension === 'mp4' ? ['video/mp4','application/mp4','application/octet-stream'] : ['video/quicktime','application/octet-stream'];
         if (!in_array($mime, $allowedMime, true)) fail('د فایل ډول د MP4/MOV ویډیو سره سمون نه لري');
-        $duration = videoDurationSeconds($tmp);
+        $duration = videoDurationSeconds($tmp, $extension);
         if ($duration === null || !is_finite($duration) || $duration <= 0) fail('د ویډیو موده ونه لوستل شوه؛ یو معیاري MP4 یا MOV فایل وټاکئ');
         if ($duration > MAX_VIDEO_SECONDS) fail('د ویډیو اعظمي موده ۶۰ ثانیې ده');
         $filename = bin2hex(random_bytes(12)) . '.' . $extension;

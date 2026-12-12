@@ -5737,7 +5737,7 @@ class _ComposePageState extends State<ComposePage> {
     setState(() {});
     suggestionTimer?.cancel();
     final cursor = text.selection.isValid ? text.selection.baseOffset : value.length;
-    final before = value.substring(0, cursor.clamp(0, value.length));
+    final before = value.substring(0, cursor.clamp(0, value.length).toInt());
     final match = RegExp(r'(^|\s)([@#][A-Za-z0-9_\u0600-\u06FF]*)$').firstMatch(before);
     if (match == null) {
       if (suggestions.isNotEmpty) setState(() => suggestions.clear());
@@ -5775,7 +5775,7 @@ class _ComposePageState extends State<ComposePage> {
         ? '@' + txt(item['h'], txt(item['handle']))
         : '#' + txt(item['tag']);
     final cursor = text.selection.isValid ? text.selection.baseOffset : text.text.length;
-    final safeCursor = cursor.clamp(0, text.text.length);
+    final safeCursor = cursor.clamp(0, text.text.length).toInt();
     final before = text.text.substring(0, safeCursor);
     final match = RegExp(r'[@#][A-Za-z0-9_\u0600-\u06FF]*$').firstMatch(before);
     final start = match?.start ?? before.length;
@@ -6026,7 +6026,7 @@ class _ComposePageState extends State<ComposePage> {
       } else {
         final title = text.text.trim();
         final created = await widget.api.startLiveSession(type: 'video',
-          title: title.isEmpty ? 'ژوندۍ خپرونه' : title.substring(0, title.length.clamp(0, 120)));
+          title: title.isEmpty ? 'ژوندۍ خپرونه' : title.substring(0, title.length.clamp(0, 120).toInt()));
         if (!mounted) return;
         await Navigator.push(context, _spacePageRoute<void>(LiveSessionPage(
           api: widget.api, sessionId: txt(created['id']), me: widget.user, isHost: true)));

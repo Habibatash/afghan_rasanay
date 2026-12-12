@@ -317,7 +317,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   void _handlePushNotificationOpen(Map<String, String> data) {
     final client = api;
     final currentUser = me;
-    final navigator = rasanayNavigatorKey.currentState;
+    final navigator = RasanayNavigator.navigatorKey.currentState;
     if (client == null || currentUser == null || navigator == null) {
       _pendingPushOpen = data;
       return;
@@ -358,7 +358,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
 
   void _openProfileFromPush(String handle) {
     final client = api;
-    final navigator = rasanayNavigatorKey.currentState;
+    final navigator = RasanayNavigator.navigatorKey.currentState;
     if (client == null || navigator == null) return;
     navigator.push(MaterialPageRoute(
       builder: (_) => ProfilePage(
@@ -552,7 +552,6 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   }
 
   void applySettings(Map<String, dynamic> settings) {
-    VideoAutoplayPolicy.cellularAllowed.value = yes(settings['video_autoplay_cellular']);
     final lang = txt(settings['language'], language);
     AppLanguage.set(lang);
     AppCalendar.set(txt(settings['calendar'], AppCalendar.current));
@@ -2109,6 +2108,11 @@ class VideoAutoplayPolicy {
   }
 
   static Future<void> initialize() async {
+    try {
+      cellularAllowed.value = await VideoAutoplayPreference.read();
+    } catch (_) {
+      cellularAllowed.value = false;
+    }
     try {
       _update(await Connectivity().checkConnectivity());
     } catch (_) {
@@ -6235,10 +6239,10 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> load() async {
     try {
       final value = await widget.api.settings();
+      final cellularAutoplay = await VideoAutoplayPreference.read();
+      VideoAutoplayPolicy.cellularAllowed.value = cellularAutoplay;
       AppLanguage.set(txt(value['language'], 'ps'));
       AppCalendar.set(txt(value['calendar'], 'gregorian'));
-      VideoAutoplayPolicy.cellularAllowed.value =
-          yes(value['video_autoplay_cellular']);
       if (mounted) {
         setState(() {
           settings = value;
@@ -6267,9 +6271,10 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       settings['language'] = AppLanguage.current;
       settings['calendar'] = AppCalendar.current;
-      settings['video_autoplay_cellular'] =
-          VideoAutoplayPolicy.cellularAllowed.value;
       await widget.api.saveSettings(settings);
+      await VideoAutoplayPreference.write(
+        VideoAutoplayPolicy.cellularAllowed.value,
+      );
       AppLanguage.selectedBeforeLogin = false;
       widget.onSettingsChanged(settings);
       if (mounted) showAppSnackBar(context, 'امستنې خوندي شوې.');
@@ -6636,7 +6641,6 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: Text(tr('په موبایل ډاټا کې د پلی تڼۍ ووهئ.')),
             onChanged: (value) {
               VideoAutoplayPolicy.cellularAllowed.value = value ?? false;
-              setValue('video_autoplay_cellular', value ?? false);
               refresh(() {});
             },
           ),
@@ -6648,7 +6652,6 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: Text(tr('ویډیو په دواړو شبکو کې په اتومات ډول چلېږي.')),
             onChanged: (value) {
               VideoAutoplayPolicy.cellularAllowed.value = value ?? true;
-              setValue('video_autoplay_cellular', value ?? true);
               refresh(() {});
             },
           ),

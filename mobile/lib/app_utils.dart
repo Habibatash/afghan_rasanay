@@ -878,6 +878,8 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'ژوندۍ': {'fa': 'زنده', 'en': 'LIVE'},
   'د خبرو خونه / Space': {'fa': 'اتاق گفتگو / Space', 'en': 'Space'},
   'ژوندۍ خپرونه / Live Video': {'fa': 'پخش زنده / Live Video', 'en': 'Live Video'},
+  'پټ نوم مو هېر شوی؟': {'fa': 'گذرواژه را فراموش کرده‌اید؟', 'en': 'Forgot password?'},
+  'وتل': {'fa': 'خروج', 'en': 'Log out'},
 };
 
 String tr(String source, [String? language]) {
@@ -946,6 +948,19 @@ class Text extends StatelessWidget {
           selectionColor: selectionColor,
         ),
       );
+}
+
+class VideoAutoplayPreference {
+  VideoAutoplayPreference._();
+
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const String _key = 'rasanay_video_autoplay_cellular_v1';
+
+  static Future<bool> read() async =>
+      await _storage.read(key: _key) == 'true';
+
+  static Future<void> write(bool enabled) =>
+      _storage.write(key: _key, value: enabled ? 'true' : 'false');
 }
 
 class SavedAccountStore {

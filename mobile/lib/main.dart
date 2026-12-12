@@ -5624,8 +5624,7 @@ class _ImageEditorDrawingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ImageEditorDrawingPainter oldDelegate) =>
-      !identical(oldDelegate.paths, paths) || oldDelegate.paths != paths;
+  bool shouldRepaint(covariant _ImageEditorDrawingPainter oldDelegate) => true;
 }
 
 class ComposePage extends StatefulWidget {

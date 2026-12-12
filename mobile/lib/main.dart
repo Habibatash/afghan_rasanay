@@ -3472,6 +3472,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
               pinned: false,
               toolbarHeight: 56,
               collapsedHeight: widget.me != null ? 104 : 56,
+              centerTitle: true,
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               foregroundColor: Theme.of(context).colorScheme.onSurface,
               surfaceTintColor: Colors.transparent,

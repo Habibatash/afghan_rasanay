@@ -770,10 +770,9 @@ function truncatePostText(text,limit){
 }
 function postTextHtml(p){
  var raw=String(p.text==null?'':p.text),length=Array.from(raw).length;
- var detail=(S.view==='post'&&String(S.pid)===String(p.id));
- var full=detail||!!(S.expandedPosts&&S.expandedPosts[p.id]);
+ var full=!!(S.expandedPosts&&S.expandedPosts[p.id]);
  if(length<=200||full){
-  return richText(raw)+(length>200&&!detail?' <button type="button" class="show-more" data-act="expand-post" data-id="'+esc(p.id)+'">'+esc(i18n.showLess)+'</button>':'');
+  return richText(raw)+(length>200?' <button type="button" class="show-more" data-act="expand-post" data-id="'+esc(p.id)+'">'+esc(i18n.showLess)+'</button>':'');
  }
  var cut=truncatePostText(raw,200);
  return richText(cut.text)+'… <button type="button" class="show-more" data-act="expand-post" data-id="'+esc(p.id)+'">'+esc(i18n.showMore)+'</button>';

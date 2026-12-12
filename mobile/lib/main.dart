@@ -2708,11 +2708,15 @@ class _PostCardState extends State<PostCard> {
   void didUpdateWidget(covariant PostCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.post != widget.post) {
+      final oldId = txt(oldWidget.post['id']);
       final oldText = txt(post['text']);
       post = Map.of(widget.post);
+      final nextId = txt(widget.post['id']);
       final nextText = txt(post['text']);
-      if (oldText != nextText) {
+      if (oldId != nextId || oldText != nextText) {
         expandedText = false;
+      }
+      if (oldText != nextText) {
         _previewUrl = null;
         _linkPreview = null;
         _loadLinkPreview(nextText);

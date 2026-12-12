@@ -1816,6 +1816,12 @@ class _AppShellState extends State<AppShell> {
               )
             : null,
         bottomNavigationBar: NavigationBar(
+          height: 52,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
+          backgroundColor: _xTimelineBackground(context),
+          surfaceTintColor: Colors.transparent,
+          indicatorColor: Colors.transparent,
+          elevation: 0,
           selectedIndex: safeIndex,
           onDestinationSelected: (value) {
             if (value == 0) {
@@ -2908,6 +2914,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   bool landscape = false;
   bool autoAdvance = true;
   bool _holdingFor2x = false;
+  bool _holdSpeedLocked = false;
   double speed = 1;
   VideoPlayerController? _autoAdvancePlayer;
   int _lastAutoAdvanceIndex = -1;
@@ -3070,13 +3077,24 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   Future<void> _startHoldSpeed() async {
     if (_holdingFor2x) return;
     _holdingFor2x = true;
+    _holdSpeedLocked = false;
     await _setVideoSpeed(2);
+  }
+
+  void _moveHoldSpeed(LongPressMoveUpdateDetails details) {
+    if (_holdingFor2x && details.localOffsetFromOrigin.dy > 28) {
+      _holdSpeedLocked = true;
+    }
   }
 
   Future<void> _endHoldSpeed() async {
     if (!_holdingFor2x) return;
     _holdingFor2x = false;
-    await _setVideoSpeed(1);
+    if (!_holdSpeedLocked) {
+      await _setVideoSpeed(1);
+    } else if (mounted) {
+      showAppSnackBar(context, 'د ۲x سرعت قفل شو؛ د سرعت له مېنو عادي یې کړئ.');
+    }
   }
 
   Future<void> _toggleVideoOrientation() async {
@@ -3093,15 +3111,25 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     const speeds = <double>[0.5, 1, 1.25, 1.5, 2];
     final action = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       backgroundColor: const Color(0xFF16181C),
       builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, updateSheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              16, 8, 16, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('د ویډیو انتخابونه',
                 style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              Text(
+                _activePlayer != null && _activePlayer!.value.isInitialized
+                    ? 'کیفیت: ${_activePlayer!.value.size.width.toInt()} × ${_activePlayer!.value.size.height.toInt()}'
+                    : 'د ویډیو کیفیت د وسیلې له پلې کېدو سره سمون لري.',
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
               const SizedBox(height: 12),
               const Text('د پلې کېدو سرعت', style: TextStyle(color: Colors.white70)),
               const SizedBox(height: 8),
@@ -3278,6 +3306,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
               _activePlayer = _players[value];
               muted = true;
               _holdingFor2x = false;
+              _holdSpeedLocked = false;
               speed = 1;
               followBusy = false;
             });
@@ -3294,6 +3323,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             return Center(
               child: GestureDetector(
                 onLongPressStart: (_) => unawaited(_startHoldSpeed()),
+                onLongPressMoveUpdate: _moveHoldSpeed,
                 onLongPressEnd: (_) => unawaited(_endHoldSpeed()),
                 onLongPressCancel: () => unawaited(_endHoldSpeed()),
                 child: VideoPostPlayer(
@@ -3356,8 +3386,8 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: Colors.white24),
                 ),
-                child: const Text('2x', style: TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13,
+                child: const Text('2x · د قفل کولو لپاره لاندې کش کړئ', style: TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12,
                 )),
               ),
             ),
@@ -4675,8 +4705,15 @@ class _PostCardState extends State<PostCard> {
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(color: brand.withOpacity(.12),
                   borderRadius: BorderRadius.circular(20)),
-                child: Text(tr('سپانسر شوی'),
-                  style: const TextStyle(color: brand, fontWeight: FontWeight.bold, fontSize: 12)),
+                child: const Text('سپانسر',
+                  style: TextStyle(color: brand, fontWeight: FontWeight.bold, fontSize: 12)),
+              ),
+              IconButton(
+                tooltip: tr('نور انتخابونه'),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                onPressed: _showPostOptions,
+                icon: const Icon(Icons.more_horiz_rounded, size: 20),
               ),
             ]),
             const SizedBox(height: 9),
@@ -4750,54 +4787,71 @@ class _PostCardState extends State<PostCard> {
             Expanded(
               child: GestureDetector(
                 onTap: () => widget.onProfile(txt(user['h'])),
-                child: Row(children: [
-                  Flexible(
-                    flex: 5,
-                    child: VerifiedName(
-                      name: txt(user['n']),
-                      verified: yes(user['v']),
-                      verifiedTier: txt(user['verified_tier'], 'blue'),
-                      miniBadge: txt(user['mini_badge']),
-                      miniBadgeLogo: txt(user['organization_logo']),
-                      isSpokesperson: yes(user['is_spokesperson']),
-                      organizationName: txt(user['organization_name']),
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  if (txt(user['h']).isNotEmpty) ...[
-                    const SizedBox(width: 5),
+                child: Row(
+                  children: [
                     Flexible(
-                      flex: 3,
                       child: Text(
-                        '@${txt(user['h'])}',
+                        txt(user['n']),
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.ltr,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).hintColor,
-                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Text('·', style: TextStyle(color: Colors.white54)),
-                    const SizedBox(width: 4),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 62),
+                    if (yes(user['v']))
+                      Icon(
+                        Icons.verified_rounded,
+                        size: 16,
+                        color: txt(user['verified_tier']) == 'gold'
+                            ? const Color(0xFFD4AF37)
+                            : txt(user['verified_tier']) == 'gray'
+                                ? const Color(0xFF536471)
+                                : verifiedBlue,
+                      ),
+                    if (txt(user['mini_badge']) == 'staff') ...[
+                      const SizedBox(width: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: Image.asset('assets/icon.png',
+                          width: 14, height: 14, fit: BoxFit.cover),
+                      ),
+                    ] else if (txt(user['mini_badge']) == 'organization') ...[
+                      const SizedBox(width: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: txt(user['organization_logo']).isEmpty
+                            ? Container(
+                                width: 14, height: 14,
+                                color: const Color(0xFFD4AF37).withOpacity(.18),
+                                child: const Icon(Icons.apartment_rounded,
+                                  size: 11, color: Color(0xFFD4AF37)),
+                              )
+                            : Image.network(
+                                txt(user['organization_logo']),
+                                width: 14, height: 14, fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Icon(
+                                  Icons.apartment_rounded, size: 13,
+                                  color: Color(0xFFD4AF37)),
+                              ),
+                      ),
+                    ],
+                    const SizedBox(width: 5),
+                    Expanded(
                       child: Text(
-                        relativeTime(post['activity_at'] ?? post['t']),
+                        '@${txt(user['h'])} · ${relativeTime(post['activity_at'] ?? post['t'])}',
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         textDirection: TextDirection.ltr,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).hintColor,
+                          color: const Color(0xFF71767B),
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ),
                   ],
-                ]),
+                ),
               ),
             ),
             IconButton(
@@ -4835,7 +4889,22 @@ class _PostCardState extends State<PostCard> {
             Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), onTap: showRepostMenu)),
             Expanded(child: _PostAction(icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
               value: post['likes'], active: yes(post['liked']), activeColor: const Color(0xFFF91880), onTap: () => react('like'))),
-            Expanded(child: _PostAction(icon: Icons.bar_chart_rounded, value: post['views'], onTap: widget.onOpen)),
+            Expanded(child: _PostAction(
+              icon: Icons.bar_chart_outlined,
+              value: post['views'],
+              onTap: () {
+                final ownPost = yes(post['mine']) ||
+                    (txt(user['id']).isNotEmpty &&
+                     txt(user['id']) == txt(widget.me?['id']));
+                if (ownPost) {
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => PostActivityPage(post: Map<String, dynamic>.from(post)),
+                  ));
+                } else {
+                  widget.onOpen();
+                }
+              },
+            )),
             Expanded(child: _PostAction(
               icon: yes(post['bm']) ? Icons.bookmark : Icons.bookmark_border,
               value: null, active: yes(post['bm']), onTap: () => react('bm'),
@@ -5225,6 +5294,87 @@ class _LinkifiedPostText extends StatelessWidget {
   }
 }
 
+
+class PostActivityPage extends StatelessWidget {
+  const PostActivityPage({super.key, required this.post});
+  final Map<String, dynamic> post;
+
+  Widget _metric(BuildContext context, IconData icon, String label, dynamic value) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF101010) : const Color(0xFFF7F7F7),
+        border: Border.all(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(children: [
+        Icon(icon, color: Theme.of(context).hintColor, size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600))),
+        Text(shortCount(value), style: const TextStyle(fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final likes = numOf(post['likes']);
+    final replies = numOf(post['cm']);
+    final reposts = numOf(post['rts']);
+    final engagements = likes + replies + reposts;
+    final hasProfileVisits = post.containsKey('profile_visits');
+    final hasRetention = post.containsKey('video_retention') ||
+        post.containsKey('average_watch_seconds') ||
+        post.containsKey('avg_watch_seconds');
+    return Scaffold(
+      backgroundColor: _xTimelineBackground(context),
+      appBar: AppBar(
+        backgroundColor: _xTimelineBackground(context),
+        surfaceTintColor: Colors.transparent,
+        title: const Text('د پوسټ فعالیت'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(txt(post['text'], 'د پوسټ فعالیت'),
+            maxLines: 4, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, height: 1.45)),
+          const SizedBox(height: 18),
+          _metric(context, Icons.visibility_outlined, 'لیدنې / Impressions', post['views']),
+          const SizedBox(height: 9),
+          _metric(context, Icons.bolt_outlined, 'تعاملونه / Engagements', engagements),
+          const SizedBox(height: 9),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('د تعاملاتو تفصیل',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+            children: [
+              _metric(context, Icons.favorite_border, 'خوښونې', likes),
+              const SizedBox(height: 7),
+              _metric(context, Icons.mode_comment_outlined, 'ځوابونه', replies),
+              const SizedBox(height: 7),
+              _metric(context, Icons.repeat, 'بیاپوسټونه', reposts),
+            ],
+          ),
+          if (hasProfileVisits) ...[
+            const SizedBox(height: 9),
+            _metric(context, Icons.person_outline, 'د پروفایل لیدنې', post['profile_visits']),
+          ],
+          if (hasRetention) ...[
+            const SizedBox(height: 9),
+            _metric(context, Icons.play_circle_outline, 'د ویډیو منځنۍ کتنه',
+              post['video_retention'] ?? post['average_watch_seconds'] ?? post['avg_watch_seconds']),
+          ],
+          const SizedBox(height: 12),
+          Text('دا معلومات د همدې پوسټ له موجودو احصایو څخه ښودل کېږي.',
+            style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+        ],
+      ),
+    );
+  }
+}
+
 class _PostAction extends StatelessWidget {
   const _PostAction({
     required this.icon, required this.value, required this.onTap,
@@ -5253,7 +5403,7 @@ class _PostAction extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 7),
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Icon(icon, size: 17, color: active ? (activeColor ?? brand) : Theme.of(context).hintColor),
+        Icon(icon, size: 18, color: active ? (activeColor ?? brand) : Theme.of(context).hintColor),
         if (numOf(value) > 0)
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 3),
@@ -5658,6 +5808,7 @@ class _ComposePageState extends State<ComposePage> {
   String? communityName;
   Map<String, dynamic>? quote;
   XFile? videoFile;
+  Duration? videoDuration;
   bool busy = false;
   bool draftsBusy = false;
   String? error;
@@ -6121,7 +6272,11 @@ class _ComposePageState extends State<ComposePage> {
       if (duration <= Duration.zero || duration > const Duration(seconds: MAX_VIDEO_SECONDS)) {
         throw ApiException('د ویډیو اعظمي موده ۶۰ ثانیې ده.');
       }
-      if (mounted) setState(() { videoFile = picked; error = null; });
+      if (mounted) setState(() {
+        videoFile = picked;
+        videoDuration = duration;
+        error = null;
+      });
     } catch (e) {
       if (mounted) setState(() => error = '$e');
     }
@@ -7108,9 +7263,10 @@ class _ComposePageState extends State<ComposePage> {
           enabled: !busy, onChanged: _onTextChanged,
           decoration: InputDecoration(hintText: tr('څه خبره لرئ؟'), border: InputBorder.none, counterText: '')),
         _suggestionList(),
-        Wrap(
-          spacing: 6, runSpacing: 4,
-          children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
             ActionChip(
               avatar: const Icon(Icons.chat_bubble_outline, size: 16),
               label: Text(replyPolicy == 'everyone' ? 'هر څوک ځواب ورکولی شي' :
@@ -7138,6 +7294,7 @@ class _ComposePageState extends State<ComposePage> {
                 onPressed: busy ? null : _tagPeople,
               ),
           ],
+          ),
         ),
         if (locationName.isNotEmpty)
           Padding(
@@ -7221,13 +7378,37 @@ class _ComposePageState extends State<ComposePage> {
             ),
           ),
         if (videoFile != null)
-          Card(child: Column(children: [
+          Card(clipBehavior: Clip.antiAlias, child: Column(children: [
             ListTile(leading: const Icon(Icons.videocam_outlined),
               title: Text(videoFile!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: IconButton(onPressed: busy ? null : () => setState(() => videoFile = null),
-                icon: const Icon(Icons.close))),
-            ConstrainedBox(constraints: const BoxConstraints(maxHeight: 240),
-              child: VideoPostPlayer(filePath: videoFile!.path)),
+              trailing: IconButton(onPressed: busy ? null : () => setState(() {
+                videoFile = null;
+                videoDuration = null;
+              }), icon: const Icon(Icons.close))),
+            Stack(
+              alignment: AlignmentDirectional.bottomEnd,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  child: VideoPostPlayer(filePath: videoFile!.path),
+                ),
+                if (videoDuration != null)
+                  Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(.78),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        '${videoDuration!.inMinutes}:${(videoDuration!.inSeconds % 60).toString().padLeft(2, '0')}',
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ])),
         if (error != null)
           Padding(padding: const EdgeInsets.only(top: 10),
@@ -8779,7 +8960,22 @@ class _ProfilePageState extends State<ProfilePage> {
                         Row(mainAxisSize: MainAxisSize.min, children: [
                           const Icon(Icons.link, size: 16),
                           const SizedBox(width: 3),
-                          Text(txt(user['website']), textDirection: TextDirection.ltr),
+                          InkWell(
+                            onTap: () {
+                              final raw = txt(user['website']);
+                              final uri = Uri.tryParse(
+                                raw.startsWith('http') ? raw : 'https://$raw');
+                              if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+                                unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+                              }
+                            },
+                            child: Text(
+                              txt(user['website']),
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(color: verifiedBlue,
+                                decoration: TextDecoration.underline),
+                            ),
+                          ),
                         ]),
                     ]),
                   ),

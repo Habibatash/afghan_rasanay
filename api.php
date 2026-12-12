@@ -518,6 +518,15 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
         $senderName = $sender ? (string)$sender['name'] : 'افغان رسنۍ';
         $senderHandle = $sender ? (string)$sender['handle'] : '';
         $senderAvatar = $sender ? fcmPublicAvatarUrl($sender['avatar'] ?? '') : '';
+        $recipientHandle = (string)(q('SELECT handle FROM users WHERE id=? LIMIT 1', [(int)$recipientId])->fetchColumn() ?: '');
+        $postImagePath = '';
+        if ($postId) {
+            $postImagePath = (string)(q('SELECT img FROM posts WHERE id=? LIMIT 1', [(int)$postId])->fetchColumn() ?: '');
+            if (trim($postImagePath) === '') {
+                $postImagePath = (string)(q('SELECT image_path FROM post_images WHERE post_id=? ORDER BY sort_order,id LIMIT 1', [(int)$postId])->fetchColumn() ?: '');
+            }
+        }
+        $postImageUrl = $postImagePath !== '' ? fcmPublicAvatarUrl($postImagePath) : '';
         $bodyText = fcmActionText((string)$type, $detail);
         $projectId = (string)$account['project_id'];
         if (!preg_match('/^[a-z0-9][a-z0-9-]{3,80}$/i', $projectId)) return false;
@@ -537,7 +546,14 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                 'sender_handle' => $senderHandle,
                 'sender_avatar' => $senderAvatar,
                 'body' => $bodyText,
+                'notification_type' => (string)$type,
+                'actor_id' => (string)($sender['id'] ?? $senderId ?? ''),
+                'actor_name' => $senderName,
+                'actor_handle' => $senderHandle,
+                'actor_avatar_url' => $senderAvatar,
+                'recipient_handle' => $recipientHandle,
                 'post_id' => $postId ? (string)$postId : '',
+                'post_image_url' => $postImageUrl,
                 'message_id' => $messageId ? (string)$messageId : '',
                 'notification_id' => $notificationId ? (string)$notificationId : '',
                 'sent_at' => (string)now(),
@@ -1156,7 +1172,9 @@ function moderationLoginError($r) {
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
     $meId = me();
     $order = $pinnedFirst ? 'p.is_pinned DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
-    $sql = "SELECT p.id, p.text, p.img, p.video_path, p.video_duration, p.created, p.edited, p.is_pinned, p.quote_post_id, p.views,
+    $sql = "SELECT p.id, p.text, p.img, p.video_path, p.video_duration,
+                   p.reply_policy, p.location_name, p.tagged_user_ids, p.content_disclosure, p.alt_text,
+                   p.created, p.edited, p.is_pinned, p.quote_post_id, p.views,
                    q.text AS quote_text, q.img AS quote_img, q.created AS quote_created,
                    qu.id AS quote_author, qu.handle AS quote_handle, qu.name AS quote_name, qu.bio AS quote_bio,
                    qu.verified AS quote_verified, qu.avatar AS quote_avatar, qu.cover AS quote_cover,
@@ -1218,6 +1236,13 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         ]);
         $imgs = $imagesByPost[(int)$r['id']] ?? [];
         if (!$imgs && !empty($r['img'])) $imgs = [$r['img']];
+        $taggedUserIds = json_decode((string)($r['tagged_user_ids'] ?? ''), true);
+        if (!is_array($taggedUserIds)) $taggedUserIds = [];
+        $taggedUserIds = array_values(array_filter(array_map('intval', $taggedUserIds), function($id) { return $id > 0; }));
+        $contentDisclosure = json_decode((string)($r['content_disclosure'] ?? ''), true);
+        if (!is_array($contentDisclosure)) $contentDisclosure = null;
+        $altText = json_decode((string)($r['alt_text'] ?? ''), true);
+        if (!is_array($altText)) $altText = [];
         $quoted = null;
         if (!empty($r['quote_post_id']) && $r['quote_author']) {
             $quoted = [
@@ -1236,6 +1261,11 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         }
         $res[] = [
             'id'=>(string)$r['id'], 'user'=>$author, 'text'=>$r['text'], 't'=>(int)$r['created'], 'img'=>$r['img'], 'images'=>$imgs,
+            'reply_policy'=>!empty($r['reply_policy']) ? (string)$r['reply_policy'] : null,
+            'location_name'=>!empty($r['location_name']) ? (string)$r['location_name'] : null,
+            'tagged_user_ids'=>$taggedUserIds,
+            'content_disclosure'=>$contentDisclosure,
+            'alt_text'=>$altText,
             'video'=>!empty($r['video_path']) ? mediaPublicUrl($r['video_path']) : null, 'video_duration'=>isset($r['video_duration']) ? (int)$r['video_duration'] : null,
             'edited'=>!empty($r['edited']), 'pinned'=>(bool)$r['is_pinned'], 'quote'=>$quoted,
             'likes'=>(int)$r['lk'], 'rts'=>(int)$r['rt'], 'cm'=>(int)$r['cm'], 'quotes'=>(int)$r['qt'], 'views'=>(int)$r['views'],
@@ -2230,6 +2260,63 @@ try {
         requireCurrentTerms($meId);
         $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
         $images = isset($b['images']) && is_array($b['images']) ? $b['images'] : (!empty($b['img']) ? [$b['img']] : []);
+        $replyPolicy = null;
+        if (array_key_exists('reply_policy', $b) && $b['reply_policy'] !== null && $b['reply_policy'] !== '') {
+            if (!is_string($b['reply_policy'])) fail('د ځواب اجازه ناسمه ده');
+            $replyPolicy = trim($b['reply_policy']);
+            if (!in_array($replyPolicy, ['everyone','following','verified','mentioned'], true)) fail('د ځواب اجازه ناسمه ده');
+        }
+        $locationName = null;
+        if (array_key_exists('location_name', $b) && $b['location_name'] !== null) {
+            if (!is_string($b['location_name'])) fail('د ځای نوم ناسم دی');
+            $locationName = trim($b['location_name']);
+            if (len($locationName) > 120) fail('د ځای نوم تر ۱۲۰ تورو اوږد نه شي');
+            if ($locationName === '') $locationName = null;
+        }
+        $taggedUserIds = [];
+        if (array_key_exists('tagged_user_ids', $b) && $b['tagged_user_ids'] !== null) {
+            if (!is_array($b['tagged_user_ids']) || count($b['tagged_user_ids']) > 10) fail('تر لسو ډېر کسان نه شي نښه کېدای');
+            foreach (array_unique($b['tagged_user_ids']) as $taggedValue) {
+                $taggedId = filter_var($taggedValue, FILTER_VALIDATE_INT);
+                if ($taggedId === false || (int)$taggedId < 1) fail('د نښه شوي کس پېژند شمېره ناسمه ده');
+                $taggedId = (int)$taggedId;
+                if ($taggedId === $meId || isBlockedPair($meId, $taggedId)) continue;
+                if (q('SELECT 1 FROM users WHERE id=? LIMIT 1', [$taggedId])->fetchColumn()) $taggedUserIds[] = $taggedId;
+            }
+        }
+        $contentDisclosure = null;
+        if (array_key_exists('content_disclosure', $b) && $b['content_disclosure'] !== null) {
+            if (!is_array($b['content_disclosure'])) fail('د منځپانګې روڼتیا ناسم معلومات لري');
+            $isEnabled = function($value) {
+                return $value === true || $value === 1 || $value === '1' || $value === 'true';
+            };
+            $contentDisclosure = [
+                'paid_partnership' => $isEnabled($b['content_disclosure']['paid_partnership'] ?? false),
+                'ai_generated' => $isEnabled($b['content_disclosure']['ai_generated'] ?? false),
+            ];
+            if (!$contentDisclosure['paid_partnership'] && !$contentDisclosure['ai_generated']) $contentDisclosure = null;
+        }
+        $altText = null;
+        if (array_key_exists('alt_text', $b) && $b['alt_text'] !== null) {
+            if (!is_array($b['alt_text']) || count($b['alt_text']) > 4) fail('د ALT تشریحونه باید تر څلورو ډېر نه وي');
+            $altText = [];
+            foreach (array_values($b['alt_text']) as $altValue) {
+                if (!is_string($altValue)) fail('د ALT تشریح باید متن وي');
+                $altValue = trim($altValue);
+                if (len($altValue) > 500) $altValue = mb_substr($altValue, 0, 500, 'UTF-8');
+                $altText[] = $altValue;
+            }
+            if (!$altText || !array_filter($altText, function($value) { return $value !== ''; })) $altText = null;
+        }
+        $taggedUserIdsJson = $taggedUserIds
+            ? json_encode(array_values($taggedUserIds), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+            : null;
+        $contentDisclosureJson = $contentDisclosure !== null
+            ? json_encode($contentDisclosure, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+            : null;
+        $altTextJson = $altText !== null
+            ? json_encode($altText, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+            : null;
         $maxLen = postLimit($meId);
         if (len($text)>$maxLen || ($text==='' && count($images)===0)) fail('پوسټ باید متن یا لږ تر لږه یو انځور ولري؛ متن تر ' . $maxLen . ' تورو وي');
         throttle('post:' . $meId, 30, 600);
@@ -2239,7 +2326,9 @@ try {
         throttleDuplicateContent('post', $meId, $text . "\0" . implode("\0", $imageFingerprints), 5);
         db()->beginTransaction();
         try {
-            q('INSERT INTO posts (user_id, text, img, created) VALUES (?, ?, NULL, ?)', [$meId, $text, now()]);
+            q('INSERT INTO posts (user_id, text, img, created, reply_policy, location_name, tagged_user_ids, content_disclosure, alt_text)
+               VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)',
+              [$meId, $text, now(), $replyPolicy, $locationName, $taggedUserIdsJson, $contentDisclosureJson, $altTextJson]);
             $pid = (int)db()->lastInsertId();
             savePostImages($pid, $images);
             db()->commit();

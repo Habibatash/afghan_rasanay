@@ -6444,7 +6444,7 @@ class _ComposePageState extends State<ComposePage> {
 
     if (save == true && mounted) {
       try {
-        final updated = img.decodeImage(previewBytes);
+        var updated = img.decodeImage(previewBytes);
         if (updated == null) {
           throw const ApiException('سم شوی انځور لوستل کېدای نه شي.');
         }

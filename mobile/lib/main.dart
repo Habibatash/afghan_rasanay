@@ -948,6 +948,8 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int index = 0;
   final feedKey = GlobalKey<FeedPageState>();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _drawerOpen = false;
   Map<String, dynamic> counts = {'notifications': 0, 'messages': 0};
   Timer? badgeTimer;
   @override
@@ -1010,6 +1012,31 @@ class _AppShellState extends State<AppShell> {
     ));
   }
 
+  Future<void> _pushDrawerPage(Widget page) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+    if (!mounted) return;
+    setState(() {
+      index = 0;
+      _showTopBar = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_drawerOpen) _scaffoldKey.currentState?.openDrawer();
+    });
+  }
+
+  void _openProfileFromDrawer(String handle) {
+    _pushDrawerPage(ProfilePage(
+      api: widget.api,
+      handle: handle,
+      me: widget.me,
+      onLogin: widget.onLogin,
+      onProfile: openProfile,
+    ));
+  }
+
   void _handlePushOpened(Map<String, String> payload) {
     if (!mounted || widget.me == null) return;
     final targetUserId = (payload['recipient_id'] ?? '').trim();
@@ -1048,50 +1075,49 @@ class _AppShellState extends State<AppShell> {
   bool _showTopBar = true;
 
   void _openSettings(Map<String, dynamic> user) {
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => SettingsPage(
-        api: widget.api,
-        me: user,
-        onLogout: widget.onLogout,
-        onSwitchAccount: widget.onSwitchAccount,
-        onAddAccount: widget.onAddAccount,
-        onMeChanged: widget.onMeChanged,
-        onSettingsChanged: widget.onSettingsChanged,
-      ),
+    _pushDrawerPage(SettingsPage(
+      api: widget.api,
+      me: user,
+      onLogout: widget.onLogout,
+      onSwitchAccount: widget.onSwitchAccount,
+      onAddAccount: widget.onAddAccount,
+      onMeChanged: widget.onMeChanged,
+      onSettingsChanged: widget.onSettingsChanged,
     ));
   }
 
   void _openBookmarks(Map<String, dynamic> user) {
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => BookmarksPage(
-        api: widget.api,
-        me: user,
-        onLogin: widget.onLogin,
-        onProfile: openProfile,
-        onOpenPost: openPost,
-      ),
+    _pushDrawerPage(BookmarksPage(
+      api: widget.api,
+      me: user,
+      onLogin: widget.onLogin,
+      onProfile: openProfile,
+      onOpenPost: openPost,
     ));
   }
 
   void _openFollowRequests() {
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => FollowRequestsPage(api: widget.api),
-    ));
+    _pushDrawerPage(FollowRequestsPage(api: widget.api));
   }
 
   void _openSessions() {
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => SessionsPage(api: widget.api, onLogout: widget.onLogout),
-    ));
+    _pushDrawerPage(SessionsPage(api: widget.api, onLogout: widget.onLogout));
   }
 
   void _openBlocks() {
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => BlockListsPage(api: widget.api),
-    ));
+    _pushDrawerPage(BlockListsPage(api: widget.api));
   }
 
   void _handleBack() {
+    if (_drawerOpen) {
+      _scaffoldKey.currentState?.closeDrawer();
+      setState(() {
+        index = 0;
+        _showTopBar = true;
+      });
+      _lastBack = null;
+      return;
+    }
     if (index != 0) {
       setState(() => index = 0);
       return;
@@ -1157,6 +1183,8 @@ class _AppShellState extends State<AppShell> {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
+        key: _scaffoldKey,
+        onDrawerChanged: (opened) => _drawerOpen = opened,
         appBar: _showTopBar ? AppBar(
           automaticallyImplyLeading: false,
           centerTitle: true,
@@ -1271,7 +1299,7 @@ class _AppShellState extends State<AppShell> {
                       ListTile(
                         leading: const Icon(Icons.person_outline),
                         title: const Text('پروفایل'),
-                        onTap: () { Navigator.pop(context); openProfile(txt(user['h'])); },
+                        onTap: () { Navigator.pop(context); _openProfileFromDrawer(txt(user['h'])); },
                       ),
                       ListTile(
                         leading: const Icon(Icons.bookmark_border),
@@ -1338,7 +1366,8 @@ class _AppShellState extends State<AppShell> {
         body: NotificationListener<UserScrollNotification>(
           onNotification: (notification) {
             final show = notification.direction != ScrollDirection.reverse;
-            if (show != _showTopBar && mounted) {
+            // Keep the Home app bar fixed while the feed scrolls to avoid viewport jumps.
+            if (safeIndex != 0 && show != _showTopBar && mounted) {
               setState(() => _showTopBar = show);
             }
             return false;
@@ -2386,7 +2415,11 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                     onRefresh: () => load(refresh: true),
                     child: ListView.builder(
                       controller: scroll,
-                      physics: const AlwaysScrollableScrollPhysics(),
+                      primary: false,
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
                       cacheExtent: 1200,
                       itemCount: items.length + (more ? 1 : 0),
                       itemBuilder: (context, i) {
@@ -2660,12 +2693,136 @@ class PostCard extends StatefulWidget {
 class _PostCardState extends State<PostCard> {
   late Map<String, dynamic> post;
   bool busy = false;
+  bool expandedText = false;
+  String? _previewUrl;
+  Map<String, dynamic>? _linkPreview;
+
   @override
-  void initState() { super.initState(); post = Map.of(widget.post); }
+  void initState() {
+    super.initState();
+    post = Map.of(widget.post);
+    _loadLinkPreview(txt(post['text']));
+  }
+
   @override
   void didUpdateWidget(covariant PostCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.post != widget.post) post = Map.of(widget.post);
+    if (oldWidget.post != widget.post) {
+      final oldText = txt(post['text']);
+      post = Map.of(widget.post);
+      final nextText = txt(post['text']);
+      if (oldText != nextText) {
+        expandedText = false;
+        _previewUrl = null;
+        _linkPreview = null;
+        _loadLinkPreview(nextText);
+      }
+    }
+  }
+
+  void _loadLinkPreview(String content) {
+    final url = firstPostUrl(content);
+    if (url == _previewUrl) return;
+    _previewUrl = url;
+    _linkPreview = null;
+    if (url != null) unawaited(_fetchLinkPreview(url));
+  }
+
+  Future<void> _fetchLinkPreview(String url) async {
+    try {
+      final value = await widget.api.linkPreview(url);
+      if (!mounted || _previewUrl != url) return;
+      setState(() => _linkPreview = yes(value['available']) ? value : null);
+    } catch (_) {
+      if (mounted && _previewUrl == url) {
+        setState(() => _linkPreview = null);
+      }
+    }
+  }
+
+  Widget _buildPostText(String value) {
+    final isLong = value.runes.length > 200;
+    final shown = isLong && !expandedText ? truncatePostAt(value, 200) : value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _LinkifiedPostText(
+          text: isLong && !expandedText ? '$shown…' : shown,
+          style: const TextStyle(fontSize: 15, height: 1.8),
+        ),
+        if (isLong)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () => setState(() => expandedText = !expandedText),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(tr(expandedText ? 'لږ ولولئ' : 'نور ولولئ')),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _linkPreviewCard() {
+    final preview = _linkPreview;
+    if (preview == null) return const SizedBox.shrink();
+    final url = txt(preview['url'], _previewUrl ?? '');
+    final title = txt(preview['title'], txt(preview['domain'], url));
+    final domain = txt(preview['domain']);
+    final image = txt(preview['image']);
+    return Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: () {
+          final uri = Uri.tryParse(url);
+          if (uri != null) {
+            unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+          }
+        },
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Row(
+            children: [
+              if (image.isNotEmpty)
+                Image.network(
+                  image,
+                  width: 96,
+                  height: 92,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox(width: 96, height: 92),
+                ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (domain.isNotEmpty) ...[
+                        const SizedBox(height: 7),
+                        Text(domain, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> react(String kind) async {
@@ -2748,8 +2905,8 @@ class _PostCardState extends State<PostCard> {
             ]),
             const SizedBox(height: 9),
             if (txt(post['text']).isNotEmpty)
-              Align(alignment: AlignmentDirectional.centerStart,
-                child: SelectableText(txt(post['text']), style: const TextStyle(fontSize: 15, height: 1.8))),
+              _buildPostText(txt(post['text'])),
+            _linkPreviewCard(),
             if (imagePath.isNotEmpty) ...[
               const SizedBox(height: 9),
               ClipRRect(borderRadius: BorderRadius.circular(13),
@@ -2851,10 +3008,8 @@ class _PostCardState extends State<PostCard> {
           ]),
           const SizedBox(height: 8),
           if (txt(post['text']).isNotEmpty)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: SelectableText(txt(post['text']), style: const TextStyle(fontSize: 15, height: 1.8)),
-            ),
+            _buildPostText(txt(post['text'])),
+          _linkPreviewCard(),
           if (post['quote'] != null)
             _QuoteCard(quote: obj(post['quote'])),
           if (videoPath.isNotEmpty)
@@ -3094,6 +3249,80 @@ class _PostCardState extends State<PostCard> {
       await widget.api.report('post', txt(post['id']), reason, note.text.trim());
     }
     note.dispose();
+  }
+}
+
+
+String truncatePostAt(String value, int limit) {
+  final points = value.runes.toList();
+  if (points.length <= limit) return value;
+  final head = String.fromCharCodes(points.take(limit));
+  final spaceAt = head.lastIndexOf(' ');
+  final lineAt = head.lastIndexOf('\n');
+  final boundary = spaceAt > lineAt ? spaceAt : lineAt;
+  return (boundary >= limit - 20 ? head.substring(0, boundary) : head)
+      .trimRight();
+}
+
+String? firstPostUrl(String value) {
+  final match = RegExp(r"""https?://[^\s<>"']+""", caseSensitive: false)
+      .firstMatch(value);
+  if (match == null) return null;
+  var url = match.group(0)!;
+  while (url.isNotEmpty && '.,!?;:)]}'.contains(url[url.length - 1])) {
+    url = url.substring(0, url.length - 1);
+  }
+  return url.isEmpty ? null : url;
+}
+
+class _LinkifiedPostText extends StatelessWidget {
+  const _LinkifiedPostText({required this.text, required this.style});
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final spans = <InlineSpan>[];
+    final pattern = RegExp(r"""https?://[^\s<>"']+""", caseSensitive: false);
+    var last = 0;
+    for (final match in pattern.allMatches(text)) {
+      spans.add(TextSpan(text: text.substring(last, match.start)));
+      var url = match.group(0)!;
+      var suffix = '';
+      while (url.isNotEmpty && '.,!?;:)]}'.contains(url[url.length - 1])) {
+        suffix = url[url.length - 1] + suffix;
+        url = url.substring(0, url.length - 1);
+      }
+      if (url.isNotEmpty) {
+        spans.add(WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: GestureDetector(
+            onTap: () async {
+              final uri = Uri.tryParse(url);
+              if (uri != null &&
+                  (uri.scheme == 'http' || uri.scheme == 'https')) {
+                try {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                } catch (_) {}
+              }
+            },
+            child: Text(
+              url,
+              textDirection: TextDirection.ltr,
+              style: style.copyWith(
+                color: brand,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ),
+        ));
+      }
+      if (suffix.isNotEmpty) spans.add(TextSpan(text: suffix));
+      last = match.end;
+    }
+    spans.add(TextSpan(text: text.substring(last)));
+    return SelectableText.rich(TextSpan(children: spans), style: style);
   }
 }
 
@@ -3926,6 +4155,15 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Future<void> runSearch() async {
     final value = search.text.trim();
+    if (type == 'trending') {
+      if (mounted) setState(() {
+        results = [];
+        loading = false;
+        refreshing = false;
+        error = null;
+      });
+      return;
+    }
     if (value.isEmpty) {
       setState(() {
         results = [];
@@ -3976,13 +4214,25 @@ class _ExplorePageState extends State<ExplorePage> {
           ButtonSegment(value: 'posts', label: Text('پوسټونه')),
           ButtonSegment(value: 'people', label: Text('خلک')),
           ButtonSegment(value: 'hashtags', label: Text('هشتګونه')),
+          ButtonSegment(value: 'trending', label: Text('ټرېنډ')),
         ],
         selected: {type},
-        onSelectionChanged: (v) { setState(() => type = v.first); runSearch(); },
+        onSelectionChanged: (v) {
+          setState(() {
+            type = v.first;
+            if (type == 'trending') {
+              loading = false;
+              refreshing = false;
+              error = null;
+              results = [];
+            }
+          });
+          if (v.first != 'trending') runSearch();
+        },
       ),
       const SizedBox(height: 16),
-      if (search.text.isEmpty) ...[
-        Text(tr('د تېرو ۲۴ ساعتونو مشهور هشتګونه'),
+      if (search.text.isEmpty || type == 'trending') ...[
+        Text(tr(type == 'trending' ? 'موضوع داغ / ټرېنډ' : 'د تېرو ۲۴ ساعتونو مشهور هشتګونه'),
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         ...trends.map((v) {
           final tag = obj(v);
@@ -4055,7 +4305,12 @@ class _ExplorePageState extends State<ExplorePage> {
             return ListTile(
               leading: const Icon(Icons.tag),
               title: Text('#${txt(item['tag'])}'),
-              subtitle: Text(shortCount(item['uses'])),
+              subtitle: Text('${shortCount(item['uses'])} ${tr('پوسټونه')}'),
+              onTap: () {
+                search.text = '#${txt(item['tag'])}';
+                setState(() => type = 'posts');
+                runSearch();
+              },
             );
           }
           return PostCard(
@@ -5641,21 +5896,7 @@ class _SettingsPageState extends State<SettingsPage> {
           
           if (visible('امنیت وسیله حسابونه ناستې تایید account')) ...[
             _SettingsHeading(tr('امنیت او حساب ته لاسرسی')),
-            if (visible('حسابونه account څو حسابونه اوښتل')) ...[
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.switch_account_outlined),
-              title: Text(tr('د حسابونو ترمنځ اوښتل')),
-              subtitle: Text(tr('خپل خوندي شوي حسابونه اداره کړئ.')),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => open(SavedAccountsPage(
-                currentHandle: txt(widget.me['h']),
-                onSwitch: widget.onSwitchAccount,
-                onAdd: widget.onAddAccount,
-              )),
-            ),
-            const Divider(height: 30),
-          ],
+
           
             if (visible('امنیت وسیله ناستې logout')) ...[
             ListTile(

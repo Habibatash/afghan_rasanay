@@ -365,6 +365,9 @@ class RasanayApi {
   Future<List<dynamic>> trends() async =>
       list(await get('trendingTags'));
 
+  Future<Map<String, dynamic>> linkPreview(String url) async =>
+      map(await get('linkPreview', {'url': url}));
+
   Future<List<dynamic>> suggestions() async =>
       list(await get('suggest'));
 

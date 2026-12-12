@@ -16,22 +16,44 @@ class AccountSwitcherSheet {
     required SwitchAccountAction onSwitch,
     required AddAccountAction onAddAccount,
   }) async {
-    final addAccount = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: false,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => _AccountSwitcherContent(
-        api: api,
-        currentHandle: currentHandle,
-        onSwitch: onSwitch,
-      ),
-    );
-    if (addAccount == true && context.mounted) {
-      await onAddAccount(signup: false);
+    Object? failure;
+    try {
+      final addAccount = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: false,
+        useSafeArea: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (_) => _AccountSwitcherContent(
+          api: api,
+          currentHandle: currentHandle,
+          onSwitch: onSwitch,
+        ),
+      );
+      // The sheet closes before the root navigator opens AuthPage.
+      // A separate account key preserves all previously saved sessions.
+      if (addAccount == true && context.mounted) {
+        await onAddAccount(signup: false);
+      }
+    } catch (error) {
+      failure = error;
+    }
+    if (failure != null && context.mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(app.tr('د حساب ورزیاتولو ستونزه')),
+          content: Text(app.tr('د حساب د پرانیستلو پر مهال تېروتنه') + ': ' + failure.toString()),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(app.tr('تړل')),
+            ),
+          ],
+        ),
+      );
     }
   }
 }
@@ -252,7 +274,7 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
                         shape: const StadiumBorder(),
                       ),
                       onPressed: switching == null
-                          ? () => Navigator.pop(context, true)
+                          ? () => Navigator.of(context).pop(true)
                           : null,
                       child: const app.Text('بل حساب ورزیات کړئ'),
                     ),

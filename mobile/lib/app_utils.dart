@@ -791,6 +791,13 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'د تادیې رسید ټاکل شوی؛ بدلول': {'fa': 'رسید پرداخت انتخاب شد؛ تغییر', 'en': 'Payment receipt selected; change'},
   'نسخه': {'fa': 'نسخه', 'en': 'Version'},
 
+  'نور ولولئ': {'fa': 'بیشتر بخوانید', 'en': 'Read more'},
+  'لږ ولولئ': {'fa': 'کمتر بخوانید', 'en': 'Read less'},
+  'ټرېنډ': {'fa': 'ترند', 'en': 'Trending'},
+  'موضوع داغ / ټرېنډ': {'fa': 'موضوعات داغ / ترند', 'en': 'Trending'},
+  'د حساب ورزیاتولو ستونزه': {'fa': 'خطا در افزودن حساب', 'en': 'Could not add account'},
+  'د حساب د پرانیستلو پر مهال تېروتنه': {'fa': 'خطا هنگام باز کردن افزودن حساب', 'en': 'Error opening account sign-in'},
+  'تړل': {'fa': 'بستن', 'en': 'Close'},
 };
 
 String tr(String source, [String? language]) {

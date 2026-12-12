@@ -1387,6 +1387,114 @@ try {
         out(array_map(function($r){ return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']]; },$rows));
     }
 
+    case 'linkPreview': {
+        me();
+        $rawUrl = trim((string)($_GET['url'] ?? ''));
+        if ($rawUrl === '' || strlen($rawUrl) > 2048) out(['available'=>false]);
+        $parts = parse_url($rawUrl);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host']) ||
+            !in_array(strtolower((string)$parts['scheme']), ['http','https'], true) ||
+            isset($parts['user']) || isset($parts['pass'])) {
+            out(['available'=>false]);
+        }
+        $scheme = strtolower((string)$parts['scheme']);
+        $host = strtolower(rtrim((string)$parts['host'], '.'));
+        $port = isset($parts['port']) ? (int)$parts['port'] : ($scheme === 'https' ? 443 : 80);
+        if ($host === '' || strlen($host) > 253 || !in_array($port, [80,443], true) ||
+            $host === 'localhost' || str_ends_with($host, '.localhost') ||
+            str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            out(['available'=>false]);
+        }
+        $ip = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+            ? $host
+            : gethostbyname($host);
+        if (!$ip || $ip === $host ||
+            !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            out(['available'=>false]);
+        }
+        if (!function_exists('curl_init')) out(['available'=>false]);
+
+        $html = '';
+        $curl = curl_init($rawUrl);
+        if (!$curl) out(['available'=>false]);
+        $resolvePort = $port;
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => false,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_TIMEOUT => 6,
+            CURLOPT_MAXFILESIZE => 524288,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_RESOLVE => [$host . ':' . $resolvePort . ':' . $ip],
+            CURLOPT_USERAGENT => 'AfghanRasanay-LinkPreview/1.0',
+            CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml'],
+            CURLOPT_WRITEFUNCTION => static function($handle, $chunk) use (&$html) {
+                if (strlen($html) + strlen($chunk) > 524288) return 0;
+                $html .= $chunk;
+                return strlen($chunk);
+            },
+        ]);
+        $ok = curl_exec($curl);
+        $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        $contentType = strtolower((string)curl_getinfo($curl, CURLINFO_CONTENT_TYPE));
+        curl_close($curl);
+        if ($ok === false || $status < 200 || $status >= 300 ||
+            (strpos($contentType, 'text/html') === false && strpos($contentType, 'application/xhtml+xml') === false) ||
+            $html === '') {
+            out(['available'=>false]);
+        }
+
+        $title = '';
+        $image = '';
+        $description = '';
+        if (class_exists('DOMDocument')) {
+            $previous = libxml_use_internal_errors(true);
+            $dom = new DOMDocument();
+            if (@$dom->loadHTML('<?xml encoding="utf-8" ?>' . $html)) {
+                $xpath = new DOMXPath($dom);
+                $meta = static function($property) use ($xpath) {
+                    $nodes = $xpath->query('//meta[@property="' . $property . '" or @name="' . $property . '"]/@content');
+                    return $nodes && $nodes->length ? trim((string)$nodes->item(0)->nodeValue) : '';
+                };
+                $title = $meta('og:title') ?: $meta('twitter:title');
+                $image = $meta('og:image') ?: $meta('twitter:image');
+                $description = $meta('og:description') ?: $meta('description');
+                if ($title === '') {
+                    $nodes = $xpath->query('//title');
+                    if ($nodes && $nodes->length) $title = trim((string)$nodes->item(0)->textContent);
+                }
+            }
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+        $title = trim(html_entity_decode(strip_tags($title), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $description = trim(html_entity_decode(strip_tags($description), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $domain = $host;
+        if ($image !== '') {
+            if (str_starts_with($image, '//')) $image = $scheme . ':' . $image;
+            $imageParts = parse_url($image);
+            if (!is_array($imageParts)) $image = '';
+            elseif (!isset($imageParts['scheme'])) {
+                $base = $scheme . '://' . $host . (isset($parts['port']) ? ':' . $port : '');
+                $image = isset($imageParts['host'])
+                    ? $image
+                    : $base . (str_starts_with($image, '/') ? $image : '/' . $image);
+            }
+            $imageScheme = strtolower((string)parse_url($image, PHP_URL_SCHEME));
+            if (!in_array($imageScheme, ['http','https'], true)) $image = '';
+        }
+        if ($title === '' && $description === '' && $image === '') out(['available'=>false]);
+        out([
+            'available'=>true,
+            'url'=>$rawUrl,
+            'title'=>function_exists('mb_substr') ? mb_substr($title !== '' ? $title : $domain, 0, 240, 'UTF-8') : substr($title !== '' ? $title : $domain, 0, 240),
+            'description'=>function_exists('mb_substr') ? mb_substr($description, 0, 400, 'UTF-8') : substr($description, 0, 400),
+            'image'=>$image,
+            'domain'=>$domain,
+        ]);
+    }
+
     case 'post': {
         $meId = need(); $b = body();
         requireCurrentTerms($meId);

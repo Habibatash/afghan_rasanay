@@ -79,7 +79,7 @@ class RasanayNotifications {
             'afghan_rasanay_push',
             'د افغان رسنۍ خبرتیاوې',
             description: 'د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې',
-            importance: Importance.high,
+            importance: Importance.max,
           ),
         );
     if (checkLaunchDetails) {

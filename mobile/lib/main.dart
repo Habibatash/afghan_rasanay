@@ -2869,10 +2869,6 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
               ),
             if (widget.me != null && followedLiveSessions.isNotEmpty)
               SliverToBoxAdapter(child: _followedLiveBanner()),
-            if (widget.me != null)
-              SliverToBoxAdapter(
-                child: StoriesStrip(api: widget.api, me: widget.me!, onProfile: widget.onProfile),
-              ),
             if (refreshing)
               const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
             if (error != null)

@@ -434,6 +434,7 @@ function fcmAccessToken($account) {
         ]),
         CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
         CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
         CURLOPT_CONNECTTIMEOUT_MS => 5000,
         CURLOPT_TIMEOUT_MS => 8000,
         CURLOPT_NOSIGNAL => true,
@@ -484,7 +485,7 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
 
         $account = fcmServiceAccount();
         if (!$account) return false;
-        $tokens = q('SELECT token FROM user_push_tokens WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8', [(int)$recipientId])->fetchAll();
+        $tokens = q('SELECT token FROM user_push_tokens WHERE user_id = ? ORDER BY updated_at DESC LIMIT 3', [(int)$recipientId])->fetchAll();
         if (!$tokens) return false;
         $accessToken = fcmAccessToken($account);
         if (!$accessToken) return false;
@@ -548,13 +549,14 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                     'Content-Type: application/json; charset=UTF-8',
                 ],
                 CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
                 CURLOPT_CONNECTTIMEOUT_MS => 5000,
                 CURLOPT_TIMEOUT_MS => 8000,
                 CURLOPT_NOSIGNAL => true,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
             ]);
-            $handles[] = $ch;
+            $handles[] = ['handle' => $ch, 'token' => $deviceToken];
             @curl_multi_add_handle($multi, $ch);
         }
         if (!$handles) {
@@ -571,8 +573,27 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
             }
         } while ($running > 0 && microtime(true) < $deadline && $result === CURLM_OK);
         $allSent = $running === 0 && $result === CURLM_OK;
-        foreach ($handles as $ch) {
+        foreach ($handles as $handle) {
+            $ch = $handle['handle'];
             $status = (int) @curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $response = @curl_multi_getcontent($ch);
+            $decoded = is_string($response) ? json_decode($response, true) : null;
+            $errorCodes = [];
+            if (is_array($decoded) && is_array($decoded['error'] ?? null)) {
+                $errorStatus = (string)($decoded['error']['status'] ?? '');
+                if ($errorStatus !== '') $errorCodes[] = $errorStatus;
+                foreach (($decoded['error']['details'] ?? []) as $detailError) {
+                    if (!is_array($detailError)) continue;
+                    $detailCode = (string)($detailError['errorCode'] ?? '');
+                    if ($detailCode !== '') $errorCodes[] = $detailCode;
+                }
+            }
+            if (in_array($status, [400, 404], true) &&
+                (in_array('UNREGISTERED', $errorCodes, true) ||
+                 in_array('INVALID_ARGUMENT', $errorCodes, true))) {
+                q('DELETE FROM user_push_tokens WHERE user_id=? AND token=?',
+                    [(int)$recipientId, (string)$handle['token']]);
+            }
             if ($status < 200 || $status >= 300) $allSent = false;
             @curl_multi_remove_handle($multi, $ch);
             @curl_close($ch);

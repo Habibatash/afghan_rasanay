@@ -26,10 +26,11 @@ class AccountSwitcherSheet {
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        builder: (_) => _AccountSwitcherContent(
+        builder: (sheetContext) => _AccountSwitcherContent(
           api: api,
           currentHandle: currentHandle,
           onSwitch: onSwitch,
+          onAddAccount: () => Navigator.of(sheetContext).pop(true),
         ),
       );
       // The sheet closes before the root navigator opens AuthPage.
@@ -63,11 +64,13 @@ class _AccountSwitcherContent extends StatefulWidget {
     required this.api,
     required this.currentHandle,
     required this.onSwitch,
+    required this.onAddAccount,
   });
 
   final RasanayApi api;
   final String currentHandle;
   final SwitchAccountAction onSwitch;
+  final VoidCallback onAddAccount;
 
   @override
   State<_AccountSwitcherContent> createState() =>
@@ -273,9 +276,7 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
                       style: FilledButton.styleFrom(
                         shape: const StadiumBorder(),
                       ),
-                      onPressed: switching == null
-                          ? () => Navigator.of(context).pop(true)
-                          : null,
+                      onPressed: switching == null ? widget.onAddAccount : null,
                       child: const app.Text('بل حساب ورزیات کړئ'),
                     ),
                   ),

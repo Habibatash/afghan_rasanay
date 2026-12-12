@@ -71,6 +71,17 @@ class RasanayNotifications {
         _dispatchPayload(response.payload);
       },
     );
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(
+          const AndroidNotificationChannel(
+            'afghan_rasanay_push',
+            'د افغان رسنۍ خبرتیاوې',
+            description: 'د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې',
+            importance: Importance.high,
+          ),
+        );
     if (checkLaunchDetails) {
       try {
         final launch = await _plugin.getNotificationAppLaunchDetails();
@@ -150,7 +161,7 @@ class RasanayNotifications {
     await initialize();
     final bytes = await _avatarBytes(avatarUrl);
     final android = AndroidNotificationDetails(
-      'high_importance_channel',
+      'afghan_rasanay_push',
       'د افغان رسنۍ خبرتیاوې',
       channelDescription: 'د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې',
       importance: Importance.max,

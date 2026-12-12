@@ -2538,20 +2538,17 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   Future<void> _openFollowedLiveSession(Map<String, dynamic> session) async {
     final sessionId = txt(session['id']);
     try {
-      if (!yes(session['joined'])) {
+      if (txt(session['type']) == 'audio') {
+        final options = await showSpacePreJoin(context, api: widget.api, session: session);
+        if (options == null || !mounted) return;
+        await widget.api.joinLiveSession(sessionId, anonymous: yes(options['anonymous']));
+      } else if (!yes(session['joined'])) {
         await widget.api.joinLiveSession(sessionId);
       }
       if (!mounted) return;
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => LiveSessionPage(
-            api: widget.api,
-            sessionId: sessionId,
-            me: widget.me!,
-          ),
-        ),
-      );
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => LiveSessionPage(api: widget.api, sessionId: sessionId, me: widget.me!),
+      ));
       await loadFollowedLiveSessions();
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
@@ -2780,17 +2777,19 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
     children: [
       RefreshIndicator(
         onRefresh: () => load(refresh: true),
         child: CustomScrollView(
+          primary: false,
           controller: scroll,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           cacheExtent: 1200,
           slivers: [
             SliverAppBar(
-              floating: true, snap: true, pinned: false,
+              floating: false, snap: false, pinned: true, toolbarHeight: 56, collapsedHeight: 56,
               automaticallyImplyLeading: false, titleSpacing: 0,
               leading: IconButton(
                 tooltip: tr('د حساب مېنو پرانیستل'),
@@ -4141,14 +4140,30 @@ class _ComposePageState extends State<ComposePage> {
     );
     if (choice == null || !mounted) return;
     try {
+      if (choice == 'audio') {
+        final created = await Navigator.push<Map<String, dynamic>>(
+          context,
+          MaterialPageRoute(builder: (_) => CreateSpacePage(api: widget.api, user: widget.user)),
+        );
+        if (created == null || !mounted) return;
+        await Navigator.push(context, MaterialPageRoute(
+          builder: (_) => LiveSessionPage(
+            api: widget.api, sessionId: txt(created['id']), me: widget.user, isHost: true,
+          ),
+        ));
+        return;
+      }
       final title = text.text.trim();
       final created = await widget.api.startLiveSession(
-        type: choice,
-        title: title.isEmpty ? (choice == 'audio' ? 'د خبرو خونه' : 'ژوندۍ خپرونه') : (title.length > 120 ? title.substring(0, 120) : title),
+        type: 'video',
+        title: title.isEmpty ? 'ژوندۍ خپرونه' :
+            (title.length > 120 ? title.substring(0, 120) : title),
       );
       if (!mounted) return;
       await Navigator.push(context, MaterialPageRoute(
-        builder: (_) => LiveSessionPage(api: widget.api, sessionId: txt(created['id']), me: widget.user, isHost: true),
+        builder: (_) => LiveSessionPage(
+          api: widget.api, sessionId: txt(created['id']), me: widget.user, isHost: true,
+        ),
       ));
     } catch (e) {
       if (mounted) setState(() => error = '$e');
@@ -9694,6 +9709,9 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   Map<String, dynamic> session = {};
   bool loading = true, busy = false, micEnabled = false, cameraEnabled = false;
   bool mediaBusy = false;
+  bool _spaceCollapsed = false;
+  String? _lastSpaceReaction;
+  Timer? _spacePoll;
   lk.Room? room;
   String? connectingToken;
   String? mediaMessage;
@@ -9707,7 +9725,13 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       final value = await widget.api.liveSessionDetail(widget.sessionId);
       if (!mounted) return;
       setState(() { session = value; loading = false; error = null; });
+      if (txt(value['type']) == 'audio' && txt(value['status']) != 'ended') {
+        _spacePoll ??= Timer.periodic(const Duration(seconds: 5), (_) {
+          if (mounted && !loading && !busy) unawaited(load());
+        });
+      }
       if (txt(value['status']) == 'ended') {
+        _spacePoll?.cancel();
         await _disconnectLiveKit();
         return;
       }
@@ -9844,6 +9868,238 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     );
   }
 
+  Map<String, dynamic>? get _mySpaceMember {
+    for (final raw in RasanayApi.list(session['members'])) {
+      final member = obj(raw);
+      if (yes(member['is_me']) || txt(member['id']) == txt(widget.me['id'])) {
+        return member;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _requestSpaceMic() async {
+    try {
+      await widget.api.requestLiveSessionMic(widget.sessionId);
+      if (!mounted) return;
+      showAppSnackBar(context, 'د مایک غوښتنه کوربه ته ولېږل شوه.');
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _shareSpace() async {
+    try {
+      await Share.share('د افغان رسنۍ خبرې خونه: ${txt(session['title'])}');
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _showSpaceParticipants() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF100E18),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 38, height: 4,
+              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8))),
+            const SizedBox(height: 16),
+            Text('ګډونوال (${txt(session['member_count'], '0')})',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
+            const SizedBox(height: 15),
+            SpaceParticipantsGrid(api: widget.api, participants: RasanayApi.list(session['members'])),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSpaceReactions() async {
+    const reactions = ['👏', '❤️', '😂', '🔥', '👍', '🎉'];
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF100E18),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: reactions.map((reaction) => InkWell(
+              borderRadius: BorderRadius.circular(30),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                if (mounted) setState(() => _lastSpaceReaction = reaction);
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(9),
+                child: Text(reaction, style: const TextStyle(fontSize: 30)),
+              ),
+            )).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _spaceRoomBody(bool host, bool joined) {
+    final members = RasanayApi.list(session['members']);
+    final requested = yes(_mySpaceMember?['mic_requested']);
+    final title = txt(session['title'], 'د خبرو خونه');
+    final closeButton = TextButton(
+      onPressed: busy ? null : () => runAction(host ? 'end' : 'leave'),
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: const Color(0xFFDA3548),
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+      ),
+      child: Text(host ? 'بندول' : 'وتل', style: const TextStyle(fontWeight: FontWeight.w800)),
+    );
+
+    if (_spaceCollapsed) {
+      return SafeArea(child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(children: [
+          IconButton(
+            tooltip: 'Space بېرته پرانیستل',
+            onPressed: () => setState(() => _spaceCollapsed = false),
+            icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white, size: 30),
+          ),
+          Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
+          closeButton,
+        ]),
+      ));
+    }
+
+    return SafeArea(child: Column(children: [
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(8, 5, 10, 8),
+        child: Row(children: [
+          IconButton(
+            tooltip: 'کوچنی کول',
+            onPressed: () => setState(() => _spaceCollapsed = true),
+            icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 30),
+          ),
+          Expanded(child: Text('ژوندۍ خبرې',
+            style: TextStyle(color: Colors.white.withOpacity(.78), fontWeight: FontWeight.w700))),
+          IconButton(tooltip: 'شریکول', onPressed: _shareSpace,
+            icon: const Icon(Icons.ios_share_rounded, color: Colors.white)),
+          PopupMenuButton<String>(
+            color: const Color(0xFF211D2C),
+            iconColor: Colors.white,
+            onSelected: (value) {
+              if (value == 'participants') _showSpaceParticipants();
+              if (value == 'reactions') _showSpaceReactions();
+              if (value == 'share') _shareSpace();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'participants', child: Text('ګډونوال')),
+              PopupMenuItem(value: 'reactions', child: Text('غبرګونونه')),
+              PopupMenuItem(value: 'share', child: Text('شریکول')),
+            ],
+          ),
+          closeButton,
+        ]),
+      ),
+      Expanded(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(15, 10, 15, 15),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('${shortCount(session['member_count'])} اورېدونکي',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white.withOpacity(.68), fontSize: 13)),
+          const SizedBox(height: 10),
+          Text(title, textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 24, height: 1.3, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 9),
+          Text('@${txt(session['host_handle'])}', textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: Colors.white.withOpacity(.55), fontSize: 12)),
+          const SizedBox(height: 26),
+          SpaceParticipantsGrid(api: widget.api, participants: members),
+          if (mediaBusy) const Padding(
+            padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()),
+          ),
+          if (mediaMessage != null && mediaMessage!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(mediaMessage!, textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFFFF9B9B))),
+            ),
+          if (_lastSpaceReaction != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Center(child: Text(_lastSpaceReaction!, style: const TextStyle(fontSize: 38))),
+            ),
+        ]),
+      )),
+      Container(
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
+        decoration: const BoxDecoration(
+          color: Color(0xFF12101A),
+          border: Border(top: BorderSide(color: Color(0xFF282431))),
+        ),
+        child: Row(children: [
+          if (!joined)
+            Expanded(child: FilledButton(
+              onPressed: busy ? null : () => runAction('join'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF7856FF),
+                minimumSize: const Size.fromHeight(52),
+                shape: const StadiumBorder(),
+              ),
+              child: const Text('اورېدل پیل کړئ', style: TextStyle(fontWeight: FontWeight.w800)),
+            ))
+          else if (host)
+            Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              IconButton.filled(
+                onPressed: room == null || mediaBusy ? null : _toggleMicrophone,
+                style: IconButton.styleFrom(
+                  backgroundColor: micEnabled ? const Color(0xFF7856FF) : const Color(0xFF393443),
+                  foregroundColor: Colors.white,
+                  fixedSize: const Size(58, 58),
+                ),
+                icon: Icon(micEnabled ? Icons.mic : Icons.mic_off, size: 26),
+              ),
+              const SizedBox(height: 3),
+              Text(micEnabled ? 'مایک بندول' : 'مایک پرانیستل',
+                style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            ]))
+          else
+            Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              FilledButton.icon(
+                onPressed: requested || busy ? null : _requestSpaceMic,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF7856FF),
+                  foregroundColor: Colors.white,
+                  shape: const StadiumBorder(),
+                ),
+                icon: Icon(requested ? Icons.check_circle_outline : Icons.mic_none),
+                label: Text(requested ? 'غوښتنه ولېږل شوه' : 'مایک وغواړئ'),
+              ),
+              const SizedBox(height: 2),
+              const Text('اورېدونکی', style: TextStyle(color: Colors.white54, fontSize: 10)),
+            ])),
+          const SizedBox(width: 8),
+          _SpaceBottomAction(icon: Icons.groups_2_outlined, label: 'ګډونوال', onTap: _showSpaceParticipants),
+          const SizedBox(width: 7),
+          _SpaceBottomAction(icon: Icons.add_reaction_outlined, label: 'غبرګون', onTap: _showSpaceReactions),
+        ]),
+      ),
+    ]));
+  }
+
   Future<void> runAction(String action) async {
     if (busy) return;
     setState(() => busy = true);
@@ -9876,9 +10132,11 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     final host = widget.isHost || numOf(session['host_user_id']) == numOf(widget.me['id']);
     final joined = yes(session['joined']);
     return Scaffold(
-      appBar: AppBar(title: Text(audio ? tr('د خبرو خونه') : tr('ژوندۍ خپرونه'))),
+      backgroundColor: audio ? const Color(0xFF0B0911) : null,
+      appBar: audio ? null : AppBar(title: Text(tr('ژوندۍ خپرونه'))),
       body: loading ? const Center(child: CircularProgressIndicator())
         : error != null ? _ErrorPanel(message: error!, retry: load)
+        : audio ? _spaceRoomBody(host, joined)
         : ListView(padding: const EdgeInsets.all(18), children: [
           const SizedBox(height: 18),
           Icon(audio ? Icons.graphic_eq : Icons.videocam, size: 60, color: brand),
@@ -9931,6 +10189,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
 
   @override
   void dispose() {
+    _spacePoll?.cancel();
     final current = room;
     final isHost = widget.isHost ||
         numOf(session['host_user_id']) == numOf(widget.me['id']);
@@ -9955,6 +10214,321 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   }
 }
 
+
+
+class CreateSpacePage extends StatefulWidget {
+  const CreateSpacePage({super.key, required this.api, required this.user});
+  final RasanayApi api;
+  final Map<String, dynamic> user;
+  @override
+  State<CreateSpacePage> createState() => _CreateSpacePageState();
+}
+
+class _CreateSpacePageState extends State<CreateSpacePage> {
+  final topic = TextEditingController();
+  bool busy = false;
+  String? error;
+
+  Future<void> start() async {
+    final value = topic.text.trim();
+    if (value.isEmpty) {
+      setState(() => error = 'د خبرو خونې موضوع ولیکئ.');
+      return;
+    }
+    setState(() { busy = true; error = null; });
+    try {
+      final created = await widget.api.startLiveSession(
+        type: 'audio',
+        title: value.length > 120 ? value.substring(0, 120) : value,
+      );
+      if (mounted) Navigator.pop(context, created);
+    } catch (e) {
+      if (mounted) setState(() { error = '$e'; busy = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFF0B0911),
+    body: SafeArea(child: Column(children: [
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 14, 12),
+        child: Row(children: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(context),
+            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+            child: const Text('لغوه'),
+          ),
+          const Spacer(),
+          const Text('د خبرو خونې جوړول',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
+          const Spacer(),
+          const SizedBox(width: 48),
+        ]),
+      ),
+      const Divider(height: 1, color: Color(0xFF282431)),
+      Expanded(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 30, 20, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('په کوم اړه خبرې کول غواړئ؟',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 22)),
+          const SizedBox(height: 18),
+          TextField(
+            controller: topic,
+            minLines: 3,
+            maxLines: 5,
+            maxLength: 120,
+            style: const TextStyle(color: Colors.white, fontSize: 19),
+            decoration: InputDecoration(
+              hintText: 'د Space موضوع ولیکئ...',
+              hintStyle: const TextStyle(color: Colors.white38),
+              filled: true,
+              fillColor: const Color(0xFF17141F),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFF342E41))),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFF7856FF), width: 1.5)),
+            ),
+          ),
+          if (error != null)
+            Padding(padding: const EdgeInsets.only(top: 10),
+              child: Text(error!, style: const TextStyle(color: Color(0xFFFF9292)))),
+        ]),
+      )),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+        child: SizedBox(
+          width: double.infinity, height: 54,
+          child: FilledButton(
+            onPressed: busy ? null : start,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF7856FF),
+              foregroundColor: Colors.white,
+              shape: const StadiumBorder(),
+            ),
+            child: busy
+                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Text('همدا اوس پیل کړئ', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+          ),
+        ),
+      ),
+    ])),
+  );
+
+  @override
+  void dispose() { topic.dispose(); super.dispose(); }
+}
+
+Future<Map<String, dynamic>?> showSpacePreJoin(
+  BuildContext context, {
+  required RasanayApi api,
+  required Map<String, dynamic> session,
+}) {
+  return showModalBottomSheet<Map<String, dynamic>>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: const Color(0xFF100E18),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+    ),
+    builder: (_) => SpacePreJoinSheet(api: api, session: session),
+  );
+}
+
+class SpacePreJoinSheet extends StatefulWidget {
+  const SpacePreJoinSheet({super.key, required this.api, required this.session});
+  final RasanayApi api;
+  final Map<String, dynamic> session;
+  @override
+  State<SpacePreJoinSheet> createState() => _SpacePreJoinSheetState();
+}
+
+class _SpacePreJoinSheetState extends State<SpacePreJoinSheet> {
+  Map<String, dynamic> detail = {};
+  bool loading = true, anonymous = false;
+  bool starting = false;
+  String? error;
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    try {
+      final value = await widget.api.liveSessionDetail(txt(widget.session['id']));
+      if (mounted) setState(() { detail = value; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = '$e'; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .84,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(17, 13, 17, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Center(child: Container(width: 38, height: 4,
+          decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8)))),
+        const SizedBox(height: 15),
+        Row(children: [
+          const Icon(Icons.graphic_eq, color: Color(0xFFA78BFA)),
+          const SizedBox(width: 9),
+          const Expanded(child: Text('د خبرو خونه',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17))),
+          IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close, color: Colors.white70)),
+        ]),
+        Text(txt(widget.session['title'], 'ژوندۍ خبرې'),
+          maxLines: 2, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 7),
+        Text('${txt(widget.session['host_name'], txt(widget.session['host_handle']))} • ${shortCount(detail['member_count'] ?? widget.session['member_count'])} ګډونوال',
+          style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        const SizedBox(height: 17),
+        if (loading)
+          const Expanded(child: Center(child: CircularProgressIndicator()))
+        else if (error != null)
+          Expanded(child: Center(child: Text(error!, style: const TextStyle(color: Color(0xFFFF9292)))))
+        else
+          Expanded(child: SingleChildScrollView(child: SpaceParticipantsGrid(
+            api: widget.api,
+            participants: RasanayApi.list(detail['members']),
+          ))),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          activeColor: const Color(0xFFA78BFA),
+          value: anonymous,
+          onChanged: loading || starting ? null : (value) => setState(() => anonymous = value),
+          title: const Text('په پټه اورېدل / Listen anonymously',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+          subtitle: const Text('ستاسې نوم به د Space د ګډونوالو په لېست کې پټ وي.',
+            style: TextStyle(color: Colors.white54, fontSize: 11)),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity, height: 53,
+          child: FilledButton(
+            onPressed: loading || starting || error != null ? null : () {
+              setState(() => starting = true);
+              Navigator.pop(context, {'anonymous': anonymous});
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF7856FF),
+              foregroundColor: Colors.white,
+              shape: const StadiumBorder(),
+            ),
+            child: const Text('اورېدل پیل کړئ / Start Listening',
+              style: TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ),
+      ]),
+    ),
+  );
+}
+
+class SpaceParticipantsGrid extends StatelessWidget {
+  const SpaceParticipantsGrid({super.key, required this.api, required this.participants});
+  final RasanayApi api;
+  final List<dynamic> participants;
+
+  String _role(String value) {
+    switch (value) {
+      case 'host': return 'کوربه / Host';
+      case 'cohost': return 'همکار / Co-host';
+      case 'speaker': return 'ویناوال / Speaker';
+      default: return 'اورېدونکی / Listener';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (participants.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 30),
+        child: Center(child: Text('تر اوسه ګډونوال نشته.', style: TextStyle(color: Colors.white54))),
+      );
+    }
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: participants.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        crossAxisSpacing: 7,
+        mainAxisSpacing: 11,
+        mainAxisExtent: 124,
+      ),
+      itemBuilder: (context, index) {
+        final user = obj(participants[index]);
+        final avatar = txt(user['avatar']);
+        final name = txt(user['n'], 'ګډونوال');
+        final speaking = yes(user['speaking']) || txt(user['space_role']) == 'speaker';
+        final requested = yes(user['mic_requested']);
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          Stack(clipBehavior: Clip.none, children: [
+            CircleAvatar(
+              radius: 29,
+              backgroundColor: const Color(0xFF302B3D),
+              backgroundImage: avatar.isEmpty ? null : NetworkImage(api.imageUrl(avatar)),
+              child: avatar.isEmpty
+                  ? Text(name.isEmpty ? '؟' : name.substring(0, 1),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20))
+                  : null,
+            ),
+            PositionedDirectional(
+              end: -2, bottom: -1,
+              child: Container(
+                width: 21, height: 21,
+                decoration: BoxDecoration(
+                  color: speaking ? const Color(0xFF31C48D) : const Color(0xFF383342),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFF100E18), width: 2),
+                ),
+                child: Icon(speaking ? Icons.graphic_eq : Icons.mic_off, size: 12, color: Colors.white),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 5),
+          VerifiedName(
+            name: name,
+            verified: yes(user['v']),
+            verifiedTier: txt(user['verified_tier'], 'blue'),
+            miniBadge: txt(user['mini_badge']),
+            miniBadgeLogo: txt(user['organization_logo']),
+            isSpokesperson: yes(user['is_spokesperson']),
+            organizationName: txt(user['organization_name']),
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 10),
+          ),
+          Text(
+            requested ? 'مایک غواړي' : _role(txt(user['space_role'])),
+            maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+            style: TextStyle(color: requested ? const Color(0xFFA78BFA) : Colors.white54, fontSize: 9),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+class _SpaceBottomAction extends StatelessWidget {
+  const _SpaceBottomAction({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(12),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: Colors.white, size: 23),
+        const SizedBox(height: 4),
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
+      ]),
+    ),
+  );
+}
 
 class LiveSessionsPage extends StatefulWidget {
   const LiveSessionsPage({super.key, required this.api, required this.me});

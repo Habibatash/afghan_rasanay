@@ -440,8 +440,14 @@ class RasanayApi {
   Future<Map<String, dynamic>> liveSessionDetail(String id) async =>
       map(await get('liveSessionDetail', {'id': id}));
 
-  Future<Map<String, dynamic>> joinLiveSession(String id) async =>
-      map(await send('joinLiveSession', {'id': id}));
+  Future<Map<String, dynamic>> joinLiveSession(
+    String id, {bool anonymous = false}
+  ) async => map(await send('joinLiveSession', {
+    'id': id, 'anonymous': anonymous,
+  }));
+
+  Future<Map<String, dynamic>> requestLiveSessionMic(String id) async =>
+      map(await send('requestLiveSessionMic', {'id': id}));
 
   Future<void> leaveLiveSession(String id) async =>
       send('leaveLiveSession', {'id': id});

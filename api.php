@@ -434,8 +434,8 @@ function fcmAccessToken($account) {
         ]),
         CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT_MS => 450,
-        CURLOPT_TIMEOUT_MS => 1250,
+        CURLOPT_CONNECTTIMEOUT_MS => 5000,
+        CURLOPT_TIMEOUT_MS => 8000,
         CURLOPT_NOSIGNAL => true,
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_SSL_VERIFYHOST => 2,
@@ -523,12 +523,18 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
             $message = [
                 'message' => [
                     'token' => $deviceToken,
-                    // Data-only messages are rendered by flutter_local_notifications
-                    // in foreground/background/terminated states with the sender avatar.
+                    'notification' => [
+                        'title' => $senderName,
+                        'body' => $bodyText,
+                    ],
                     'data' => $data,
                     'android' => [
                         'priority' => 'HIGH',
                         'ttl' => '3600s',
+                        'notification' => [
+                            'channel_id' => 'afghan_rasanay_push',
+                            'sound' => 'default',
+                        ],
                     ],
                 ],
             ];
@@ -542,8 +548,8 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                     'Content-Type: application/json; charset=UTF-8',
                 ],
                 CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_CONNECTTIMEOUT_MS => 400,
-                CURLOPT_TIMEOUT_MS => 1400,
+                CURLOPT_CONNECTTIMEOUT_MS => 5000,
+                CURLOPT_TIMEOUT_MS => 8000,
                 CURLOPT_NOSIGNAL => true,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
@@ -556,7 +562,7 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
             return false;
         }
         $running = null;
-        $deadline = microtime(true) + 1.45;
+        $deadline = microtime(true) + 8.2;
         do {
             $result = curl_multi_exec($multi, $running);
             if ($running > 0 && microtime(true) < $deadline) {
@@ -1564,7 +1570,31 @@ try {
                          EXISTS(SELECT 1 FROM live_session_members mine WHERE mine.session_id=l.id AND mine.user_id=? AND mine.left_at IS NULL) AS joined
                   FROM live_sessions l JOIN users u ON u.id=l.host_user_id WHERE l.id=?", [$uid,$sid])->fetch();
         if (!$row) fail('خونه ونه موندل شوه',404);
-        $members = q("SELECT u.id,u.handle,u.name,u.avatar FROM live_session_members lm JOIN users u ON u.id=lm.user_id WHERE lm.session_id=? AND lm.left_at IS NULL ORDER BY lm.joined ASC LIMIT 100", [$sid])->fetchAll();
+        $memberRows = q("SELECT u.*,lm.anonymous AS member_anonymous,lm.mic_requested_at,lm.space_role
+                         FROM live_session_members lm JOIN users u ON u.id=lm.user_id
+                         WHERE lm.session_id=? AND lm.left_at IS NULL ORDER BY lm.joined ASC LIMIT 100", [$sid])->fetchAll();
+        $members = [];
+        foreach ($memberRows as $memberRow) {
+            $memberId = (int)$memberRow['id'];
+            $memberIsHost = $memberId === (int)$row['host_user_id'];
+            $anonymous = !$memberIsHost && !empty($memberRow['member_anonymous']) && $memberId !== $uid;
+            if ($anonymous) {
+                $member = [
+                    'id'=>(string)$memberId,'h'=>'anonymous','n'=>'ناپېژندل شوی اورېدونکی',
+                    'bio'=>'','avatar'=>null,'v'=>0,'verified_tier'=>'none','role'=>'user',
+                    'created'=>null,'country'=>'افغانستان',
+                ];
+            } else {
+                $member = userJ($memberRow);
+            }
+            $memberRole = (string)($memberRow['space_role'] ?? 'listener');
+            if (!in_array($memberRole, ['cohost','speaker','listener'], true)) $memberRole = 'listener';
+            $member['space_role'] = $memberIsHost ? 'host' : $memberRole;
+            $member['anonymous'] = (bool)$memberRow['member_anonymous'];
+            $member['is_me'] = $memberId === $uid;
+            $member['mic_requested'] = !empty($memberRow['mic_requested_at']);
+            $members[] = $member;
+        }
         $isActive = $row['status'] === 'live' && $row['ended'] === null;
         $media = $isActive && (bool)$row['joined']
             ? liveKitCredentials($uid, $sid, (int)$row['host_user_id'] === $uid)
@@ -1585,8 +1615,25 @@ try {
         if (!$session || $session['status'] !== 'live' || $session['ended'] !== null) fail('دا خپرونه پای ته رسېدلې ده',409);
         $media = liveKitCredentials($uid, $sid, (int)$session['host_user_id'] === $uid);
         if (empty($media['livekit_configured'])) fail($media['livekit_message'], 503);
-        q('INSERT INTO live_session_members (session_id,user_id,joined,left_at) VALUES (?,?,?,NULL) ON DUPLICATE KEY UPDATE joined=VALUES(joined),left_at=NULL',[$sid,$uid,now()]);
+        $isHost = (int)$session['host_user_id'] === $uid;
+        $anonymous = !$isHost && !empty($b['anonymous']) ? 1 : 0;
+        q('INSERT INTO live_session_members (session_id,user_id,joined,left_at,anonymous,mic_requested_at) VALUES (?,?,?,NULL,?,NULL)
+           ON DUPLICATE KEY UPDATE joined=VALUES(joined),left_at=NULL,anonymous=VALUES(anonymous),mic_requested_at=NULL',
+          [$sid,$uid,now(),$anonymous]);
         out(array_merge(['joined'=>true,'id'=>(int)$sid], $media));
+    }
+
+    case 'requestLiveSessionMic': {
+        $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$sid) fail('خونه ونه موندل شوه',404);
+        $session = q("SELECT host_user_id,status,ended FROM live_sessions WHERE id=?",[$sid])->fetch();
+        if (!$session || $session['status'] !== 'live' || $session['ended'] !== null) fail('دا خپرونه پای ته رسېدلې ده',409);
+        if ((int)$session['host_user_id'] === $uid) fail('کوربه لا له وړاندې د مایک اجازه لري');
+        $member = q('SELECT 1 FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL',[$sid,$uid])->fetchColumn();
+        if (!$member) fail('د مایک غوښتلو لپاره لومړی په Space کې ګډون وکړئ',403);
+        $requestedAt = now();
+        q('UPDATE live_session_members SET mic_requested_at=? WHERE session_id=? AND user_id=? AND left_at IS NULL',[$requestedAt,$sid,$uid]);
+        out(['requested'=>true,'requested_at'=>$requestedAt,'id'=>(int)$sid]);
     }
 
     case 'leaveLiveSession': {

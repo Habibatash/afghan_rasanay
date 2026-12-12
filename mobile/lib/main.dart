@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -5599,6 +5600,34 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
   }
 }
 
+class _ImageEditorDrawingPainter extends CustomPainter {
+  const _ImageEditorDrawingPainter(this.paths);
+
+  final List<List<Offset>> paths;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final brush = Paint()
+      ..color = const Color(0xFFFF3B50)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    for (final path in paths) {
+      if (path.length < 2) continue;
+      final drawing = Path()..moveTo(path.first.dx, path.first.dy);
+      for (final point in path.skip(1)) {
+        drawing.lineTo(point.dx, point.dy);
+      }
+      canvas.drawPath(drawing, brush);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ImageEditorDrawingPainter oldDelegate) =>
+      !identical(oldDelegate.paths, paths) || oldDelegate.paths != paths;
+}
+
 class ComposePage extends StatefulWidget {
   const ComposePage({super.key, required this.api, required this.user, this.initialText = ''});
   final RasanayApi api;
@@ -6132,56 +6161,389 @@ class _ComposePageState extends State<ComposePage> {
   }
 
   Future<void> _editImage(int index) async {
-    final alt = TextEditingController(text: index < imageAltTexts.length ? imageAltTexts[index] : '');
+    if (index < 0 || index >= images.length) return;
+    final sourceBytes = cachedPreviewBytes(images[index]);
+    final source = img.decodeImage(sourceBytes);
+    if (source == null) {
+      showAppSnackBar(context, 'انځور لوستل کېدای نه شي.');
+      return;
+    }
+
+    final alt = TextEditingController(
+      text: index < imageAltTexts.length ? imageAltTexts[index] : '',
+    );
+    final overlayText = TextEditingController();
     var rotation = 0;
-    var grayscale = false;
+    var squareCrop = false;
+    var filter = 'none';
+    var brightness = 1.0;
+    var contrast = 1.0;
+    var drawMode = false;
+    final paths = <List<Offset>>[];
+
+    Uint8List makePreviewBytes() {
+      var output = img.decodeImage(sourceBytes);
+      if (output == null) return sourceBytes;
+      if (squareCrop) {
+        final side = output.width < output.height ? output.width : output.height;
+        output = img.copyCrop(
+          output,
+          x: (output.width - side) ~/ 2,
+          y: (output.height - side) ~/ 2,
+          width: side,
+          height: side,
+        );
+      }
+      if (rotation != 0) {
+        output = img.copyRotate(output, angle: rotation);
+      }
+      if (filter == 'gray') output = img.grayscale(output);
+      if (filter == 'sepia') output = img.sepia(output);
+      if (brightness != 1.0 || contrast != 1.0) {
+        output = img.adjustColor(
+          output,
+          brightness: brightness,
+          contrast: contrast,
+        );
+      }
+      return Uint8List.fromList(img.encodeJpg(output, quality: 82));
+    }
+
+    var previewBytes = makePreviewBytes();
     final save = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: _xTimelineBackground(context),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, refresh) => SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, MediaQuery.viewInsetsOf(ctx).bottom + 18),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('د انځور سمون', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-              Row(children: [
-                Expanded(child: OutlinedButton.icon(
-                  onPressed: () => refresh(() => rotation = (rotation + 90) % 360),
-                  icon: const Icon(Icons.rotate_right_rounded), label: const Text('څرخېدل'))),
-                const SizedBox(width: 8),
-                Expanded(child: OutlinedButton.icon(
-                  onPressed: () => refresh(() => grayscale = !grayscale),
-                  icon: const Icon(Icons.filter_b_and_w_outlined), label: Text(grayscale ? 'اصلي فلټر' : 'فلټر'))),
-              ]),
-              TextField(controller: alt, maxLength: 500,
-                decoration: const InputDecoration(labelText: 'ALT — د انځور تشریح')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('بدلونونه وساتئ')),
-            ]),
-          ),
-        ),
+        builder: (ctx, refresh) {
+          final preview = img.decodeImage(previewBytes) ?? source;
+          final maxWidth = MediaQuery.sizeOf(ctx).width - 36;
+          const maxHeight = 240.0;
+          final widthScale = maxWidth / preview.width;
+          final heightScale = maxHeight / preview.height;
+          final scale = widthScale < heightScale ? widthScale : heightScale;
+          final previewSize = Size(
+            preview.width * scale,
+            preview.height * scale,
+          );
+
+          void updatePreview(VoidCallback change) {
+            refresh(() {
+              change();
+              paths.clear();
+              previewBytes = makePreviewBytes();
+            });
+          }
+
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * .88,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16, 8, 16, MediaQuery.viewInsetsOf(ctx).bottom + 12,
+                ),
+                child: Column(
+                  children: [
+                    const Text(
+                      'د انځور سمون',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                    ),
+                    const SizedBox(height: 9),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Center(
+                              child: SizedBox(
+                                width: previewSize.width,
+                                height: previewSize.height,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onPanStart: drawMode
+                                      ? (details) => refresh(
+                                            () => paths.add([details.localPosition]),
+                                          )
+                                      : null,
+                                  onPanUpdate: drawMode
+                                      ? (details) => refresh(() {
+                                            if (paths.isNotEmpty) {
+                                              paths.last.add(details.localPosition);
+                                            }
+                                          })
+                                      : null,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Image.memory(previewBytes, fit: BoxFit.fill),
+                                      CustomPaint(
+                                        painter: _ImageEditorDrawingPainter(paths),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 7,
+                              runSpacing: 7,
+                              children: [
+                                ActionChip(
+                                  avatar: const Icon(Icons.crop_square_rounded, size: 17),
+                                  label: Text(squareCrop ? 'اصلي انځور' : 'مربع پرې کول'),
+                                  onPressed: () => updatePreview(
+                                    () => squareCrop = !squareCrop,
+                                  ),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(Icons.rotate_right_rounded, size: 17),
+                                  label: const Text('څرخېدل'),
+                                  onPressed: () => updatePreview(
+                                    () => rotation = (rotation + 90) % 360,
+                                  ),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(Icons.undo_rounded, size: 17),
+                                  label: const Text('رسم بېرته'),
+                                  onPressed: paths.isEmpty
+                                      ? null
+                                      : () => refresh(() => paths.removeLast()),
+                                ),
+                                ActionChip(
+                                  avatar: Icon(
+                                    drawMode ? Icons.check_rounded : Icons.draw_outlined,
+                                    size: 17,
+                                  ),
+                                  label: Text(drawMode ? 'رسم پای ته ورسوه' : 'رسم'),
+                                  onPressed: () => refresh(() => drawMode = !drawMode),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 7),
+                            const Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text('فلټرونه',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                            ),
+                            Wrap(
+                              spacing: 7,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text('اصلي'),
+                                  selected: filter == 'none',
+                                  onSelected: (_) => updatePreview(() => filter = 'none'),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('تور او سپین'),
+                                  selected: filter == 'gray',
+                                  onSelected: (_) => updatePreview(() => filter = 'gray'),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('سېپیا'),
+                                  selected: filter == 'sepia',
+                                  onSelected: (_) => updatePreview(() => filter = 'sepia'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            Row(children: [
+                              const SizedBox(
+                                width: 78,
+                                child: Text('روښانتیا', style: TextStyle(fontSize: 12)),
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  min: .5,
+                                  max: 1.5,
+                                  divisions: 20,
+                                  value: brightness,
+                                  onChanged: (value) => updatePreview(
+                                    () => brightness = value,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 34,
+                                child: Text(brightness.toStringAsFixed(1),
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(fontSize: 11)),
+                              ),
+                            ]),
+                            Row(children: [
+                              const SizedBox(
+                                width: 78,
+                                child: Text('تضاد', style: TextStyle(fontSize: 12)),
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  min: .5,
+                                  max: 1.5,
+                                  divisions: 20,
+                                  value: contrast,
+                                  onChanged: (value) => updatePreview(
+                                    () => contrast = value,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 34,
+                                child: Text(contrast.toStringAsFixed(1),
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(fontSize: 11)),
+                              ),
+                            ]),
+                            TextField(
+                              controller: overlayText,
+                              maxLength: 120,
+                              decoration: const InputDecoration(
+                                labelText: 'پر انځور متن ولیکئ',
+                                prefixIcon: Icon(Icons.text_fields_rounded),
+                                isDense: true,
+                              ),
+                            ),
+                            TextField(
+                              controller: alt,
+                              maxLength: 500,
+                              decoration: const InputDecoration(
+                                labelText: 'ALT — د لاسرسي لپاره د انځور تشریح',
+                                prefixIcon: Icon(Icons.accessibility_new_rounded),
+                                isDense: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('لغوه'),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          icon: const Icon(Icons.check_rounded),
+                          label: const Text('بدلونونه وساتئ'),
+                        ),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
+
     if (save == true && mounted) {
       try {
-        final decoded = img.decodeImage(cachedPreviewBytes(images[index]));
-        if (decoded == null) throw const ApiException('انځور لوستل کېدای نه شي.');
-        var updated = decoded;
-        if (rotation != 0) updated = img.copyRotate(updated, angle: rotation);
-        if (grayscale) updated = img.grayscale(updated);
-        images[index] = 'data:image/jpeg;base64,' + base64Encode(img.encodeJpg(updated, quality: 86));
-        while (imageAltTexts.length <= index) { imageAltTexts.add(''); }
+        final updated = img.decodeImage(previewBytes);
+        if (updated == null) {
+          throw const ApiException('سم شوی انځور لوستل کېدای نه شي.');
+        }
+
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder);
+        final imageWidth = updated.width.toDouble();
+        final imageHeight = updated.height.toDouble();
+
+        // Draw strokes recorded on the preview over the final full-resolution image.
+        final strokePaint = ui.Paint()
+          ..color = const ui.Color(0xFFFF3B50)
+          ..style = ui.PaintingStyle.stroke
+          ..strokeWidth = (imageWidth * .009).clamp(2.0, 18.0)
+          ..strokeCap = ui.StrokeCap.round
+          ..strokeJoin = ui.StrokeJoin.round;
+        final maxWidth = MediaQuery.sizeOf(context).width - 36;
+        const maxHeight = 240.0;
+        final widthScale = maxWidth / updated.width;
+        final heightScale = maxHeight / updated.height;
+        final scale = widthScale < heightScale ? widthScale : heightScale;
+        final previewWidth = imageWidth * scale;
+        final previewHeight = imageHeight * scale;
+
+        for (final path in paths) {
+          if (path.length < 2) continue;
+          for (var i = 1; i < path.length; i++) {
+            final first = path[i - 1];
+            final second = path[i];
+            canvas.drawLine(
+              ui.Offset(
+                first.dx * imageWidth / previewWidth,
+                first.dy * imageHeight / previewHeight,
+              ),
+              ui.Offset(
+                second.dx * imageWidth / previewWidth,
+                second.dy * imageHeight / previewHeight,
+              ),
+              strokePaint,
+            );
+          }
+        }
+
+        final words = overlayText.text.trim();
+        if (words.isNotEmpty) {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: words,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+                shadows: [
+                  Shadow(color: Colors.black, blurRadius: 5, offset: Offset(1, 2)),
+                ],
+              ),
+            ),
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.right,
+            maxLines: 3,
+          );
+          painter.layout(maxWidth: imageWidth - 36);
+          painter.paint(
+            canvas,
+            ui.Offset(
+              imageWidth - painter.width - 18,
+              imageHeight - painter.height - 22,
+            ),
+          );
+        }
+
+        final overlayPicture = recorder.endRecording();
+        final overlayImage = await overlayPicture.toImage(updated.width, updated.height);
+        final overlayData = await overlayImage.toByteData(format: ui.ImageByteFormat.png);
+        if (overlayData != null) {
+          final overlay = img.decodeImage(overlayData.buffer.asUint8List());
+          if (overlay != null) updated = img.compositeImage(updated, overlay);
+        }
+        overlayImage.dispose();
+
+        images[index] = 'data:image/jpeg;base64,'
+            + base64Encode(img.encodeJpg(updated, quality: 86));
+        while (imageAltTexts.length <= index) {
+          imageAltTexts.add('');
+        }
         imageAltTexts[index] = alt.text.trim();
         setState(() {});
+        showAppSnackBar(context, 'د انځور سمون او ALT تشریح خوندي شول.');
       } catch (e) {
         showAppSnackBar(context, 'انځور سم نه شو: $e');
       }
     }
+
     alt.dispose();
+    overlayText.dispose();
   }
 
-  Future<void> _tagPeople() async {
+    Future<void> _tagPeople() async {
     if (videoFile != null || images.isEmpty) {
       showAppSnackBar(context, 'لومړی انځور ورزیات کړئ، بیا کسان نښه کړئ.');
       return;

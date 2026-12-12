@@ -1325,12 +1325,15 @@ class _AppShellState extends State<AppShell> {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
+        backgroundColor: _xTimelineBackground(context),
         key: _scaffoldKey,
         onDrawerChanged: (opened) {
           _drawerOpen = opened;
           if (opened) unawaited(_loadDrawerDetails());
         },
         appBar: safeIndex != 0 && _showTopBar ? AppBar(
+          backgroundColor: _xTimelineBackground(context),
+          surfaceTintColor: Colors.transparent,
           automaticallyImplyLeading: false,
           centerTitle: true,
           leading: Builder(
@@ -5332,10 +5335,27 @@ class _PostDetailPageState extends State<PostDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (error != null) return Scaffold(appBar: AppBar(), body: _ErrorPanel(message: error!, retry: load));
+    if (loading) {
+      return Scaffold(
+        backgroundColor: _xTimelineBackground(context),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (error != null) {
+      return Scaffold(
+        backgroundColor: _xTimelineBackground(context),
+        appBar: AppBar(
+          backgroundColor: _xTimelineBackground(context),
+          surfaceTintColor: Colors.transparent,
+        ),
+        body: _ErrorPanel(message: error!, retry: load),
+      );
+    }
     return Scaffold(
+      backgroundColor: _xTimelineBackground(context),
       appBar: AppBar(
+        backgroundColor: _xTimelineBackground(context),
+        surfaceTintColor: Colors.transparent,
         title: const Text('پوسټ'),
         actions: [
           if (post != null)
@@ -5822,6 +5842,42 @@ class _ProfilePageState extends State<ProfilePage> {
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
     }
+  }
+
+  Future<void> _editOwnProfile(Map<String, dynamic> user) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => EditProfilePage(api: widget.api, user: user)),
+    );
+    if (mounted) await load();
+  }
+
+  Widget _profileCameraButton({
+    required String tooltip,
+    required VoidCallback onPressed,
+    double size = 34,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.black.withOpacity(.72),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: Container(
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white70, width: 1),
+            ),
+            child: Icon(Icons.camera_alt_outlined, color: Colors.white, size: size * .52),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> follow() async {
@@ -6316,6 +6372,15 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ]),
                   ),
+                  if (own)
+                    PositionedDirectional(
+                      end: 14,
+                      bottom: 50,
+                      child: _profileCameraButton(
+                        tooltip: tr('د سرپوښ انځور بدلول'),
+                        onPressed: () => unawaited(_editOwnProfile(user)),
+                      ),
+                    ),
                   PositionedDirectional(
                     start: 14,
                     bottom: 4,
@@ -6325,7 +6390,22 @@ class _ProfilePageState extends State<ProfilePage> {
                         color: _xTimelineBackground(context),
                         shape: BoxShape.circle,
                       ),
-                      child: _Avatar(api: widget.api, user: user, size: 74),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          _Avatar(api: widget.api, user: user, size: 74),
+                          if (own)
+                            PositionedDirectional(
+                              end: -2,
+                              bottom: -2,
+                              child: _profileCameraButton(
+                                tooltip: tr('د پروفایل انځور بدلول'),
+                                size: 29,
+                                onPressed: () => unawaited(_editOwnProfile(user)),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   PositionedDirectional(
@@ -6336,12 +6416,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       children: [
                         if (own) ...[
                           OutlinedButton.icon(
-                            onPressed: () async {
-                              await Navigator.push(context, MaterialPageRoute(
-                                builder: (_) => EditProfilePage(api: widget.api, user: user),
-                              ));
-                              if (mounted) await load();
-                            },
+                            onPressed: () => unawaited(_editOwnProfile(user)),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.white,
                               backgroundColor: Colors.black.withOpacity(.48),
@@ -6758,7 +6833,12 @@ class _FollowListPageState extends State<FollowListPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('تعقیبوونکي او تعقیب شوي')),
+    backgroundColor: _xTimelineBackground(context),
+    appBar: AppBar(
+      backgroundColor: _xTimelineBackground(context),
+      surfaceTintColor: Colors.transparent,
+      title: const Text('تعقیبوونکي او تعقیب شوي'),
+    ),
     body: Column(children: [
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -7735,10 +7815,29 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (error != null) return Scaffold(appBar: AppBar(), body: _ErrorPanel(message: error!, retry: load));
+    if (loading) {
+      return Scaffold(
+        backgroundColor: _xTimelineBackground(context),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (error != null) {
+      return Scaffold(
+        backgroundColor: _xTimelineBackground(context),
+        appBar: AppBar(
+          backgroundColor: _xTimelineBackground(context),
+          surfaceTintColor: Colors.transparent,
+        ),
+        body: _ErrorPanel(message: error!, retry: load),
+      );
+    }
     return Scaffold(
-      appBar: AppBar(title: const Text('خوندي شوي پوسټونه')),
+      backgroundColor: _xTimelineBackground(context),
+      appBar: AppBar(
+        backgroundColor: _xTimelineBackground(context),
+        surfaceTintColor: Colors.transparent,
+        title: const Text('خوندي شوي پوسټونه'),
+      ),
       body: items.isEmpty ? const _EmptyPanel('تر اوسه مو پوسټ نه دی خوندي کړی.')
           : RefreshIndicator(
               onRefresh: load,
@@ -8523,7 +8622,12 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('خوندي شوي حسابونه')),
+    backgroundColor: _xTimelineBackground(context),
+    appBar: AppBar(
+      backgroundColor: _xTimelineBackground(context),
+      surfaceTintColor: Colors.transparent,
+      title: const Text('خوندي شوي حسابونه'),
+    ),
     body: loading
       ? const Center(child: CircularProgressIndicator())
       : ListView(children: [
@@ -8967,7 +9071,12 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('د تعقیب غوښتنې')),
+    backgroundColor: _xTimelineBackground(context),
+    appBar: AppBar(
+      backgroundColor: _xTimelineBackground(context),
+      surfaceTintColor: Colors.transparent,
+      title: const Text('د تعقیب غوښتنې'),
+    ),
     body: loading ? const Center(child: CircularProgressIndicator())
         : requests.isEmpty ? const _EmptyPanel('اوس د تعقیب غوښتنه نشته.')
         : ListView.builder(
@@ -9043,7 +9152,10 @@ class _SessionsPageState extends State<SessionsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _xTimelineBackground(context),
     appBar: AppBar(
+      backgroundColor: _xTimelineBackground(context),
+      surfaceTintColor: Colors.transparent,
       title: const Text('فعالې ناستې'),
       actions: [
         IconButton(
@@ -9111,7 +9223,12 @@ class _BlockListsPageState extends State<BlockListsPage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('بلاک او خاموش شوي')),
+    backgroundColor: _xTimelineBackground(context),
+    appBar: AppBar(
+      backgroundColor: _xTimelineBackground(context),
+      surfaceTintColor: Colors.transparent,
+      title: const Text('بلاک او خاموش شوي'),
+    ),
     body: loading ? const Center(child: CircularProgressIndicator()) : ListView(children: [
       const ListTile(title: Text('بلاک شوي حسابونه')),
       ...RasanayApi.list(data['blocked']).map((v) => entry(v, 'unblockUser', 'بلاک لرې کول')),
@@ -12279,7 +12396,12 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('د خبرو خونې')),
+      backgroundColor: _xTimelineBackground(context),
+      appBar: AppBar(
+        backgroundColor: _xTimelineBackground(context),
+        surfaceTintColor: Colors.transparent,
+        title: const Text('د خبرو خونې'),
+      ),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),

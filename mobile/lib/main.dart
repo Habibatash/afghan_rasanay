@@ -1854,7 +1854,7 @@ class _BadgeIcon extends StatelessWidget {
         top: -7, right: -9,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(20)),
+          decoration: BoxDecoration(color: verifiedBlue, borderRadius: BorderRadius.circular(20)),
           child: Text(count > 99 ? '۹۹+' : fa('$count'),
             style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
         ),
@@ -4742,26 +4742,10 @@ class _PostCardState extends State<PostCard> {
                 ]),
               ),
             ),
-            PopupMenuButton<String>(
+            IconButton(
               tooltip: tr('نور انتخابونه'),
-              onSelected: menuAction,
-              itemBuilder: (_) => [
-                if (mine) ...[
-                  const PopupMenuItem(value: 'boost', child: Row(children: [Icon(Icons.campaign_outlined, size: 18), SizedBox(width: 8), Text('سپانسر کول')])),
-                  const PopupMenuItem(value: 'edit', child: Text('پوسټ سمول')),
-                  PopupMenuItem(value: 'pin', child: Text(yes(post['pinned']) ? 'له پروفایل څخه پین لرې کول' : 'پروفایل ته پین کول')),
-                  const PopupMenuItem(value: 'delete', child: Text('پوسټ ړنګول')),
-                ] else ...[
-                  PopupMenuItem(value: 'follow', child: Text(tr('تعقیبول @') + txt(user['h']))),
-                  const PopupMenuItem(value: 'mute', child: Text('خاموشول')),
-                  const PopupMenuItem(value: 'block', child: Text('بلاک کول')),
-                  const PopupMenuItem(value: 'report', child: Text('د پوسټ راپور')),
-                ],
-                const PopupMenuItem(value: 'copy', child: Text('لینک کاپي کول')),
-                const PopupMenuItem(value: 'share', child: Text('له نورو سره شریکول')),
-                const PopupMenuItem(value: 'send_dm', child: Text('په پیغام کې لېږل')),
-                const PopupMenuItem(value: 'bookmark', child: Text('خوندي کول / لرې کول')),
-              ],
+              onPressed: _showPostOptions,
+              icon: const Icon(Icons.more_horiz_rounded),
             ),
           ]),
           const SizedBox(height: 8),
@@ -4803,6 +4787,59 @@ class _PostCardState extends State<PostCard> {
         ]),
       ),
     );
+  }
+
+  Future<void> _showPostOptions() async {
+    final options = <Map<String, dynamic>>[];
+    void add(String value, IconData icon, String label) {
+      options.add({'value': value, 'icon': icon, 'label': label});
+    }
+
+    if (mine) {
+      add('boost', Icons.campaign_outlined, 'سپانسر کول');
+      add('edit', Icons.edit_outlined, 'پوسټ سمول');
+      add('pin', Icons.push_pin_outlined,
+        yes(post['pinned']) ? 'له پروفایل څخه پین لرې کول' : 'پروفایل ته پین کول');
+      add('delete', Icons.delete_outline_rounded, 'پوسټ ړنګول');
+    } else {
+      add('follow', Icons.person_add_alt_outlined, tr('تعقیبول @') + txt(user['h']));
+      add('mute', Icons.volume_off_outlined, 'خاموشول');
+      add('block', Icons.block_outlined, 'بلاک کول');
+      add('report', Icons.flag_outlined, 'د پوسټ راپور');
+    }
+    add('copy', Icons.link_rounded, 'لینک کاپي کول');
+    add('share', Icons.share_outlined, 'له نورو سره شریکول');
+    add('send_dm', Icons.send_outlined, 'په پیغام کې لېږل');
+    add('bookmark', Icons.bookmark_border_rounded, 'خوندي کول / لرې کول');
+
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 6, 16, 12),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('د پوسټ انتخابونه',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+            ),
+            for (final option in options)
+              ListTile(
+                leading: Icon(option['icon'] as IconData),
+                title: Text(option['label'] as String, softWrap: true),
+                onTap: () => Navigator.pop(sheetContext, option['value'] as String),
+              ),
+            const SizedBox(height: 7),
+          ],
+        ),
+      ),
+    );
+    if (selected != null && mounted) await menuAction(selected);
   }
 
   Future<void> openBoostSheet() async {

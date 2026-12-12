@@ -1634,11 +1634,11 @@ class _AppShellState extends State<AppShell> {
                       ),
                       ListTile(
                         leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
-                        title: const Text('تایید / د نښې ارتقا'),
+                        title: const Text('تایید / بلوټیک'),
                         onTap: () {
                           Navigator.pop(context);
                           Navigator.push(context, MaterialPageRoute(
-                            builder: (_) => VerificationPage(api: widget.api),
+                            builder: (_) => VerificationHubPage(api: widget.api, user: user),
                           ));
                         },
                       ),
@@ -2859,8 +2859,11 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   bool followBusy = false;
   bool muted = true;
   bool landscape = false;
+  bool autoAdvance = true;
   bool _holdingFor2x = false;
   double speed = 1;
+  VideoPlayerController? _autoAdvancePlayer;
+  int _lastAutoAdvanceIndex = -1;
 
   @override
   void initState() {
@@ -2878,6 +2881,31 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
+  void _bindAutoAdvancePlayer(VideoPlayerController? player) {
+    if (_autoAdvancePlayer == player) return;
+    _autoAdvancePlayer?.removeListener(_handleAutoAdvance);
+    _autoAdvancePlayer = player;
+    _autoAdvancePlayer?.addListener(_handleAutoAdvance);
+  }
+
+  void _handleAutoAdvance() {
+    final player = _autoAdvancePlayer;
+    if (!autoAdvance || player == null || !player.value.isInitialized ||
+        _lastAutoAdvanceIndex == index) return;
+    final value = player.value;
+    if (value.duration > Duration.zero &&
+        value.position >= value.duration &&
+        !value.isPlaying) {
+      _lastAutoAdvanceIndex = index;
+      if (index + 1 < items.length && pages.hasClients) {
+        unawaited(pages.nextPage(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOut,
+        ));
+      }
+    }
+  }
+
   void _playerChanged(int pageIndex, VideoPlayerController? player) {
     if (player == null) {
       _players.remove(pageIndex);
@@ -2885,6 +2913,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       _players[pageIndex] = player;
     }
     if (mounted && pageIndex == index) {
+      _bindAutoAdvancePlayer(player);
       setState(() {
         _activePlayer = player;
         muted = true;
@@ -3038,6 +3067,25 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                 },
               )).toList()),
               const Divider(color: Colors.white24, height: 24),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                activeColor: brand,
+                title: const Text('په خپله بلې ویډیو ته تګ',
+                  style: TextStyle(color: Colors.white)),
+                value: autoAdvance,
+                onChanged: (value) {
+                  updateSheet(() => autoAdvance = value);
+                  if (mounted) setState(() => autoAdvance = value);
+                },
+              ),
+              ListTile(
+                dense: true,
+                textColor: Colors.white,
+                iconColor: Colors.white,
+                leading: const Icon(Icons.article_outlined),
+                title: const Text('پوسټ ته تګ'),
+                onTap: () => Navigator.pop(sheetContext, 'post'),
+              ),
               ListTile(
                 dense: true,
                 textColor: Colors.white,
@@ -3083,6 +3131,8 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       await Share.share(_currentVideoUrl, subject: 'افغان رسنۍ — ویډیو');
     } else if (action == 'download') {
       await _downloadShareVideo();
+    } else if (action == 'post') {
+      await comment();
     } else if (action == 'report') {
       try {
         await widget.api.report('post', txt(currentPost['id']), 'other', 'د ویډیو راپور');
@@ -3171,6 +3221,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
               speed = 1;
               followBusy = false;
             });
+            _bindAutoAdvancePlayer(_players[value]);
             final player = _players[value];
             if (player != null) {
               unawaited(player.setVolume(0));
@@ -3485,6 +3536,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
 
   @override
   void dispose() {
+    _autoAdvancePlayer?.removeListener(_handleAutoAdvance);
     pages.dispose();
     unawaited(SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]));
     super.dispose();
@@ -6750,7 +6802,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   onTap: () {
                     Navigator.pop(sheetContext);
                     Navigator.push(this.context, MaterialPageRoute(
-                      builder: (_) => VerificationPage(api: widget.api),
+                      builder: (_) => VerificationHubPage(api: widget.api, user: user),
                     ));
                   },
                 ),
@@ -8169,6 +8221,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                     ),
                                     Text(
                                       _notificationVerb(n),
+                                      softWrap: true,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontSize: 13),
                                     ),
                                           if (!yes(n['read']))
@@ -8190,7 +8245,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     if (post.isNotEmpty)
-                                      Text(txt(post['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                      Text(txt(post['text']), maxLines: 3, softWrap: true, overflow: TextOverflow.ellipsis),
                                     Text(relativeTime(n['t']), style: Theme.of(context).textTheme.bodySmall),
                                   ],
                                 ),
@@ -10117,9 +10172,292 @@ class _BlockListsPageState extends State<BlockListsPage> {
   );
 }
 
-class VerificationPage extends StatefulWidget {
-  const VerificationPage({super.key, required this.api});
+
+class VerificationHubPage extends StatefulWidget {
+  const VerificationHubPage({super.key, required this.api, required this.user});
   final RasanayApi api;
+  final Map<String, dynamic> user;
+
+  @override
+  State<VerificationHubPage> createState() => _VerificationHubPageState();
+}
+
+class _VerificationHubPageState extends State<VerificationHubPage> {
+  dynamic status;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api.verificationStatus().then((value) {
+      if (mounted) setState(() => status = value);
+    }).catchError((_) {});
+  }
+
+  void _openRequest({String tier = 'blue', String category = 'journalist'}) {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => VerificationPage(
+        api: widget.api,
+        initialTier: tier,
+        initialCategory: category,
+      ),
+    ));
+  }
+
+  Widget _perk(IconData icon, String title, String detail) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 11),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, size: 22, color: Theme.of(context).brightness == Brightness.dark
+        ? Colors.white70 : Colors.black54),
+      const SizedBox(width: 13),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, softWrap: true, style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 3),
+        Text(detail, softWrap: true,
+          style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+      ])),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final user = widget.user;
+    final handle = txt(user['h']);
+    final tier = txt(user['verified_tier'], 'none').toLowerCase();
+    final verified = yes(user['v']) && const {'blue', 'gold', 'gray'}.contains(tier);
+    final date = _joinedMonthYear(user['verified_at'] ?? user['created'] ?? user['created_at']);
+    final isGold = tier == 'gold';
+    return Scaffold(
+      backgroundColor: _xTimelineBackground(context),
+      appBar: AppBar(
+        backgroundColor: _xTimelineBackground(context),
+        surfaceTintColor: Colors.transparent,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('تایید / پریمیم'),
+          if (handle.isNotEmpty)
+            Text('@$handle', textDirection: TextDirection.ltr,
+              style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+        ]),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: verified ? brand.withOpacity(.13) :
+                (Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF17191C) : const Color(0xFFF4F5F6)),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: verified ? brand.withOpacity(.55) :
+                Theme.of(context).dividerColor),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Icon(verified ? Icons.verified_rounded : Icons.workspace_premium_outlined,
+                size: 34, color: isGold ? const Color(0xFFD6B15A) : verifiedBlue),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  verified ? 'تایید شوی حساب' : 'د تایید نښه ترلاسه کړئ',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  verified
+                    ? '${tier == 'gold' ? 'طلایي' : tier == 'gray' ? 'خړه' : 'آبي'} نښه • $date'
+                    : 'د خپل هویت او حساب لپاره د تایید غوښتنه واستوئ.',
+                  softWrap: true,
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+                ),
+                if (status != null && txt(obj(status)['status']).isNotEmpty)
+                  Text('د غوښتنې حالت: ${verificationStatusLabel(obj(status)['status'])}',
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+              ])),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: () => _openRequest(tier: 'blue'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: brand,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+                  minimumSize: const Size(0, 36),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(verified ? 'ارتقا' : 'پیل کړئ'),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 25),
+          const Text('اسانتیاوې او ګټې',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          _perk(Icons.verified_outlined, 'آبي تایید نښه او د هویت تایید',
+            'د حساب د هویت او اعتبار څرګندول.'),
+          _perk(Icons.video_library_outlined, 'اوږده لیکنې او اوږدې ویډیوګانې',
+            'د اوږدې منځپانګې خپرول او د ویډیو د خوندي کولو اسانتیاوې.'),
+          _perk(Icons.campaign_outlined, 'کم اعلانونه او د ځوابونو لومړیتوب',
+            'په فېډ کې د اعلانونو لږه تجربه او د ځوابونو لومړیتوب.'),
+          _perk(Icons.analytics_outlined, 'تحلیلي معلومات او خوندي فولډرونه',
+            'د پوسټونو احصایې، خوندي شوي فولډرونه او د پروفایل/اپ تنظیمات.'),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft, end: Alignment.bottomRight,
+                colors: [Color(0xFF292114), Color(0xFF100E0A), Color(0xFF070707)],
+              ),
+              border: Border.all(color: const Color(0xFFD6B15A).withOpacity(.55)),
+              boxShadow: [
+                BoxShadow(color: const Color(0xFFD6B15A).withOpacity(.15), blurRadius: 22),
+              ],
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 48, height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFFD6B15A).withOpacity(.13),
+                    boxShadow: [BoxShadow(color: const Color(0xFFD6B15A).withOpacity(.25), blurRadius: 16)],
+                  ),
+                  child: const Icon(Icons.verified_rounded, color: Color(0xFFE5C46A), size: 31),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(child: Text('طلایي تایید / سوداګري ته ارتقا',
+                  softWrap: true,
+                  style: TextStyle(color: Color(0xFFF0D88E), fontSize: 16, fontWeight: FontWeight.w800))),
+              ]),
+              const SizedBox(height: 10),
+              const Text('د رسنیو، ادارو او شرکتونو لپاره باور او مسلکي وسایل',
+                style: TextStyle(color: Colors.white70, height: 1.5)),
+              const SizedBox(height: 14),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: FilledButton.tonal(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => GoldVerificationPage(api: widget.api),
+                  )),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFD6B15A),
+                    foregroundColor: Colors.black,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text('نور پوه شئ / ارتقا'),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          if (status != null && txt(obj(status)['staff_note']).isNotEmpty)
+            Text('د ادارې یادونه: ${txt(obj(status)['staff_note'])}',
+              style: TextStyle(color: Theme.of(context).hintColor)),
+        ],
+      ),
+    );
+  }
+}
+
+class GoldVerificationPage extends StatelessWidget {
+  const GoldVerificationPage({super.key, required this.api});
+  final RasanayApi api;
+
+  Widget _feature(BuildContext context, IconData icon, String title, String detail) =>
+    Padding(
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: const Color(0xFFD6B15A), size: 24),
+        const SizedBox(width: 13),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(detail, softWrap: true,
+            style: TextStyle(color: Theme.of(context).hintColor, height: 1.45)),
+        ])),
+      ]),
+    );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFF000000),
+    appBar: AppBar(
+      backgroundColor: const Color(0xFF000000),
+      foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      title: const Text('طلایي تایید / سوداګري'),
+    ),
+    body: SafeArea(child: Column(children: [
+      Expanded(child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        children: [
+          Center(child: Container(
+            width: 86, height: 86,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFFD6B15A).withOpacity(.12),
+              boxShadow: [BoxShadow(color: const Color(0xFFD6B15A).withOpacity(.32), blurRadius: 30)],
+              border: Border.all(color: const Color(0xFFD6B15A).withOpacity(.65)),
+            ),
+            child: const Icon(Icons.verified_rounded, color: Color(0xFFE8C96E), size: 56),
+          )),
+          const SizedBox(height: 17),
+          const Text('د رسنیو، ادارو او شرکتونو لپاره باور او مسلکي وسایل',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFFE8C96E), fontWeight: FontWeight.w800, fontSize: 19)),
+          const SizedBox(height: 8),
+          const Text('طلایي تایید د سازمان رسمي هویت او د هغه د کارکوونکو د حسابونو ترمنځ روښانه اړیکه پیاوړې کوي.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70, height: 1.55)),
+          const Divider(color: Colors.white24, height: 30),
+          _feature(context, Icons.verified_rounded,
+            'طلایي نښه او مربع پروفایل انځور',
+            'رسمي طلایي تایید نښه او د سازمان لپاره مربع، ګرد-څنډې لرونکی پروفایل انځور.'),
+          _feature(context, Icons.groups_2_outlined,
+            'د همکارانو نښلول',
+            'رسنۍ او ادارې کولای شي د خپلو خبریالانو او کارکوونکو حسابونه له اصلي سازمان سره ونښلوي؛ د همکار نوم ترڅنګ د ادارې کوچنۍ ځانګړې نښه ښکاره کېدای شي، که دا ځانګړنه د حساب لپاره فعاله وي.'),
+          _feature(context, Icons.analytics_outlined,
+            'پرمختللی تحلیل او د جعلي هویت ساتنه',
+            'د برانډ د لیدنو احصایې، د لومړیتوب ملاتړ او د جعلي/مشابه حسابونو پر وړاندې د ساتنې اسانتیاوې.'),
+          const SizedBox(height: 8),
+          const Text('بیې د موجودې محلي تایید غوښتنې له فورم سره سمې دي؛ میاشتنی او کلنی فیس په هماغه فورم کې ښکاري.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5)),
+        ],
+      )),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(
+              builder: (_) => VerificationPage(
+                api: api, initialTier: 'gold', initialCategory: 'organization',
+              ),
+            )),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD6B15A),
+              foregroundColor: Colors.black,
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: const StadiumBorder(),
+            ),
+            child: const Text('اوس غوښتنه وکړئ',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ),
+      ),
+    ])),
+  );
+}
+
+class VerificationPage extends StatefulWidget {
+  const VerificationPage({
+    super.key,
+    required this.api,
+    this.initialTier = 'blue',
+    this.initialCategory = 'journalist',
+  });
+  final RasanayApi api;
+  final String initialTier;
+  final String initialCategory;
   @override
   State<VerificationPage> createState() => _VerificationPageState();
 }
@@ -10127,8 +10465,8 @@ class _VerificationPageState extends State<VerificationPage> {
   final name = TextEditingController();
   final links = TextEditingController();
   final details = TextEditingController();
-  String category = 'journalist';
-  String tier = 'blue';
+  late String category;
+  late String tier;
   String period = 'month';
   String? idImage;
   String? paymentReceipt;
@@ -10138,6 +10476,8 @@ class _VerificationPageState extends State<VerificationPage> {
   @override
   void initState() {
     super.initState();
+    category = widget.initialCategory;
+    tier = widget.initialTier;
     widget.api.verificationStatus().then((v) {
       if (mounted) setState(() => status = v);
     }).catchError((_) {});
@@ -10219,6 +10559,61 @@ class _VerificationPageState extends State<VerificationPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('د حساب تایید')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('د تایید کچې او ګټې',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 9),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          ChoiceChip(
+            label: const Text('آبي • وړیا'),
+            selected: tier == 'blue',
+            onSelected: busy ? null : (_) => setState(() => tier = 'blue'),
+          ),
+          if (category == 'journalist' || category == 'organization') ...[
+            const SizedBox(width: 7),
+            ChoiceChip(
+              label: const Text('طلایي'),
+              selected: tier == 'gold',
+              onSelected: busy ? null : (_) => setState(() => tier = 'gold'),
+            ),
+          ],
+          if (category == 'government_official') ...[
+            const SizedBox(width: 7),
+            ChoiceChip(
+              label: const Text('خړه'),
+              selected: tier == 'gray',
+              onSelected: busy ? null : (_) => setState(() => tier = 'gray'),
+            ),
+          ],
+        ]),
+      ),
+      Container(
+        margin: const EdgeInsets.only(bottom: 14, top: 6),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).dividerColor),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            tier == 'gold' ? 'طلایي تایید — ۵۰۰ افغانۍ / میاشت یا ۶۰۰۰ / کال'
+              : tier == 'gray' ? 'خړه تایید — ۳۰۰ افغانۍ / میاشت یا ۳۶۰۰ / کال'
+              : 'آبي تایید — وړیا (د ادارې تایید)',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tier == 'gold'
+              ? 'طلایي نښه، د هویت سند، او د بانک د تادیې رسید.'
+              : tier == 'gray'
+                ? 'خړه نښه د دولتي چارواکو لپاره؛ د هویت سند او رسید اړین دي.'
+                : 'آبي نښه د ادارې له ارزونې او د هویت له تایید وروسته.',
+            softWrap: true,
+            style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+          ),
+        ]),
+      ),
       if (status != null)
         Container(
           padding: const EdgeInsets.all(12),

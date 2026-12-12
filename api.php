@@ -2832,7 +2832,7 @@ try {
     case 'changePassword': {
         $meId = need(); $b = body();
         throttle('password-change:' . $meId, 5, 3600);
-        throttle('password-change-ip:' . hash('sha256', ip()), 15, 3600);
+        throttle('pcip:' . hash('sha256', ip()), 15, 3600);
         $current = isset($b['current_password']) && is_string($b['current_password']) ? $b['current_password'] : '';
         $new = isset($b['new_password']) && is_string($b['new_password']) ? $b['new_password'] : '';
         if (strlen($new) < 8 || strlen($new) > 72) fail('نوی پټنوم باید ۸ تر ۷۲ توري وي');
@@ -3019,7 +3019,7 @@ try {
 
     case 'requestVerification': {
         $meId=need(); $b=body(); throttle('verification-request:'.$meId,3,86400);
-        throttle('verification-request-ip:'.hash('sha256',ip()),10,86400);
+        throttle('vrip:'.hash('sha256',ip()),10,86400);
         $full=validText($b['full_name'] ?? null,2,100,'بشپړ قانوني نوم باید ۲ تر ۱۰۰ توري وي');
         $category=isset($b['category']) && is_string($b['category']) ? $b['category'] : '';
         $linksRaw=isset($b['proof_links']) && is_string($b['proof_links']) ? trim($b['proof_links']) : '';
@@ -3479,7 +3479,7 @@ try {
     }
 
     case 'verifyEmailLink': {
-        throttle('verify-email-link:' . hash('sha256', ip()), 30, 900);
+        throttle('vel:' . hash('sha256', ip()), 30, 900);
         $uid = filter_var($_GET['uid'] ?? null, FILTER_VALIDATE_INT);
         $code = s($_GET['code'] ?? '');
         header('Content-Type: text/html; charset=UTF-8');

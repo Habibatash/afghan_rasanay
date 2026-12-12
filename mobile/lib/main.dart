@@ -1162,15 +1162,17 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final user = widget.me ?? <String, dynamic>{};
     final pages = <Widget>[
-      FeedPage(
-        key: feedKey,
-        api: widget.api,
+      SizedBox.expand(
+        child: FeedPage(
+          key: feedKey,
+          api: widget.api,
         me: widget.me,
         onLogin: widget.onLogin,
         onProfile: openProfile,
         onOpenPost: openPost,
         onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
-        onOpenSearch: () => setState(() => index = 1),
+          onOpenSearch: () => setState(() => index = 1),
+        ),
       ),
       ExplorePage(
         api: widget.api,

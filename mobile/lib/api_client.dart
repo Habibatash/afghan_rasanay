@@ -327,17 +327,16 @@ class RasanayApi {
   Future<Map<String, dynamic>> comments(String postId, {String? cursor}) async =>
       map(await get('commentsPage', {'pid': postId, 'cursor': cursor}));
 
-  Future<void> comment(
+  Future<Map<String, dynamic>> comment(
     String postId,
     String text, {
     String? parentId,
-  }) async {
-    await send('comment', {
-      'pid': postId,
-      'text': text,
-      if (parentId != null) 'parent_id': parentId,
-    });
-  }
+  }) async =>
+      map(await send('comment', {
+        'pid': postId,
+        'text': text,
+        if (parentId != null) 'parent_id': parentId,
+      }));
 
   Future<void> deleteComment(String id) async {
     await send('deleteComment', {'id': id});

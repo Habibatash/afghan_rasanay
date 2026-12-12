@@ -6484,7 +6484,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    Navigator.push(context, MaterialPageRoute(
+                    Navigator.push(this.context, MaterialPageRoute(
                       builder: (_) => VerificationPage(api: widget.api),
                     ));
                   },
@@ -6516,7 +6516,9 @@ class _ProfilePageState extends State<ProfilePage> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: _xTimelineBackground(context),
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF16181C)
+          : Colors.white,
       builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, updateSheet) {
           final query = searchController.text.trim().toLowerCase();

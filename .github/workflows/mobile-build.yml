@@ -330,6 +330,26 @@ jobs:
           source = re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.afghanrasanay.app;', source)
           source = re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [^;]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 14.0;', source)
           pbx.write_text(source)
+
+          # CocoaPods builds must explicitly compile the camera and microphone permission handlers.
+          podfile = Path("ios/Podfile")
+          pod_source = podfile.read_text()
+          if "PERMISSION_CAMERA=1" not in pod_source or "PERMISSION_MICROPHONE=1" not in pod_source:
+              hook = re.search(r"^(?P<indent>\\s*)flutter_additional_ios_build_settings\\(target\\)\\s*$", pod_source, re.M)
+              if not hook:
+                  raise RuntimeError("په iOS Podfile کې flutter_additional_ios_build_settings(target) ونه موندل شو.")
+              indent = hook.group("indent")
+              macros = (
+                  indent + "target.build_configurations.each do |config|" + chr(10) +
+                  indent + "  config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [" + chr(10) +
+                  indent + "    '$(inherited)'," + chr(10) +
+                  indent + "    'PERMISSION_CAMERA=1'," + chr(10) +
+                  indent + "    'PERMISSION_MICROPHONE=1'," + chr(10) +
+                  indent + "  ]" + chr(10) +
+                  indent + "end"
+              )
+              pod_source = pod_source[:hook.end()] + chr(10) + macros + pod_source[hook.end():]
+              podfile.write_text(pod_source)
           PY
 
       - name: د iOS کتابتونونه او د کوډ کتنه

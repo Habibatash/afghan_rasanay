@@ -4790,6 +4790,8 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _showPostOptions() async {
+    final mine = yes(post['mine']);
+    final user = obj(post['user']);
     final options = <Map<String, dynamic>>[];
     void add(String value, IconData icon, String label) {
       options.add({'value': value, 'icon': icon, 'label': label});

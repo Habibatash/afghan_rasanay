@@ -25,6 +25,7 @@ import 'app_utils.dart';
 import 'account_store.dart';
 import 'firebase_push_service.dart';
 import 'notifications_service.dart';
+import 'gallery_media_saver.dart';
 import 'x_pages.dart';
 
 const brand = Color(0xFF2FB886);
@@ -354,7 +355,13 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final currentAccountId = txt(currentUser['id'], txt(currentUser['uid']));
     if (targetAccountId.isNotEmpty && targetAccountId != currentAccountId) return;
 
-    final type = txt(data['type']).toLowerCase();
+    final actionId = txt(data['action_id']);
+    if (actionId.isNotEmpty) {
+      unawaited(_handlePushNotificationAction(client, data, actionId));
+      return;
+    }
+
+    final type = txt(data['notification_type'], txt(data['type'])).toLowerCase();
     final senderId = txt(data['sender_id']);
     final postId = txt(data['post_id']);
     if (type == 'message' && senderId.isNotEmpty) {
@@ -381,6 +388,44 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
           onProfile: _openProfileFromPush,
         ),
       ));
+    }
+  }
+
+  Future<void> _handlePushNotificationAction(
+    RasanayApi client,
+    Map<String, String> data,
+    String actionId,
+  ) async {
+    final type = txt(data['notification_type'], txt(data['type'])).toLowerCase();
+    final actorId = txt(data['actor_id'], txt(data['sender_id']));
+    final postId = txt(data['post_id']);
+    final replyText = txt(data['action_input']).trim();
+    try {
+      String message;
+      if (actionId == 'follow') {
+        if (actorId.isEmpty) return;
+        await client.follow(actorId);
+        message = 'حساب تعقیب شو.';
+      } else if (actionId == 'like') {
+        if (postId.isEmpty) return;
+        await client.react(postId, 'like');
+        message = 'پوسټ مو خوښ کړ.';
+      } else if (actionId == 'reply') {
+        if (replyText.isEmpty) return;
+        if (type == 'message') {
+          if (actorId.isEmpty) return;
+          await client.sendMessage(actorId, replyText);
+        } else {
+          if (postId.isEmpty) return;
+          await client.comment(postId, replyText);
+        }
+        message = 'ځواب مو ولېږه.';
+      } else {
+        return;
+      }
+      if (mounted) showAppSnackBar(context, message);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, 'د خبرتیا عمل بشپړ نه شو: $e');
     }
   }
 
@@ -3160,12 +3205,12 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       }
       final file = File('${Directory.systemTemp.path}/afghan-rasanay-video-${DateTime.now().microsecondsSinceEpoch}.mp4');
       await file.writeAsBytes(bytes.takeBytes(), flush: true);
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: 'افغان رسنۍ — ویډیو',
-        text: 'ویډیو د Gallery یا Files ته خوندي کړئ.',
+      await GalleryMediaSaver.saveFile(
+        file,
+        displayName: 'afghan-rasanay-video-${DateTime.now().millisecondsSinceEpoch}.mp4',
+        mimeType: 'video/mp4',
       );
-      if (mounted) showAppSnackBar(context, 'ویډیو چمتو شوه؛ د شریکولو په کړکۍ کې Gallery یا Files وټاکئ.');
+      if (mounted) showAppSnackBar(context, 'ګالري ته خوندي شو.');
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
     } finally {
@@ -5394,14 +5439,17 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
       final extension = path.endsWith('.png') ? 'png' : path.endsWith('.webp') ? 'webp' : 'jpg';
       final file = File('${Directory.systemTemp.path}/afghan-rasanay-photo-${DateTime.now().microsecondsSinceEpoch}.$extension');
       await file.writeAsBytes(data.takeBytes(), flush: true);
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: 'افغان رسنۍ — عکس',
-        text: 'انځور د Gallery یا Files ته خوندي کړئ.',
+      final mimeType = extension == 'png'
+          ? 'image/png'
+          : extension == 'webp'
+              ? 'image/webp'
+              : 'image/jpeg';
+      await GalleryMediaSaver.saveFile(
+        file,
+        displayName: 'afghan-rasanay-photo-${DateTime.now().millisecondsSinceEpoch}.$extension',
+        mimeType: mimeType,
       );
-      if (mounted) {
-        showAppSnackBar(context, 'عکس ډاونلوډ شو؛ د شریکولو په کړکۍ کې Gallery یا Files وټاکئ.');
-      }
+      if (mounted) showAppSnackBar(context, 'ګالري ته خوندي شو.');
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
     } finally {

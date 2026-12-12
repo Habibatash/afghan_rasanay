@@ -18,6 +18,10 @@ class RasanayNotifications {
   static bool _initialized = false;
   static void Function(Map<String, String> data)? _notificationOpenHandler;
   static Map<String, String>? _pendingOpen;
+  static const String _groupKey = 'afghan_rasanay_social';
+  static const int _groupSummaryId = 0x41524653;
+  static final List<String> _groupLines = <String>[];
+  static int _groupCount = 0;
 
   static void setNotificationOpenHandler(
     void Function(Map<String, String> data)? handler,
@@ -67,9 +71,7 @@ class RasanayNotifications {
     );
     await _plugin.initialize(
       settings: settings,
-      onDidReceiveNotificationResponse: (response) {
-        _dispatchPayload(response.payload);
-      },
+      onDidReceiveNotificationResponse: _handleNotificationResponse,
     );
     await _plugin
         .resolvePlatformSpecificImplementation<
@@ -101,27 +103,143 @@ class RasanayNotifications {
         ?.requestNotificationsPermission();
   }
 
-  static Future<Uint8List?> _avatarBytes(String url) async {
+  static void _handleNotificationResponse(NotificationResponse response) {
+    final payload = response.payload;
+    if (payload == null || payload.isEmpty) return;
+    if ((response.actionId ?? '').isEmpty) {
+      _dispatchPayload(payload);
+      return;
+    }
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map) {
+        final data = Map<String, dynamic>.from(decoded);
+        data['action_id'] = response.actionId;
+        if ((response.input ?? '').trim().isNotEmpty) {
+          data['action_input'] = response.input!.trim();
+        }
+        dispatchRemoteOpen(data);
+        return;
+      }
+    } catch (_) {}
+    _dispatchPayload(payload);
+  }
+
+  static Future<Uint8List?> _downloadImageBytes(
+    String url, {
+    int maximumBytes = 512 * 1024,
+  }) async {
     if (url.isEmpty) return null;
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
     HttpClient? client;
     try {
       client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
-      final request = await client.getUrl(Uri.parse(url));
+      final request = await client.getUrl(uri).timeout(const Duration(seconds: 3));
       request.headers.set(HttpHeaders.acceptHeader, 'image/*');
       final response = await request.close().timeout(const Duration(seconds: 3));
       if (response.statusCode != HttpStatus.ok) return null;
-      if (response.contentLength > 512 * 1024) return null;
+      if (response.contentLength > maximumBytes) return null;
       final bytes = await response.fold<List<int>>(
         <int>[],
         (buffer, chunk) => buffer..addAll(chunk),
       ).timeout(const Duration(seconds: 3));
-      if (bytes.isEmpty || bytes.length > 512 * 1024) return null;
+      if (bytes.isEmpty || bytes.length > maximumBytes) return null;
       return Uint8List.fromList(bytes);
     } catch (_) {
       return null;
     } finally {
       client?.close(force: true);
     }
+  }
+
+  static String _pushTitle({
+    required String type,
+    required String sender,
+    required String actorHandle,
+  }) {
+    final name = sender.isEmpty ? 'افغان رسنۍ' : sender;
+    final handle = actorHandle.replaceFirst(RegExp(r'^@'), '').trim();
+    switch (type) {
+      case 'follow':
+        return handle.isEmpty ? '$name اوس تاسو تعقیبوي' : '@$handle اوس تاسو تعقیبوي';
+      case 'like':
+        return 'د $name لخوا خوښ شو';
+      case 'reply':
+      case 'comment':
+        return '$name ستاسو پوسټ ته ځواب ورکړ';
+      case 'message':
+        return 'نوی پیغام له $name';
+      case 'repost':
+        return '$name ستاسو پوسټ بیا خپور کړ';
+      case 'quote':
+        return '$name ستاسو پوسټ نقل قول کړ';
+      default:
+        return name;
+    }
+  }
+
+  static List<AndroidNotificationAction> _actionsFor(
+    String type,
+    String postId,
+  ) {
+    if (type == 'follow') {
+      return const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          'follow',
+          'تعقیب کړئ',
+          showsUserInterface: true,
+        ),
+      ];
+    }
+    if (type == 'reply' || type == 'comment' || type == 'message') {
+      return <AndroidNotificationAction>[
+        const AndroidNotificationAction(
+          'reply',
+          'ځواب ورکړئ',
+          showsUserInterface: true,
+          allowGeneratedReplies: true,
+          inputs: <AndroidNotificationActionInput>[
+            AndroidNotificationActionInput(label: 'ځواب ولیکئ'),
+          ],
+        ),
+        if (postId.isNotEmpty)
+          const AndroidNotificationAction(
+            'like',
+            'خوښ کړئ',
+            showsUserInterface: true,
+          ),
+      ];
+    }
+    return const <AndroidNotificationAction>[];
+  }
+
+  static Future<void> _showGroupSummary(String latestTitle) async {
+    _groupCount++;
+    _groupLines.add(latestTitle);
+    if (_groupLines.length > 5) _groupLines.removeAt(0);
+    final inbox = InboxStyleInformation(
+      List<String>.unmodifiable(_groupLines),
+      contentTitle: 'افغان رسنۍ',
+      summaryText: '$_groupCount خبرتیاوې',
+    );
+    final details = AndroidNotificationDetails(
+      'afghan_rasanay_push',
+      'د افغان رسنۍ خبرتیاوې',
+      channelDescription: 'د ټولنیزو خبرتیاوو ډله',
+      importance: Importance.max,
+      priority: Priority.high,
+      groupKey: _groupKey,
+      setAsGroupSummary: true,
+      onlyAlertOnce: true,
+      styleInformation: inbox,
+    );
+    await _plugin.show(
+      id: _groupSummaryId,
+      title: 'افغان رسنۍ',
+      body: '$_groupCount خبرتیاوې',
+      notificationDetails: NotificationDetails(android: details),
+    );
   }
 
   static int _notificationId(String type, String id) {
@@ -156,10 +274,34 @@ class RasanayNotifications {
     required String sender,
     required String body,
     required String avatarUrl,
+    String actorHandle = '',
+    String recipientHandle = '',
+    String postImageUrl = '',
     Map<String, String>? payloadData,
   }) async {
     await initialize();
-    final bytes = await _avatarBytes(avatarUrl);
+    final actorBytes = await _downloadImageBytes(avatarUrl);
+    final postBytes = postImageUrl.trim().isEmpty
+        ? null
+        : await _downloadImageBytes(
+            postImageUrl,
+            maximumBytes: 2 * 1024 * 1024,
+          );
+    final actorIcon = actorBytes == null ? null : ByteArrayAndroidBitmap(actorBytes);
+    final displayTitle = _pushTitle(
+      type: type,
+      sender: sender,
+      actorHandle: actorHandle,
+    );
+    final style = postBytes == null
+        ? BigTextStyleInformation(body)
+        : BigPictureStyleInformation(
+            ByteArrayAndroidBitmap(postBytes),
+            largeIcon: actorIcon,
+            contentTitle: displayTitle,
+            summaryText: body,
+            hideExpandedLargeIcon: false,
+          );
     final android = AndroidNotificationDetails(
       'afghan_rasanay_push',
       'د افغان رسنۍ خبرتیاوې',
@@ -167,23 +309,37 @@ class RasanayNotifications {
       importance: Importance.max,
       priority: Priority.high,
       ticker: 'افغان رسنۍ',
-      styleInformation: BigTextStyleInformation(body),
-      largeIcon: bytes == null ? null : ByteArrayAndroidBitmap(bytes),
+      subText: recipientHandle.replaceFirst(RegExp(r'^@'), '').trim().isEmpty
+          ? null
+          : recipientHandle.replaceFirst(RegExp(r'^@'), '').trim(),
+      styleInformation: style,
+      largeIcon: actorIcon,
+      actions: _actionsFor(type, (payloadData?['post_id'] ?? '').trim()),
+      groupKey: _groupKey,
       category: type == 'message'
           ? AndroidNotificationCategory.message
           : AndroidNotificationCategory.social,
       visibility: NotificationVisibility.private,
     );
+    final payload = <String, String>{
+      'type': type,
+      'notification_type': type,
+      'id': id,
+      'actor_name': sender,
+      'actor_handle': actorHandle,
+      'actor_avatar_url': avatarUrl,
+      'recipient_handle': recipientHandle,
+      if (postImageUrl.isNotEmpty) 'post_image_url': postImageUrl,
+      ...?payloadData,
+    };
     await _plugin.show(
       id: _notificationId(type, id),
-      title: sender.isEmpty ? 'افغان رسنۍ' : sender,
+      title: displayTitle,
       body: body,
       notificationDetails: NotificationDetails(android: android),
-      payload: jsonEncode(payloadData ?? <String, String>{
-        'type': type,
-        'id': id,
-      }),
+      payload: jsonEncode(payload),
     );
+    await _showGroupSummary(displayTitle);
   }
 }
 
@@ -217,6 +373,8 @@ void afghanRasanayBackgroundDispatcher() {
         final avatar = api.imageUrl(RasanayApi.str(user['avatar']));
         final type = RasanayApi.str(item['type'], 'activity');
         final detail = RasanayApi.str(item['detail']);
+        final post = RasanayApi.map(item['post']);
+        final postImage = RasanayApi.str(post['img']);
         await RasanayNotifications.showEvent(
           id: id,
           type: type,
@@ -225,6 +383,14 @@ void afghanRasanayBackgroundDispatcher() {
               ? RasanayNotifications._fallbackDetail(type)
               : detail,
           avatarUrl: avatar,
+          actorHandle: RasanayApi.str(user['h']),
+          recipientHandle: await AccountStore.handleFor(accountId) ?? '',
+          postImageUrl: postImage.isEmpty ? '' : api.imageUrl(postImage),
+          payloadData: {
+            'sender_id': RasanayApi.str(user['id']),
+            'actor_id': RasanayApi.str(user['id']),
+            'post_id': RasanayApi.str(item['post_id']),
+          },
         );
         final parsed = int.tryParse(id) ?? nextNotification;
         if (parsed > nextNotification) nextNotification = parsed;
@@ -245,6 +411,13 @@ void afghanRasanayBackgroundDispatcher() {
           sender: 'پیغام له ' + sender,
           body: body.isEmpty ? 'تاسې ته نوی پیغام راغلی دی.' : body,
           avatarUrl: avatar,
+          actorHandle: RasanayApi.str(user['h']),
+          recipientHandle: await AccountStore.handleFor(accountId) ?? '',
+          payloadData: {
+            'sender_id': RasanayApi.str(user['id']),
+            'actor_id': RasanayApi.str(user['id']),
+            'notification_type': 'message',
+          },
         );
         final parsed = int.tryParse(id) ?? nextMessage;
         if (parsed > nextMessage) nextMessage = parsed;

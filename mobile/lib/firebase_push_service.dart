@@ -165,13 +165,22 @@ class FirebasePushService {
       return;
     }
     await advanceFallbackCursor(data, accountId: activeAccountId);
-    final type = _value(data['type'], 'message');
+    final type = _value(
+      data['notification_type'],
+      _value(data['type'], 'message'),
+    );
     final sender = _value(
-      data['sender_name'],
-      message.notification?.title ?? 'افغان رسنۍ',
+      data['actor_name'],
+      _value(data['sender_name'], message.notification?.title ?? 'افغان رسنۍ'),
     );
     final detail = _value(data['body'], message.notification?.body ?? '');
-    final avatar = _value(data['sender_avatar']);
+    final actorHandle = _value(data['actor_handle'], _value(data['sender_handle']));
+    final avatar = _value(
+      data['actor_avatar_url'],
+      _value(data['sender_avatar']),
+    );
+    final recipientHandle = _value(data['recipient_handle']);
+    final postImage = _value(data['post_image_url']);
     final id = _value(
       data['message_id'],
       _value(data['notification_id'], message.messageId ?? DateTime.now().millisecondsSinceEpoch.toString()),
@@ -186,6 +195,9 @@ class FirebasePushService {
       sender: sender,
       body: detail.isEmpty ? 'تاسې ته نوې خبرتیا راغلې ده.' : detail,
       avatarUrl: avatar,
+      actorHandle: actorHandle,
+      recipientHandle: recipientHandle,
+      postImageUrl: postImage,
       payloadData: payload,
     );
   }

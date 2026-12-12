@@ -995,6 +995,10 @@ class _AppShellState extends State<AppShell> {
       context,
       MaterialPageRoute(builder: (_) => ComposePage(api: widget.api, user: widget.me!)),
     );
+    if (mounted) {
+      final feed = feedKey.currentState;
+      if (feed != null) await feed.loadFollowedLiveSessions();
+    }
     if (done == true && mounted) {
       showAppSnackBar(context, 'پوسټ خپور شو.');
       setState(() => index = 0);
@@ -1422,6 +1426,11 @@ class _AppShellState extends State<AppShell> {
         bottomNavigationBar: NavigationBar(
           selectedIndex: safeIndex,
           onDestinationSelected: (value) {
+            if (value == 0 && index == 0) {
+              final feed = feedKey.currentState;
+              if (feed != null) unawaited(feed.scrollToTop());
+              return;
+            }
             if (value == 3) {
               setState(() {
                 counts['notifications'] = 0;
@@ -2503,6 +2512,17 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
 
   Future<void> reload() => load(refresh: true);
 
+  Future<void> scrollToTop() async {
+    if (!mounted || !scroll.hasClients) return;
+    try {
+      await scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    } catch (_) {}
+  }
+
   Future<void> loadFollowedLiveSessions() async {
     final userId = txt(widget.me?['id'], txt(widget.me?['uid']));
     if (widget.me == null || userId.isEmpty) {
@@ -3026,7 +3046,7 @@ class _StoriesStripState extends State<StoriesStrip> {
     try {
       final source = await chooseImageSource(
         context,
-        title: 'د ۲۴ ساعته کیسې انځور',
+        title: 'د کیسې انځور',
       );
       if (!mounted || source == null) return;
       final file = await ImagePicker().pickImage(
@@ -3042,7 +3062,7 @@ class _StoriesStripState extends State<StoriesStrip> {
       await widget.api.createStory(data);
       if (!mounted) return;
       await load();
-      if (mounted) showAppSnackBar(context, 'ستاسې ۲۴ ساعته کیسه خپره شوه.');
+      if (mounted) showAppSnackBar(context, 'ستاسې کیسه خپره شوه.');
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -3166,16 +3186,7 @@ class StoryViewerPage extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            'دا کیسه تر ۲۴ ساعتونو وروسته په خپله ختمېږي.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70),
-          ),
-        ),
-      ),
+      bottomNavigationBar: null,
     );
   }
 }
@@ -9711,6 +9722,10 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   Map<String, dynamic> session = {};
   bool loading = true, busy = false, micEnabled = false, cameraEnabled = false;
   bool mediaBusy = false;
+  bool _micBusy = false;
+  bool _allowSpacePop = false;
+  bool _sessionCloseHandled = false;
+  bool? _connectedCanPublish;
   bool _spaceCollapsed = false;
   String? _lastSpaceReaction;
   Timer? _spacePoll;
@@ -9738,8 +9753,13 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
         return;
       }
       final host = widget.isHost || numOf(value['host_user_id']) == numOf(widget.me['id']);
+      final currentRole = txt(value['my_space_role'], 'listener');
+      final canPublish = host || currentRole == 'cohost' || currentRole == 'speaker';
+      if (room != null && _connectedCanPublish != canPublish) {
+        await _disconnectLiveKit();
+      }
       if (yes(value['joined']) && yes(value['livekit_configured']) && txt(value['token']).isNotEmpty) {
-        unawaited(_connectLiveKit(value, host, txt(value['type']) == 'video'));
+        unawaited(_connectLiveKit(value, canPublish, txt(value['type']) == 'video'));
       } else if (!yes(value['livekit_configured'])) {
         setState(() => mediaMessage = txt(value['livekit_message']));
       }
@@ -9748,14 +9768,14 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     }
   }
 
-  Future<void> _connectLiveKit(Map<String, dynamic> credentials, bool host, bool video) async {
+  Future<void> _connectLiveKit(Map<String, dynamic> credentials, bool canPublish, bool video) async {
     final token = txt(credentials['token']);
     if (room != null || mediaBusy || token.isEmpty || connectingToken == token) return;
     connectingToken = token;
     if (mounted) setState(() { mediaBusy = true; mediaMessage = null; });
     lk.Room? nextRoom;
     try {
-      if (host) {
+      if (canPublish) {
         final microphone = await Permission.microphone.request();
         if (!microphone.isGranted) throw const ApiException('د ژوندۍ ناستې لپاره د مایکروفون اجازه اړینه ده.');
         if (video) {
@@ -9768,13 +9788,16 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       );
       nextRoom.addListener(_roomChanged);
       await nextRoom.connect(txt(credentials['livekit_url']), token);
-      if (host) {
+      if (canPublish) {
         final localParticipant = nextRoom.localParticipant;
         if (localParticipant == null) {
           throw const ApiException('له LiveKit خونې سره ونښلېد؛ بیا هڅه وکړئ.');
         }
         await localParticipant.setMicrophoneEnabled(true);
         if (video) await localParticipant.setCameraEnabled(true);
+        if (txt(credentials['type']) == 'audio') {
+          await widget.api.setLiveSessionMic(widget.sessionId, true);
+        }
       }
       if (!mounted) {
         nextRoom.removeListener(_roomChanged);
@@ -9783,8 +9806,9 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       }
       setState(() {
         room = nextRoom;
-        micEnabled = host;
-        cameraEnabled = host && video;
+        _connectedCanPublish = canPublish;
+        micEnabled = canPublish;
+        cameraEnabled = canPublish && video;
         mediaBusy = false;
         mediaMessage = null;
       });
@@ -9800,14 +9824,33 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
 
   Future<void> _toggleMicrophone() async {
     final current = room;
-    if (current == null) return;
+    if (current == null || _micBusy || mediaBusy) return;
+    final localParticipant = current.localParticipant;
+    if (localParticipant == null) return;
+    final next = !micEnabled;
+    setState(() => _micBusy = true);
     try {
-      final localParticipant = current.localParticipant;
-      if (localParticipant == null) return;
-      final next = !micEnabled;
+      if (next) {
+        final permission = await Permission.microphone.request();
+        if (!permission.isGranted) {
+          throw const ApiException('د Space لپاره د مایکروفون اجازه اړینه ده.');
+        }
+      }
+      if (!mounted) return;
+      setState(() => micEnabled = next);
       await localParticipant.setMicrophoneEnabled(next);
-      if (mounted) setState(() => micEnabled = next);
-    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+      if (txt(session['type']) == 'audio') {
+        await widget.api.setLiveSessionMic(widget.sessionId, next);
+      }
+    } catch (e) {
+      try { await localParticipant.setMicrophoneEnabled(!next); } catch (_) {}
+      if (mounted) {
+        setState(() => micEnabled = !next);
+        showAppSnackBar(context, '$e');
+      }
+    } finally {
+      if (mounted) setState(() => _micBusy = false);
+    }
   }
 
   Future<void> _toggleCamera() async {
@@ -9825,9 +9868,14 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   Future<void> _disconnectLiveKit() async {
     final current = room;
     room = null;
+    final wasMicEnabled = micEnabled;
     if (current != null) {
       current.removeListener(_roomChanged);
       try { await current.disconnect(); } catch (_) {}
+    }
+    _connectedCanPublish = null;
+    if (wasMicEnabled && txt(session['type']) == 'audio') {
+      try { await widget.api.setLiveSessionMic(widget.sessionId, false); } catch (_) {}
     }
     if (mounted) setState(() { micEnabled = false; cameraEnabled = false; });
   }
@@ -9885,6 +9933,28 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       await widget.api.requestLiveSessionMic(widget.sessionId);
       if (!mounted) return;
       showAppSnackBar(context, 'د مایک غوښتنه کوربه ته ولېږل شوه.');
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _setSpaceRole(Map<String, dynamic> member, String role) async {
+    try {
+      await widget.api.setLiveSessionRole(
+        widget.sessionId,
+        txt(member['id']),
+        role,
+      );
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        role == 'speaker'
+            ? 'ګډونوال ویناوال شو؛ اوس مایک خلاصولای شي.'
+            : role == 'cohost'
+                ? 'ګډونوال همکار وټاکل شو.'
+                : 'د وینا اجازه بېرته واخیستل شوه.',
+      );
       await load();
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
@@ -9954,8 +10024,15 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     );
   }
 
-  Widget _spaceRoomBody(bool host, bool joined) {
+  Widget _spaceRoomBody(bool host, bool joined, bool canSpeak) {
     final members = RasanayApi.list(session['members']);
+    final participantCards = members.map((raw) {
+      final member = obj(raw);
+      if (yes(member['is_me'])) {
+        return <String, dynamic>{...member, 'speaking': micEnabled};
+      }
+      return member;
+    }).toList();
     final requested = yes(_mySpaceMember?['mic_requested']);
     final title = txt(session['title'], 'د خبرو خونه');
     final closeButton = TextButton(
@@ -10029,7 +10106,13 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
             textDirection: TextDirection.ltr,
             style: TextStyle(color: Colors.white.withOpacity(.55), fontSize: 12)),
           const SizedBox(height: 26),
-          SpaceParticipantsGrid(api: widget.api, participants: members),
+          SpaceParticipantsGrid(
+            api: widget.api,
+            participants: participantCards,
+            onRoleSelected: host
+                ? (member, role) => unawaited(_setSpaceRole(member, role))
+                : null,
+          ),
           if (mediaBusy) const Padding(
             padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()),
           ),
@@ -10063,10 +10146,10 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               ),
               child: const Text('اورېدل پیل کړئ', style: TextStyle(fontWeight: FontWeight.w800)),
             ))
-          else if (host)
+          else if (canSpeak)
             Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
               IconButton.filled(
-                onPressed: room == null || mediaBusy ? null : _toggleMicrophone,
+                onPressed: room == null || mediaBusy || _micBusy ? null : _toggleMicrophone,
                 style: IconButton.styleFrom(
                   backgroundColor: micEnabled ? const Color(0xFF7856FF) : const Color(0xFF393443),
                   foregroundColor: Colors.white,
@@ -10075,7 +10158,8 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                 icon: Icon(micEnabled ? Icons.mic : Icons.mic_off, size: 26),
               ),
               const SizedBox(height: 3),
-              Text(micEnabled ? 'مایک بندول' : 'مایک پرانیستل',
+              Text(
+                _micBusy ? 'مایک بدلېږي...' : (micEnabled ? 'مایک بندول' : 'مایک پرانیستل'),
                 style: const TextStyle(color: Colors.white70, fontSize: 11)),
             ]))
           else
@@ -10108,16 +10192,21 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     try {
       if (action == 'end') {
         await widget.api.endLiveSession(widget.sessionId);
+        _sessionCloseHandled = true;
         await _disconnectLiveKit();
       } else if (action == 'leave') {
         await widget.api.leaveLiveSession(widget.sessionId);
+        _sessionCloseHandled = true;
         await _disconnectLiveKit();
       } else {
         await widget.api.joinLiveSession(widget.sessionId);
       }
       if (!mounted) return;
       if (action == 'end' || action == 'leave') {
-        Navigator.of(context).pop();
+        _spacePoll?.cancel();
+        setState(() => _allowSpacePop = true);
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) Navigator.of(context).pop();
         return;
       }
       await load();
@@ -10133,12 +10222,21 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     final audio = txt(session['type']) == 'audio';
     final host = widget.isHost || numOf(session['host_user_id']) == numOf(widget.me['id']);
     final joined = yes(session['joined']);
-    return Scaffold(
+    final role = txt(session['my_space_role'], 'listener');
+    final canSpeak = host || role == 'cohost' || role == 'speaker';
+    final canPopSpace = !audio || !joined || txt(session['status']) == 'ended' || _allowSpacePop;
+    return PopScope<void>(
+      canPop: canPopSpace,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || canPopSpace || busy) return;
+        unawaited(runAction(host ? 'end' : 'leave'));
+      },
+      child: Scaffold(
       backgroundColor: audio ? const Color(0xFF0B0911) : null,
       appBar: audio ? null : AppBar(title: Text(tr('ژوندۍ خپرونه'))),
       body: loading ? const Center(child: CircularProgressIndicator())
         : error != null ? _ErrorPanel(message: error!, retry: load)
-        : audio ? _spaceRoomBody(host, joined)
+        : audio ? _spaceRoomBody(host, joined, canSpeak)
         : ListView(padding: const EdgeInsets.all(18), children: [
           const SizedBox(height: 18),
           Icon(audio ? Icons.graphic_eq : Icons.videocam, size: 60, color: brand),
@@ -10186,6 +10284,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
             icon: const Icon(Icons.login), label: Text(tr('ګډون کول'))),
           OutlinedButton.icon(onPressed: load, icon: const Icon(Icons.refresh), label: Text(tr('تازه کول'))),
         ]),
+      ),
     );
   }
 
@@ -10203,11 +10302,11 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
         try { await current.disconnect(); } catch (_) {}
       }());
     }
-    if (isLive && isHost) {
+    if (isLive && isHost && !_sessionCloseHandled) {
       unawaited(() async {
         try { await widget.api.endLiveSession(sessionId); } catch (_) {}
       }());
-    } else if (isLive && yes(session['joined'])) {
+    } else if (isLive && yes(session['joined']) && !_sessionCloseHandled) {
       unawaited(() async {
         try { await widget.api.leaveLiveSession(sessionId); } catch (_) {}
       }());
@@ -10428,9 +10527,15 @@ class _SpacePreJoinSheetState extends State<SpacePreJoinSheet> {
 }
 
 class SpaceParticipantsGrid extends StatelessWidget {
-  const SpaceParticipantsGrid({super.key, required this.api, required this.participants});
+  const SpaceParticipantsGrid({
+    super.key,
+    required this.api,
+    required this.participants,
+    this.onRoleSelected,
+  });
   final RasanayApi api;
   final List<dynamic> participants;
+  final void Function(Map<String, dynamic> member, String role)? onRoleSelected;
 
   String _role(String value) {
     switch (value) {
@@ -10457,13 +10562,13 @@ class SpaceParticipantsGrid extends StatelessWidget {
         crossAxisCount: 4,
         crossAxisSpacing: 7,
         mainAxisSpacing: 11,
-        mainAxisExtent: 124,
+        mainAxisExtent: 142,
       ),
       itemBuilder: (context, index) {
         final user = obj(participants[index]);
         final avatar = txt(user['avatar']);
         final name = txt(user['n'], 'ګډونوال');
-        final speaking = yes(user['speaking']) || txt(user['space_role']) == 'speaker';
+        final speaking = yes(user['speaking']);
         final requested = yes(user['mic_requested']);
         return Column(mainAxisSize: MainAxisSize.min, children: [
           Stack(clipBehavior: Clip.none, children: [
@@ -10506,6 +10611,21 @@ class SpaceParticipantsGrid extends StatelessWidget {
             maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
             style: TextStyle(color: requested ? const Color(0xFFA78BFA) : Colors.white54, fontSize: 9),
           ),
+          if (onRoleSelected != null && txt(user['space_role']) != 'host')
+            SizedBox(
+              height: 24,
+              child: PopupMenuButton<String>(
+                tooltip: 'د ګډونوال رول بدلول',
+                padding: EdgeInsets.zero,
+                onSelected: (role) => onRoleSelected!(user, role),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'speaker', child: Text('ویناوال ټاکل / Speaker')),
+                  PopupMenuItem(value: 'cohost', child: Text('همکار ټاکل / Co-host')),
+                  PopupMenuItem(value: 'listener', child: Text('اورېدونکی کول / Listener')),
+                ],
+                child: const Icon(Icons.more_horiz, size: 19, color: Colors.white54),
+              ),
+            ),
         ]);
       },
     );

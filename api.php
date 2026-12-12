@@ -1539,7 +1539,7 @@ try {
         if (len($description) > 500) fail('تشریح تر ۵۰۰ تورو اوږده نه شي');
         $liveKit = liveKitCredentials($uid, 0, true);
         if (empty($liveKit['livekit_configured'])) fail($liveKit['livekit_message'], 503);
-        throttle('live-start:' . $uid, 3, 3600);
+        throttle('live-start:' . $uid, 20, 3600);
         q('INSERT INTO live_sessions (host_user_id,session_type,title,description,status,created) VALUES (?,?,?,?,?,?)', [$uid,$kind,$title,$description,'live',now()]);
         $sid = (int)db()->lastInsertId();
         q('INSERT INTO live_session_members (session_id,user_id,joined,left_at) VALUES (?,?,?,NULL)', [$sid,$uid,now()]);
@@ -1570,10 +1570,11 @@ try {
                          EXISTS(SELECT 1 FROM live_session_members mine WHERE mine.session_id=l.id AND mine.user_id=? AND mine.left_at IS NULL) AS joined
                   FROM live_sessions l JOIN users u ON u.id=l.host_user_id WHERE l.id=?", [$uid,$sid])->fetch();
         if (!$row) fail('خونه ونه موندل شوه',404);
-        $memberRows = q("SELECT u.*,lm.anonymous AS member_anonymous,lm.mic_requested_at,lm.space_role
+        $memberRows = q("SELECT u.*,lm.anonymous AS member_anonymous,lm.mic_requested_at,lm.space_role,lm.mic_enabled
                          FROM live_session_members lm JOIN users u ON u.id=lm.user_id
                          WHERE lm.session_id=? AND lm.left_at IS NULL ORDER BY lm.joined ASC LIMIT 100", [$sid])->fetchAll();
         $members = [];
+        $mySpaceRole = 'listener';
         foreach ($memberRows as $memberRow) {
             $memberId = (int)$memberRow['id'];
             $memberIsHost = $memberId === (int)$row['host_user_id'];
@@ -1593,18 +1594,23 @@ try {
             $member['anonymous'] = (bool)$memberRow['member_anonymous'];
             $member['is_me'] = $memberId === $uid;
             $member['mic_requested'] = !empty($memberRow['mic_requested_at']);
+            $member['speaking'] = !empty($memberRow['mic_enabled']);
+            if ($memberId === $uid) $mySpaceRole = $member['space_role'];
             $members[] = $member;
         }
         $isActive = $row['status'] === 'live' && $row['ended'] === null;
+        $canPublish = (int)$row['host_user_id'] === $uid ||
+            in_array($mySpaceRole, ['cohost','speaker'], true);
         $media = $isActive && (bool)$row['joined']
-            ? liveKitCredentials($uid, $sid, (int)$row['host_user_id'] === $uid)
+            ? liveKitCredentials($uid, $sid, $canPublish)
             : ['livekit_configured'=>false,'livekit_message'=>$isActive ? '' : 'دا ژوندۍ ناسته پای ته رسېدلې ده.'];
         out(array_merge([
             'id'=>(int)$row['id'],'host_user_id'=>(int)$row['host_user_id'],'type'=>$row['session_type'],
             'title'=>$row['title'],'description'=>$row['description'],'status'=>$row['status'],
             'created'=>(int)$row['created'],'ended'=>$row['ended']===null?null:(int)$row['ended'],
             'host_handle'=>$row['host_handle'],'host_name'=>$row['host_name'],
-            'member_count'=>(int)$row['member_count'],'joined'=>(bool)$row['joined'],'members'=>$members,
+            'member_count'=>(int)$row['member_count'],'joined'=>(bool)$row['joined'],
+            'my_space_role'=>$mySpaceRole,'members'=>$members,
         ], $media));
     }
 
@@ -1613,9 +1619,11 @@ try {
         if (!$sid) fail('خونه ونه موندل شوه',404);
         $session = q("SELECT id,host_user_id,status,ended FROM live_sessions WHERE id=?",[$sid])->fetch();
         if (!$session || $session['status'] !== 'live' || $session['ended'] !== null) fail('دا خپرونه پای ته رسېدلې ده',409);
-        $media = liveKitCredentials($uid, $sid, (int)$session['host_user_id'] === $uid);
-        if (empty($media['livekit_configured'])) fail($media['livekit_message'], 503);
         $isHost = (int)$session['host_user_id'] === $uid;
+        $existingRole = (string)q('SELECT space_role FROM live_session_members WHERE session_id=? AND user_id=?',[$sid,$uid])->fetchColumn();
+        $canPublish = $isHost || in_array($existingRole, ['cohost','speaker'], true);
+        $media = liveKitCredentials($uid, $sid, $canPublish);
+        if (empty($media['livekit_configured'])) fail($media['livekit_message'], 503);
         $anonymous = !$isHost && !empty($b['anonymous']) ? 1 : 0;
         q('INSERT INTO live_session_members (session_id,user_id,joined,left_at,anonymous,mic_requested_at) VALUES (?,?,?,NULL,?,NULL)
            ON DUPLICATE KEY UPDATE joined=VALUES(joined),left_at=NULL,anonymous=VALUES(anonymous),mic_requested_at=NULL',
@@ -1629,18 +1637,76 @@ try {
         $session = q("SELECT host_user_id,status,ended FROM live_sessions WHERE id=?",[$sid])->fetch();
         if (!$session || $session['status'] !== 'live' || $session['ended'] !== null) fail('دا خپرونه پای ته رسېدلې ده',409);
         if ((int)$session['host_user_id'] === $uid) fail('کوربه لا له وړاندې د مایک اجازه لري');
-        $member = q('SELECT 1 FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL',[$sid,$uid])->fetchColumn();
-        if (!$member) fail('د مایک غوښتلو لپاره لومړی په Space کې ګډون وکړئ',403);
+        $memberRole = q('SELECT space_role FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL',[$sid,$uid])->fetchColumn();
+        if ($memberRole === false) fail('د مایک غوښتلو لپاره لومړی په Space کې ګډون وکړئ',403);
+        if (in_array($memberRole, ['cohost','speaker'], true)) fail('تاسې له مخکې د مایک اجازه لرئ');
         $requestedAt = now();
         q('UPDATE live_session_members SET mic_requested_at=? WHERE session_id=? AND user_id=? AND left_at IS NULL',[$requestedAt,$sid,$uid]);
         out(['requested'=>true,'requested_at'=>$requestedAt,'id'=>(int)$sid]);
     }
 
+    case 'setLiveSessionRole': {
+        $uid = need(); $b = body();
+        $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
+        $targetId = filter_var($b['user_id'] ?? null, FILTER_VALIDATE_INT);
+        $role = s($b['role'] ?? 'listener');
+        if (!$sid || !$targetId || !in_array($role, ['listener','speaker','cohost'], true)) fail('د Space د رول غوښتنه ناسمه ده');
+        db()->beginTransaction();
+        try {
+            $session = q('SELECT host_user_id,status,ended FROM live_sessions WHERE id=? FOR UPDATE',[$sid])->fetch();
+            if (!$session) fail('خونه ونه موندل شوه',404);
+            if ((int)$session['host_user_id'] !== $uid) fail('یوازې کوربه د ګډونوالو رول بدلولای شي',403);
+            if ($session['status'] !== 'live' || $session['ended'] !== null) fail('دا Space پای ته رسېدلی دی',409);
+            if ($targetId === $uid) fail('د کوربه رول نه شي بدلول کېدای');
+            $member = q('SELECT 1 FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL FOR UPDATE',[$sid,$targetId])->fetchColumn();
+            if (!$member) fail('ګډونوال په دې Space کې نشته',404);
+            q('UPDATE live_session_members SET space_role=?,mic_requested_at=NULL,mic_enabled=0 WHERE session_id=? AND user_id=? AND left_at IS NULL',[$role,$sid,$targetId]);
+            db()->commit();
+        } catch (Throwable $error) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $error;
+        }
+        out(['updated'=>true,'id'=>(int)$sid,'user_id'=>(int)$targetId,'role'=>$role]);
+    }
+
+    case 'setLiveSessionMic': {
+        $uid = need(); $b = body();
+        $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
+        $enabled = !empty($b['enabled']) ? 1 : 0;
+        if (!$sid) fail('خونه ونه موندل شوه',404);
+        $session = q('SELECT host_user_id,status,ended FROM live_sessions WHERE id=?',[$sid])->fetch();
+        if (!$session || $session['status'] !== 'live' || $session['ended'] !== null) fail('دا Space پای ته رسېدلی دی',409);
+        $role = q('SELECT space_role FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL',[$sid,$uid])->fetchColumn();
+        if ($role === false) fail('تاسې په Space کې ګډون نه لرئ',403);
+        $canPublish = (int)$session['host_user_id'] === $uid || in_array($role, ['cohost','speaker'], true);
+        if ($enabled && !$canPublish) fail('د مایک اجازه نه لرئ',403);
+        q('UPDATE live_session_members SET mic_enabled=? WHERE session_id=? AND user_id=? AND left_at IS NULL',[$enabled,$sid,$uid]);
+        out(['updated'=>true,'enabled'=>(bool)$enabled,'id'=>(int)$sid]);
+    }
+
     case 'leaveLiveSession': {
         $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
         if (!$sid) fail('خونه ونه موندل شوه',404);
-        q('UPDATE live_session_members SET left_at=? WHERE session_id=? AND user_id=? AND left_at IS NULL',[now(),$sid,$uid]);
-        out(['left'=>true,'id'=>(int)$sid]);
+        db()->beginTransaction();
+        try {
+            $session = q('SELECT host_user_id,status,ended FROM live_sessions WHERE id=? FOR UPDATE',[$sid])->fetch();
+            if (!$session) fail('خونه ونه موندل شوه',404);
+            $leftAt = now();
+            $isHost = (int)$session['host_user_id'] === $uid;
+            if ($isHost) {
+                if ($session['status'] === 'live' && $session['ended'] === null) {
+                    q("UPDATE live_sessions SET status='ended',ended=? WHERE id=? AND status='live' AND ended IS NULL",[$leftAt,$sid]);
+                }
+                q('UPDATE live_session_members SET left_at=?,mic_enabled=0 WHERE session_id=? AND left_at IS NULL',[$leftAt,$sid]);
+            } else {
+                q('UPDATE live_session_members SET left_at=?,mic_enabled=0 WHERE session_id=? AND user_id=? AND left_at IS NULL',[$leftAt,$sid,$uid]);
+            }
+            db()->commit();
+        } catch (Throwable $error) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $error;
+        }
+        out(['left'=>true,'ended'=>(int)$session['host_user_id']===$uid,'id'=>(int)$sid]);
     }
 
     case 'endLiveSession': {
@@ -1651,11 +1717,11 @@ try {
             $session = q('SELECT host_user_id,status,ended FROM live_sessions WHERE id=? FOR UPDATE',[$sid])->fetch();
             if (!$session) fail('خونه ونه موندل شوه',404);
             if ((int)$session['host_user_id'] !== $uid) fail('یوازې جوړوونکی خپرونه ختمولای شي',403);
+            $endedAt = now();
             if ($session['status'] === 'live' && $session['ended'] === null) {
-                $endedAt = now();
                 q("UPDATE live_sessions SET status='ended',ended=? WHERE id=? AND status='live' AND ended IS NULL",[$endedAt,$sid]);
-                q('UPDATE live_session_members SET left_at=? WHERE session_id=? AND left_at IS NULL',[$endedAt,$sid]);
             }
+            q('UPDATE live_session_members SET left_at=?,mic_enabled=0 WHERE session_id=? AND left_at IS NULL',[$endedAt,$sid]);
             db()->commit();
         } catch (Throwable $error) {
             if (db()->inTransaction()) db()->rollBack();
@@ -2133,12 +2199,9 @@ try {
     }
 
     case 'stories': {
-        $meId=me();if(!$meId)out([]);$uid=isset($_GET['uid'])?filter_var($_GET['uid'],FILTER_VALIDATE_INT):null;$cut=now()-86400000;
-        // Clean a bounded batch of expired stories whenever a signed-in user opens stories.
-        $expired=q('SELECT id,image_path FROM stories WHERE created<? ORDER BY created ASC LIMIT 50',[$cut])->fetchAll();
-        foreach($expired as $oldStory){q('DELETE FROM stories WHERE id=?',[(int)$oldStory['id']]);deleteStoredImage($oldStory['image_path']);}
-        if($uid){if(isBlockedPair($meId,$uid))fail('دا کیسه نه شي کتل کېدای',404);$ok=(int)$uid===$meId||(bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$meId,$uid])->fetchColumn();if(!$ok)fail('د دې کیسو د لیدلو اجازه نه لرئ',403);$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE s.user_id=? AND s.created>=? ORDER BY s.id ASC',[$uid,$cut])->fetchAll();}
-        else{$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE s.created>=? AND (s.user_id=? OR s.user_id IN (SELECT followee_id FROM follows WHERE follower_id=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY s.created DESC LIMIT 100',[$cut,$meId,$meId,$meId,$meId])->fetchAll();}
+        $meId=me();if(!$meId)out([]);$uid=isset($_GET['uid'])?filter_var($_GET['uid'],FILTER_VALIDATE_INT):null;
+        if($uid){if(isBlockedPair($meId,$uid))fail('دا کیسه نه شي کتل کېدای',404);$ok=(int)$uid===$meId||(bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$meId,$uid])->fetchColumn();if(!$ok)fail('د دې کیسو د لیدلو اجازه نه لرئ',403);$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE s.user_id=? ORDER BY s.id ASC',[$uid])->fetchAll();}
+        else{$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE (s.user_id=? OR s.user_id IN (SELECT followee_id FROM follows WHERE follower_id=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY s.created DESC LIMIT 100',[$meId,$meId,$meId,$meId])->fetchAll();}
         $result=[];foreach($rows as $r){$result[]=['id'=>(string)$r['id'],'image'=>$r['image_path'],'created'=>(int)$r['created'],'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}out($result);
     }
 

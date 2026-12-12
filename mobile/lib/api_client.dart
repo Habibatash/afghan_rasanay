@@ -449,6 +449,15 @@ class RasanayApi {
   Future<Map<String, dynamic>> requestLiveSessionMic(String id) async =>
       map(await send('requestLiveSessionMic', {'id': id}));
 
+  Future<Map<String, dynamic>> setLiveSessionRole(
+    String id, String userId, String role,
+  ) async => map(await send('setLiveSessionRole', {
+    'id': id, 'user_id': userId, 'role': role,
+  }));
+
+  Future<void> setLiveSessionMic(String id, bool enabled) async =>
+      send('setLiveSessionMic', {'id': id, 'enabled': enabled});
+
   Future<void> leaveLiveSession(String id) async =>
       send('leaveLiveSession', {'id': id});
 

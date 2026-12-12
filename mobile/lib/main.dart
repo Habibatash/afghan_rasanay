@@ -6306,6 +6306,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final following = yes(data!['following']);
     final requested = yes(data!['requested']);
     final birthDate = txt(user['dob'], txt(user['date_of_birth']));
+    final profileLocation = txt(user['location'], txt(user['country'], 'افغانستان'));
     final tabs = <String, String>{
       'posts': 'پوسټونه',
       'replies': 'ځوابونه',
@@ -6591,42 +6592,37 @@ class _ProfilePageState extends State<ProfilePage> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(txt(user['bio']), style: const TextStyle(height: 1.7)),
                     ),
-                  if (txt(user['location']).isNotEmpty || txt(user['website']).isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 7),
-                      child: Wrap(spacing: 14, runSpacing: 4, children: [
-                        if (txt(user['location']).isNotEmpty)
-                          Row(mainAxisSize: MainAxisSize.min, children: [
-                            const Icon(Icons.location_on_outlined, size: 16),
-                            const SizedBox(width: 3),
-                            Text(txt(user['location'])),
-                          ]),
-                        if (txt(user['website']).isNotEmpty)
-                          Row(mainAxisSize: MainAxisSize.min, children: [
-                            const Icon(Icons.link, size: 16),
-                            const SizedBox(width: 3),
-                            Text(txt(user['website']), textDirection: TextDirection.ltr),
-                          ]),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Wrap(spacing: 14, runSpacing: 5, children: [
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.location_on_outlined, size: 16),
+                        const SizedBox(width: 3),
+                        Text(profileLocation),
                       ]),
-                    ),
-                  const SizedBox(height: 11),
-                  Wrap(spacing: 17, runSpacing: 6, children: [
-                    Text('${shortCount(counts['posts'])} ${tr('پوسټونه')}'),
-                    InkWell(
-                      onTap: () => _openFollowList('following', txt(user['id'])),
-                      child: Text('${shortCount(counts['following'])} ${tr('تعقیب')}'),
-                    ),
-                    InkWell(
-                      onTap: () => _openFollowList('followers', txt(user['id'])),
-                      child: Text('${shortCount(counts['followers'])} ${tr('تعقیبوونکي')}'),
-                    ),
-                  ]),
-                  const SizedBox(height: 9),
+                      if (txt(user['website']).isNotEmpty)
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.link, size: 16),
+                          const SizedBox(width: 3),
+                          Text(txt(user['website']), textDirection: TextDirection.ltr),
+                        ]),
+                    ]),
+                  ),
+                  const SizedBox(height: 7),
                   Wrap(
-                    spacing: 16,
+                    spacing: 15,
                     runSpacing: 5,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      if (birthDate.isNotEmpty)
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.cake_outlined, size: 16, color: Theme.of(context).hintColor),
+                          const SizedBox(width: 5),
+                          Text(
+                            '${formatCalendarDate(birthDate)}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ]),
                       InkWell(
                         borderRadius: BorderRadius.circular(8),
                         onTap: () => _showProfileAboutSheet(user),
@@ -6637,23 +6633,32 @@ class _ProfilePageState extends State<ProfilePage> {
                               size: 16, color: Theme.of(context).hintColor),
                             const SizedBox(width: 5),
                             Text(
-                              '${tr('له ')}${formatCalendarDate(user['created'] ?? user['created_at'])} ${tr('سره یوځای شوی')}',
+                              '${_joinedMonthYear(user['created'] ?? user['created_at'])} ${tr('کې یوځای شوی')}',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
+                            const SizedBox(width: 2),
+                            Icon(Icons.chevron_right_rounded,
+                              size: 17, color: Theme.of(context).hintColor),
                           ]),
                         ),
                       ),
-                      if (birthDate.isNotEmpty)
-                        Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.cake_outlined, size: 16, color: Theme.of(context).hintColor),
-                          const SizedBox(width: 5),
-                          Text(
-                            '${tr('د زېږون نېټه: ')}${formatCalendarDate(birthDate)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ]),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 17, runSpacing: 6, children: [
+                    Text('${shortCount(counts['posts'])} ${tr('پوسټونه')}',
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                    InkWell(
+                      onTap: () => _openFollowList('following', txt(user['id'])),
+                      child: Text('${shortCount(counts['following'])} ${tr('تعقیب')}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    InkWell(
+                      onTap: () => _openFollowList('followers', txt(user['id'])),
+                      child: Text('${shortCount(counts['followers'])} ${tr('تعقیبوونکي')}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
                   const SizedBox(height: 7),
                 ],
               ),

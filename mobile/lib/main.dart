@@ -5472,6 +5472,7 @@ class _ComposePageState extends State<ComposePage> {
   final undoStack = <String>[];
   final redoStack = <String>[];
   final suggestions = <Map<String, dynamic>>[];
+  final taggedPeople = <Map<String, dynamic>>[];
   Timer? suggestionTimer;
   String trackedText = '';
   String suggestionKind = '';
@@ -5536,6 +5537,11 @@ class _ComposePageState extends State<ComposePage> {
         'community_id': communityId,
         'community_name': communityName,
         'quote': quote,
+        'reply_policy': replyPolicy,
+        'location_name': locationName,
+        'paid_partnership': paidPartnership,
+        'ai_generated': aiGenerated,
+        'tagged_people': taggedPeople,
         'saved_at': DateTime.now().toIso8601String(),
       });
       await _writeDrafts(drafts.take(30).toList());
@@ -5618,6 +5624,14 @@ class _ComposePageState extends State<ComposePage> {
     communityName = txt(selected['community_name']).isEmpty ? null : txt(selected['community_name']);
     quote = selected['quote'] is Map
         ? Map<String, dynamic>.from(obj(selected['quote'])) : null;
+    replyPolicy = txt(selected['reply_policy'], 'everyone');
+    locationName = txt(selected['location_name']);
+    paidPartnership = yes(selected['paid_partnership']);
+    aiGenerated = yes(selected['ai_generated']);
+    taggedPeople
+      ..clear()
+      ..addAll(RasanayApi.list(selected['tagged_people'])
+          .map((value) => Map<String, dynamic>.from(obj(value))));
     trackedText = text.text;
     undoStack.clear();
     redoStack.clear();
@@ -6022,6 +6036,302 @@ class _ComposePageState extends State<ComposePage> {
     alt.dispose();
   }
 
+  Future<void> _tagPeople() async {
+    if (videoFile != null || images.isEmpty) {
+      showAppSnackBar(context, 'لومړی انځور ورزیات کړئ، بیا کسان نښه کړئ.');
+      return;
+    }
+    final searchController = TextEditingController();
+    final selected = List<Map<String, dynamic>>.from(taggedPeople);
+    var results = <Map<String, dynamic>>[];
+    var searching = false;
+    String? searchError;
+
+    Future<void> searchPeople(StateSetter updateSheet) async {
+      final query = searchController.text.trim();
+      if (query.isEmpty) {
+        updateSheet(() {
+          results = [];
+          searchError = 'د کارن نوم یا نوم ولیکئ.';
+        });
+        return;
+      }
+      updateSheet(() {
+        searching = true;
+        searchError = null;
+      });
+      try {
+        final response = await widget.api.search(query, 'people');
+        final found = RasanayApi.list(response['items'])
+            .map((value) => Map<String, dynamic>.from(obj(value)))
+            .toList();
+        updateSheet(() {
+          results = found;
+          searching = false;
+          if (results.isEmpty) searchError = 'کوم حساب ونه موندل شو.';
+        });
+      } catch (e) {
+        updateSheet(() {
+          searching = false;
+          searchError = '$e';
+        });
+      }
+    }
+
+    final chosen = await showModalBottomSheet<List<Map<String, dynamic>>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16, 8, 16, MediaQuery.viewInsetsOf(sheetContext).bottom + 14,
+            ),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(sheetContext).height * .68,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('👤 کسان نښه کول',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: searchController,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => searchPeople(updateSheet),
+                        decoration: const InputDecoration(
+                          hintText: 'د نوم یا @کارن‌نوم لټون',
+                          prefixIcon: Icon(Icons.search_rounded),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    IconButton.filled(
+                      onPressed: searching ? null : () => searchPeople(updateSheet),
+                      icon: searching
+                          ? const SizedBox(width: 18, height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.search_rounded),
+                    ),
+                  ]),
+                  if (selected.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: selected.map((person) => InputChip(
+                          avatar: _Avatar(api: widget.api, user: person, size: 22),
+                          label: Text('@${txt(person['h'], txt(person['handle']))}'),
+                          onDeleted: () => updateSheet(() => selected.removeWhere(
+                            (item) => txt(item['id']) == txt(person['id']),
+                          )),
+                        )).toList(),
+                      ),
+                    ),
+                  if (searchError != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Text(searchError!,
+                        style: TextStyle(color: Theme.of(context).hintColor)),
+                    ),
+                  Expanded(
+                    child: results.isEmpty
+                        ? const Center(child: Text('د خلکو د موندلو لپاره لټون وکړئ.'))
+                        : ListView.separated(
+                            itemCount: results.length,
+                            separatorBuilder: (_, __) => const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final person = results[index];
+                              final id = txt(person['id']);
+                              final isSelected = selected.any(
+                                (item) => txt(item['id']) == id,
+                              );
+                              return CheckboxListTile(
+                                value: isSelected,
+                                secondary: _Avatar(api: widget.api, user: person, size: 38),
+                                title: VerifiedName.fromUser(
+                                  person,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  '@${txt(person['h'], txt(person['handle']))}',
+                                  textDirection: TextDirection.ltr,
+                                ),
+                                onChanged: (value) => updateSheet(() {
+                                  if (value == true) {
+                                    if (selected.length < 10 && !isSelected) {
+                                      selected.add(person);
+                                    }
+                                  } else {
+                                    selected.removeWhere((item) => txt(item['id']) == id);
+                                  }
+                                }),
+                              );
+                            },
+                          ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(
+                        sheetContext, List<Map<String, dynamic>>.from(selected),
+                      ),
+                      child: Text('ټاکل شوي کسان وساتئ (${fa('${selected.length}')})'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    searchController.dispose();
+    if (chosen == null || !mounted) return;
+
+    final handles = chosen
+        .map((person) => txt(person['h'], txt(person['handle'])))
+        .where((handle) => handle.isNotEmpty);
+    var updatedText = text.text.trimRight();
+    for (final handle in handles) {
+      final mention = '@$handle';
+      final escaped = RegExp.escape(mention);
+      if (!RegExp('(^|\\s)$escaped(\\s|\$)').hasMatch(updatedText)) {
+        updatedText = updatedText.isEmpty ? mention : '$updatedText $mention';
+      }
+    }
+    taggedPeople
+      ..clear()
+      ..addAll(chosen);
+    text.value = TextEditingValue(
+      text: updatedText,
+      selection: TextSelection.collapsed(offset: updatedText.length),
+    );
+    trackedText = updatedText;
+    if (mounted) {
+      setState(() {});
+      showAppSnackBar(context, 'د نښه شوو کسانو نومونه ورزیات شول.');
+    }
+  }
+
+  Widget _composerImageTile(int index) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.memory(cachedPreviewBytes(images[index]), fit: BoxFit.cover),
+          PositionedDirectional(
+            top: 7,
+            start: 7,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(.72),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  fa((index + 1).toString()),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            top: 4,
+            end: 4,
+            child: IconButton.filled(
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black.withOpacity(.68),
+                foregroundColor: Colors.white,
+                minimumSize: const Size(32, 32),
+                padding: EdgeInsets.zero,
+              ),
+              onPressed: busy ? null : () => setState(() {
+                images.removeAt(index);
+                if (index < imageAltTexts.length) imageAltTexts.removeAt(index);
+              }),
+              icon: const Icon(Icons.close_rounded, size: 18),
+            ),
+          ),
+          PositionedDirectional(
+            bottom: 6,
+            end: 6,
+            child: FilledButton.tonalIcon(
+              onPressed: busy ? null : () => _editImage(index),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.black.withOpacity(.72),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                minimumSize: const Size(0, 30),
+              ),
+              icon: const Icon(Icons.edit_outlined, size: 15),
+              label: Text(
+                index < imageAltTexts.length && imageAltTexts[index].isNotEmpty
+                    ? 'ALT ✓' : 'ALT',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _composerImageGrid() {
+    if (images.isEmpty) return const SizedBox.shrink();
+    const gap = SizedBox(width: 8);
+    if (images.length == 1) {
+      return SizedBox(height: 220, child: _composerImageTile(0));
+    }
+    if (images.length == 2) {
+      return SizedBox(
+        height: 190,
+        child: Row(children: [
+          Expanded(child: _composerImageTile(0)),
+          gap,
+          Expanded(child: _composerImageTile(1)),
+        ]),
+      );
+    }
+    if (images.length == 3) {
+      return SizedBox(
+        height: 220,
+        child: Row(children: [
+          Expanded(child: _composerImageTile(0)),
+          gap,
+          Expanded(
+            child: Column(children: [
+              Expanded(child: _composerImageTile(1)),
+              const SizedBox(height: 8),
+              Expanded(child: _composerImageTile(2)),
+            ]),
+          ),
+        ]),
+      );
+    }
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: images.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: 1.15,
+      ),
+      itemBuilder: (_, index) => _composerImageTile(index),
+    );
+  }
+
   Future<void> _quotePicker() async {
     if (videoFile != null || audience == 'community') {
       showAppSnackBar(context, 'نقل قول یوازې د عادي متن پوسټ لپاره شونی دی.');
@@ -6167,6 +6477,10 @@ class _ComposePageState extends State<ComposePage> {
             if (aiGenerated) 'ai_generated': true,
           },
           altText: imageAltTexts,
+          taggedUserIds: taggedPeople
+              .map((person) => txt(person['id']))
+              .where((id) => id.isNotEmpty)
+              .toList(),
         );
         rootPublished = true;
         final postId = txt(created['id']);
@@ -6309,6 +6623,14 @@ class _ComposePageState extends State<ComposePage> {
               label: const Text('د منځپانګې روڼتیا'),
               onPressed: busy ? null : _composerMetadata,
             ),
+            if (images.isNotEmpty)
+              ActionChip(
+                avatar: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+                label: Text(taggedPeople.isEmpty
+                    ? 'کسان نښه کول'
+                    : 'نښه شوي کسان (${fa('${taggedPeople.length}')})'),
+                onPressed: busy ? null : _tagPeople,
+              ),
           ],
         ),
         if (locationName.isNotEmpty)
@@ -6373,42 +6695,24 @@ class _ComposePageState extends State<ComposePage> {
         if (images.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: GridView.builder(
-              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-              itemCount: images.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: images.length == 1 ? 1 : 2,
-                crossAxisSpacing: 8, mainAxisSpacing: 8,
-                childAspectRatio: images.length == 1 ? 1.45 : 1.15),
-              itemBuilder: (context, index) => ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Stack(fit: StackFit.expand, children: [
-                  Image.memory(cachedPreviewBytes(images[index]), fit: BoxFit.cover),
-                  PositionedDirectional(top: 7, start: 7,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: Colors.black.withOpacity(.7),
-                        borderRadius: BorderRadius.circular(20)),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        child: Text(fa((index + 1).toString()),
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))))),
-                  PositionedDirectional(top: 4, end: 4,
-                    child: IconButton.filled(
-                      style: IconButton.styleFrom(backgroundColor: Colors.black.withOpacity(.65),
-                        foregroundColor: Colors.white, minimumSize: const Size(32, 32), padding: EdgeInsets.zero),
-                      onPressed: busy ? null : () => setState(() {
-                        images.removeAt(index);
-                        if (index < imageAltTexts.length) imageAltTexts.removeAt(index);
-                      }),
-                      icon: const Icon(Icons.close_rounded, size: 18))),
-                  PositionedDirectional(bottom: 6, end: 6,
-                    child: FilledButton.tonalIcon(
-                      onPressed: busy ? null : () => _editImage(index),
-                      style: FilledButton.styleFrom(backgroundColor: Colors.black.withOpacity(.68),
-                        foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        minimumSize: const Size(0, 30)),
-                      icon: const Icon(Icons.edit_outlined, size: 15),
-                      label: Text(index < imageAltTexts.length && imageAltTexts[index].isNotEmpty ? 'ALT ✓' : 'ALT'))),
-                ]))),
+            child: _composerImageGrid(),
+          ),
+        if (taggedPeople.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: taggedPeople.map((person) => InputChip(
+                avatar: _Avatar(api: widget.api, user: person, size: 22),
+                label: Text('@${txt(person['h'], txt(person['handle']))}'),
+                onDeleted: busy ? null : () => setState(() {
+                  taggedPeople.removeWhere(
+                    (item) => txt(item['id']) == txt(person['id']),
+                  );
+                }),
+              )).toList(),
+            ),
           ),
         if (videoFile != null)
           Card(child: Column(children: [

@@ -137,8 +137,12 @@ String fa(String value) {
 
 String shortCount(dynamic value) {
   final n = numOf(value);
-  if (n >= 1000000) return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '٫'))} ${tr('میلیونه')}';
-  if (n >= 1000) return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1).replaceAll('.', '٫'))} ${tr('زره')}';
+  if (n >= 1000000) {
+    return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '٫'))}M';
+  }
+  if (n >= 1000) {
+    return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1).replaceAll('.', '٫'))}K';
+  }
   return fa('$n');
 }
 
@@ -163,14 +167,13 @@ String relativeTime(dynamic value) {
     return '${fa('$minutes')} $unit';
   }
   if (hours < 24) {
-    final unit = AppLanguage.current == 'en' ? 'h' : 'هـ';
+    final unit = AppLanguage.current == 'en' ? 'h' : 'س';
     return '${fa('$hours')} $unit';
   }
-  if (date.year == now.year && date.month == now.month) {
-    final days = elapsed.inDays.clamp(1, 30);
-    return '${fa('$days')} ${tr('ورځې')}';
+  if (elapsed.inDays < 30) {
+    return '${fa('${elapsed.inDays}')} ${tr('ورځې')}';
   }
-  // Older than the current month: show the date only, never a clock time.
+  // Older than a month: show the date only, never a clock time.
   return formatCalendarDate(date);
 }
 
@@ -2856,6 +2859,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   bool followBusy = false;
   bool muted = true;
   bool landscape = false;
+  bool _holdingFor2x = false;
   double speed = 1;
 
   @override
@@ -2985,6 +2989,18 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       await player.setPlaybackSpeed(value);
     }
     if (mounted) setState(() {});
+  }
+
+  Future<void> _startHoldSpeed() async {
+    if (_holdingFor2x) return;
+    _holdingFor2x = true;
+    await _setVideoSpeed(2);
+  }
+
+  Future<void> _endHoldSpeed() async {
+    if (!_holdingFor2x) return;
+    _holdingFor2x = false;
+    await _setVideoSpeed(1);
   }
 
   Future<void> _toggleVideoOrientation() async {
@@ -3165,7 +3181,8 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             final path = txt(post['video'], txt(post['video_path']));
             return Center(
               child: GestureDetector(
-                onLongPress: _showVideoOptions,
+                onLongPressStart: (_) => unawaited(_startHoldSpeed()),
+                onLongPressEnd: (_) => unawaited(_endHoldSpeed()),
                 child: VideoPostPlayer(
                   key: ValueKey('full-video-${txt(post['id'])}'),
                   api: widget.api,
@@ -3213,6 +3230,25 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             ),
           ),
         ),
+        if (_holdingFor2x)
+          Positioned(
+            top: 54,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(.72),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: const Text('2x', style: TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13,
+                )),
+              ),
+            ),
+          ),
         PositionedDirectional(
           top: 5,
           end: 6,
@@ -3313,6 +3349,12 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                     label: 'بیا خپرول',
                     count: currentPost['rts'],
                     onTap: () => react('rt'),
+                  ),
+                  _videoAction(
+                    icon: Icons.bar_chart_rounded,
+                    label: 'لیدنې',
+                    count: currentPost['views'],
+                    onTap: comment,
                   ),
                   _videoAction(
                     icon: yes(currentPost['liked']) ? Icons.favorite : Icons.favorite_border,
@@ -8107,10 +8149,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                         ),
                                       )
                                     : _Avatar(api: widget.api, user: u, size: 42),
-                                title: Wrap(
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 4,
+                                title: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    Expanded(
+                                      child: Wrap(
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        spacing: 4,
+                                        children: [
                                     VerifiedName.fromUser(
                                       {
                                         ..._notificationActor(n),
@@ -8123,16 +8169,19 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                       _notificationVerb(n),
                                       style: const TextStyle(fontSize: 13),
                                     ),
-                                    if (!yes(n['read']))
-                                      Container(
-                                        margin: const EdgeInsetsDirectional.only(start: 3),
-                                        width: 7,
-                                        height: 7,
-                                        decoration: const BoxDecoration(
-                                          color: brand,
-                                          shape: BoxShape.circle,
-                                        ),
+                                          if (!yes(n['read']))
+                                            Container(
+                                              margin: const EdgeInsetsDirectional.only(start: 3),
+                                              width: 7,
+                                              height: 7,
+                                              decoration: const BoxDecoration(
+                                                color: brand,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                        ],
                                       ),
+                                    ),
                                   ],
                                 ),
                                 subtitle: Column(

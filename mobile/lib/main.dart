@@ -9737,16 +9737,18 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
           if (!camera.isGranted) throw const ApiException('د ژوندۍ ویډیو لپاره د کمرې اجازه اړینه ده.');
         }
       }
-      nextRoom = lk.Room();
-      nextRoom.addListener(_roomChanged);
-      await nextRoom.connect(
-        txt(credentials['livekit_url']),
-        token,
+      nextRoom = lk.Room(
         roomOptions: const lk.RoomOptions(adaptiveStream: true, dynacast: true),
       );
+      nextRoom.addListener(_roomChanged);
+      await nextRoom.connect(txt(credentials['livekit_url']), token);
       if (host) {
-        await nextRoom.localParticipant.setMicrophoneEnabled(true);
-        if (video) await nextRoom.localParticipant.setCameraEnabled(true);
+        final localParticipant = nextRoom.localParticipant;
+        if (localParticipant == null) {
+          throw const ApiException('له LiveKit خونې سره ونښلېد؛ بیا هڅه وکړئ.');
+        }
+        await localParticipant.setMicrophoneEnabled(true);
+        if (video) await localParticipant.setCameraEnabled(true);
       }
       if (!mounted) {
         nextRoom.removeListener(_roomChanged);
@@ -9774,8 +9776,10 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     final current = room;
     if (current == null) return;
     try {
+      final localParticipant = current.localParticipant;
+      if (localParticipant == null) return;
       final next = !micEnabled;
-      await current.localParticipant.setMicrophoneEnabled(next);
+      await localParticipant.setMicrophoneEnabled(next);
       if (mounted) setState(() => micEnabled = next);
     } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
   }
@@ -9784,8 +9788,10 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     final current = room;
     if (current == null) return;
     try {
+      final localParticipant = current.localParticipant;
+      if (localParticipant == null) return;
       final next = !cameraEnabled;
-      await current.localParticipant.setCameraEnabled(next);
+      await localParticipant.setCameraEnabled(next);
       if (mounted) setState(() => cameraEnabled = next);
     } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
   }
@@ -9803,14 +9809,22 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   Widget _remoteVideo() {
     final current = room;
     if (current != null) {
-      final participants = <lk.Participant>[
-        current.localParticipant,
-        ...current.remoteParticipants.values,
-      ];
-      for (final participant in participants) {
-        for (final publication in participant.videoTracks.values) {
+      final localParticipant = current.localParticipant;
+      if (localParticipant != null) {
+        for (final publication in localParticipant.videoTrackPublications) {
           final track = publication.track;
-          if (publication.subscribed && !publication.muted && track is lk.VideoTrack) {
+          if (!publication.muted && track != null) {
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: lk.VideoTrackRenderer(track),
+            );
+          }
+        }
+      }
+      for (final participant in current.remoteParticipants.values) {
+        for (final publication in participant.videoTrackPublications) {
+          final track = publication.track;
+          if (publication.subscribed && !publication.muted && track != null) {
             return ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: lk.VideoTrackRenderer(track),

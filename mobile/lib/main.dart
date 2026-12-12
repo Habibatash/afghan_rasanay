@@ -3261,15 +3261,46 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
       final following = <String, Map<String, dynamic>>{
         for (final value in results[1].map(obj)) txt(value['id']): value,
       };
-      final next = results[0].map(obj).where((session) {
+      final liveSessions = results[0].map(obj).toList();
+      final participantCandidates = liveSessions.where((session) =>
+        !following.containsKey(txt(session['host_user_id']))
+      ).toList();
+      final participantDetails = <String, Map<String, dynamic>>{};
+
+      // The liveSessions list intentionally stays light-weight; fetch participant rows
+      // only for rooms whose host is not followed, in small concurrent batches.
+      for (var offset = 0; offset < participantCandidates.length; offset += 5) {
+        final batch = participantCandidates.skip(offset).take(5).toList();
+        final details = await Future.wait<Map<String, dynamic>>(
+          batch.map((session) async {
+            try {
+              return await widget.api.liveSessionDetail(txt(session['id']));
+            } catch (_) {
+              return <String, dynamic>{};
+            }
+          }),
+        );
+        for (var index = 0; index < batch.length; index++) {
+          participantDetails[txt(batch[index]['id'])] = details[index];
+        }
+        if (!mounted) return;
+      }
+
+      final next = liveSessions.where((session) {
         if (following.containsKey(txt(session['host_user_id']))) return true;
-        final activeMembers = RasanayApi.list(session['members'] ?? session['participants']);
-        return activeMembers.any((member) => following.containsKey(txt(obj(member)['id'])));
+        final detail = participantDetails[txt(session['id'])] ?? const <String, dynamic>{};
+        if (txt(detail['status']) != 'live' || detail['ended'] != null) return false;
+        final activeMembers = RasanayApi.list(detail['members'] ?? detail['participants']);
+        return activeMembers.any((member) =>
+          following.containsKey(txt(obj(member)['id']))
+        );
       }).map((session) {
         final hostId = txt(session['host_user_id']);
         final host = following[hostId] ?? obj(session['host']);
+        final detail = participantDetails[txt(session['id'])];
         return <String, dynamic>{
           ...session,
+          if (detail != null && detail.isNotEmpty) ...detail,
           'host_avatar': txt(session['host_avatar'], txt(host['avatar'])),
           'host_name': txt(session['host_name'], txt(host['n'], txt(host['name']))),
           'host_handle': txt(session['host_handle'], txt(host['h'], txt(host['handle']))),

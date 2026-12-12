@@ -2857,6 +2857,127 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     );
   }
 
+  String get _currentVideoUrl =>
+      widget.api.videoUrl(txt(currentPost['video'], txt(currentPost['video_path'])));
+
+  Future<void> _setVideoSpeed(double value) async {
+    speed = value;
+    final player = _activePlayer;
+    if (player != null && player.value.isInitialized) {
+      await player.setPlaybackSpeed(value);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showVideoOptions() async {
+    const speeds = <double>[0.5, 1, 1.25, 1.5, 2];
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: const Color(0xFF16181C),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('د ویډیو انتخابونه',
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              const Text('د پلې کېدو سرعت', style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 7, children: speeds.map((value) => ChoiceChip(
+                label: Text('${value}x'),
+                selected: speed == value,
+                onSelected: (_) {
+                  updateSheet(() => speed = value);
+                  unawaited(_setVideoSpeed(value));
+                },
+              )).toList()),
+              const Divider(color: Colors.white24, height: 24),
+              ListTile(
+                dense: true,
+                textColor: Colors.white,
+                iconColor: Colors.white,
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('بارگیری / د وسیلې له لارې خوندي کول'),
+                onTap: () => Navigator.pop(sheetContext, 'download'),
+              ),
+              ListTile(
+                dense: true,
+                textColor: Colors.white,
+                iconColor: Colors.white,
+                leading: const Icon(Icons.link_rounded),
+                title: const Text('کاپي پیوند ویډیو'),
+                onTap: () => Navigator.pop(sheetContext, 'copy'),
+              ),
+              ListTile(
+                dense: true,
+                textColor: Colors.white,
+                iconColor: Colors.white,
+                leading: const Icon(Icons.share_outlined),
+                title: const Text('هم‌رسانی'),
+                onTap: () => Navigator.pop(sheetContext, 'share'),
+              ),
+              ListTile(
+                dense: true,
+                textColor: Colors.white,
+                iconColor: Colors.white,
+                leading: const Icon(Icons.flag_outlined),
+                title: const Text('راپور ورکول'),
+                onTap: () => Navigator.pop(sheetContext, 'report'),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: _currentVideoUrl));
+      if (mounted) showAppSnackBar(context, 'د ویډیو پیوند کاپي شو.');
+    } else if (action == 'share') {
+      await Share.share(_currentVideoUrl, subject: 'افغان رسنۍ — ویډیو');
+    } else if (action == 'download') {
+      await _downloadShareVideo();
+    } else if (action == 'report') {
+      try {
+        await widget.api.report('post', txt(currentPost['id']), 'other', 'د ویډیو راپور');
+        if (mounted) showAppSnackBar(context, 'د ویډیو راپور ولېږل شو.');
+      } catch (e) {
+        if (mounted) showAppSnackBar(context, '$e');
+      }
+    }
+  }
+
+  Future<void> _downloadShareVideo() async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(_currentVideoUrl));
+      final headers = await widget.api.videoHeaders(_currentVideoUrl);
+      headers.forEach((key, value) => request.headers.set(key, value));
+      final response = await request.close();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('ویډیو ډاونلوډ نه شوه؛ د سرور ځواب ناسم دی.');
+      }
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response) {
+        bytes.add(chunk);
+      }
+      final file = File('${Directory.systemTemp.path}/afghan-rasanay-video-${DateTime.now().microsecondsSinceEpoch}.mp4');
+      await file.writeAsBytes(bytes.takeBytes(), flush: true);
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: 'افغان رسنۍ — ویډیو',
+        text: 'ویډیو د Gallery یا Files ته خوندي کړئ.',
+      );
+      if (mounted) showAppSnackBar(context, 'ویډیو چمتو شوه؛ د شریکولو په کړکۍ کې Gallery یا Files وټاکئ.');
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Widget _videoAction({
     required IconData icon,
     required String label,
@@ -2915,15 +3036,18 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             final post = items[pageIndex];
             final path = txt(post['video'], txt(post['video_path']));
             return Center(
-              child: VideoPostPlayer(
-                key: ValueKey('full-video-${txt(post['id'])}'),
-                api: widget.api,
-                url: widget.api.videoUrl(path),
-                postId: txt(post['id']),
-                autoStart: true,
-                fullScreen: true,
-                showFullScreenControls: false,
-                onControllerChanged: (player) => _playerChanged(pageIndex, player),
+              child: GestureDetector(
+                onLongPress: _showVideoOptions,
+                child: VideoPostPlayer(
+                  key: ValueKey('full-video-${txt(post['id'])}'),
+                  api: widget.api,
+                  url: widget.api.videoUrl(path),
+                  postId: txt(post['id']),
+                  autoStart: true,
+                  fullScreen: true,
+                  showFullScreenControls: false,
+                  onControllerChanged: (player) => _playerChanged(pageIndex, player),
+                ),
               ),
             );
           },
@@ -2947,17 +3071,31 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             ),
           ),
         ),
-        Positioned(
+        PositionedDirectional(
           top: 5,
-          left: 6,
+          start: 6,
           child: Material(
-            color: Colors.black.withOpacity(.42),
+            color: Colors.black.withOpacity(.55),
             shape: const CircleBorder(),
             child: IconButton(
               tooltip: tr('بېرته'),
               color: Colors.white,
               onPressed: () => Navigator.pop(context),
               icon: const Icon(Icons.arrow_back_rounded),
+            ),
+          ),
+        ),
+        PositionedDirectional(
+          top: 5,
+          end: 6,
+          child: Material(
+            color: Colors.black.withOpacity(.55),
+            shape: const CircleBorder(),
+            child: IconButton(
+              tooltip: tr('د ویډیو نور انتخابونه'),
+              color: Colors.white,
+              onPressed: _showVideoOptions,
+              icon: const Icon(Icons.more_vert_rounded),
             ),
           ),
         ),
@@ -3127,7 +3265,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                                     unawaited(player.setPlaybackSpeed(value));
                                     setState(() {});
                                   },
-                                  itemBuilder: (_) => <double>[1, 1.25, 1.5].map(
+                                  itemBuilder: (_) => <double>[0.5, 1, 1.25, 1.5, 2].map(
                                     (value) => PopupMenuItem<double>(
                                       value: value,
                                       child: Text('${value}x', style: const TextStyle(color: Colors.white)),

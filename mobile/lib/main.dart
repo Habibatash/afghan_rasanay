@@ -6458,7 +6458,7 @@ class _ComposePageState extends State<ComposePage> {
         final strokePaint = ui.Paint()
           ..color = const ui.Color(0xFFFF3B50)
           ..style = ui.PaintingStyle.stroke
-          ..strokeWidth = (imageWidth * .009).clamp(2.0, 18.0)
+          ..strokeWidth = (imageWidth * .009).clamp(2.0, 18.0).toDouble()
           ..strokeCap = ui.StrokeCap.round
           ..strokeJoin = ui.StrokeJoin.round;
         final maxWidth = MediaQuery.sizeOf(context).width - 36;

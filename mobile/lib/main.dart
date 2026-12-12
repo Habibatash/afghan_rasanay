@@ -1110,6 +1110,82 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  Future<void> _quickToggleDrawerTheme() async {
+    if (_drawerThemeBusy) return;
+    final nextTheme = Theme.of(context).brightness == Brightness.dark ? 'light' : 'dark';
+    setState(() => _drawerThemeBusy = true);
+    try {
+      final settings = await widget.api.settings();
+      final next = Map<String, dynamic>.from(settings)..['theme'] = nextTheme;
+      await widget.api.saveSettings(next);
+      if (mounted) widget.onSettingsChanged(next);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => _drawerThemeBusy = false);
+    }
+  }
+
+  Future<void> _showProfileQr() async {
+    final handle = txt(widget.me?['h']);
+    if (handle.isEmpty) return;
+    final link = 'https://afghanrasanay.kesug.com/@$handle';
+    final qrUrl = Uri.https('quickchart.io', '/qr', {'text': link, 'size': '260', 'margin': '2'}).toString();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('ستاسو د پروفایل QR کوډ',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+              child: Image.network(
+                qrUrl,
+                width: 220,
+                height: 220,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const SizedBox(
+                  width: 220, height: 220,
+                  child: Center(child: Icon(Icons.qr_code_2_rounded, size: 96, color: Colors.black54)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text('@$handle', textDirection: TextDirection.ltr),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: link));
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    if (mounted) showAppSnackBar(context, 'د پروفایل لینک کاپي شو.');
+                  },
+                  icon: const Icon(Icons.copy_rounded),
+                  label: const Text('لینک کاپي'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => Share.share(link, subject: 'افغان رسنۍ — پروفایل'),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('شریکول'),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
   void _openDrawerFollowList(String type) {
     final userId = txt(widget.me?['id'], txt(widget.me?['uid']));
     if (userId.isEmpty) return;
@@ -1631,22 +1707,6 @@ class _AppShellState extends State<AppShell> {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  dense: true,
-                  leading: Icon(
-                    Theme.of(context).brightness == Brightness.dark
-                        ? Icons.light_mode_outlined
-                        : Icons.dark_mode_outlined,
-                  ),
-                  title: const Text('تیاره حالت'),
-                  trailing: _drawerThemeBusy
-                      ? const SizedBox(
-                          width: 18, height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : null,
-                  onTap: _drawerThemeBusy ? null : _toggleDrawerTheme,
-                ),
-                ListTile(
                   leading: const Icon(Icons.logout, color: Colors.red),
                   title: const Text('له حسابه وتل', style: TextStyle(color: Colors.red)),
                   onTap: () async {
@@ -1654,7 +1714,33 @@ class _AppShellState extends State<AppShell> {
                     await widget.onLogout();
                   },
                 ),
-                const SizedBox(height: 8),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 5, 16, 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton.filledTonal(
+                        tooltip: tr('د رڼا او تیاره حالت بدلول'),
+                        onPressed: _drawerThemeBusy ? null : _quickToggleDrawerTheme,
+                        icon: _drawerThemeBusy
+                            ? const SizedBox(width: 18, height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2))
+                            : Icon(Theme.of(context).brightness == Brightness.dark
+                                ? Icons.light_mode_outlined
+                                : Icons.dark_mode_outlined),
+                      ),
+                      IconButton.filledTonal(
+                        tooltip: tr('د پروفایل QR کوډ'),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          unawaited(_showProfileQr());
+                        },
+                        icon: const Icon(Icons.qr_code_2_rounded),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -2769,6 +2855,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   bool busy = false;
   bool followBusy = false;
   bool muted = true;
+  bool landscape = false;
   double speed = 1;
 
   @override
@@ -2897,6 +2984,16 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     if (player != null && player.value.isInitialized) {
       await player.setPlaybackSpeed(value);
     }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleVideoOrientation() async {
+    landscape = !landscape;
+    await SystemChrome.setPreferredOrientations(
+      landscape
+          ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+          : const [DeviceOrientation.portraitUp],
+    );
     if (mounted) setState(() {});
   }
 
@@ -3307,6 +3404,17 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                                     child: Text('${speed}x', style: const TextStyle(color: Colors.white)),
                                   ),
                                 ),
+                                IconButton(
+                                  tooltip: landscape ? tr('عمودي بڼه') : tr('افقي بڼه'),
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                                  padding: EdgeInsets.zero,
+                                  color: Colors.white,
+                                  onPressed: _toggleVideoOrientation,
+                                  icon: Icon(landscape
+                                      ? Icons.stay_current_portrait_rounded
+                                      : Icons.screen_rotation_rounded),
+                                ),
                               ]),
                             ],
                           ),
@@ -3334,6 +3442,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   @override
   void dispose() {
     pages.dispose();
+    unawaited(SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]));
     super.dispose();
   }
 }
@@ -4231,12 +4340,35 @@ class _PostCardState extends State<PostCard> {
     final shown = isLong && !expandedText ? truncatePostAt(value, 200) : value;
     return _LinkifiedPostText(
       text: isLong && !expandedText ? '$shown…' : shown,
-      trailingText: isLong ? tr(expandedText ? 'لږ ولولئ' : 'نور ولولئ') : null,
+      trailingText: isLong ? tr(expandedText ? 'لږ ولولئ' : 'نور وښایاست') : null,
       onTrailingTap: isLong
           ? () => setState(() => expandedText = !expandedText)
           : null,
+      onHashtagTap: _openHashtagSearch,
+      onMentionTap: widget.onProfile,
       style: const TextStyle(fontSize: 15, height: 1.8),
     );
+  }
+
+  void _openHashtagSearch(String tag) {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => ExplorePage(
+        api: widget.api,
+        me: widget.me,
+        onLogin: widget.onLogin,
+        onProfile: widget.onProfile,
+        initialQuery: '#$tag',
+        onOpenPost: (postId) => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => PostDetailPage(
+            api: widget.api,
+            postId: postId,
+            me: widget.me,
+            onLogin: widget.onLogin,
+            onProfile: widget.onProfile,
+          ),
+        )),
+      ),
+    ));
   }
 
   Widget _linkPreviewCard() {
@@ -4439,10 +4571,19 @@ class _PostCardState extends State<PostCard> {
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (yes(post['pinned']))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Text('📌 ${tr('پین شوی پوسټ')}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).hintColor,
+                  fontWeight: FontWeight.w600,
+                )),
+            ),
           if (reposted)
             Padding(
               padding: const EdgeInsets.only(bottom: 7),
-              child: Text('${txt(obj(post['reposted_by'])['n'])} ${tr('بیا پوسټ کړ')}',
+              child: Text('🔁 ${txt(obj(post['reposted_by'])['n'])} ${tr('بیا پوسټ کړ')}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor)),
             ),
           Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -4555,7 +4696,7 @@ class _PostCardState extends State<PostCard> {
             Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), onTap: showRepostMenu)),
             Expanded(child: _PostAction(icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
               value: post['likes'], active: yes(post['liked']), activeColor: const Color(0xFFF91880), onTap: () => react('like'))),
-            Expanded(child: _PostAction(icon: Icons.visibility_outlined, value: post['views'], onTap: widget.onOpen)),
+            Expanded(child: _PostAction(icon: Icons.bar_chart_rounded, value: post['views'], onTap: widget.onOpen)),
             Expanded(child: _PostAction(
               icon: yes(post['bm']) ? Icons.bookmark : Icons.bookmark_border,
               value: null, active: yes(post['bm']), onTap: () => react('bm'),
@@ -4800,51 +4941,76 @@ class _LinkifiedPostText extends StatelessWidget {
     required this.style,
     this.trailingText,
     this.onTrailingTap,
+    this.onHashtagTap,
+    this.onMentionTap,
   });
   final String text;
   final TextStyle style;
   final String? trailingText;
   final VoidCallback? onTrailingTap;
+  final ValueChanged<String>? onHashtagTap;
+  final ValueChanged<String>? onMentionTap;
 
   @override
   Widget build(BuildContext context) {
     final spans = <InlineSpan>[];
-    final pattern = RegExp(r"""https?://[^\s<>"']+""", caseSensitive: false);
+    final pattern = RegExp(
+      r"""https?://[^\s<>"']+|#[\w\u0600-\u06FF]+|@[A-Za-z0-9_.]+""",
+      caseSensitive: false,
+    );
     var last = 0;
     for (final match in pattern.allMatches(text)) {
       spans.add(TextSpan(text: text.substring(last, match.start)));
-      var url = match.group(0)!;
-      var suffix = '';
-      while (url.isNotEmpty && '.,!?;:)]}'.contains(url[url.length - 1])) {
-        suffix = url[url.length - 1] + suffix;
-        url = url.substring(0, url.length - 1);
-      }
-      if (url.isNotEmpty) {
+      final token = match.group(0)!;
+      if (token.startsWith('http')) {
+        var url = token;
+        var suffix = '';
+        while (url.isNotEmpty && '.,!?;:)]}'.contains(url[url.length - 1])) {
+          suffix = url[url.length - 1] + suffix;
+          url = url.substring(0, url.length - 1);
+        }
+        if (url.isNotEmpty) {
+          spans.add(WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: GestureDetector(
+              onTap: () async {
+                final uri = Uri.tryParse(url);
+                if (uri != null &&
+                    (uri.scheme == 'http' || uri.scheme == 'https')) {
+                  try {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  } catch (_) {}
+                }
+              },
+              child: Text(
+                url,
+                textDirection: TextDirection.ltr,
+                style: style.copyWith(
+                  color: brand,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ));
+        }
+        if (suffix.isNotEmpty) spans.add(TextSpan(text: suffix));
+      } else {
+        final hashtag = token.startsWith('#');
+        final callback = hashtag ? onHashtagTap : onMentionTap;
         spans.add(WidgetSpan(
           alignment: PlaceholderAlignment.baseline,
           baseline: TextBaseline.alphabetic,
           child: GestureDetector(
-            onTap: () async {
-              final uri = Uri.tryParse(url);
-              if (uri != null &&
-                  (uri.scheme == 'http' || uri.scheme == 'https')) {
-                try {
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
-                } catch (_) {}
-              }
-            },
+            onTap: callback == null ? null : () => callback(token.substring(1)),
             child: Text(
-              url,
+              token,
               textDirection: TextDirection.ltr,
-              style: style.copyWith(
-                color: brand,
-                decoration: TextDecoration.underline,
-              ),
+              style: style.copyWith(color: brand, fontWeight: FontWeight.w700),
             ),
           ),
         ));
       }
-      if (suffix.isNotEmpty) spans.add(TextSpan(text: suffix));
       last = match.end;
     }
     spans.add(TextSpan(text: text.substring(last)));
@@ -5879,9 +6045,34 @@ class _CommentTile extends StatelessWidget {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(isChild ? 34 : 13, 8, 13, 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        GestureDetector(
-          onTap: () => onProfile(txt(user['h'])),
-          child: _Avatar(api: api, user: user, size: isChild ? 30 : 36),
+        SizedBox(
+          width: isChild ? 30 : 36,
+          height: isChild ? 38 : 36,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (isChild)
+                PositionedDirectional(
+                  start: 14,
+                  top: -12,
+                  bottom: -18,
+                  child: Container(
+                    width: 2,
+                    decoration: BoxDecoration(
+                      color: brand.withOpacity(.34),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.topCenter,
+                child: GestureDetector(
+                  onTap: () => onProfile(txt(user['h'])),
+                  child: _Avatar(api: api, user: user, size: isChild ? 30 : 36),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -5942,12 +6133,14 @@ class ExplorePage extends StatefulWidget {
   const ExplorePage({
     super.key, required this.api, required this.me, required this.onLogin,
     required this.onProfile, required this.onOpenPost,
+    this.initialQuery = '',
   });
   final RasanayApi api;
   final Map<String, dynamic>? me;
   final LoginAction onLogin;
   final ValueChanged<String> onProfile;
   final ValueChanged<String> onOpenPost;
+  final String initialQuery;
   @override
   State<ExplorePage> createState() => _ExplorePageState();
 }
@@ -5968,6 +6161,13 @@ class _ExplorePageState extends State<ExplorePage> {
     super.initState();
     loadTrends();
     loadSuggestions();
+    final query = widget.initialQuery.trim();
+    if (query.isNotEmpty) {
+      search.text = query;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) runSearch();
+      });
+    }
   }
 
   Future<void> loadTrends() async {

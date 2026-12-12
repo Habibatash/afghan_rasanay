@@ -5495,6 +5495,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
   String? cursor;
   String? replyParentId;
   String? replyParentHandle;
+  String commentSort = 'relevant';
 
   @override
   void initState() { super.initState(); load(); }
@@ -5515,6 +5516,35 @@ class _PostDetailPageState extends State<PostDetailPage> {
     } catch (e) {
       if (mounted) setState(() { loading = false; error = '$e'; });
     }
+  }
+
+  DateTime? _commentDate(Map<String, dynamic> value) {
+    final raw = value['t'];
+    if (raw is int || raw is double) {
+      final stamp = numOf(raw);
+      if (stamp <= 0) return null;
+      return DateTime.fromMillisecondsSinceEpoch(stamp > 9999999999 ? stamp : stamp * 1000);
+    }
+    return DateTime.tryParse(txt(raw));
+  }
+
+  String _postTimestampLine(Map<String, dynamic> value) {
+    final raw = value['t'] ?? value['created_at'];
+    DateTime? date;
+    if (raw is int || raw is double) {
+      final stamp = numOf(raw);
+      if (stamp > 0) {
+        date = DateTime.fromMillisecondsSinceEpoch(stamp > 9999999999 ? stamp : stamp * 1000).toLocal();
+      }
+    } else {
+      date = DateTime.tryParse(txt(raw))?.toLocal();
+    }
+    final views = '${shortCount(value['views'])} ${tr('بازدید')}';
+    if (date == null) return '${relativeTime(raw)} · $views';
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final clock = fa('$hour:${date.minute.toString().padLeft(2, '0')}');
+    final period = date.hour >= 12 ? 'ب.ظ.' : 'ق.ظ.';
+    return '$clock $period · ${formatCalendarDate(date)} · $views';
   }
 
   Future<void> loadMoreComments() async {
@@ -5623,6 +5653,15 @@ class _PostDetailPageState extends State<PostDetailPage> {
         body: _ErrorPanel(message: error!, retry: load),
       );
     }
+    final displayedComments = List<Map<String, dynamic>>.from(comments);
+    if (commentSort == 'newest') {
+      displayedComments.sort((a, b) =>
+        (_commentDate(b)?.millisecondsSinceEpoch ?? 0).compareTo(_commentDate(a)?.millisecondsSinceEpoch ?? 0));
+    } else if (commentSort == 'oldest') {
+      displayedComments.sort((a, b) =>
+        (_commentDate(a)?.millisecondsSinceEpoch ?? 0).compareTo(_commentDate(b)?.millisecondsSinceEpoch ?? 0));
+    }
+
     return Scaffold(
       backgroundColor: _xTimelineBackground(context),
       appBar: AppBar(
@@ -5641,7 +5680,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
       body: Column(children: [
         Expanded(
           child: ListView(children: [
-            if (post != null)
+            if (post != null) ...[
               PostCard(
                 api: widget.api,
                 post: post!,
@@ -5651,12 +5690,44 @@ class _PostDetailPageState extends State<PostDetailPage> {
                 onOpen: () {},
                 onUpdated: (v) => setState(() => post = v),
               ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(15, 14, 15, 7),
-              child: Text('تبصرې او ځوابونه',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(15, 3, 15, 12),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      _postTimestampLine(post!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+                    ),
+                  ),
+                ]),
+              ),
+              Divider(height: 1, color: _xTimelineDivider(context)),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 14, 12, 7),
+              child: Row(children: [
+                const Expanded(child: Text('تبصرې او ځوابونه',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
+                PopupMenuButton<String>(
+                  tooltip: tr('د ځوابونو ترتیب'),
+                  initialValue: commentSort,
+                  onSelected: (value) => setState(() => commentSort = value),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'relevant', child: Text('اړوند')),
+                    PopupMenuItem(value: 'newest', child: Text('نوي لومړی')),
+                    PopupMenuItem(value: 'oldest', child: Text('زاړه لومړی')),
+                  ],
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(commentSort == 'newest' ? 'نوي' : commentSort == 'oldest' ? 'زاړه' : 'اړوند',
+                      style: Theme.of(context).textTheme.bodySmall),
+                    const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                  ]),
+                ),
+              ]),
             ),
-            ...comments.map((c) => _CommentTile(
+            ...displayedComments.map((c) => _CommentTile(
               api: widget.api,
               comment: c,
               me: widget.me,

@@ -5982,6 +5982,69 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
 
+  DateTime? _profileDate(dynamic value) {
+    if (value is DateTime) return value.toLocal();
+    if (value is int || value is double) {
+      final raw = numOf(value);
+      if (raw <= 0) return null;
+      return DateTime.fromMillisecondsSinceEpoch(raw > 9999999999 ? raw : raw * 1000).toLocal();
+    }
+    final raw = txt(value).trim();
+    if (raw.isEmpty) return null;
+    final epoch = int.tryParse(raw);
+    if (epoch != null) {
+      return DateTime.fromMillisecondsSinceEpoch(epoch > 9999999999 ? epoch : epoch * 1000).toLocal();
+    }
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
+  String _joinedMonthYear(dynamic value) {
+    final date = _profileDate(value);
+    if (date == null) return tr('د یوځای کېدو نېټه نشته');
+    const psMonths = ['جنوري', 'فبروري', 'مارچ', 'اپرېل', 'مې', 'جون', 'جولای', 'اګست', 'سپټمبر', 'اکتوبر', 'نومبر', 'ډسمبر'];
+    const faMonths = ['ژانویه', 'فوریه', 'مارچ', 'آوریل', 'مه', 'ژوئن', 'ژوئیه', 'اوت', 'سپتامبر', 'اکتبر', 'نوامبر', 'دسامبر'];
+    const enMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    final months = AppLanguage.current == 'en' ? enMonths : AppLanguage.current == 'fa' ? faMonths : psMonths;
+    return '${months[date.month - 1]} ${fa('${date.year}')}';
+  }
+
+  Future<void> _openProfileMessage(Map<String, dynamic> user) async {
+    if (widget.me == null) {
+      await widget.onLogin();
+      return;
+    }
+    final targetId = txt(user['id']);
+    final currentId = txt(widget.me?['id'], txt(widget.me?['uid']));
+    if (targetId.isEmpty || targetId == currentId) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => ThreadPage(api: widget.api, user: user)),
+    );
+  }
+
+  Widget _profileActionIcon({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return SizedBox(
+      width: 38,
+      height: 38,
+      child: Material(
+        color: Colors.black.withOpacity(.48),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: Tooltip(
+            message: tooltip,
+            child: Icon(icon, size: 18, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _showProfileAboutSheet(Map<String, dynamic> user) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -6007,23 +6070,57 @@ class _ProfilePageState extends State<ProfilePage> {
             ListTile(
               dense: true, contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.calendar_month_outlined),
-              title: const Text('غړیتوب'),
-              subtitle: Text(formatCalendarDate(user['created'] ?? user['created_at'])),
+              title: const Text('د یوځای کېدو نېټه'),
+              subtitle: Text(_joinedMonthYear(user['created'] ?? user['created_at'])),
             ),
             ListTile(
               dense: true, contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.public_outlined),
-              title: const Text('هېواد / سیمه'),
-              subtitle: Text(txt(user['country'], txt(user['location'], 'نه دی ښودل شوی'))),
+              title: const Text('د حساب موقعیت / هېواد'),
+              subtitle: Text(txt(user['country'], txt(user['location'], 'افغانستان'))),
             ),
-            ListTile(
-              dense: true, contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.verified_outlined),
-              title: const Text('تایید'),
-              subtitle: Text(yes(user['v']) || txt(user['verified_tier']).isNotEmpty
-                  ? txt(user['verified_tier'], 'تایید شوی حساب')
-                  : 'نه دی تایید شوی'),
-            ),
+            Builder(builder: (context) {
+              final tier = txt(user['verified_tier'], 'none').toLowerCase();
+              final verified = yes(user['v']) && const ['blue', 'gold', 'gray'].contains(tier);
+              final badgeLabel = switch (tier) {
+                'blue' => 'آبي نښه — وړیا تایید',
+                'gold' => 'طلایي نښه — رسنۍ او سازمانونه',
+                'gray' => 'خړه نښه — دولتي چارواکي',
+                _ => 'عادي حساب',
+              };
+              return Column(children: [
+                ListTile(
+                  dense: true, contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    verified ? Icons.verified_rounded : Icons.verified_outlined,
+                    color: verified ? (tier == 'gold' ? const Color(0xFFD4AF37) : tier == 'gray' ? const Color(0xFF536471) : verifiedBlue) : Theme.of(sheetContext).hintColor,
+                  ),
+                  title: Text(verified ? 'تایید شوی حساب ✓' : 'عادي حساب'),
+                  subtitle: Text(badgeLabel),
+                ),
+                if (txt(user['badge_expires_at']).isNotEmpty)
+                  ListTile(
+                    dense: true, contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.event_available_outlined),
+                    title: const Text('د نښې د پای نېټه'),
+                    subtitle: Text(formatCalendarDate(user['badge_expires_at'])),
+                  ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.workspace_premium_outlined),
+                  title: const Text('د تایید نښې غوښتنه / ارتقا'),
+                  subtitle: const Text('آبي، طلایي یا خړه نښه وغواړئ'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => VerificationPage(api: widget.api),
+                    ));
+                  },
+                ),
+              ]);
+            }),
           ]),
         ),
       ),
@@ -6393,7 +6490,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          _Avatar(api: widget.api, user: user, size: 74),
+                          _Avatar(api: widget.api, user: user, size: 82),
                           if (own)
                             PositionedDirectional(
                               end: -2,
@@ -6430,21 +6527,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                           const SizedBox(width: 7),
                         ],
-                        OutlinedButton.icon(
-                          onPressed: () => profileMenu('share', user, own),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            backgroundColor: Colors.black.withOpacity(.48),
-                            side: const BorderSide(color: Colors.white70),
-                            shape: const StadiumBorder(),
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                          ),
-                          icon: const Icon(Icons.share_outlined, size: 16),
-                          label: const Text('شریکول'),
-                        ),
                         if (!own) ...[
-                          const SizedBox(width: 7),
                           FilledButton(
                             onPressed: follow,
                             style: FilledButton.styleFrom(
@@ -6452,7 +6535,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               foregroundColor: Colors.white,
                               shape: const StadiumBorder(),
                               visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             ),
                             child: Text(
                               following
@@ -6462,7 +6545,19 @@ class _ProfilePageState extends State<ProfilePage> {
                                       : 'تعقیب',
                             ),
                           ),
+                          const SizedBox(width: 7),
+                          _profileActionIcon(
+                            icon: Icons.chat_bubble_outline_rounded,
+                            tooltip: tr('پیغام'),
+                            onPressed: () => unawaited(_openProfileMessage(user)),
+                          ),
+                          const SizedBox(width: 7),
                         ],
+                        _profileActionIcon(
+                          icon: Icons.share_outlined,
+                          tooltip: tr('شریکول'),
+                          onPressed: () => profileMenu('share', user, own),
+                        ),
                       ],
                     ),
                   ),

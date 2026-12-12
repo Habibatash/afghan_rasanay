@@ -335,7 +335,7 @@ jobs:
           podfile = Path("ios/Podfile")
           pod_source = podfile.read_text()
           if "PERMISSION_CAMERA=1" not in pod_source or "PERMISSION_MICROPHONE=1" not in pod_source:
-              hook = re.search(r"^(?P<indent>\\s*)flutter_additional_ios_build_settings\\(target\\)\\s*$", pod_source, re.M)
+              hook = re.search(r"^(?P<indent>\s*)flutter_additional_ios_build_settings\(target\)\s*$", pod_source, re.M)
               if not hook:
                   raise RuntimeError("په iOS Podfile کې flutter_additional_ios_build_settings(target) ونه موندل شو.")
               indent = hook.group("indent")

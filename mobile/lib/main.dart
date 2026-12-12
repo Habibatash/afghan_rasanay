@@ -6328,6 +6328,69 @@ class _ProfilePageState extends State<ProfilePage> {
                       child: _Avatar(api: widget.api, user: user, size: 74),
                     ),
                   ),
+                  PositionedDirectional(
+                    end: 12,
+                    bottom: 20,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (own) ...[
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              await Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => EditProfilePage(api: widget.api, user: user),
+                              ));
+                              if (mounted) await load();
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              backgroundColor: Colors.black.withOpacity(.48),
+                              side: const BorderSide(color: Colors.white70),
+                              shape: const StadiumBorder(),
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                            ),
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('پروفایل سمول'),
+                          ),
+                          const SizedBox(width: 7),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed: () => profileMenu('share', user, own),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            backgroundColor: Colors.black.withOpacity(.48),
+                            side: const BorderSide(color: Colors.white70),
+                            shape: const StadiumBorder(),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                          ),
+                          icon: const Icon(Icons.share_outlined, size: 16),
+                          label: const Text('شریکول'),
+                        ),
+                        if (!own) ...[
+                          const SizedBox(width: 7),
+                          FilledButton(
+                            onPressed: follow,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: brand,
+                              foregroundColor: Colors.white,
+                              shape: const StadiumBorder(),
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                            ),
+                            child: Text(
+                              following
+                                  ? 'تعقیب لغوه'
+                                  : requested
+                                      ? 'غوښتنه لېږل شوې'
+                                      : 'تعقیب',
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -6338,51 +6401,7 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Spacer(),
-                      if (own) ...[
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            await Navigator.push(context, MaterialPageRoute(
-                              builder: (_) => EditProfilePage(api: widget.api, user: user),
-                            ));
-                            await load();
-                          },
-                          style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-                          icon: const Icon(Icons.edit_outlined, size: 17),
-                          label: const Text('پروفایل سمول'),
-                        ),
-                        const SizedBox(width: 7),
-                        OutlinedButton.icon(
-                          onPressed: () => profileMenu('share', user, own),
-                          style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-                          icon: const Icon(Icons.share_outlined, size: 17),
-                          label: const Text('شریکول'),
-                        ),
-                      ] else ...[
-                        OutlinedButton.icon(
-                          onPressed: () => profileMenu('share', user, own),
-                          style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-                          icon: const Icon(Icons.share_outlined, size: 17),
-                          label: const Text('شریکول'),
-                        ),
-                        const SizedBox(width: 7),
-                        FilledButton(
-                          onPressed: follow,
-                          style: FilledButton.styleFrom(shape: const StadiumBorder()),
-                          child: Text(
-                            following
-                                ? 'تعقیب لغوه'
-                                : requested
-                                    ? 'غوښتنه لېږل شوې'
-                                    : 'تعقیب',
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 12),
                   VerifiedName.fromUser(
                     user,
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21),

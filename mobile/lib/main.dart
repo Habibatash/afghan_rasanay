@@ -4573,18 +4573,34 @@ class _PostAction extends StatelessWidget {
   final VoidCallback onTap;
   final bool active;
   final Color? activeColor;
+  String _compactCount() {
+    final count = numOf(value);
+    if (count >= 1000000) {
+      return '${fa((count / 1000000).toStringAsFixed(count % 1000000 == 0 ? 0 : 1))}M';
+    }
+    if (count >= 1000) {
+      return '${fa((count / 1000).toStringAsFixed(count % 1000 == 0 ? 0 : 1))}K';
+    }
+    return fa('$count');
+  }
+
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    borderRadius: BorderRadius.circular(20),
+    borderRadius: BorderRadius.circular(18),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
-      child: Row(children: [
-        Icon(icon, size: 19, color: active ? (activeColor ?? brand) : Theme.of(context).hintColor),
+      padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 7),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(icon, size: 17, color: active ? (activeColor ?? brand) : Theme.of(context).hintColor),
         if (numOf(value) > 0)
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 4),
-            child: Text(shortCount(value), style: Theme.of(context).textTheme.bodySmall),
+            padding: const EdgeInsetsDirectional.only(start: 3),
+            child: Text(
+              _compactCount(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10),
+            ),
           ),
       ]),
     ),

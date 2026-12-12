@@ -7261,12 +7261,21 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
-  String line(Map<String, dynamic> n) {
+  Map<String, dynamic> _notificationActor(Map<String, dynamic> n) {
     final actors = RasanayApi.list(n['actors']);
-    final u = actors.isNotEmpty ? obj(actors.first) : obj(n['user']);
-    final name = txt(u['n'], 'یو کارن');
+    return actors.isNotEmpty ? obj(actors.first) : obj(n['user']);
+  }
+
+  String _notificationActorLabel(Map<String, dynamic> n) {
+    final actor = _notificationActor(n);
     final count = numOf(n['actor_count']);
-    final moreText = count > 1 ? ' ${tr('او')} ${localizeDigits('${count - 1}')} ${tr('نور')}' : '';
+    final moreText = count > 1
+        ? ' ${tr('او')} ${localizeDigits('${count - 1}')} ${tr('نور')}'
+        : '';
+    return '${txt(actor['n'], 'یو کارن')}$moreText';
+  }
+
+  String _notificationVerb(Map<String, dynamic> n) {
     const verbs = {
       'like': 'ستاسې پوسټ یې خوښ کړ',
       'repost': 'ستاسې پوسټ یې بیا خپور کړ',
@@ -7280,8 +7289,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       'verification': 'د حساب د تایید په اړه پرېکړه وشوه',
       'moderation': 'د حساب په اړه مهمه خبرتیا',
     };
-    final verb = tr(verbs[txt(n['type'])] ?? txt(n['detail']));
-    return '$name$moreText $verb';
+    return tr(verbs[txt(n['type'])] ?? txt(n['detail']));
   }
 
   @override
@@ -7383,24 +7391,24 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                         ),
                                       )
                                     : _Avatar(api: widget.api, user: u, size: 42),
-                                title: Row(
+                                title: Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 4,
                                   children: [
-                                    Expanded(
-                                      child: VerifiedName(
-                                        name: line(n),
-                                        verified: yes((actors.isNotEmpty ? actors.first : u)['v']),
-                                        verifiedTier: txt((actors.isNotEmpty ? actors.first : u)['verified_tier'], 'blue'),
-                                        miniBadge: txt((actors.isNotEmpty ? actors.first : u)['mini_badge']),
-                                        miniBadgeLogo: txt((actors.isNotEmpty ? actors.first : u)['organization_logo']),
-                                        isSpokesperson: yes((actors.isNotEmpty ? actors.first : u)['is_spokesperson']),
-                                        organizationName: txt((actors.isNotEmpty ? actors.first : u)['organization_name']),
-                                      ),
+                                    VerifiedName.fromUser(
+                                      _notificationActor(n),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                                    ),
+                                    Text(
+                                      _notificationVerb(n),
+                                      style: const TextStyle(fontSize: 13),
                                     ),
                                     if (!yes(n['read']))
                                       Container(
-                                        margin: const EdgeInsetsDirectional.only(start: 6),
-                                        width: 8,
-                                        height: 8,
+                                        margin: const EdgeInsetsDirectional.only(start: 3),
+                                        width: 7,
+                                        height: 7,
                                         decoration: const BoxDecoration(
                                           color: brand,
                                           shape: BoxShape.circle,

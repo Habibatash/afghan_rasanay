@@ -149,7 +149,8 @@ jobs:
               new = kotlin / "com/afghanrasanay/app/MainActivity.kt"
               new.parent.mkdir(parents=True, exist_ok=True)
               code = textwrap.dedent("""
-          
+          package com.afghanrasanay.app
+
           import android.content.ContentValues
           import android.net.Uri
           import android.os.Build

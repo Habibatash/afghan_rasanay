@@ -211,6 +211,15 @@ class RasanayNotifications {
           ),
       ];
     }
+    if (postId.isNotEmpty) {
+      return const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          'like',
+          'خوښ کړئ',
+          showsUserInterface: true,
+        ),
+      ];
+    }
     return const <AndroidNotificationAction>[];
   }
 

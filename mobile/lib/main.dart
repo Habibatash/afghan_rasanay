@@ -145,12 +145,33 @@ String shortCount(dynamic value) {
 String relativeTime(dynamic value) {
   final ms = numOf(value);
   if (ms <= 0) return '';
-  final delta = DateTime.now().millisecondsSinceEpoch - ms;
-  if (delta < 60000) return tr('همدا اوس');
-  if (delta < 3600000) return '${fa('${delta ~/ 60000}')} ${tr('دقیقې')}';
-  if (delta < 86400000) return '${fa('${delta ~/ 3600000}')} ${tr('ساعته')}';
-  final d = DateTime.fromMillisecondsSinceEpoch(ms);
-  return formatCalendarDate(d);
+  final now = DateTime.now();
+  final date = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+  final elapsed = now.difference(date);
+  if (elapsed.isNegative) return tr('همدا اوس');
+
+  final seconds = elapsed.inSeconds;
+  final minutes = elapsed.inMinutes;
+  final hours = elapsed.inHours;
+
+  if (seconds < 60) {
+    final unit = AppLanguage.current == 'en' ? 's' : 'ث';
+    return '${fa('${seconds.clamp(1, 59)}')} $unit';
+  }
+  if (minutes < 60) {
+    final unit = AppLanguage.current == 'en' ? 'm' : 'د';
+    return '${fa('$minutes')} $unit';
+  }
+  if (hours < 24) {
+    final unit = AppLanguage.current == 'en' ? 'h' : 'هـ';
+    return '${fa('$hours')} $unit';
+  }
+  if (date.year == now.year && date.month == now.month) {
+    final days = elapsed.inDays.clamp(1, 30);
+    return '${fa('$days')} ${tr('ورځې')}';
+  }
+  // Older than the current month: show the date only, never a clock time.
+  return formatCalendarDate(date);
 }
 
 String reportReasonLabel(dynamic value) {

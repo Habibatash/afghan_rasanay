@@ -138,10 +138,10 @@ String fa(String value) {
 String shortCount(dynamic value) {
   final n = numOf(value);
   if (n >= 1000000) {
-    return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '٫'))}M';
+    return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '.'))}M';
   }
   if (n >= 1000) {
-    return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1).replaceAll('.', '٫'))}K';
+    return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1).replaceAll('.', '.'))}K';
   }
   return fa('$n');
 }
@@ -3167,6 +3167,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
               index = value;
               _activePlayer = _players[value];
               muted = true;
+              _holdingFor2x = false;
               speed = 1;
               followBusy = false;
             });
@@ -3183,6 +3184,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
               child: GestureDetector(
                 onLongPressStart: (_) => unawaited(_startHoldSpeed()),
                 onLongPressEnd: (_) => unawaited(_endHoldSpeed()),
+                onLongPressCancel: () => unawaited(_endHoldSpeed()),
                 child: VideoPostPlayer(
                   key: ValueKey('full-video-${txt(post['id'])}'),
                   api: widget.api,

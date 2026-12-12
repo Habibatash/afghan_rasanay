@@ -1018,13 +1018,70 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _toggleDrawerTheme() async {
     if (_drawerThemeBusy) return;
+    String selected = Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light';
+    try {
+      final settings = await widget.api.settings();
+      selected = txt(settings['theme'], 'auto');
+    } catch (_) {}
+    if (!mounted) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('تیاره حالت', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(height: 10),
+              RadioListTile<String>(
+                value: 'light',
+                groupValue: selected,
+                onChanged: (value) => updateSheet(() => selected = value!),
+                title: const Text('خاموش (رڼا)'),
+                secondary: const Icon(Icons.light_mode_outlined),
+                contentPadding: EdgeInsets.zero,
+              ),
+              RadioListTile<String>(
+                value: 'dark',
+                groupValue: selected,
+                onChanged: (value) => updateSheet(() => selected = value!),
+                title: const Text('روښان (تیاره)'),
+                secondary: const Icon(Icons.dark_mode_outlined),
+                contentPadding: EdgeInsets.zero,
+              ),
+              RadioListTile<String>(
+                value: 'auto',
+                groupValue: selected,
+                onChanged: (value) => updateSheet(() => selected = value!),
+                title: const Text('د وسیلې تنظیمات'),
+                secondary: const Icon(Icons.settings_brightness_outlined),
+                contentPadding: EdgeInsets.zero,
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(sheetContext, selected),
+                  child: const Text('ساتل'),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
     setState(() => _drawerThemeBusy = true);
     try {
       final settings = await widget.api.settings();
-      final next = Map<String, dynamic>.from(settings)
-        ..['theme'] = Theme.of(context).brightness == Brightness.dark ? 'light' : 'dark';
+      final next = Map<String, dynamic>.from(settings)..['theme'] = choice;
       await widget.api.saveSettings(next);
-      widget.onSettingsChanged(next);
+      if (mounted) widget.onSettingsChanged(next);
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
     } finally {
@@ -1546,9 +1603,7 @@ class _AppShellState extends State<AppShell> {
                         ? Icons.light_mode_outlined
                         : Icons.dark_mode_outlined,
                   ),
-                  title: Text(Theme.of(context).brightness == Brightness.dark
-                      ? tr('روښانه بڼه')
-                      : tr('تیاره بڼه')),
+                  title: const Text('تیاره حالت'),
                   trailing: _drawerThemeBusy
                       ? const SizedBox(
                           width: 18, height: 18,
@@ -2630,6 +2685,14 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                     icon:Icon(muted?Icons.volume_off:Icons.volume_up,size:17),
                   ),
                 )),
+                Positioned(top:8,right:8,child:DecoratedBox(
+                  decoration:const BoxDecoration(color:Colors.black54,borderRadius:BorderRadius.all(Radius.circular(20))),
+                  child:Padding(
+                    padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),
+                    child:Text(_videoClock(player.value.duration),
+                      style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w700)),
+                  ),
+                )),
                 if(widget.autoPlayOnWifi&&!VideoAutoplayPolicy.canAutoplay&&!player.value.isPlaying)
                   const Positioned(top:8,left:8,child:DecoratedBox(
                     decoration:BoxDecoration(color:Colors.black54,borderRadius:BorderRadius.all(Radius.circular(20))),
@@ -3199,12 +3262,15 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         for (final value in results[1].map(obj)) txt(value['id']): value,
       };
       final next = results[0].map(obj).where((session) {
-        return following.containsKey(txt(session['host_user_id']));
+        if (following.containsKey(txt(session['host_user_id']))) return true;
+        final activeMembers = RasanayApi.list(session['members'] ?? session['participants']);
+        return activeMembers.any((member) => following.containsKey(txt(obj(member)['id'])));
       }).map((session) {
-        final host = following[txt(session['host_user_id'])]!;
+        final hostId = txt(session['host_user_id']);
+        final host = following[hostId] ?? obj(session['host']);
         return <String, dynamic>{
           ...session,
-          'host_avatar': txt(host['avatar']),
+          'host_avatar': txt(session['host_avatar'], txt(host['avatar'])),
           'host_name': txt(session['host_name'], txt(host['n'], txt(host['name']))),
           'host_handle': txt(session['host_handle'], txt(host['h'], txt(host['handle']))),
         };
@@ -3227,8 +3293,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         await widget.api.joinLiveSession(sessionId);
       }
       if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(
-        builder: (_) => LiveSessionPage(api: widget.api, sessionId: sessionId, me: widget.me!),
+      await Navigator.push(context, _spacePageRoute<void>(
+        LiveSessionPage(api: widget.api, sessionId: sessionId, me: widget.me!),
       ));
       await loadFollowedLiveSessions();
     } catch (e) {
@@ -4772,9 +4838,15 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
 }
 
 class ComposePage extends StatefulWidget {
-  const ComposePage({super.key, required this.api, required this.user});
+  const ComposePage({
+    super.key,
+    required this.api,
+    required this.user,
+    this.initialText = '',
+  });
   final RasanayApi api;
   final Map<String, dynamic> user;
+  final String initialText;
   @override
   State<ComposePage> createState() => _ComposePageState();
 }
@@ -4782,6 +4854,12 @@ class ComposePage extends StatefulWidget {
 class _ComposePageState extends State<ComposePage> {
   final text = TextEditingController();
   final picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    text.text = widget.initialText;
+  }
   final images = <String>[];
   XFile? videoFile;
   bool busy = false;
@@ -4880,8 +4958,8 @@ class _ComposePageState extends State<ComposePage> {
           MaterialPageRoute(builder: (_) => CreateSpacePage(api: widget.api, user: widget.user)),
         );
         if (created == null || !mounted) return;
-        await Navigator.push(context, MaterialPageRoute(
-          builder: (_) => LiveSessionPage(
+        await Navigator.push(context, _spacePageRoute<void>(
+          LiveSessionPage(
             api: widget.api, sessionId: txt(created['id']), me: widget.user, isHost: true,
           ),
         ));
@@ -4894,8 +4972,8 @@ class _ComposePageState extends State<ComposePage> {
             (title.length > 120 ? title.substring(0, 120) : title),
       );
       if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(
-        builder: (_) => LiveSessionPage(
+      await Navigator.push(context, _spacePageRoute<void>(
+        LiveSessionPage(
           api: widget.api, sessionId: txt(created['id']), me: widget.user, isHost: true,
         ),
       ));
@@ -5673,6 +5751,8 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  final ScrollController _profileScroll = ScrollController();
+  bool _profileCollapsed = false;
   Map<String, dynamic>? data;
   List<dynamic> posts = [];
   String tab = 'posts';
@@ -5680,7 +5760,19 @@ class _ProfilePageState extends State<ProfilePage> {
   String? error;
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    _profileScroll.addListener(_profileScrollChanged);
+    load();
+  }
+
+  void _profileScrollChanged() {
+    if (!_profileScroll.hasClients) return;
+    final collapsed = _profileScroll.offset >= 130;
+    if (collapsed != _profileCollapsed && mounted) {
+      setState(() => _profileCollapsed = collapsed);
+    }
+  }
 
   Future<void> load() async {
     try {
@@ -5723,12 +5815,9 @@ class _ProfilePageState extends State<ProfilePage> {
         await Clipboard.setData(ClipboardData(text: link));
         if (mounted) showAppSnackBar(context, 'د پروفایل لینک کاپي شو.');
       } else if (action == 'share') {
-        await Share.share(link, subject: 'افغان رسنۍ — پروفایل');
-        if (mounted) showAppSnackBar(context, 'پروفایل لینک شریک شو.');
+        await _showProfileShareSheet(user);
       } else if (action == 'about') {
-        await Navigator.push(context, MaterialPageRoute(
-          builder: (_) => AboutAccountPage(user: user, calendar: AppCalendar.current),
-        ));
+        await _showProfileAboutSheet(user);
       } else if (action == 'edit') {
         await Navigator.push(context, MaterialPageRoute(
           builder: (_) => EditProfilePage(api: widget.api, user: user),
@@ -5805,6 +5894,202 @@ class _ProfilePageState extends State<ProfilePage> {
     note.dispose();
   }
 
+
+  Future<void> _showProfileAboutSheet(Map<String, dynamic> user) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 26),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('د دې حساب په اړه', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 18),
+            Row(children: [
+              _Avatar(api: widget.api, user: user, size: 58),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                VerifiedName.fromUser(user, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                Text('@${txt(user['h'])}', textDirection: TextDirection.ltr,
+                  style: TextStyle(color: Theme.of(sheetContext).hintColor)),
+              ])),
+            ]),
+            const SizedBox(height: 18),
+            ListTile(
+              dense: true, contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: const Text('غړیتوب'),
+              subtitle: Text(formatCalendarDate(user['created'] ?? user['created_at'])),
+            ),
+            ListTile(
+              dense: true, contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.public_outlined),
+              title: const Text('هېواد / سیمه'),
+              subtitle: Text(txt(user['country'], txt(user['location'], 'نه دی ښودل شوی'))),
+            ),
+            ListTile(
+              dense: true, contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.verified_outlined),
+              title: const Text('تایید'),
+              subtitle: Text(yes(user['v']) || txt(user['verified_tier']).isNotEmpty
+                  ? txt(user['verified_tier'], 'تایید شوی حساب')
+                  : 'نه دی تایید شوی'),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showProfileShareSheet(Map<String, dynamic> user) async {
+    final link = 'https://afghanrasanay.kesug.com/@${txt(user['h'])}';
+    final searchController = TextEditingController();
+    List<Map<String, dynamic>> quickPeople = [];
+    final userId = txt(user['id']);
+    if (userId.isNotEmpty) {
+      try {
+        quickPeople = (await widget.api.followList(userId, 'followers'))
+            .map(obj).take(12).toList();
+      } catch (_) {}
+    }
+    if (!mounted) {
+      searchController.dispose();
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) {
+          final query = searchController.text.trim().toLowerCase();
+          final visiblePeople = quickPeople.where((person) =>
+            txt(person['n'], txt(person['name'])).toLowerCase().contains(query) ||
+            txt(person['h'], txt(person['handle'])).toLowerCase().contains(query)
+          ).toList();
+          Widget actionCircle(IconData icon, String label, VoidCallback onTap) => SizedBox(
+            width: 76,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(16),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 52, height: 52,
+                  decoration: BoxDecoration(
+                    color: Theme.of(sheetContext).colorScheme.surfaceContainerHighest,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 22),
+                ),
+                const SizedBox(height: 6),
+                Text(label, textAlign: TextAlign.center, maxLines: 2,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          );
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Center(child: Text('پروفایل شریکول', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                const SizedBox(height: 13),
+                TextField(
+                  controller: searchController,
+                  onChanged: (_) => updateSheet(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'خلک ولټوئ',
+                    prefixIcon: const Icon(Icons.search),
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                  ),
+                ),
+                if (visiblePeople.isNotEmpty) ...[
+                  const SizedBox(height: 15),
+                  SizedBox(
+                    height: 88,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: visiblePeople.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 13),
+                      itemBuilder: (_, index) {
+                        final person = visiblePeople[index];
+                        return InkWell(
+                          onTap: () async {
+                            if (widget.me == null) {
+                              Navigator.pop(sheetContext);
+                              await widget.onLogin();
+                              return;
+                            }
+                            try {
+                              await widget.api.sendMessage(txt(person['id']), link);
+                              if (sheetContext.mounted) Navigator.pop(sheetContext);
+                              if (mounted) showAppSnackBar(context, 'پروفایل په پیغام کې شریک شو.');
+                            } catch (e) {
+                              if (mounted) showAppSnackBar(context, '$e');
+                            }
+                          },
+                          child: SizedBox(
+                            width: 62,
+                            child: Column(children: [
+                              _Avatar(api: widget.api, user: person, size: 48),
+                              const SizedBox(height: 4),
+                              Text(txt(person['n'], txt(person['h'])), maxLines: 1,
+                                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10)),
+                            ]),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    actionCircle(Icons.post_add_outlined, 'په پوسټ کې شریکول', () async {
+                      if (widget.me == null) {
+                        Navigator.pop(sheetContext);
+                        await widget.onLogin();
+                        return;
+                      }
+                      Navigator.pop(sheetContext);
+                      if (!mounted) return;
+                      await Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => ComposePage(
+                          api: widget.api,
+                          user: widget.me!,
+                          initialText: link,
+                        ),
+                      ));
+                    }),
+                    actionCircle(Icons.link_rounded, 'لینک کاپي کول', () async {
+                      await Clipboard.setData(ClipboardData(text: link));
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      if (mounted) showAppSnackBar(context, 'د پروفایل لینک کاپي شو.');
+                    }),
+                    actionCircle(Icons.chat_bubble_outline, 'WhatsApp', () async {
+                      final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(link)}');
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }),
+                    actionCircle(Icons.send_rounded, 'Telegram', () async {
+                      final uri = Uri.parse('https://t.me/share/url?url=${Uri.encodeComponent(link)}');
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }),
+                    actionCircle(Icons.more_horiz, 'نور', () => Share.share(link, subject: 'افغان رسنۍ — پروفایل')),
+                  ]),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+    searchController.dispose();
+  }
+
   void _openFollowList(String type, String userId) {
     Navigator.push(context, MaterialPageRoute(
       builder: (_) => FollowListPage(
@@ -5847,6 +6132,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return Scaffold(
       backgroundColor: _xTimelineBackground(context),
       body: CustomScrollView(
+        controller: _profileScroll,
         slivers: [
           SliverAppBar(
             pinned: true,
@@ -5874,10 +6160,13 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
             ),
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
+            title: AnimatedOpacity(
+              opacity: _profileCollapsed ? 1 : 0,
+              duration: const Duration(milliseconds: 160),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
                 VerifiedName.fromUser(
                   user,
                   overflow: TextOverflow.ellipsis,
@@ -5899,6 +6188,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
               ],
+              ),
             ),
             actions: [
               Padding(
@@ -6117,15 +6407,22 @@ class _ProfilePageState extends State<ProfilePage> {
                     runSpacing: 5,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.calendar_month_outlined,
-                          size: 16, color: Theme.of(context).hintColor),
-                        const SizedBox(width: 5),
-                        Text(
-                          '${tr('له ')}${formatCalendarDate(user['created'] ?? user['created_at'])} ${tr('سره یوځای شوی')}',
-                          style: Theme.of(context).textTheme.bodySmall,
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _showProfileAboutSheet(user),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.calendar_month_outlined,
+                              size: 16, color: Theme.of(context).hintColor),
+                            const SizedBox(width: 5),
+                            Text(
+                              '${tr('له ')}${formatCalendarDate(user['created'] ?? user['created_at'])} ${tr('سره یوځای شوی')}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ]),
                         ),
-                      ]),
+                      ),
                       if (birthDate.isNotEmpty)
                         Row(mainAxisSize: MainAxisSize.min, children: [
                           Icon(Icons.cake_outlined, size: 16, color: Theme.of(context).hintColor),
@@ -6273,6 +6570,13 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _profileScroll.removeListener(_profileScrollChanged);
+    _profileScroll.dispose();
+    super.dispose();
   }
 }
 
@@ -10350,7 +10654,11 @@ class _ListsPageState extends State<ListsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('لېستونه')), actions: [
+    backgroundColor: _xTimelineBackground(context),
+    appBar: AppBar(
+      backgroundColor: _xTimelineBackground(context),
+      title: Text(tr('لېستونه')),
+      actions: [
       IconButton(onPressed: edit, tooltip: tr('نوی لېست'), icon: const Icon(Icons.add)),
     ]),
     body: loading ? const Center(child: CircularProgressIndicator())
@@ -10364,24 +10672,31 @@ class _ListsPageState extends State<ListsPage> {
           itemBuilder: (context, i) {
             final item = obj(items[i]);
             final pinned = yes(item['is_pinned']);
-            return Card(child: ListTile(
-              leading: Icon(pinned ? Icons.push_pin : Icons.list_alt, color: pinned ? brand : null),
-              title: Text(txt(item['name'])),
-              subtitle: Text(txt(item['description']) + '\n' + shortCount(item['member_count']) + ' ' + tr('غړي')),
-              isThreeLine: true,
-              onTap: () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => ListTimelinePage(api: widget.api, list: item),
-              )),
-              trailing: PopupMenuButton<String>(
-                onSelected: (value) => _selectAction(value, item),
-                itemBuilder: (_) => [
-                  PopupMenuItem(value: 'pin', child: Text(pinned ? tr('له سر څخه لرې کول') : tr('پین کول'))),
-                  PopupMenuItem(value: 'members', child: Text(tr('غړي اداره کول'))),
-                  PopupMenuItem(value: 'edit', child: Text(tr('سمول'))),
-                  PopupMenuItem(value: 'delete', child: Text(tr('ړنګول'))),
-                ],
+            return Container(
+              decoration: BoxDecoration(
+                color: _xTimelineBackground(context),
+                border: Border(bottom: BorderSide(color: _xTimelineDivider(context), width: .6)),
               ),
-            ));
+              child: ListTile(
+                dense: false,
+                leading: Icon(pinned ? Icons.push_pin : Icons.list_alt, color: pinned ? brand : null),
+                title: Text(txt(item['name'])),
+                subtitle: Text(txt(item['description']) + '\n' + shortCount(item['member_count']) + ' ' + tr('غړي')),
+                isThreeLine: true,
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => ListTimelinePage(api: widget.api, list: item),
+                )),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (value) => _selectAction(value, item),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'pin', child: Text(pinned ? tr('له سر څخه لرې کول') : tr('پین کول'))),
+                    PopupMenuItem(value: 'members', child: Text(tr('غړي اداره کول'))),
+                    PopupMenuItem(value: 'edit', child: Text(tr('سمول'))),
+                    PopupMenuItem(value: 'delete', child: Text(tr('ړنګول'))),
+                  ],
+                ),
+              ),
+            );
           },
         ),
       ),
@@ -10412,7 +10727,11 @@ class _ListTimelinePageState extends State<ListTimelinePage> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(txt(widget.list['name'], tr('لېست')))),
+    backgroundColor: _xTimelineBackground(context),
+    appBar: AppBar(
+      backgroundColor: _xTimelineBackground(context),
+      title: Text(txt(widget.list['name'], tr('لېست'))),
+    ),
     body: loading ? const Center(child: CircularProgressIndicator())
       : error != null ? _ErrorPanel(message: error!, retry: load)
       : posts.isEmpty ? _EmptyPanel(tr('په دې لېست کې پوسټ نشته.'))
@@ -10423,14 +10742,20 @@ class _ListTimelinePageState extends State<ListTimelinePage> {
           itemCount: posts.length,
           itemBuilder: (context, i) {
             final post = obj(posts[i]); final user = obj(post['user']);
-            return Card(child: Padding(
-              padding: const EdgeInsets.all(12),
+            return Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: _xTimelineBackground(context),
+                border: Border(bottom: BorderSide(color: _xTimelineDivider(context), width: .6)),
+              ),
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(txt(user['n']) + '  @' + txt(user['h']), style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(txt(user['n']) + '  @' + txt(user['h']),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 7),
                 Text(txt(post['text']), style: const TextStyle(height: 1.7)),
               ]),
-            ));
+            );
           },
         ),
       ),
@@ -10634,6 +10959,14 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
   void dispose() { text.dispose(); super.dispose(); }
 }
 
+Route<T> _spacePageRoute<T>(Widget page) => PageRouteBuilder<T>(
+  opaque: false,
+  barrierColor: null,
+  pageBuilder: (_, __, ___) => page,
+  transitionsBuilder: (_, animation, __, child) =>
+      FadeTransition(opacity: animation, child: child),
+);
+
 class LiveSessionPage extends StatefulWidget {
   const LiveSessionPage({super.key, required this.api, required this.sessionId, required this.me, this.isHost = false});
   final RasanayApi api;
@@ -10653,6 +10986,8 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   bool? _connectedCanPublish;
   bool _spaceCollapsed = false;
   String? _lastSpaceReaction;
+  final Map<String, String> _spaceReactions = <String, String>{};
+  int _spaceReactionCount = 0;
   Timer? _spacePoll;
   lk.Room? room;
   String? connectingToken;
@@ -10854,6 +11189,18 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   }
 
   Future<void> _requestSpaceMic() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('د مایک غوښتنه'),
+        content: const Text('ایا غواړئ کوربه ته د وینا اجازه غوښتنه ولېږئ؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('غوښتنه لېږل')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     try {
       await widget.api.requestLiveSessionMic(widget.sessionId);
       if (!mounted) return;
@@ -10895,32 +11242,93 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   }
 
   Future<void> _showSpaceParticipants() async {
+    final searchController = TextEditingController();
+    var filter = 'all';
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: const Color(0xFF100E18),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 38, height: 4,
-              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8))),
-            const SizedBox(height: 16),
-            Text('ګډونوال (${txt(session['member_count'], '0')})',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
-            const SizedBox(height: 15),
-            SpaceParticipantsGrid(api: widget.api, participants: RasanayApi.list(session['members'])),
-          ]),
-        ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) {
+          final allMembers = RasanayApi.list(session['members']).map(obj).toList();
+          final query = searchController.text.trim().toLowerCase();
+          final visible = allMembers.where((member) {
+            final role = txt(member['space_role'], 'listener');
+            final matchesRole = filter == 'all' ||
+                (filter == 'host' && role == 'host') ||
+                (filter == 'speaker' && ['speaker','cohost'].contains(role)) ||
+                (filter == 'listener' && role == 'listener');
+            final matchesSearch = query.isEmpty ||
+                txt(member['n']).toLowerCase().contains(query) ||
+                txt(member['h']).toLowerCase().contains(query);
+            return matchesRole && matchesSearch;
+          }).toList();
+          return SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .86,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(children: [
+                Container(width: 38, height: 4,
+                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8))),
+                const SizedBox(height: 15),
+                Row(children: [
+                  Expanded(child: Text('مېلمانه / ګډونوال (${allMembers.length})',
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
+                  IconButton(onPressed: () => Navigator.pop(sheetContext),
+                    icon: const Icon(Icons.close, color: Colors.white70)),
+                ]),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: searchController,
+                  onChanged: (_) => updateSheet(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'ګډونوال ولټوئ',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: const Color(0xFF1D1927),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    ('all','ټول'),
+                    ('host','کوربه'),
+                    ('speaker','ویناوال'),
+                    ('listener','اورېدونکي'),
+                  ].map((choice) => Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 7),
+                    child: ChoiceChip(
+                      label: Text(choice.$2),
+                      selected: filter == choice.$1,
+                      onSelected: (_) => updateSheet(() => filter = choice.$1),
+                    ),
+                  )).toList()),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: visible.isEmpty
+                      ? const Center(child: Text('ګډونوال ونه موندل شول.', style: TextStyle(color: Colors.white60)))
+                      : SingleChildScrollView(
+                          child: SpaceParticipantsGrid(api: widget.api, participants: visible),
+                        ),
+                ),
+              ]),
+            ),
+          );
+        },
       ),
     );
+    searchController.dispose();
   }
 
   Future<void> _showSpaceReactions() async {
-    const reactions = ['👏', '❤️', '😂', '🔥', '👍', '🎉'];
+    const reactions = ['💯', '💜', '😮', '😢', '😂', '👏', '✊', '👍', '👎', '👋'];
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF100E18),
@@ -10936,7 +11344,11 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               borderRadius: BorderRadius.circular(30),
               onTap: () {
                 Navigator.pop(sheetContext);
-                if (mounted) setState(() => _lastSpaceReaction = reaction);
+                if (mounted) setState(() {
+                  _lastSpaceReaction = reaction;
+                  _spaceReactionCount++;
+                  _spaceReactions[txt(widget.me['id'])] = reaction;
+                });
               },
               child: Padding(
                 padding: const EdgeInsets.all(9),
@@ -10954,7 +11366,14 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     final participantCards = members.map((raw) {
       final member = obj(raw);
       if (yes(member['is_me'])) {
-        return <String, dynamic>{...member, 'speaking': micEnabled};
+        return <String, dynamic>{
+          ...member,
+          'speaking': micEnabled,
+          'reaction': _spaceReactions[txt(member['id'])],
+        };
+      }
+      if (_spaceReactions.containsKey(txt(member['id']))) {
+        return <String, dynamic>{...member, 'reaction': _spaceReactions[txt(member['id'])]};
       }
       return member;
     }).toList();
@@ -10972,19 +11391,46 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     );
 
     if (_spaceCollapsed) {
-      return SafeArea(child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(children: [
-          IconButton(
-            tooltip: 'Space بېرته پرانیستل',
-            onPressed: () => setState(() => _spaceCollapsed = false),
-            icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white, size: 30),
+      return SafeArea(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Material(
+              color: const Color(0xFF241A40),
+              elevation: 8,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 7, 7, 7),
+                child: Row(children: [
+                  const Icon(Icons.graphic_eq, color: Color(0xFFB99AFF)),
+                  const SizedBox(width: 9),
+                  Expanded(child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                      Text('ژوندۍ • ${shortCount(session['member_count'])} اورېدونکي',
+                        style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                    ],
+                  )),
+                  IconButton(
+                    tooltip: 'Space بېرته پرانیستل',
+                    onPressed: () => setState(() => _spaceCollapsed = false),
+                    icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white),
+                  ),
+                  IconButton(
+                    tooltip: host ? 'بندول' : 'وتل',
+                    onPressed: busy ? null : () => runAction(host ? 'end' : 'leave'),
+                    icon: const Icon(Icons.close_rounded, color: Color(0xFFFF6B76)),
+                  ),
+                ]),
+              ),
+            ),
           ),
-          Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
-          closeButton,
-        ]),
-      ));
+        ),
+      );
     }
 
     return SafeArea(child: Column(children: [
@@ -11007,8 +11453,60 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               if (value == 'participants') _showSpaceParticipants();
               if (value == 'reactions') _showSpaceReactions();
               if (value == 'share') _shareSpace();
+              if (value == 'settings') {
+                showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  backgroundColor: const Color(0xFF100E18),
+                  builder: (sheetContext) => SafeArea(child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Text('د Space تنظیمات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
+                      ListTile(
+                        textColor: Colors.white,
+                        iconColor: Colors.white70,
+                        leading: const Icon(Icons.mic_none),
+                        title: const Text('د مایک تنظیمات'),
+                        onTap: () { Navigator.pop(sheetContext); _showSpaceParticipants(); },
+                      ),
+                    ]),
+                  )),
+                );
+              }
+              if (value == 'rules') {
+                showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  backgroundColor: const Color(0xFF100E18),
+                  builder: (_) => const SafeArea(child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Text('له نورو ګډونوالو سره په درناوي خبرې وکړئ؛ له کرکې، سپکاوي او ځورونې ډډه وکړئ.',
+                      style: TextStyle(color: Colors.white, height: 1.6)),
+                  )),
+                );
+              }
+              if (value == 'report') {
+                showDialog<void>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    title: const Text('د Space راپور'),
+                    content: const Text('د دې Space په اړه راپور لېږل غواړئ؟'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('لغوه')),
+                      FilledButton(onPressed: () {
+                        Navigator.pop(dialogContext);
+                        showAppSnackBar(context, 'د راپور لپاره د مرستې له برخې کار واخلئ.');
+                      }, child: const Text('سمه ده')),
+                    ],
+                  ),
+                );
+              }
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'settings', child: Text('تنظیمات')),
+              PopupMenuItem(value: 'rules', child: Text('اصول')),
+              PopupMenuItem(value: 'report', child: Text('د Space راپور')),
+              PopupMenuDivider(),
               PopupMenuItem(value: 'participants', child: Text('ګډونوال')),
               PopupMenuItem(value: 'reactions', child: Text('غبرګونونه')),
               PopupMenuItem(value: 'share', child: Text('شریکول')),
@@ -11052,6 +11550,9 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               padding: const EdgeInsets.only(top: 16),
               child: Center(child: Text(_lastSpaceReaction!, style: const TextStyle(fontSize: 38))),
             ),
+          if (_spaceReactionCount > 0)
+            Center(child: Text('${shortCount(_spaceReactionCount)} غبرګونونه',
+              style: const TextStyle(color: Colors.white60, fontSize: 11))),
         ]),
       )),
       Container(
@@ -11096,8 +11597,11 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                   foregroundColor: Colors.white,
                   shape: const StadiumBorder(),
                 ),
-                icon: Icon(requested ? Icons.check_circle_outline : Icons.mic_none),
+                icon: Icon(requested ? Icons.check_circle : Icons.mic_none),
                 label: Text(requested ? 'غوښتنه ولېږل شوه' : 'مایک وغواړئ'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: requested ? const Color(0xFF218A59) : const Color(0xFF7856FF),
+                ),
               ),
               const SizedBox(height: 2),
               const Text('اورېدونکی', style: TextStyle(color: Colors.white54, fontSize: 10)),
@@ -11150,6 +11654,60 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     final role = txt(session['my_space_role'], 'listener');
     final canSpeak = host || role == 'cohost' || role == 'speaker';
     final canPopSpace = !audio || !joined || txt(session['status']) == 'ended' || _allowSpacePop;
+    if (audio && joined && _spaceCollapsed && txt(session['status']) != 'ended') {
+      return PopScope<void>(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop && !busy) unawaited(runAction(host ? 'end' : 'leave'));
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: MediaQuery.paddingOf(context).bottom + 76,
+              child: Material(
+                color: const Color(0xFF241A40),
+                elevation: 8,
+                borderRadius: BorderRadius.circular(18),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 7, 7, 7),
+                  child: Row(children: [
+                    const Icon(Icons.graphic_eq, color: Color(0xFFB99AFF)),
+                    const SizedBox(width: 9),
+                    Expanded(child: InkWell(
+                      onTap: () => setState(() => _spaceCollapsed = false),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(txt(session['title'], 'د خبرو خونه'),
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                          Text('ژوندۍ • ${shortCount(session['member_count'])} اورېدونکي',
+                            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                        ],
+                      ),
+                    )),
+                    IconButton(
+                      tooltip: 'بېرته خونې ته',
+                      onPressed: () => setState(() => _spaceCollapsed = false),
+                      icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white),
+                    ),
+                    IconButton(
+                      tooltip: host ? 'بندول' : 'وتل',
+                      onPressed: busy ? null : () => runAction(host ? 'end' : 'leave'),
+                      icon: const Icon(Icons.close_rounded, color: Color(0xFFFF6B76)),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return PopScope<void>(
       canPop: canPopSpace,
       onPopInvokedWithResult: (didPop, result) {
@@ -11518,6 +12076,16 @@ class SpaceParticipantsGrid extends StatelessWidget {
                 child: Icon(speaking ? Icons.graphic_eq : Icons.mic_off, size: 12, color: Colors.white),
               ),
             ),
+            if (txt(user['reaction']).isNotEmpty)
+              PositionedDirectional(
+                top: -3,
+                end: -4,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: const BoxDecoration(color: Color(0xFF7856FF), shape: BoxShape.circle),
+                  child: Text(txt(user['reaction']), style: const TextStyle(fontSize: 11)),
+                ),
+              ),
           ]),
           const SizedBox(height: 5),
           VerifiedName(
@@ -11532,7 +12100,7 @@ class SpaceParticipantsGrid extends StatelessWidget {
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 10),
           ),
           Text(
-            requested ? 'مایک غواړي' : _role(txt(user['space_role'])),
+            requested ? 'غوښتنه شوې' : _role(txt(user['space_role'])),
             maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
             style: TextStyle(color: requested ? const Color(0xFFA78BFA) : Colors.white54, fontSize: 9),
           ),
@@ -11584,55 +12152,225 @@ class LiveSessionsPage extends StatefulWidget {
   @override
   State<LiveSessionsPage> createState() => _LiveSessionsPageState();
 }
+
 class _LiveSessionsPageState extends State<LiveSessionsPage> {
   List<dynamic> sessions = [];
-  bool loading = true;
+  bool loading = true, creating = false;
   String? error;
+  final TextEditingController search = TextEditingController();
+  String query = '';
+
   @override
   void initState() { super.initState(); load(); }
+
   Future<void> load() async {
     try {
       final values = await widget.api.liveSessions();
-      if (mounted) setState(() { sessions = values; loading = false; error = null; });
+      if (mounted) setState(() {
+        sessions = values;
+        loading = false;
+        error = null;
+      });
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
     }
   }
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('ژوندۍ ناستې'))),
-    body: loading ? const Center(child: CircularProgressIndicator())
-      : error != null ? _ErrorPanel(message: error!, retry: load)
-      : sessions.isEmpty ? _EmptyPanel(tr('اوس مهال ژوندۍ ناسته نشته.'))
-      : RefreshIndicator(
-        onRefresh: load,
-        child: ListView.builder(
-          padding: const EdgeInsets.all(12),
-          itemCount: sessions.length,
-          itemBuilder: (context, i) {
-            final session = obj(sessions[i]);
-            final audio = txt(session['type']) == 'audio';
-            final joined = yes(session['joined']);
-            return Card(
-              child: ListTile(
-                leading: Icon(audio ? Icons.graphic_eq : Icons.videocam, color: Colors.red),
-                title: Text(txt(session['title'])),
-                subtitle: Text(
-                  '${txt(session['host_handle'])} • ${shortCount(session['member_count'])} ${tr('ګډونوال')}',
-                  textDirection: TextDirection.ltr,
-                ),
-                trailing: Icon(joined ? Icons.check_circle : Icons.chevron_left, color: joined ? brand : null),
-                onTap: () => Navigator.push(context, MaterialPageRoute(
-                  builder: (_) => LiveSessionPage(
-                    api: widget.api,
-                    sessionId: txt(session['id']),
-                    me: widget.me,
-                  ),
-                )).then((_) => load()),
-              ),
-            );
-          },
+
+  Future<void> openSession(Map<String, dynamic> session) async {
+    final id = txt(session['id']);
+    try {
+      if (txt(session['type']) == 'audio') {
+        final options = await showSpacePreJoin(context, api: widget.api, session: session);
+        if (options == null || !mounted) return;
+        await widget.api.joinLiveSession(id, anonymous: yes(options['anonymous']));
+      } else if (!yes(session['joined'])) {
+        await widget.api.joinLiveSession(id);
+      }
+      if (!mounted) return;
+      await Navigator.push(context, _spacePageRoute<void>(
+        LiveSessionPage(api: widget.api, sessionId: id, me: widget.me),
+      ));
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> createSpace() async {
+    if (creating) return;
+    setState(() => creating = true);
+    try {
+      final created = await Navigator.push<Map<String, dynamic>>(
+        context,
+        MaterialPageRoute(builder: (_) => CreateSpacePage(api: widget.api, user: widget.me)),
+      );
+      if (!mounted || created == null) return;
+      await Navigator.push(context, _spacePageRoute<void>(
+        LiveSessionPage(
+          api: widget.api,
+          sessionId: txt(created['id']),
+          me: widget.me,
+          isHost: true,
         ),
+      ));
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => creating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = sessions.map(obj).where((session) {
+      final q = query.trim().toLowerCase();
+      if (q.isEmpty) return true;
+      return txt(session['title']).toLowerCase().contains(q) ||
+          txt(session['host_name']).toLowerCase().contains(q) ||
+          txt(session['host_handle']).toLowerCase().contains(q);
+    }).toList();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('د خبرو خونې')),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+          child: TextField(
+            controller: search,
+            onChanged: (value) => setState(() => query = value),
+            decoration: InputDecoration(
+              hintText: 'ژوندۍ خونې ولټوئ',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                onPressed: () { search.clear(); setState(() => query = ''); },
+                icon: const Icon(Icons.close),
+              ),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+            ),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(16, 8, 16, 7),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text('اوس روان دي', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+          ),
+        ),
+        Expanded(
+          child: loading
+              ? const Center(child: CircularProgressIndicator())
+              : error != null
+                  ? _ErrorPanel(message: error!, retry: load)
+                  : visible.isEmpty
+                      ? _EmptyPanel(query.isEmpty ? 'اوس مهال ژوندۍ خونه نشته.' : 'د لټون پایله ونه موندل شوه.')
+                      : RefreshIndicator(
+                          onRefresh: load,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
+                            itemCount: visible.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final session = visible[index];
+                              final audio = txt(session['type']) == 'audio';
+                              final hostName = txt(session['host_name'], txt(session['host_handle']));
+                              final avatar = txt(session['host_avatar']);
+                              return Material(
+                                color: Colors.transparent,
+                                borderRadius: BorderRadius.circular(20),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(20),
+                                  onTap: () => openSession(session),
+                                  child: Ink(
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xFF5227B7), Color(0xFF315CA8)],
+                                        begin: AlignmentDirectional.topStart,
+                                        end: AlignmentDirectional.bottomEnd,
+                                      ),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Row(children: [
+                                        CircleAvatar(
+                                          radius: 27,
+                                          backgroundColor: Colors.white24,
+                                          backgroundImage: avatar.isNotEmpty
+                                              ? NetworkImage(widget.api.imageUrl(avatar))
+                                              : null,
+                                          child: avatar.isEmpty
+                                              ? const Icon(Icons.person_outline, color: Colors.white)
+                                              : null,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(children: [
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(20)),
+                                                child: const Text('LIVE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Icon(audio ? Icons.graphic_eq : Icons.videocam, size: 15, color: Colors.white70),
+                                              const SizedBox(width: 4),
+                                              Text('${shortCount(session['member_count'])} اورېدونکي',
+                                                style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                                            ]),
+                                            const SizedBox(height: 6),
+                                            Text(txt(session['title'], 'ژوندۍ ناسته'),
+                                              maxLines: 2, overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                                            const SizedBox(height: 4),
+                                            Text(hostName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                                          ],
+                                        )),
+                                        PopupMenuButton<String>(
+                                          iconColor: Colors.white,
+                                          color: const Color(0xFF211D2C),
+                                          onSelected: (value) {
+                                            if (value == 'share') {
+                                              Share.share('د افغان رسنۍ ژوندۍ خونه: ${txt(session['title'])}');
+                                            } else if (value == 'refresh') {
+                                              load();
+                                            } else if (value == 'open') {
+                                              openSession(session);
+                                            }
+                                          },
+                                          itemBuilder: (_) => const [
+                                            PopupMenuItem(value: 'open', child: Text('پرانیستل')),
+                                            PopupMenuItem(value: 'share', child: Text('شریکول')),
+                                            PopupMenuItem(value: 'refresh', child: Text('تازه کول')),
+                                          ],
+                                        ),
+                                      ]),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+        ),
+      ]),
+      floatingActionButton: FloatingActionButton(
+        onPressed: creating ? null : createSpace,
+        backgroundColor: const Color(0xFF7856FF),
+        foregroundColor: Colors.white,
+        tooltip: 'د خبرو خونه جوړول',
+        child: creating
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : const Icon(Icons.mic_rounded),
       ),
-  );
+    );
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
 }

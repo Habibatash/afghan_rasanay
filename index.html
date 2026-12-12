@@ -617,6 +617,21 @@ var api={
  feedNew:function(tab,since){return call("feed_new",{tab:tab,since:since||0})},
  trendingTags:function(){return call("trendingTags")},
  linkPreview:function(url){return call("linkPreview",{url:url})},
+ lists:function(){return call("lists")},
+ listCreate:function(data){return call("listCreate",null,data)},
+ listUpdate:function(data){return call("listUpdate",null,data)},
+ listDelete:function(id){return call("listDelete",null,{id:id})},
+ listPin:function(id,pinned){return call("listPin",null,{id:id,pinned:!!pinned})},
+ listMembers:function(id){return call("listMembers",{id:id})},
+ listMemberAdd:function(id,handle){return call("listMemberAdd",null,{id:id,handle:handle})},
+ listMemberRemove:function(id,member_id){return call("listMemberRemove",null,{id:id,member_id:member_id})},
+ listTimeline:function(id,cursor){var q={id:id};if(cursor)q.cursor=cursor;return call("listTimeline",q)},
+ communities:function(q){return call("communities",q?{q:q}:null)},
+ createCommunity:function(data){return call("createCommunity",null,data)},
+ joinCommunity:function(id){return call("joinCommunity",null,{id:id})},
+ leaveCommunity:function(id){return call("leaveCommunity",null,{id:id})},
+ communityTimeline:function(id,cursor){var q={id:id};if(cursor)q.cursor=cursor;return call("communityTimeline",q)},
+ communityPost:function(id,text){return call("communityPost",null,{id:id,text:text})},
  post:function(text,images){return call("post",null,{text:text,images:images||[]})},
  editPost:function(pid,text){return call("editPost",null,{pid:pid,text:text})},
  quotePost:function(pid,text){return call("quotePost",null,{pid:pid,text:text})},
@@ -696,12 +711,12 @@ var S={
  me:null,settings:null,settingsUser:null,img:null,videoFile:null,profileImages:{avatar:null,cover:null},
  removeAvatar:false,removeCover:false,verificationImage:null,adminTab:"reports",adminQ:"",
  images:[],storyImage:null,storyUser:null,storyIndex:0,searchTab:"posts",
- networkId:null,networkType:"followers",page:null,loadingMore:false,pollTimer:null,
+ networkId:null,networkType:"followers",listId:null,communityId:null,communityQ:"",page:null,loadingMore:false,pollTimer:null,
  liveTimer:null,liveDelay:30000,newestFeedT:0,newPostsInfo:null,postsById:{},
  observer:null,replyTo:null,lastScrollY:0,counts:{notifications:0,messages:0}
 };
-var VIEWS=["home","post","explore","reels","notifications","messages","bookmarks","profile","settings","admin","login","network","story"];
-var NAV_SIDE=[["home","کور","home"],["explore","کشف","search"],["reels","لنډې ویډیوګانې","video"],["notifications","خبرتیاوې","bell"],["messages","پیغامونه","mail"],["bookmarks","خوندي شوي","bm"],["profile","پروفایل","user"]];
+var VIEWS=["home","post","explore","reels","notifications","messages","bookmarks","lists","listTimeline","listMembers","communities","community","profile","settings","admin","login","network","story"];
+var NAV_SIDE=[["home","کور","home"],["explore","کشف","search"],["reels","لنډې ویډیوګانې","video"],["notifications","خبرتیاوې","bell"],["messages","پیغامونه","mail"],["bookmarks","خوندي شوي","bm"],["lists","لېستونه","list"],["communities","انجمنونه","users"],["profile","پروفایل","user"]];
 var NAV_MOB=[["home","کور","home"],["explore","لټون","search"],["reels","ویډیو","video"],["notifications","خبرتیاوې","bell"],["messages","پیغامونه","mail"]];
 var main=$("#main");
 
@@ -1205,6 +1220,53 @@ var V={
  }
 };
 
+
+V.lists=async function(){
+ var rows=await api.lists();S.page=null;
+ var html=rows.map(function(x){
+  return '<div class="rowi"><div class="who" data-act="open-list" data-id="'+esc(x.id)+'" data-name="'+esc(x.name)+'"><b>'+esc(x.name)+'</b><small>'+esc(x.description||'')+' · '+fmtCount(x.member_count)+' غړي · '+(x.visibility==='public'?'عام':'شخصي')+'</small></div>'+
+   '<button class="fol" data-act="list-action" data-id="'+esc(x.id)+'" data-choice="'+(x.is_pinned?'unpin':'pin')+'">'+(x.is_pinned?'پین لرې':'پین')+'</button>'+
+   '<button class="fol" data-act="list-action" data-id="'+esc(x.id)+'" data-choice="members">غړي</button>'+
+   '<button class="fol" data-act="list-action" data-id="'+esc(x.id)+'" data-choice="edit">سمول</button>'+
+   '<button class="fol danger" data-act="list-action" data-id="'+esc(x.id)+'" data-choice="delete">ړنګول</button></div>';
+ }).join('');
+ return hdr('لېستونه')+'<div class="settings-wrap"><div class="card"><button class="btn" data-act="create-list">+ نوی لېست جوړ کړئ</button></div>'+ (html||'<div class="empty">تر اوسه لېست نشته.</div>')+'</div>';
+};
+V.listTimeline=async function(){
+ var r=await api.listTimeline(S.listId,null);S.page={kind:'listTimeline',id:S.listId,cursor:r.next_cursor,more:r.has_more};
+ var listName= S.listName||'لېست';
+ return hdr('<button class="back-btn" data-act="nav" data-v="lists">←</button> '+esc(listName))+
+  (r.items&&r.items.length?list(r.items,'په دې لېست کې پوسټ نشته.'):'<div class="empty">په دې لېست کې پوسټ نشته.</div>')+
+  (r.has_more?'<div class="more"><button class="fol" data-act="load-more">نور پوسټونه</button></div>':'');
+};
+V.listMembers=async function(){
+ var rows=await api.listMembers(S.listId);
+ return hdr('<button class="back-btn" data-act="nav" data-v="lists">←</button> د لېست غړي')+
+  '<div class="settings-wrap"><div class="card"><button class="btn" data-act="add-list-member">غړی ورزیات کړئ</button></div>'+
+  (rows.length?rows.map(function(u){return '<div class="rowi"><div class="who"><b>'+esc(u.name)+'</b><small>'+bidiHandle(u.handle)+'</small></div><button class="fol danger" data-act="remove-list-member" data-id="'+esc(u.id)+'">لرې کول</button></div>'}).join(''):'<div class="empty">تر اوسه غړی نشته.</div>')+'</div>';
+};
+V.communities=async function(){
+ var rows=await api.communities(S.communityQ||'');
+ var search='<label class="fld">'+ic('search')+'<input id="community-q" value="'+esc(S.communityQ||'')+'" placeholder="انجمنونه ولټوئ"></label>';
+ var html=rows.map(function(c){
+  return '<div class="rowi" data-act="open-community" data-id="'+esc(c.id)+'">'+
+   (c.avatar?'<img src="'+esc(c.avatar)+'" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover">':'<span class="avatar">◎</span>')+
+   '<div class="who"><b>'+esc(c.name)+'</b><small>'+esc(c.description||'')+' · '+fmtCount(c.member_count)+' غړي</small></div>'+
+   '<button class="fol" data-act="open-community" data-id="'+esc(c.id)+'">'+(c.joined?'خلاص':'ګډون / لیدل')+'</button></div>';
+ }).join('');
+ return hdr('انجمنونه')+search+'<div style="padding:0 16px 12px;display:flex;gap:8px"><button class="fol" data-act="community-search">لټون</button><button class="btn" data-act="create-community">+ نوی انجمن</button></div>'+
+  (html||'<div class="empty">تر اوسه انجمن نشته.</div>');
+};
+V.community=async function(){
+ var r=await api.communityTimeline(S.communityId,null),c=r.community||{};S.page={kind:'community',id:S.communityId,cursor:r.next_cursor,more:r.has_more};
+ var banner=c.banner?'<img src="'+esc(c.banner)+'" alt="" style="width:100%;max-height:180px;object-fit:cover;border-radius:12px">':'';
+ var avatar=c.avatar?'<img src="'+esc(c.avatar)+'" alt="" style="width:58px;height:58px;border-radius:50%;object-fit:cover">':'';
+ var header='<div class="card">'+banner+'<div style="display:flex;align-items:center;gap:10px;margin:10px 0">'+avatar+'<div><h2>'+esc(c.name||'انجمن')+'</h2><small>'+fmtCount(c.member_count)+' غړي</small></div></div><p>'+esc(c.description||'')+'</p><p class="hint">'+esc(c.rules||'')+'</p><button class="fol" data-act="community-membership" data-id="'+esc(c.id)+'" data-joined="'+(c.joined?'1':'0')+'">'+(c.joined?'انجمن پرېښودل':'ګډون کول')+'</button></div>';
+ var compose=c.joined?'<div class="card"><textarea id="community-post-text" class="set-input set-textarea" placeholder="په انجمن کې پوسټ ولیکئ"></textarea><button class="btn" data-act="community-post">خپرول</button></div>':'';
+ return hdr('<button class="back-btn" data-act="nav" data-v="communities">←</button> '+esc(c.name||'انجمن'))+header+compose+
+  (r.items&&r.items.length?list(r.items,'په دې انجمن کې پوسټ نشته.'):'<div class="empty">په دې انجمن کې پوسټ نشته.</div>');
+};
+
 async function render(){
  closePop();closeDrawer();
  var me;
@@ -1487,6 +1549,8 @@ async function act(el,e){
     '<button class="pop-item" data-act="nav" data-v="profile">'+ic('user')+'<span>پروفایل</span></button>'+
     '<button class="pop-item" data-act="account-switcher">'+ic('user')+'<span>د حسابونو بدلول</span></button>'+
     '<button class="pop-item" data-act="nav" data-v="bookmarks">'+ic('bm')+'<span>خوندي شوي</span></button>'+
+    '<button class="pop-item" data-act="nav" data-v="lists">'+ic('bm')+'<span>لېستونه</span></button>'+
+    '<button class="pop-item" data-act="nav" data-v="communities">'+ic('user')+'<span>انجمنونه</span></button>'+
     '<button class="pop-item" data-act="nav" data-v="settings">'+ic('settings')+'<span>امستنې او محرمیت</span></button>'+
     '<a class="pop-item" href="community-rules.html" target="_blank" rel="noopener">'+ic('flag')+'<span>مرسته او اصول</span></a>'+
     (['admin','moderator'].includes(me.role)?'<button class="pop-item" data-act="nav" data-v="admin">'+ic('settings')+'<span>د ادارې څارنه</span></button>':'')+
@@ -1604,6 +1668,56 @@ async function act(el,e){
   if(a==='go-login'){e.preventDefault();return go('login')}
   if(a==='set-sec'){S.setSec=el.dataset.sec;return render()}
   if(a==='settings-back'){S.setSec=null;return render()}
+  if(a==='create-list'){
+   var listName=prompt('د لېست نوم ولیکئ');if(!listName||!listName.trim())return;
+   var listDesc=prompt('د لېست تشریح (اختیاري)')||'';
+   var listVisibility=confirm('عام لېست جوړ کړئ؟ که نه، شخصي لېست جوړېږي.')?'public':'private';
+   await api.listCreate({name:listName.trim(),description:listDesc,visibility:listVisibility});
+   return go('lists');
+  }
+  if(a==='open-list'){
+   S.listId=el.dataset.id;S.listName=el.dataset.name||'لېست';return go('listTimeline');
+  }
+  if(a==='list-action'){
+   var actionListId=el.dataset.id,choice=el.dataset.choice;
+   if(choice==='pin'||choice==='unpin'){await api.listPin(actionListId,choice==='pin');return go('lists')}
+   if(choice==='delete'){if(!confirm('دا لېست ړنګ کړئ؟'))return;await api.listDelete(actionListId);return go('lists')}
+   if(choice==='edit'){
+    var ln=prompt('د لېست نوی نوم');if(!ln||!ln.trim())return;
+    var ld=prompt('د لېست تشریح')||'',lv=confirm('عام لېست؟')?'public':'private';
+    await api.listUpdate({id:actionListId,name:ln.trim(),description:ld,visibility:lv});return go('lists');
+   }
+   if(choice==='members'){S.listId=actionListId;return go('listMembers')}
+  }
+  if(a==='add-list-member'){
+   var memberHandle=prompt('د ورزیاتېدونکي کارن نوم ولیکئ');if(!memberHandle||!memberHandle.trim())return;
+   await api.listMemberAdd(S.listId,memberHandle.trim());return render();
+  }
+  if(a==='remove-list-member'){
+   if(!confirm('دا غړی له لېست څخه لرې کړئ؟'))return;
+   await api.listMemberRemove(S.listId,el.dataset.id);return render();
+  }
+  if(a==='community-search'){
+   S.communityQ=($('#community-q')&&$('#community-q').value)||'';return render();
+  }
+  if(a==='create-community'){
+   var cn=prompt('د انجمن نوم ولیکئ');if(!cn||!cn.trim())return;
+   var cd=prompt('د انجمن تشریح')||'',cr=prompt('د انجمن اصول')||'';
+   var ca=prompt('د انجمن د انځور URL (اختیاري)')||'',cb=prompt('د انجمن د سرليک انځور URL (اختیاري)')||'';
+   var cv=confirm('شخصي انجمن جوړ کړئ؟ که نه، عام به وي.')?'private':'public';
+   var createdCommunity=await api.createCommunity({name:cn.trim(),description:cd,rules:cr,avatar:ca,banner:cb,visibility:cv});
+   S.communityId=String(createdCommunity.id);return go('community');
+  }
+  if(a==='open-community'){S.communityId=el.dataset.id;return go('community')}
+  if(a==='community-membership'){
+   if(el.dataset.joined==='1')await api.leaveCommunity(el.dataset.id||S.communityId);
+   else await api.joinCommunity(el.dataset.id||S.communityId);
+   return render();
+  }
+  if(a==='community-post'){
+   var cpost=$('#community-post-text');if(!cpost||!cpost.value.trim())return;
+   await api.communityPost(S.communityId,cpost.value.trim());return render();
+  }
   if(a==='nav'){S.setSec=null;e.preventDefault();closeDrawer();closePop();if(el.dataset.v==='profile'){S.prof=null;S.profTab='posts'}S.chat=null;S.edit=false;S.img=null;if(el.dataset.v!=='home'){S.images=[]}return go(el.dataset.v)}
   if(a==='compose'){
    if(window.innerWidth>700 && S.view==='home'){var t=$('#t');if(t){t.scrollIntoView({block:'center'});t.focus();return}}

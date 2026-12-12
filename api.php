@@ -1495,6 +1495,284 @@ try {
         ]);
     }
 
+    case 'startLiveSession': {
+        $uid = need(); requireCurrentTerms($uid); $b = body();
+        $kind = s($b['type'] ?? 'audio');
+        if (!in_array($kind, ['audio','video'], true)) fail('د خپرونې ډول ناسم دی');
+        $title = validText($b['title'] ?? ($kind === 'audio' ? 'د خبرو خونه' : 'ژوندۍ خپرونه'), 1, 120, 'د خپرونې نوم ولیکئ');
+        $description = s($b['description'] ?? '');
+        if (len($description) > 500) fail('تشریح تر ۵۰۰ تورو اوږده نه شي');
+        throttle('live-start:' . $uid, 3, 3600);
+        q('INSERT INTO live_sessions (host_user_id,session_type,title,description,status,created) VALUES (?,?,?,?,?,?)', [$uid,$kind,$title,$description,'live',now()]);
+        $sid = (int)db()->lastInsertId();
+        q('INSERT INTO live_session_members (session_id,user_id,joined,left_at) VALUES (?,?,?,NULL)', [$sid,$uid,now()]);
+        out(['id'=>$sid,'type'=>$kind,'title'=>$title,'status'=>'live']);
+    }
+
+    case 'liveSessions': {
+        $uid = need();
+        $rows = q("SELECT l.id,l.host_user_id,l.session_type,l.title,l.description,l.created,
+                          u.handle AS host_handle,u.name AS host_name,
+                          (SELECT COUNT(*) FROM live_session_members lm WHERE lm.session_id=l.id AND lm.left_at IS NULL) AS member_count,
+                          EXISTS(SELECT 1 FROM live_session_members mine WHERE mine.session_id=l.id AND mine.user_id=? AND mine.left_at IS NULL) AS joined
+                   FROM live_sessions l JOIN users u ON u.id=l.host_user_id
+                   WHERE l.status='live' ORDER BY l.created DESC LIMIT 50", [$uid])->fetchAll();
+        out(array_map(static function($r) {
+            return ['id'=>(int)$r['id'],'host_user_id'=>(int)$r['host_user_id'],'type'=>$r['session_type'],
+                'title'=>$r['title'],'description'=>$r['description'],'created'=>(int)$r['created'],
+                'host_handle'=>$r['host_handle'],'host_name'=>$r['host_name'],
+                'member_count'=>(int)$r['member_count'],'joined'=>(bool)$r['joined']];
+        }, $rows));
+    }
+
+    case 'liveSessionDetail': {
+        $uid = need(); $sid = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$sid) fail('خونه ونه موندل شوه',404);
+        $row = q("SELECT l.*,u.handle AS host_handle,u.name AS host_name,
+                         (SELECT COUNT(*) FROM live_session_members lm WHERE lm.session_id=l.id AND lm.left_at IS NULL) AS member_count,
+                         EXISTS(SELECT 1 FROM live_session_members mine WHERE mine.session_id=l.id AND mine.user_id=? AND mine.left_at IS NULL) AS joined
+                  FROM live_sessions l JOIN users u ON u.id=l.host_user_id WHERE l.id=?", [$uid,$sid])->fetch();
+        if (!$row) fail('خونه ونه موندل شوه',404);
+        $members = q("SELECT u.id,u.handle,u.name,u.avatar FROM live_session_members lm JOIN users u ON u.id=lm.user_id WHERE lm.session_id=? AND lm.left_at IS NULL ORDER BY lm.joined ASC LIMIT 100", [$sid])->fetchAll();
+        out(['id'=>(int)$row['id'],'host_user_id'=>(int)$row['host_user_id'],'type'=>$row['session_type'],
+            'title'=>$row['title'],'description'=>$row['description'],'status'=>$row['status'],
+            'created'=>(int)$row['created'],'ended'=>$row['ended']===null?null:(int)$row['ended'],
+            'host_handle'=>$row['host_handle'],'host_name'=>$row['host_name'],
+            'member_count'=>(int)$row['member_count'],'joined'=>(bool)$row['joined'],'members'=>$members]);
+    }
+
+    case 'joinLiveSession': {
+        $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$sid) fail('خونه ونه موندل شوه',404);
+        $session = q("SELECT id,status FROM live_sessions WHERE id=?",[$sid])->fetch();
+        if (!$session || $session['status'] !== 'live') fail('دا خپرونه پای ته رسېدلې ده',409);
+        q('INSERT INTO live_session_members (session_id,user_id,joined,left_at) VALUES (?,?,?,NULL) ON DUPLICATE KEY UPDATE joined=VALUES(joined),left_at=NULL',[$sid,$uid,now()]);
+        out(['joined'=>true,'id'=>(int)$sid]);
+    }
+
+    case 'leaveLiveSession': {
+        $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$sid) fail('خونه ونه موندل شوه',404);
+        q('UPDATE live_session_members SET left_at=? WHERE session_id=? AND user_id=? AND left_at IS NULL',[now(),$sid,$uid]);
+        out(['left'=>true,'id'=>(int)$sid]);
+    }
+
+    case 'endLiveSession': {
+        $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$sid) fail('خونه ونه موندل شوه',404);
+        $session = q('SELECT host_user_id,status FROM live_sessions WHERE id=?',[$sid])->fetch();
+        if (!$session) fail('خونه ونه موندل شوه',404);
+        if ((int)$session['host_user_id'] !== $uid) fail('یوازې جوړوونکی خپرونه ختمولای شي',403);
+        q("UPDATE live_sessions SET status='ended',ended=? WHERE id=? AND status='live'",[now(),$sid]);
+        q('UPDATE live_session_members SET left_at=? WHERE session_id=? AND left_at IS NULL',[now(),$sid]);
+        out(['ended'=>true,'id'=>(int)$sid]);
+    }
+
+    case 'lists': {
+        $uid = need();
+        $rows = q("SELECT l.id,l.name,l.description,l.visibility,l.is_pinned,l.created,l.updated,
+                          (SELECT COUNT(*) FROM user_list_members lm WHERE lm.list_id=l.id) AS member_count
+                   FROM user_lists l WHERE l.owner_user_id=? ORDER BY l.is_pinned DESC,l.updated DESC,l.id DESC",[$uid])->fetchAll();
+        out(array_map(static function($r) {
+            return ['id'=>(int)$r['id'],'name'=>$r['name'],'description'=>$r['description'],
+                'visibility'=>$r['visibility'],'is_pinned'=>(bool)$r['is_pinned'],
+                'member_count'=>(int)$r['member_count'],'created'=>(int)$r['created'],'updated'=>(int)$r['updated']];
+        },$rows));
+    }
+
+    case 'listCreate': {
+        $uid = need(); requireCurrentTerms($uid); $b = body();
+        $name = validText($b['name'] ?? null,1,80,'د لېست نوم ولیکئ');
+        $description = s($b['description'] ?? '');
+        if (len($description)>240) fail('د لېست تشریح تر ۲۴۰ تورو اوږده نه شي');
+        $visibility = s($b['visibility'] ?? 'private');
+        if (!in_array($visibility,['public','private'],true)) $visibility='private';
+        throttle('list-create:'.$uid,20,3600);
+        q('INSERT INTO user_lists (owner_user_id,name,description,visibility,created,updated) VALUES (?,?,?,?,?,?)',[$uid,$name,$description,$visibility,now(),now()]);
+        out(['id'=>(int)db()->lastInsertId(),'created'=>true]);
+    }
+
+    case 'listUpdate': {
+        $uid = need(); $b = body(); $id = filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('لېست ونه موندل شو',404);
+        $row = q('SELECT id FROM user_lists WHERE id=? AND owner_user_id=?',[$id,$uid])->fetch();
+        if (!$row) fail('لېست ونه موندل شو',404);
+        $name = validText($b['name'] ?? null,1,80,'د لېست نوم ولیکئ');
+        $description = s($b['description'] ?? '');
+        if (len($description)>240) fail('د لېست تشریح تر ۲۴۰ تورو اوږده نه شي');
+        $visibility = s($b['visibility'] ?? 'private');
+        if (!in_array($visibility,['public','private'],true)) $visibility='private';
+        q('UPDATE user_lists SET name=?,description=?,visibility=?,updated=? WHERE id=? AND owner_user_id=?',[$name,$description,$visibility,now(),$id,$uid]);
+        out(['updated'=>true]);
+    }
+
+    case 'listDelete': {
+        $uid = need(); $b = body(); $id = filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('لېست ونه موندل شو',404);
+        $deleted = q('DELETE FROM user_lists WHERE id=? AND owner_user_id=?',[$id,$uid])->rowCount();
+        if (!$deleted) fail('لېست ونه موندل شو',404);
+        out(['deleted'=>true]);
+    }
+
+    case 'listPin': {
+        $uid = need(); $b = body(); $id = filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('لېست ونه موندل شو',404);
+        $pinned = !empty($b['pinned']) ? 1 : 0;
+        $changed = q('UPDATE user_lists SET is_pinned=?,updated=? WHERE id=? AND owner_user_id=?',[$pinned,now(),$id,$uid])->rowCount();
+        $exists = q('SELECT id FROM user_lists WHERE id=? AND owner_user_id=?',[$id,$uid])->fetchColumn();
+        if (!$exists) fail('لېست ونه موندل شو',404);
+        out(['pinned'=>(bool)$pinned]);
+    }
+
+    case 'listMembers': {
+        $uid = need(); $id = filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('لېست ونه موندل شو',404);
+        $list = q('SELECT owner_user_id,visibility FROM user_lists WHERE id=?',[$id])->fetch();
+        if (!$list || ((int)$list['owner_user_id'] !== $uid && $list['visibility'] !== 'public')) fail('لېست ونه موندل شو',404);
+        $rows = q('SELECT u.id,u.handle,u.name,u.avatar,lm.created FROM user_list_members lm JOIN users u ON u.id=lm.member_user_id WHERE lm.list_id=? ORDER BY lm.created DESC',[$id])->fetchAll();
+        out($rows);
+    }
+
+    case 'listMemberAdd': {
+        $uid = need(); $b = body(); $id = filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $handle = ltrim(s($b['handle'] ?? ''),'@');
+        if (!$id || $handle === '') fail('لېست او د کارن نوم اړین دي');
+        $list = q('SELECT id FROM user_lists WHERE id=? AND owner_user_id=?',[$id,$uid])->fetch();
+        if (!$list) fail('لېست ونه موندل شو',404);
+        $member = q('SELECT id FROM users WHERE handle=?',[$handle])->fetchColumn();
+        if (!$member) fail('کارن ونه موندل شو',404);
+        if ((int)$member === $uid) fail('خپل حساب په لېست کې نه شئ ورزیاتولای');
+        if (isBlockedPair($uid,(int)$member)) fail('دا حساب په لېست کې نه شي ورزیاتېدای',403);
+        q('INSERT IGNORE INTO user_list_members (list_id,member_user_id,added_by,created) VALUES (?,?,?,?)',[$id,(int)$member,$uid,now()]);
+        q('UPDATE user_lists SET updated=? WHERE id=?', [now(),$id]);
+        out(['added'=>true]);
+    }
+
+    case 'listMemberRemove': {
+        $uid = need(); $b = body(); $id = filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $member = filter_var($b['member_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id || !$member) fail('ناسم معلومات');
+        q('DELETE lm FROM user_list_members lm JOIN user_lists l ON l.id=lm.list_id WHERE lm.list_id=? AND lm.member_user_id=? AND l.owner_user_id=?',[$id,$member,$uid]);
+        out(['removed'=>true]);
+    }
+
+    case 'listTimeline': {
+        $uid = need(); $id = filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('لېست ونه موندل شو',404);
+        $list = q('SELECT owner_user_id,visibility FROM user_lists WHERE id=?',[$id])->fetch();
+        if (!$list || ((int)$list['owner_user_id'] !== $uid && $list['visibility'] !== 'public')) fail('لېست ونه موندل شو',404);
+        $cursor = filter_var($_GET['cursor'] ?? null,FILTER_VALIDATE_INT);
+        $where = 'p.user_id IN (SELECT member_user_id FROM user_list_members WHERE list_id=:lid)';
+        $args = ['lid'=>$id];
+        if ($cursor) { $where .= ' AND p.id<:cursor'; $args['cursor']=$cursor; }
+        $items = posts($where,$args,31,true,false); $more=count($items)>30; if($more)array_pop($items);
+        out(['items'=>$items,'next_cursor'=>$items?(int)end($items)['id']:null,'has_more'=>$more]);
+    }
+
+    case 'communities': {
+        $uid = need(); $qText = s($_GET['q'] ?? '');
+        $rows = q("SELECT c.id,c.slug,c.name,c.description,c.rules,c.avatar_url,c.banner_url,c.visibility,c.created,c.owner_user_id,
+                          u.handle AS owner_handle,u.name AS owner_name,
+                          (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id=c.id) AS member_count,
+                          EXISTS(SELECT 1 FROM community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS joined
+                   FROM communities c JOIN users u ON u.id=c.owner_user_id
+                   WHERE (c.visibility='public' OR EXISTS(SELECT 1 FROM community_members priv WHERE priv.community_id=c.id AND priv.user_id=?))
+                     AND (?='' OR c.name LIKE ? OR c.description LIKE ?)
+                   ORDER BY member_count DESC,c.created DESC LIMIT 60",[$uid,$uid,$qText,'%'.$qText.'%','%'.$qText.'%'])->fetchAll();
+        out(array_map(static function($r) {
+            return ['id'=>(int)$r['id'],'slug'=>$r['slug'],'name'=>$r['name'],'description'=>$r['description'],
+                'rules'=>$r['rules'],'avatar'=>$r['avatar_url'],'banner'=>$r['banner_url'],
+                'visibility'=>$r['visibility'],'created'=>(int)$r['created'],'owner_user_id'=>(int)$r['owner_user_id'],
+                'owner_handle'=>$r['owner_handle'],'owner_name'=>$r['owner_name'],
+                'member_count'=>(int)$r['member_count'],'joined'=>(bool)$r['joined']];
+        },$rows));
+    }
+
+    case 'createCommunity': {
+        $uid = need(); requireCurrentTerms($uid); $b=body();
+        $name=validText($b['name'] ?? null,2,80,'د انجمن نوم ولیکئ');
+        $description=s($b['description'] ?? ''); $rules=s($b['rules'] ?? '');
+        if (len($description)>400 || len($rules)>3000) fail('د انجمن معلومات ډېر اوږده دي');
+        $visibility=s($b['visibility'] ?? 'public');
+        if (!in_array($visibility,['public','private'],true)) $visibility='public';
+        $avatar=s($b['avatar'] ?? ''); $banner=s($b['banner'] ?? '');
+        foreach ([$avatar,$banner] as $mediaUrl) {
+            if ($mediaUrl !== '' && (!filter_var($mediaUrl,FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($mediaUrl,PHP_URL_SCHEME)),['http','https'],true))) fail('د انځور لینک ناسم دی');
+        }
+        if (strlen($avatar)>500 || strlen($banner)>500) fail('د انځور لینک ډېر اوږد دی');
+        throttle('community-create:'.$uid,5,86400);
+        $slug='c-'.bin2hex(random_bytes(8));
+        db()->beginTransaction();
+        try {
+            q('INSERT INTO communities (owner_user_id,slug,name,description,rules,avatar_url,banner_url,visibility,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?)',[$uid,$slug,$name,$description,$rules,$avatar,$banner,$visibility,now(),now()]);
+            $cid=(int)db()->lastInsertId();
+            q('INSERT INTO community_members (community_id,user_id,member_role,joined) VALUES (?,?,?,?)',[$cid,$uid,'owner',now()]);
+            db()->commit();
+        } catch(Throwable $e) {
+            if(db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
+        out(['id'=>$cid,'slug'=>$slug,'created'=>true]);
+    }
+
+    case 'joinCommunity': {
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if(!$id) fail('انجمن ونه موندل شو',404);
+        $row=q('SELECT id,visibility FROM communities WHERE id=?',[$id])->fetch();
+        if(!$row || $row['visibility']!=='public') fail('دا انجمن د ګډون لپاره عام نه دی',403);
+        q('INSERT IGNORE INTO community_members (community_id,user_id,member_role,joined) VALUES (?,?,?,?)',[$id,$uid,'member',now()]);
+        out(['joined'=>true]);
+    }
+
+    case 'leaveCommunity': {
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if(!$id) fail('انجمن ونه موندل شو',404);
+        q("DELETE FROM community_members WHERE community_id=? AND user_id=? AND member_role<>'owner'",[$id,$uid]);
+        out(['left'=>true]);
+    }
+
+    case 'communityDetail':
+    case 'communityTimeline': {
+        $uid=need(); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if(!$id) fail('انجمن ونه موندل شو',404);
+        $row=q("SELECT c.id,c.slug,c.name,c.description,c.rules,c.avatar_url,c.banner_url,c.visibility,c.created,c.owner_user_id,
+                       u.handle AS owner_handle,u.name AS owner_name,
+                       (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id=c.id) AS member_count,
+                       EXISTS(SELECT 1 FROM community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS joined
+                FROM communities c JOIN users u ON u.id=c.owner_user_id WHERE c.id=?",[$uid,$id])->fetch();
+        if(!$row || ($row['visibility']==='private' && !(bool)$row['joined'])) fail('انجمن ونه موندل شو',404);
+        $where='p.id IN (SELECT post_id FROM community_posts WHERE community_id=:cid)';
+        $args=['cid'=>$id]; $cursor=filter_var($_GET['cursor'] ?? null,FILTER_VALIDATE_INT);
+        if($cursor){$where.=' AND p.id<:cursor';$args['cursor']=$cursor;}
+        $items=posts($where,$args,31,true,false);$more=count($items)>30;if($more)array_pop($items);
+        out(['community'=>['id'=>(int)$row['id'],'slug'=>$row['slug'],'name'=>$row['name'],'description'=>$row['description'],
+            'rules'=>$row['rules'],'avatar'=>$row['avatar_url'],'banner'=>$row['banner_url'],'visibility'=>$row['visibility'],
+            'created'=>(int)$row['created'],'owner_user_id'=>(int)$row['owner_user_id'],'owner_handle'=>$row['owner_handle'],
+            'owner_name'=>$row['owner_name'],'member_count'=>(int)$row['member_count'],'joined'=>(bool)$row['joined']],
+            'items'=>$items,'has_more'=>$more,'next_cursor'=>$items?(int)end($items)['id']:null]);
+    }
+
+    case 'communityPost': {
+        $uid=need(); requireCurrentTerms($uid); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if(!$id) fail('انجمن ونه موندل شو',404);
+        $member=q('SELECT 1 FROM community_members WHERE community_id=? AND user_id=?',[$id,$uid])->fetchColumn();
+        if(!$member) fail('د پوسټ کولو لپاره باید د انجمن غړی شئ',403);
+        $text=validText($b['text'] ?? null,1,postLimit($uid),'د پوسټ متن ولیکئ');
+        throttle('community-post:'.$uid,30,600);
+        db()->beginTransaction();
+        try {
+            q('INSERT INTO posts (user_id,text,img,created) VALUES (?,?,NULL,?)',[$uid,$text,now()]);
+            $pid=(int)db()->lastInsertId();
+            q('INSERT INTO community_posts (community_id,post_id,created) VALUES (?,?,?)',[$id,$pid,now()]);
+            db()->commit();
+        } catch(Throwable $e) {
+            if(db()->inTransaction())db()->rollBack();
+            throw $e;
+        }
+        registerPostEntities($text,$uid,$pid);
+        out(['post'=>postOne($pid),'created'=>true]);
+    }
+
     case 'post': {
         $meId = need(); $b = body();
         requireCurrentTerms($meId);

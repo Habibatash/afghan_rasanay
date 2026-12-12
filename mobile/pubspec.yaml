@@ -26,6 +26,8 @@ dependencies:
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
   video_player: ^2.9.2
+  connectivity_plus: ^7.3.2
+  visibility_detector: ^0.4.0+2
   package_info_plus: ^9.0.1
 
 dev_dependencies:

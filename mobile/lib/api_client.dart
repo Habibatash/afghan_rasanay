@@ -426,6 +426,95 @@ class RasanayApi {
     });
   }
 
+
+  Future<Map<String, dynamic>> startLiveSession({
+    required String type,
+    required String title,
+    String description = '',
+  }) async => map(await send('startLiveSession', {
+    'type': type, 'title': title, 'description': description,
+  }));
+
+  Future<List<dynamic>> liveSessions() async => list(await get('liveSessions'));
+
+  Future<Map<String, dynamic>> liveSessionDetail(String id) async =>
+      map(await get('liveSessionDetail', {'id': id}));
+
+  Future<void> joinLiveSession(String id) async =>
+      send('joinLiveSession', {'id': id});
+
+  Future<void> leaveLiveSession(String id) async =>
+      send('leaveLiveSession', {'id': id});
+
+  Future<void> endLiveSession(String id) async =>
+      send('endLiveSession', {'id': id});
+
+  Future<List<dynamic>> lists() async => list(await get('lists'));
+
+  Future<Map<String, dynamic>> createList({
+    required String name,
+    String description = '',
+    String visibility = 'private',
+  }) async => map(await send('listCreate', {
+    'name': name, 'description': description, 'visibility': visibility,
+  }));
+
+  Future<void> updateList({
+    required String id,
+    required String name,
+    String description = '',
+    String visibility = 'private',
+  }) async {
+    await send('listUpdate', {
+      'id': id, 'name': name, 'description': description, 'visibility': visibility,
+    });
+  }
+
+  Future<void> deleteList(String id) async =>
+      send('listDelete', {'id': id});
+
+  Future<void> pinList(String id, bool pinned) async =>
+      send('listPin', {'id': id, 'pinned': pinned});
+
+  Future<List<dynamic>> listMembers(String id) async =>
+      list(await get('listMembers', {'id': id}));
+
+  Future<void> addListMember(String id, String handle) async =>
+      send('listMemberAdd', {'id': id, 'handle': handle});
+
+  Future<void> removeListMember(String id, String memberId) async =>
+      send('listMemberRemove', {'id': id, 'member_id': memberId});
+
+  Future<Map<String, dynamic>> listTimeline(String id, {String? cursor}) async =>
+      map(await get('listTimeline', {'id': id, 'cursor': cursor}));
+
+  Future<List<dynamic>> communities({String query = ''}) async =>
+      list(await get('communities', {'q': query}));
+
+  Future<Map<String, dynamic>> createCommunity({
+    required String name,
+    String description = '',
+    String rules = '',
+    String visibility = 'public',
+    String avatar = '',
+    String banner = '',
+  }) async => map(await send('createCommunity', {
+    'name': name, 'description': description, 'rules': rules,
+    'visibility': visibility, 'avatar': avatar, 'banner': banner,
+  }));
+
+  Future<void> joinCommunity(String id) async =>
+      send('joinCommunity', {'id': id});
+
+  Future<void> leaveCommunity(String id) async =>
+      send('leaveCommunity', {'id': id});
+
+  Future<Map<String, dynamic>> communityTimeline(String id, {String? cursor}) async =>
+      map(await get('communityTimeline', {'id': id, 'cursor': cursor}));
+
+  Future<void> communityPost(String id, String text) async =>
+      send('communityPost', {'id': id, 'text': text});
+
   Future<Map<String, dynamic>> unreadCounts() async =>
       map(await get('unreadCounts'));
 

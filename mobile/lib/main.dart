@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -279,6 +281,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     AppLanguage.notifier.addListener(_languageChanged);
     AppCalendar.notifier.addListener(_calendarChanged);
     RasanayNotifications.setNotificationOpenHandler(_handlePushNotificationOpen);
+    unawaited(VideoAutoplayPolicy.initialize());
     start();
   }
 
@@ -1108,6 +1111,14 @@ class _AppShellState extends State<AppShell> {
     _pushDrawerPage(BlockListsPage(api: widget.api));
   }
 
+  void _openLists() {
+    _pushDrawerPage(ListsPage(api: widget.api, me: widget.me));
+  }
+
+  void _openCommunities() {
+    _pushDrawerPage(CommunitiesPage(api: widget.api, me: widget.me));
+  }
+
   void _handleBack() {
     if (_drawerOpen) {
       _scaffoldKey.currentState?.closeDrawer();
@@ -1305,6 +1316,16 @@ class _AppShellState extends State<AppShell> {
                         leading: const Icon(Icons.bookmark_border),
                         title: const Text('خوندي شوي پوسټونه'),
                         onTap: () { Navigator.pop(context); _openBookmarks(user); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.list_alt_outlined),
+                        title: const Text('لېستونه'),
+                        onTap: () { Navigator.pop(context); _openLists(); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.groups_outlined),
+                        title: const Text('انجمنونه'),
+                        onTap: () { Navigator.pop(context); _openCommunities(); },
                       ),
                       ListTile(
                         leading: const Icon(Icons.settings_outlined),
@@ -2046,6 +2067,10 @@ class _ReelsPageState extends State<ReelsPage> {
                 onLogin: widget.onLogin,
                 onProfile: widget.onProfile,
                 onOpen: () => widget.onOpenPost(txt(items[index]['id'])),
+                onOpenVideo: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => VideoSwipePlayerPage(api: widget.api, posts: items, startIndex: index,
+                    me: widget.me, onLogin: widget.onLogin, onProfile: widget.onProfile),
+                )),
                 onUpdated: (updated) {
                   if (!mounted) return;
                   setState(() {
@@ -2064,162 +2089,321 @@ class _ReelsPageState extends State<ReelsPage> {
 }
 
 
+class VideoAutoplayPolicy {
+  VideoAutoplayPolicy._();
+  static final ValueNotifier<bool> wifi = ValueNotifier<bool>(false);
+  static StreamSubscription<List<ConnectivityResult>>? _subscription;
+
+  static Future<void> initialize() async {
+    try {
+      final result = await Connectivity().checkConnectivity();
+      wifi.value = result.contains(ConnectivityResult.wifi);
+    } catch (_) { wifi.value = false; }
+    _subscription ??= Connectivity().onConnectivityChanged.listen((result) {
+      wifi.value = result.contains(ConnectivityResult.wifi);
+    }, onError: (_) { wifi.value = false; });
+  }
+}
+
 class VideoPostPlayer extends StatefulWidget {
-  const VideoPostPlayer({super.key, this.api, this.url, this.filePath});
+  const VideoPostPlayer({
+    super.key, this.api, this.url, this.filePath, this.postId = '',
+    this.autoPlayOnWifi = false, this.fullScreen = false,
+    this.autoStart = false, this.onOpenFullscreen,
+  });
   final RasanayApi? api;
   final String? url;
   final String? filePath;
+  final String postId;
+  final bool autoPlayOnWifi;
+  final bool fullScreen;
+  final bool autoStart;
+  final VoidCallback? onOpenFullscreen;
 
   @override
   State<VideoPostPlayer> createState() => _VideoPostPlayerState();
 }
 
-class _VideoPostPlayerState extends State<VideoPostPlayer> {
+class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingObserver {
   VideoPlayerController? controller;
-  bool failed = false;
-
-  int _loadVersion = 0;
+  bool failed = false, visible = false, userPaused = false, manualPlay = false;
+  bool muted = false;
+  double speed = 1;
+  int loadVersion = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    VideoAutoplayPolicy.wifi.addListener(_networkChanged);
     _initialize();
   }
 
+  void _networkChanged() { if (mounted) _syncPlayback(); }
+
+  void _visibilityChanged(VisibilityInfo info) {
+    final next = info.visibleFraction >= .35;
+    if (visible == next) return;
+    visible = next;
+    if (!visible) {
+      manualPlay = false;
+      final player = controller;
+      if (player?.value.isPlaying == true) unawaited(player!.pause());
+    } else {
+      _syncPlayback();
+    }
+  }
+
+  void _syncPlayback() {
+    final player = controller;
+    if (player == null || !player.value.isInitialized) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final active = visible &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+    if (!active) {
+      if (player.value.isPlaying) unawaited(player.pause());
+      return;
+    }
+    if (widget.fullScreen) {
+      if (widget.autoStart && !player.value.isPlaying) unawaited(player.play());
+      return;
+    }
+    final wifi = VideoAutoplayPolicy.wifi.value;
+    if (widget.autoPlayOnWifi && wifi && !userPaused && !player.value.isPlaying) {
+      unawaited(player.play());
+    } else if (!wifi && !manualPlay && player.value.isPlaying) {
+      unawaited(player.pause());
+    }
+  }
+
+  void _togglePlayback() {
+    final player = controller;
+    if (player == null) return;
+    if (player.value.isPlaying) {
+      userPaused = true;
+      manualPlay = false;
+      unawaited(player.pause());
+    } else {
+      userPaused = false;
+      manualPlay = true;
+      unawaited(player.play());
+    }
+    setState(() {});
+  }
+
   Future<void> _initialize() async {
-    final version = ++_loadVersion;
+    final version = ++loadVersion;
     VideoPlayerController? source;
     try {
-      final path = widget.filePath;
-      if (path != null && path.isNotEmpty) {
-        source = VideoPlayerController.file(File(path));
+      if (widget.filePath != null && widget.filePath!.isNotEmpty) {
+        source = VideoPlayerController.file(File(widget.filePath!));
       } else {
-        final rawUrl = widget.url?.trim() ?? '';
-        final uri = Uri.tryParse(rawUrl);
+        final uri = Uri.tryParse(widget.url?.trim() ?? '');
         if (uri == null || uri.host.isEmpty ||
             (uri.scheme != 'https' && uri.scheme != 'http')) {
-          if (mounted && version == _loadVersion) {
-            setState(() => failed = true);
-          }
+          if (mounted && version == loadVersion) setState(() => failed = true);
           return;
         }
-        final headers = await widget.api?.videoHeaders(uri.toString()) ??
-            const <String, String>{};
-        if (!mounted || version != _loadVersion) return;
+        final headers = await widget.api?.videoHeaders(uri.toString()) ?? const <String, String>{};
+        if (!mounted || version != loadVersion) return;
         source = VideoPlayerController.networkUrl(uri, httpHeaders: headers);
       }
-      if (!mounted || version != _loadVersion) {
+      if (!mounted || version != loadVersion) {
         await source?.dispose();
         return;
       }
       final player = source!;
       controller = player;
       await player.initialize();
-      if (!mounted || version != _loadVersion) {
-        return;
-      }
-      if (!player.value.isInitialized ||
-          player.value.duration <= Duration.zero ||
+      if (!mounted || version != loadVersion) return;
+      if (!player.value.isInitialized || player.value.duration <= Duration.zero ||
           player.value.duration > const Duration(seconds: MAX_VIDEO_SECONDS)) {
         controller = null;
         await player.dispose();
         if (mounted) setState(() => failed = true);
         return;
       }
-      setState(() {});
+      _syncPlayback();
+      if (mounted) setState(() {});
     } catch (_) {
       if (source != null && identical(controller, source)) {
         controller = null;
         await source.dispose();
       }
-      if (mounted && version == _loadVersion) setState(() => failed = true);
+      if (mounted && version == loadVersion) setState(() => failed = true);
     }
   }
 
   @override
   void didUpdateWidget(covariant VideoPostPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url ||
-        oldWidget.filePath != widget.filePath ||
-        oldWidget.api != widget.api) {
-      final previous = controller;
-      controller = null;
-      failed = false;
-      if (previous != null) unawaited(previous.dispose());
+    if (oldWidget.url != widget.url || oldWidget.filePath != widget.filePath || oldWidget.api != widget.api) {
+      final old = controller;
+      controller = null; failed = false; userPaused = false; manualPlay = false;
+      if (old != null) unawaited(old.dispose());
       _initialize();
+    }
+    if (oldWidget.autoStart != widget.autoStart || oldWidget.fullScreen != widget.fullScreen) {
+      _syncPlayback();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      final player = controller;
+      if (player?.value.isPlaying == true) unawaited(player!.pause());
+    } else {
+      _syncPlayback();
     }
   }
 
   @override
   void dispose() {
-    _loadVersion++;
-    final player = controller;
+    WidgetsBinding.instance.removeObserver(this);
+    VideoAutoplayPolicy.wifi.removeListener(_networkChanged);
+    loadVersion++;
+    final old = controller;
     controller = null;
-    player?.dispose();
+    old?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final player = controller;
-    if (failed) {
-      return const Padding(
-        padding: EdgeInsets.all(14),
-        child: Text('دا ویډیو نه شي پرانیستل کېدای.'),
-      );
-    }
+    if (failed) return const Padding(padding: EdgeInsets.all(14),child:Text('دا ویډیو نه شي پرانیستل کېدای.'));
     if (player == null || !player.value.isInitialized) {
-      return const AspectRatio(
-        aspectRatio: 16 / 9,
-        child: Center(child: CircularProgressIndicator()),
-      );
+      return AspectRatio(aspectRatio: widget.fullScreen ? 9/16 : 16/9,
+        child: const Center(child:CircularProgressIndicator()));
     }
-    final ratio = player.value.aspectRatio > 0 ? player.value.aspectRatio : 16 / 9;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: AspectRatio(
-        aspectRatio: ratio,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            VideoPlayer(player),
-            Material(
-              color: Colors.black38,
-              shape: const CircleBorder(),
-              child: IconButton(
-                color: Colors.white,
-                iconSize: 38,
-                onPressed: () {
-                  setState(() {
-                    if (player.value.isPlaying) {
-                      player.pause();
-                    } else {
-                      player.play();
-                    }
-                  });
-                },
-                icon: Icon(player.value.isPlaying ? Icons.pause : Icons.play_arrow),
-              ),
-            ),
-            Positioned(
-              left: 8, right: 8, bottom: 5,
-              child: VideoProgressIndicator(
-                player,
-                allowScrubbing: true,
-                colors: const VideoProgressColors(
-                  playedColor: brand,
-                  bufferedColor: Colors.white54,
-                  backgroundColor: Colors.white24,
-                ),
-              ),
-            ),
-          ],
-        ),
+    final ratio = player.value.aspectRatio > 0 ? player.value.aspectRatio : 16/9;
+    final video = GestureDetector(
+      onTap: widget.fullScreen ? null : widget.onOpenFullscreen,
+      child: VideoPlayer(player),
+    );
+    return VisibilityDetector(
+      key: ValueKey('video-${identityHashCode(this)}-${widget.postId}'),
+      onVisibilityChanged: _visibilityChanged,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(widget.fullScreen ? 0 : 14),
+        child: widget.fullScreen
+            ? Stack(alignment:Alignment.center,children:[
+                Center(child:AspectRatio(aspectRatio:ratio,child:video)),
+                if(!player.value.isPlaying)
+                  Material(color:Colors.black54,shape:const CircleBorder(),child:IconButton(
+                    color:Colors.white,iconSize:56,onPressed:_togglePlayback,icon:const Icon(Icons.play_arrow))),
+                Positioned(left:12,right:12,bottom:12,child:VideoProgressIndicator(player,allowScrubbing:true,
+                  colors:const VideoProgressColors(playedColor:brand,bufferedColor:Colors.white54,backgroundColor:Colors.white24))),
+                Positioned(top:8,right:8,child:Row(children:[
+                  IconButton(color:Colors.white,onPressed:_togglePlayback,
+                    icon:Icon(player.value.isPlaying?Icons.pause:Icons.play_arrow)),
+                  IconButton(color:Colors.white,onPressed:(){muted=!muted;player.setVolume(muted?0:1);setState((){});},
+                    icon:Icon(muted?Icons.volume_off:Icons.volume_up)),
+                  PopupMenuButton<double>(initialValue:speed,color:Colors.black87,
+                    onSelected:(v){speed=v;player.setPlaybackSpeed(v);setState((){});},
+                    itemBuilder:(_)=>[0.5,0.75,1,1.25,1.5,2].map((v)=>PopupMenuItem(
+                      value:v,child:Text('${v}x',style:const TextStyle(color:Colors.white)))).toList(),
+                    child:Padding(padding:const EdgeInsets.all(8),child:Text('${speed}x',style:const TextStyle(color:Colors.white)))),
+                ])),
+              ])
+            : AspectRatio(aspectRatio:ratio,child:Stack(alignment:Alignment.center,children:[
+                Positioned.fill(child:video),
+                if(!player.value.isPlaying)
+                  Material(color:Colors.black54,shape:const CircleBorder(),child:IconButton(
+                    color:Colors.white,iconSize:42,onPressed:_togglePlayback,icon:const Icon(Icons.play_arrow_rounded))),
+                Positioned(left:8,right:8,bottom:5,child:VideoProgressIndicator(player,allowScrubbing:true,
+                  colors:const VideoProgressColors(playedColor:brand,bufferedColor:Colors.white54,backgroundColor:Colors.white24))),
+                if(widget.autoPlayOnWifi&&!VideoAutoplayPolicy.wifi.value&&!player.value.isPlaying)
+                  const Positioned(top:8,left:8,child:DecoratedBox(
+                    decoration:BoxDecoration(color:Colors.black54,borderRadius:BorderRadius.all(Radius.circular(20))),
+                    child:Padding(padding:EdgeInsets.symmetric(horizontal:8,vertical:4),
+                      child:Text('په ډاټا کې د پلی تڼۍ ووهئ',style:TextStyle(color:Colors.white,fontSize:11))))),
+              ])),
       ),
     );
   }
 }
 
+class VideoSwipePlayerPage extends StatefulWidget {
+  const VideoSwipePlayerPage({super.key,required this.api,required this.posts,required this.startIndex,
+    required this.me,required this.onLogin,required this.onProfile});
+  final RasanayApi api;
+  final List<Map<String,dynamic>> posts;
+  final int startIndex;
+  final Map<String,dynamic>? me;
+  final LoginAction onLogin;
+  final ValueChanged<String> onProfile;
+  @override
+  State<VideoSwipePlayerPage> createState()=>_VideoSwipePlayerPageState();
+}
+
+class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
+  late final PageController pages;
+  late List<Map<String,dynamic>> items;
+  int index=0;
+  bool busy=false;
+  @override
+  void initState(){
+    super.initState();
+    items=widget.posts.map((p)=>Map<String,dynamic>.from(p)).toList();
+    index=widget.startIndex.clamp(0,items.length-1).toInt();
+    pages=PageController(initialPage:index);
+  }
+  Future<void> react(String kind) async {
+    if(widget.me==null){await widget.onLogin();return;}
+    if(busy||items.isEmpty)return;
+    setState(()=>busy=true);
+    try{final value=await widget.api.react(txt(items[index]['id']),kind);if(mounted)setState(()=>items[index]=value);}
+    catch(e){if(mounted)showAppSnackBar(context,'$e');}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> comment() async {
+    if(items.isEmpty)return;
+    final item=items[index];
+    await Navigator.push(context,MaterialPageRoute(builder:(_)=>PostDetailPage(
+      api:widget.api,postId:txt(item['id']),me:widget.me,onLogin:widget.onLogin,onProfile:widget.onProfile)));
+  }
+  Future<void> share() async {
+    if(items.isEmpty)return;
+    final item=items[index];final user=obj(item['user']);
+    await Share.share('https://afghanrasanay.kesug.com/${txt(user['h'])}/status/${txt(item['id'])}',subject:'افغان رسنۍ');
+  }
+  @override
+  Widget build(BuildContext context)=>Scaffold(backgroundColor:Colors.black,
+    body:SafeArea(child:Stack(children:[
+      PageView.builder(controller:pages,scrollDirection:Axis.vertical,itemCount:items.length,
+        onPageChanged:(v)=>setState(()=>index=v),
+        itemBuilder:(context,i){
+          final post=items[i];final path=txt(post['video'],txt(post['video_path']));
+          return Stack(children:[
+            Center(child:VideoPostPlayer(key:ValueKey('full-video-${txt(post['id'])}'),
+              api:widget.api,url:widget.api.videoUrl(path),postId:txt(post['id']),
+              autoStart:true,fullScreen:true)),
+            Positioned(left:16,right:72,bottom:28,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(txt(obj(post['user'])['n']),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
+              const SizedBox(height:5),Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis,
+                style:const TextStyle(color:Colors.white,height:1.4)),
+            ])),
+            Positioned(right:7,bottom:20,child:Column(mainAxisSize:MainAxisSize.min,children:[
+              IconButton(color:yes(post['liked'])?const Color(0xFFF91880):Colors.white,onPressed:()=>react('like'),
+                icon:Icon(yes(post['liked'])?Icons.favorite:Icons.favorite_border)),
+              Text(shortCount(post['likes']),style:const TextStyle(color:Colors.white,fontSize:11)),
+              IconButton(color:Colors.white,onPressed:()=>react('rt'),icon:const Icon(Icons.repeat)),
+              Text(shortCount(post['rts']),style:const TextStyle(color:Colors.white,fontSize:11)),
+              IconButton(color:Colors.white,onPressed:comment,icon:const Icon(Icons.mode_comment_outlined)),
+              Text(shortCount(post['cm']),style:const TextStyle(color:Colors.white,fontSize:11)),
+              IconButton(color:yes(post['bm'])?brand:Colors.white,onPressed:()=>react('bm'),icon:const Icon(Icons.bookmark_border)),
+              IconButton(color:Colors.white,onPressed:share,icon:const Icon(Icons.share_outlined)),
+            ])),
+          ]);
+        }),
+      Positioned(top:4,left:4,child:IconButton(color:Colors.white,onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close))),
+      if(busy)const Positioned(top:10,right:12,child:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2))),
+    ])));
+  @override
+  void dispose(){pages.dispose();super.dispose();}
+}
 
 class FeedPage extends StatefulWidget {
   const FeedPage({
@@ -2439,6 +2623,14 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                             onLogin: widget.onLogin,
                             onProfile: widget.onProfile,
                             onOpen: () => widget.onOpenPost(txt(post['id'])),
+                            onOpenVideo: () {
+                              final videos = items.where((p) => txt(p['video'], txt(p['video_path'])).isNotEmpty).toList();
+                              final start = videos.indexWhere((p) => txt(p['id']) == txt(post['id']));
+                              if (start >= 0) Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => VideoSwipePlayerPage(api: widget.api, posts: videos, startIndex: start,
+                                  me: widget.me, onLogin: widget.onLogin, onProfile: widget.onProfile),
+                              ));
+                            },
                             onUpdated: (value) => setState(() {
                               if (yes(value['_deleted'])) {
                                 if (i < items.length) items.removeAt(i);
@@ -2678,6 +2870,7 @@ class PostCard extends StatefulWidget {
     super.key, required this.api, required this.post, required this.me,
     required this.onLogin, required this.onProfile, required this.onOpen,
     required this.onUpdated,
+    this.onOpenVideo,
   });
   final RasanayApi api;
   final Map<String, dynamic> post;
@@ -2686,6 +2879,7 @@ class PostCard extends StatefulWidget {
   final ValueChanged<String> onProfile;
   final VoidCallback onOpen;
   final ValueChanged<Map<String, dynamic>> onUpdated;
+  final VoidCallback? onOpenVideo;
   @override
   State<PostCard> createState() => _PostCardState();
 }
@@ -3020,8 +3214,12 @@ class _PostCardState extends State<PostCard> {
             Padding(
               padding: const EdgeInsets.only(top: 9),
               child: VideoPostPlayer(
+                key: ValueKey('feed-video-${txt(post['id'])}'),
                 api: widget.api,
                 url: widget.api.videoUrl(videoPath),
+                postId: txt(post['id']),
+                autoPlayOnWifi: true,
+                onOpenFullscreen: widget.onOpenVideo,
               ),
             ),
           if (pics.isNotEmpty)
@@ -3588,6 +3786,52 @@ class _ComposePageState extends State<ComposePage> {
     }
   }
 
+  Future<void> _openLiveOptions() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(
+          leading: const Icon(Icons.graphic_eq, color: brand),
+          title: Text(tr('د خبرو خونه / اتاق گفت‌وگو')),
+          subtitle: Text(tr('یوازې غږیزه ناسته')),
+          onTap: () => Navigator.pop(ctx, 'audio'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.videocam, color: Colors.red),
+          title: Text(tr('ژوندۍ خپرونه / پخش زنده')),
+          subtitle: Text(tr('د ژوندۍ ویډیو ناستې')),
+          onTap: () => Navigator.pop(ctx, 'video'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.explore_outlined),
+          title: Text(tr('ژوندۍ ناستې ومومئ')),
+          onTap: () => Navigator.pop(ctx, 'browse'),
+        ),
+      ])),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'browse') {
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => LiveSessionsPage(api: widget.api, me: widget.user),
+      ));
+      return;
+    }
+    try {
+      final title = text.text.trim();
+      final created = await widget.api.startLiveSession(
+        type: choice,
+        title: title.isEmpty ? (choice == 'audio' ? 'د خبرو خونه' : 'ژوندۍ خپرونه') : (title.length > 120 ? title.substring(0, 120) : title),
+      );
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => LiveSessionPage(api: widget.api, sessionId: txt(created['id']), me: widget.user, isHost: true),
+      ));
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    }
+  }
+
   Future<void> submit() async {
     if (text.text.trim().isEmpty && images.isEmpty && videoFile == null) return;
     if (text.text.trim().length > characterLimit) {
@@ -3737,6 +3981,14 @@ class _ComposePageState extends State<ComposePage> {
               icon: const Icon(Icons.video_library_outlined),
             ),
           ]),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : _openLiveOptions,
+              icon: const Icon(Icons.podcasts, color: Colors.red),
+              label: const Text('LIVE'),
+            ),
+          ),
           if (videoFile != null)
             Row(children: [
               Expanded(child: Text(videoFile!.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -8135,5 +8387,570 @@ class _ErrorPanel extends StatelessWidget {
         FilledButton.tonal(onPressed: retry, child: const Text('بیا هڅه وکړئ')),
       ]),
     ),
+  );
+}
+
+
+class ListsPage extends StatefulWidget {
+  const ListsPage({super.key, required this.api, required this.me});
+  final RasanayApi api;
+  final Map<String, dynamic>? me;
+  @override
+  State<ListsPage> createState() => _ListsPageState();
+}
+class _ListsPageState extends State<ListsPage> {
+  List<dynamic> items = [];
+  bool loading = true;
+  String? error;
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    try {
+      final values = await widget.api.lists();
+      if (mounted) setState(() { items = values; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { error = '$e'; loading = false; });
+    }
+  }
+
+  Future<void> edit([Map<String, dynamic>? item]) async {
+    final name = TextEditingController(text: txt(item?['name']));
+    final description = TextEditingController(text: txt(item?['description']));
+    var visibility = txt(item?['visibility'], 'private');
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: Text(item == null ? tr('نوی لېست') : tr('لېست سمول')),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, maxLength: 80, decoration: InputDecoration(labelText: tr('د لېست نوم'))),
+          TextField(controller: description, maxLength: 240, maxLines: 2, decoration: InputDecoration(labelText: tr('تشریح'))),
+          DropdownButtonFormField<String>(
+            value: visibility,
+            decoration: InputDecoration(labelText: tr('محرمیت')),
+            items: [
+              DropdownMenuItem(value: 'public', child: Text(tr('عام'))),
+              DropdownMenuItem(value: 'private', child: Text(tr('شخصي'))),
+            ],
+            onChanged: (v) => update(() { visibility = v ?? 'private'; }),
+          ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
+          FilledButton(
+            onPressed: () {
+              if (name.text.trim().isNotEmpty) {
+                Navigator.pop(ctx, [name.text.trim(), description.text.trim(), visibility]);
+              }
+            },
+            child: Text(tr('ساتل')),
+          ),
+        ],
+      )),
+    );
+    name.dispose(); description.dispose();
+    if (result == null) return;
+    try {
+      if (item == null) {
+        await widget.api.createList(name: result[0], description: result[1], visibility: result[2]);
+      } else {
+        await widget.api.updateList(id: txt(item['id']), name: result[0], description: result[1], visibility: result[2]);
+      }
+      await load();
+    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  Future<void> manageMembers(Map<String, dynamic> item) async {
+    final handle = TextEditingController();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.viewInsetsOf(ctx).bottom + 12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(tr('د لېست غړي'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          TextField(controller: handle, textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: tr('د کارن نوم'), hintText: '@username')),
+          FilledButton.icon(
+            onPressed: () async {
+              try {
+                await widget.api.addListMember(txt(item['id']), handle.text.trim());
+                handle.clear();
+                if (ctx.mounted) Navigator.pop(ctx);
+                await load();
+              } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+            },
+            icon: const Icon(Icons.person_add_alt_1), label: Text(tr('غړی ورزیاتول')),
+          ),
+          FutureBuilder<List<dynamic>>(
+            future: widget.api.listMembers(txt(item['id'])),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) return const Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator());
+              if (snapshot.data!.isEmpty) return Padding(padding: const EdgeInsets.all(16), child: Text(tr('تر اوسه غړی نشته')));
+              return ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 230),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: snapshot.data!.map((value) {
+                    final member = obj(value);
+                    return ListTile(
+                      title: Text(txt(member['name'])),
+                      subtitle: Text('@' + txt(member['handle']), textDirection: TextDirection.ltr),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.person_remove_outlined),
+                        onPressed: () async {
+                          await widget.api.removeListMember(txt(item['id']), txt(member['id']));
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await load();
+                        },
+                      ),
+                    );
+                  }).toList(),
+                ),
+              );
+            },
+          ),
+        ]),
+      )),
+    );
+    handle.dispose();
+  }
+
+  Future<void> _selectAction(String action, Map<String, dynamic> item) async {
+    try {
+      if (action == 'pin') {
+        await widget.api.pinList(txt(item['id']), !yes(item['is_pinned']));
+        await load();
+      } else if (action == 'members') {
+        await manageMembers(item);
+      } else if (action == 'edit') {
+        await edit(item);
+      } else if (action == 'delete') {
+        final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+          title: Text(tr('لېست ړنګول؟')),
+          content: Text(tr('دا لېست او د هغه غړي ړنګ شي؟')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('ړنګول'))),
+          ],
+        ));
+        if (ok == true) { await widget.api.deleteList(txt(item['id'])); await load(); }
+      }
+    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('لېستونه')), actions: [
+      IconButton(onPressed: edit, tooltip: tr('نوی لېست'), icon: const Icon(Icons.add)),
+    ]),
+    body: loading ? const Center(child: CircularProgressIndicator())
+      : error != null ? _ErrorPanel(message: error!, retry: load)
+      : items.isEmpty ? _EmptyPanel(tr('تر اوسه لېست نشته.'))
+      : RefreshIndicator(
+        onRefresh: load,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: items.length,
+          itemBuilder: (context, i) {
+            final item = obj(items[i]);
+            final pinned = yes(item['is_pinned']);
+            return Card(child: ListTile(
+              leading: Icon(pinned ? Icons.push_pin : Icons.list_alt, color: pinned ? brand : null),
+              title: Text(txt(item['name'])),
+              subtitle: Text(txt(item['description']) + '\n' + shortCount(item['member_count']) + ' ' + tr('غړي')),
+              isThreeLine: true,
+              onTap: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => ListTimelinePage(api: widget.api, list: item),
+              )),
+              trailing: PopupMenuButton<String>(
+                onSelected: (value) => _selectAction(value, item),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'pin', child: Text(pinned ? tr('له سر څخه لرې کول') : tr('پین کول'))),
+                  PopupMenuItem(value: 'members', child: Text(tr('غړي اداره کول'))),
+                  PopupMenuItem(value: 'edit', child: Text(tr('سمول'))),
+                  PopupMenuItem(value: 'delete', child: Text(tr('ړنګول'))),
+                ],
+              ),
+            ));
+          },
+        ),
+      ),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: edit, icon: const Icon(Icons.add), label: Text(tr('نوی لېست')),
+    ),
+  );
+}
+
+class ListTimelinePage extends StatefulWidget {
+  const ListTimelinePage({super.key, required this.api, required this.list});
+  final RasanayApi api;
+  final Map<String, dynamic> list;
+  @override
+  State<ListTimelinePage> createState() => _ListTimelinePageState();
+}
+class _ListTimelinePageState extends State<ListTimelinePage> {
+  List<dynamic> posts = [];
+  bool loading = true;
+  String? error;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final value = await widget.api.listTimeline(txt(widget.list['id']));
+      if (mounted) setState(() { posts = RasanayApi.list(value['items']); loading = false; error = null; });
+    } catch (e) { if (mounted) setState(() { error = '$e'; loading = false; }); }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(txt(widget.list['name'], tr('لېست')))),
+    body: loading ? const Center(child: CircularProgressIndicator())
+      : error != null ? _ErrorPanel(message: error!, retry: load)
+      : posts.isEmpty ? _EmptyPanel(tr('په دې لېست کې پوسټ نشته.'))
+      : RefreshIndicator(
+        onRefresh: load,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(10),
+          itemCount: posts.length,
+          itemBuilder: (context, i) {
+            final post = obj(posts[i]); final user = obj(post['user']);
+            return Card(child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(txt(user['n']) + '  @' + txt(user['h']), style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 7),
+                Text(txt(post['text']), style: const TextStyle(height: 1.7)),
+              ]),
+            ));
+          },
+        ),
+      ),
+  );
+}
+
+class CommunitiesPage extends StatefulWidget {
+  const CommunitiesPage({super.key, required this.api, required this.me});
+  final RasanayApi api;
+  final Map<String, dynamic>? me;
+  @override
+  State<CommunitiesPage> createState() => _CommunitiesPageState();
+}
+class _CommunitiesPageState extends State<CommunitiesPage> {
+  List<dynamic> items = [];
+  bool loading = true;
+  String? error;
+  final search = TextEditingController();
+  String query = '';
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final values = await widget.api.communities(query: query);
+      if (mounted) setState(() { items = values; loading = false; error = null; });
+    } catch (e) { if (mounted) setState(() { error = '$e'; loading = false; }); }
+  }
+  Future<void> create() async {
+    final name = TextEditingController(), description = TextEditingController(), rules = TextEditingController();
+    final avatar = TextEditingController(), banner = TextEditingController();
+    final result = await showDialog<List<String>>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(tr('نوی انجمن جوړول')),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, maxLength: 80, decoration: InputDecoration(labelText: tr('د انجمن نوم'))),
+        TextField(controller: description, maxLength: 400, maxLines: 2, decoration: InputDecoration(labelText: tr('تشریح'))),
+        TextField(controller: rules, maxLength: 3000, maxLines: 3, decoration: InputDecoration(labelText: tr('د انجمن اصول'))),
+        TextField(controller: avatar, maxLength: 500, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د انجمن د انځور URL'))),
+        TextField(controller: banner, maxLength: 500, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د انجمن د سرليک انځور URL'))),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
+        FilledButton(onPressed: () {
+          if (name.text.trim().isNotEmpty) Navigator.pop(ctx, [name.text.trim(), description.text.trim(), rules.text.trim(), avatar.text.trim(), banner.text.trim()]);
+        }, child: Text(tr('جوړول'))),
+      ],
+    ));
+    name.dispose(); description.dispose(); rules.dispose(); avatar.dispose(); banner.dispose();
+    if (result == null) return;
+    try {
+      final created = await widget.api.createCommunity(name: result[0], description: result[1], rules: result[2], avatar: result[3], banner: result[4]);
+      await load();
+      if (mounted) await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => CommunityDetailPage(api: widget.api, communityId: txt(created['id']), me: widget.me),
+      ));
+    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('انجمنونه')), actions: [
+      IconButton(onPressed: create, tooltip: tr('نوی انجمن'), icon: const Icon(Icons.add)),
+    ]),
+    body: Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: TextField(
+          controller: search,
+          onSubmitted: (value) { query = value.trim(); load(); },
+          decoration: InputDecoration(
+            hintText: tr('انجمنونه ولټوئ'),
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(onPressed: () { search.clear(); query = ''; load(); }, icon: const Icon(Icons.clear)),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+          ),
+        ),
+      ),
+      Expanded(child: loading ? const Center(child: CircularProgressIndicator())
+        : error != null ? _ErrorPanel(message: error!, retry: load)
+        : items.isEmpty ? _EmptyPanel(tr('تر اوسه انجمن نشته.'))
+        : RefreshIndicator(
+          onRefresh: load,
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: items.length,
+            itemBuilder: (context, i) {
+              final community = obj(items[i]);
+              return Card(child: ListTile(
+                leading: CircleAvatar(
+                  backgroundImage: txt(community['avatar']).isNotEmpty ? NetworkImage(txt(community['avatar'])) : null,
+                  child: txt(community['avatar']).isEmpty ? const Icon(Icons.groups_outlined) : null,
+                ),
+                title: Text(txt(community['name'])),
+                subtitle: Text(txt(community['description']) + '\n' + shortCount(community['member_count']) + ' ' + tr('غړي')),
+                isThreeLine: true,
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => CommunityDetailPage(api: widget.api, communityId: txt(community['id']), me: widget.me),
+                )).then((_) => load()),
+              ));
+            },
+          ),
+        ),
+      ),
+    ]),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: create, icon: const Icon(Icons.add), label: Text(tr('نوی انجمن')),
+    ),
+  );
+  @override
+  void dispose() { search.dispose(); super.dispose(); }
+}
+
+class CommunityDetailPage extends StatefulWidget {
+  const CommunityDetailPage({super.key, required this.api, required this.communityId, required this.me});
+  final RasanayApi api;
+  final String communityId;
+  final Map<String, dynamic>? me;
+  @override
+  State<CommunityDetailPage> createState() => _CommunityDetailPageState();
+}
+class _CommunityDetailPageState extends State<CommunityDetailPage> {
+  final text = TextEditingController();
+  Map<String, dynamic> community = {};
+  List<dynamic> posts = [];
+  bool loading = true, sending = false;
+  String? error;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final result = await widget.api.communityTimeline(widget.communityId);
+      if (mounted) setState(() {
+        community = obj(result['community']); posts = RasanayApi.list(result['items']);
+        loading = false; error = null;
+      });
+    } catch (e) { if (mounted) setState(() { error = '$e'; loading = false; }); }
+  }
+  Future<void> joinLeave() async {
+    try {
+      if (yes(community['joined'])) await widget.api.leaveCommunity(widget.communityId);
+      else await widget.api.joinCommunity(widget.communityId);
+      await load();
+    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+  Future<void> publish() async {
+    if (text.text.trim().isEmpty || sending) return;
+    setState(() => sending = true);
+    try { await widget.api.communityPost(widget.communityId, text.text.trim()); text.clear(); await load(); }
+    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+    finally { if (mounted) setState(() => sending = false); }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(txt(community['name'], tr('انجمن')))),
+    body: loading ? const Center(child: CircularProgressIndicator())
+      : error != null ? _ErrorPanel(message: error!, retry: load)
+      : Column(children: [
+        if (txt(community['banner']).isNotEmpty)
+          Image.network(txt(community['banner']), width: double.infinity, height: 140, fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (txt(community['avatar']).isNotEmpty)
+              CircleAvatar(radius: 27, backgroundImage: NetworkImage(txt(community['avatar']))),
+            Text(txt(community['description']), style: const TextStyle(height: 1.6)),
+            if (txt(community['rules']).isNotEmpty) Text(tr('د انجمن اصول') + ': ' + txt(community['rules'])),
+            Row(children: [
+              Text(shortCount(community['member_count']) + ' ' + tr('غړي')),
+              const Spacer(),
+              OutlinedButton(onPressed: joinLeave, child: Text(yes(community['joined']) ? tr('انجمن پرېښودل') : tr('ګډون کول'))),
+            ]),
+            if (yes(community['joined'])) Row(children: [
+              Expanded(child: TextField(controller: text, minLines: 1, maxLines: 3,
+                decoration: InputDecoration(hintText: tr('په انجمن کې پوسټ ولیکئ')))),
+              IconButton(onPressed: sending ? null : publish, icon: const Icon(Icons.send, color: brand)),
+            ]),
+          ]),
+        ),
+        const Divider(height: 1),
+        Expanded(child: posts.isEmpty ? _EmptyPanel(tr('په دې انجمن کې لا پوسټ نشته.'))
+          : RefreshIndicator(
+            onRefresh: load,
+            child: ListView.builder(
+              padding: const EdgeInsets.all(10),
+              itemCount: posts.length,
+              itemBuilder: (context, i) {
+                final post = obj(posts[i]); final user = obj(post['user']);
+                return Card(child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(txt(user['n']) + '  @' + txt(user['h']), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 7), Text(txt(post['text']), style: const TextStyle(height: 1.7)),
+                  ]),
+                ));
+              },
+            ),
+          ),
+        ),
+      ]),
+  );
+  @override
+  void dispose() { text.dispose(); super.dispose(); }
+}
+
+class LiveSessionPage extends StatefulWidget {
+  const LiveSessionPage({super.key, required this.api, required this.sessionId, required this.me, this.isHost = false});
+  final RasanayApi api;
+  final String sessionId;
+  final Map<String, dynamic> me;
+  final bool isHost;
+  @override
+  State<LiveSessionPage> createState() => _LiveSessionPageState();
+}
+class _LiveSessionPageState extends State<LiveSessionPage> {
+  Map<String, dynamic> session = {};
+  bool loading = true, busy = false;
+  String? error;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final value = await widget.api.liveSessionDetail(widget.sessionId);
+      if (mounted) setState(() { session = value; loading = false; error = null; });
+    } catch (e) { if (mounted) setState(() { error = '$e'; loading = false; }); }
+  }
+  Future<void> runAction(String action) async {
+    if (busy) return; setState(() => busy = true);
+    try {
+      if (action == 'end') await widget.api.endLiveSession(widget.sessionId);
+      else if (action == 'leave') await widget.api.leaveLiveSession(widget.sessionId);
+      else await widget.api.joinLiveSession(widget.sessionId);
+      if (!mounted) return;
+      if (action == 'end') { Navigator.pop(context); return; }
+      await load();
+    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+  @override
+  Widget build(BuildContext context) {
+    final audio = txt(session['type']) == 'audio';
+    final host = widget.isHost || numOf(session['host_user_id']) == numOf(widget.me['id']);
+    final joined = yes(session['joined']);
+    return Scaffold(
+      appBar: AppBar(title: Text(audio ? tr('د خبرو خونه') : tr('ژوندۍ خپرونه'))),
+      body: loading ? const Center(child: CircularProgressIndicator())
+        : error != null ? _ErrorPanel(message: error!, retry: load)
+        : ListView(padding: const EdgeInsets.all(18), children: [
+          const SizedBox(height: 18),
+          Icon(audio ? Icons.graphic_eq : Icons.videocam, size: 60, color: brand),
+          const SizedBox(height: 12),
+          Text(txt(session['title']), textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text('@' + txt(session['host_handle']), textAlign: TextAlign.center, textDirection: TextDirection.ltr),
+          Text(shortCount(session['member_count']) + ' ' + tr('ګډونوال'), textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          if (txt(session['status']) == 'ended') _EmptyPanel(tr('دا ژوندۍ ناسته پای ته رسېدلې ده.'))
+          else if (host) FilledButton.icon(onPressed: busy ? null : () => runAction('end'),
+            icon: const Icon(Icons.stop_circle), label: Text(tr('خپرونه ختمول')))
+          else if (joined) OutlinedButton.icon(onPressed: busy ? null : () => runAction('leave'),
+            icon: const Icon(Icons.logout), label: Text(tr('ناسته پرېښودل')))
+          else FilledButton.icon(onPressed: busy ? null : () => runAction('join'),
+            icon: const Icon(Icons.login), label: Text(tr('ګډون کول'))),
+          const SizedBox(height: 18),
+          Text(tr('د ناستې د پیل، ګډون او پای حالت همغږي کېږي. د واقعي غږ او ژوندۍ ویډیو لپاره د WebRTC/LiveKit رسنیز اتصال جلا تنظیم ته اړتیا لري.'),
+            textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor, height: 1.6)),
+          OutlinedButton.icon(onPressed: load, icon: const Icon(Icons.refresh), label: Text(tr('تازه کول'))),
+        ]),
+    );
+  }
+}
+
+
+class LiveSessionsPage extends StatefulWidget {
+  const LiveSessionsPage({super.key, required this.api, required this.me});
+  final RasanayApi api;
+  final Map<String, dynamic> me;
+  @override
+  State<LiveSessionsPage> createState() => _LiveSessionsPageState();
+}
+class _LiveSessionsPageState extends State<LiveSessionsPage> {
+  List<dynamic> sessions = [];
+  bool loading = true;
+  String? error;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final values = await widget.api.liveSessions();
+      if (mounted) setState(() { sessions = values; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { error = '$e'; loading = false; });
+    }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(tr('ژوندۍ ناستې'))),
+    body: loading ? const Center(child: CircularProgressIndicator())
+      : error != null ? _ErrorPanel(message: error!, retry: load)
+      : sessions.isEmpty ? _EmptyPanel(tr('اوس مهال ژوندۍ ناسته نشته.'))
+      : RefreshIndicator(
+        onRefresh: load,
+        child: ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: sessions.length,
+          itemBuilder: (context, i) {
+            final session = obj(sessions[i]);
+            final audio = txt(session['type']) == 'audio';
+            final joined = yes(session['joined']);
+            return Card(
+              child: ListTile(
+                leading: Icon(audio ? Icons.graphic_eq : Icons.videocam, color: Colors.red),
+                title: Text(txt(session['title'])),
+                subtitle: Text(
+                  '${txt(session['host_handle'])} • ${shortCount(session['member_count'])} ${tr('ګډونوال')}',
+                  textDirection: TextDirection.ltr,
+                ),
+                trailing: Icon(joined ? Icons.check_circle : Icons.chevron_left, color: joined ? brand : null),
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => LiveSessionPage(
+                    api: widget.api,
+                    sessionId: txt(session['id']),
+                    me: widget.me,
+                  ),
+                )).then((_) => load()),
+              ),
+            );
+          },
+        ),
+      ),
   );
 }

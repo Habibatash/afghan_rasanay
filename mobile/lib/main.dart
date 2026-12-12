@@ -4836,32 +4836,166 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
     index = widget.initialIndex;
   }
 
+  String get _currentUrl => widget.api.imageUrl(widget.paths[index]);
+
+  Future<void> _showPhotoOptions() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: const Color(0xFF16181C),
+      builder: (sheetContext) => SafeArea(child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 14),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text('د عکس انتخابونه',
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+          ),
+          ListTile(
+            textColor: Colors.white,
+            iconColor: Colors.white,
+            leading: const Icon(Icons.download_outlined),
+            title: const Text('ذخیره عکس / د وسیلې Gallery ته لېږل'),
+            onTap: () => Navigator.pop(sheetContext, 'save'),
+          ),
+          ListTile(
+            textColor: Colors.white,
+            iconColor: Colors.white,
+            leading: const Icon(Icons.copy_outlined),
+            title: const Text('کاپي عکس لینک'),
+            onTap: () => Navigator.pop(sheetContext, 'copy'),
+          ),
+          ListTile(
+            textColor: Colors.white,
+            iconColor: Colors.white,
+            leading: const Icon(Icons.share_outlined),
+            title: const Text('هم‌رسانی'),
+            onTap: () => Navigator.pop(sheetContext, 'share'),
+          ),
+          const SizedBox(height: 8),
+        ],
+      )),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'copy') {
+      await Clipboard.setData(ClipboardData(text: _currentUrl));
+      if (mounted) showAppSnackBar(context, 'د عکس لینک کاپي شو.');
+    } else if (choice == 'share') {
+      await Share.share(_currentUrl, subject: 'افغان رسنۍ — عکس');
+    } else if (choice == 'save') {
+      await _savePhotoForDevice();
+    }
+  }
+
+  Future<void> _savePhotoForDevice() async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(_currentUrl));
+      final response = await request.close();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('عکس ډاونلوډ نه شو: د سرور ځواب ناسم دی.');
+      }
+      final data = BytesBuilder(copy: false);
+      await for (final chunk in response) {
+        data.add(chunk);
+      }
+      final uri = Uri.parse(_currentUrl);
+      final path = uri.path.toLowerCase();
+      final extension = path.endsWith('.png') ? 'png' : path.endsWith('.webp') ? 'webp' : 'jpg';
+      final file = File('${Directory.systemTemp.path}/afghan-rasanay-photo-${DateTime.now().microsecondsSinceEpoch}.$extension');
+      await file.writeAsBytes(data.takeBytes(), flush: true);
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: 'افغان رسنۍ — عکس',
+        text: 'انځور د Gallery یا Files ته خوندي کړئ.',
+      );
+      if (mounted) {
+        showAppSnackBar(context, 'عکس ډاونلوډ شو؛ د شریکولو په کړکۍ کې Gallery یا Files وټاکئ.');
+      }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Widget _roundAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return Material(
+      color: Colors.black.withOpacity(.58),
+      shape: const CircleBorder(),
+      child: IconButton(
+        tooltip: tooltip,
+        color: Colors.white,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
-    appBar: AppBar(
-      backgroundColor: Colors.black,
-      foregroundColor: Colors.white,
-      title: Text('${fa('${index + 1}')} / ${fa('${widget.paths.length}')}'),
-    ),
-    body: PageView.builder(
-      controller: controller,
-      itemCount: widget.paths.length,
-      onPageChanged: (v) => setState(() => index = v),
-      itemBuilder: (_, i) => Center(
-        child: InteractiveViewer(
-          minScale: .8,
-          maxScale: 4,
-          child: Image.network(
-            widget.api.imageUrl(widget.paths[i]),
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.broken_image_outlined, color: Colors.white, size: 54,
+    body: Stack(children: [
+      PageView.builder(
+        controller: controller,
+        itemCount: widget.paths.length,
+        onPageChanged: (v) => setState(() => index = v),
+        itemBuilder: (_, i) => Center(
+          child: GestureDetector(
+            onLongPress: _showPhotoOptions,
+            child: InteractiveViewer(
+              minScale: .8,
+              maxScale: 4,
+              child: Image.network(
+                widget.api.imageUrl(widget.paths[i]),
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Icon(
+                  Icons.broken_image_outlined, color: Colors.white, size: 54,
+                ),
+              ),
             ),
           ),
         ),
       ),
-    ),
+      PositionedDirectional(
+        top: MediaQuery.paddingOf(context).top + 8,
+        start: 8,
+        child: _roundAction(
+          icon: Icons.arrow_back_rounded,
+          tooltip: tr('بېرته'),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      PositionedDirectional(
+        top: MediaQuery.paddingOf(context).top + 8,
+        end: 8,
+        child: _roundAction(
+          icon: Icons.more_vert_rounded,
+          tooltip: tr('نور انتخابونه'),
+          onPressed: _showPhotoOptions,
+        ),
+      ),
+      Positioned(
+        top: MediaQuery.paddingOf(context).top + 17,
+        left: 0,
+        right: 0,
+        child: IgnorePointer(
+          child: Center(
+            child: Text(
+              '${fa('${index + 1}')} / ${fa('${widget.paths.length}')}',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ),
+    ]),
   );
 
   @override

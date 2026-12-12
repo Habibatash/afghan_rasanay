@@ -300,9 +300,22 @@ class RasanayApi {
 
   Future<Map<String, dynamic>> createPost(
     String text,
-    List<String> images,
-  ) async =>
-      map(await send('post', {'text': text, 'images': images}));
+    List<String> images, {
+    String? replyPolicy,
+    String? locationName,
+    List<String>? taggedUserIds,
+    Map<String, dynamic>? contentDisclosure,
+    List<String>? altText,
+  }) async =>
+      map(await send('post', {
+        'text': text,
+        'images': images,
+        if (replyPolicy != null && replyPolicy.isNotEmpty) 'reply_policy': replyPolicy,
+        if (locationName != null && locationName.isNotEmpty) 'location_name': locationName,
+        if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': taggedUserIds,
+        if (contentDisclosure != null && contentDisclosure.isNotEmpty) 'content_disclosure': contentDisclosure,
+        if (altText != null && altText.any((value) => value.trim().isNotEmpty)) 'alt_text': altText,
+      }));
 
   Future<Map<String, dynamic>> react(String postId, String kind) async =>
       map(await send('react', {'pid': postId, 'kind': kind}));

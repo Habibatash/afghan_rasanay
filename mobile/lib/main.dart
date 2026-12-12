@@ -5476,6 +5476,10 @@ class _ComposePageState extends State<ComposePage> {
   String trackedText = '';
   String suggestionKind = '';
   String audience = 'everyone';
+  String replyPolicy = 'everyone';
+  String locationName = '';
+  bool paidPartnership = false;
+  bool aiGenerated = false;
   String? communityId;
   String? communityName;
   Map<String, dynamic>? quote;
@@ -5644,6 +5648,80 @@ class _ComposePageState extends State<ComposePage> {
     );
     if (answer == 'save') await _saveDraft();
     if (answer != null && mounted) Navigator.maybePop(context);
+  }
+
+  Future<void> _pickReplyPolicy() async {
+    const choices = <String, String>{
+      'everyone': 'هر څوک ځواب ورکولی شي',
+      'following': 'هغه حسابونه چې تعقیبوم',
+      'verified': 'تایید شوي حسابونه',
+      'mentioned': 'یوازې یاد شوي حسابونه',
+    };
+    final selected = await showModalBottomSheet<String>(
+      context: context, showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const ListTile(title: Text('د ځواب اجازه')),
+        for (final item in choices.entries)
+          ListTile(title: Text(item.value),
+            trailing: replyPolicy == item.key ? const Icon(Icons.check, color: brand) : null,
+            onTap: () => Navigator.pop(ctx, item.key)),
+      ])),
+    );
+    if (selected != null && mounted) setState(() => replyPolicy = selected);
+  }
+
+  Future<void> _composerMetadata() async {
+    await showModalBottomSheet<void>(
+      context: context, showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('د منځپانګې روڼتیا')),
+          SwitchListTile(
+            title: const Text('مالي ملګرتیا'),
+            value: paidPartnership,
+            onChanged: (value) {
+              update(() => paidPartnership = value);
+              if (mounted) setState(() => paidPartnership = value);
+            },
+          ),
+          SwitchListTile(
+            title: const Text('په مصنوعي ځیرکتیا جوړ شوی'),
+            value: aiGenerated,
+            onChanged: (value) {
+              update(() => aiGenerated = value);
+              if (mounted) setState(() => aiGenerated = value);
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      )),
+    );
+  }
+
+  Future<void> _setLocation() async {
+    final controller = TextEditingController(text: locationName);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ځای ورزیات کړئ'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 120,
+          decoration: const InputDecoration(hintText: 'د ځای نوم ولیکئ'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, ''),
+            child: const Text('لرې کول')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('وساتئ')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value != null && mounted) setState(() => locationName = value);
   }
 
   Future<void> _pickAudience() async {
@@ -6073,7 +6151,17 @@ class _ComposePageState extends State<ComposePage> {
       } else if (videoFile != null) {
         await widget.api.uploadVideo(videoFile!.path, rootText);
       } else {
-        final created = await widget.api.createPost(rootText, images);
+        final created = await widget.api.createPost(
+          rootText,
+          images,
+          replyPolicy: replyPolicy,
+          locationName: locationName.isEmpty ? null : locationName,
+          contentDisclosure: {
+            if (paidPartnership) 'paid_partnership': true,
+            if (aiGenerated) 'ai_generated': true,
+          },
+          altText: imageAltTexts,
+        );
         rootPublished = true;
         final postId = txt(created['id']);
         if (postId.isNotEmpty && parts.isNotEmpty) {
@@ -6194,6 +6282,44 @@ class _ComposePageState extends State<ComposePage> {
           enabled: !busy, onChanged: _onTextChanged,
           decoration: InputDecoration(hintText: tr('څه خبره لرئ؟'), border: InputBorder.none, counterText: '')),
         _suggestionList(),
+        Wrap(
+          spacing: 6, runSpacing: 4,
+          children: [
+            ActionChip(
+              avatar: const Icon(Icons.chat_bubble_outline, size: 16),
+              label: Text(replyPolicy == 'everyone' ? 'هر څوک ځواب ورکولی شي' :
+                replyPolicy == 'following' ? 'تعقیب شوي حسابونه' :
+                replyPolicy == 'verified' ? 'تایید شوي حسابونه' : 'یاد شوي حسابونه'),
+              onPressed: busy ? null : _pickReplyPolicy,
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.location_on_outlined, size: 16),
+              label: Text(locationName.isEmpty ? 'ځای' : locationName,
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+              onPressed: busy ? null : _setLocation,
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.tune_outlined, size: 16),
+              label: const Text('د منځپانګې روڼتیا'),
+              onPressed: busy ? null : _composerMetadata,
+            ),
+          ],
+        ),
+        if (locationName.isNotEmpty)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 4, top: 4),
+            child: Row(children: [
+              const Icon(Icons.location_on, size: 15, color: verifiedBlue),
+              const SizedBox(width: 4),
+              Expanded(child: Text(locationName, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: 'ځای لرې کول',
+                onPressed: busy ? null : () => setState(() => locationName = ''),
+                icon: const Icon(Icons.close, size: 16),
+              ),
+            ]),
+          ),
         Row(children: [
           Text(localizeDigits(text.text.runes.length.toString()) + '/' + localizeDigits(characterLimit.toString()),
             style: TextStyle(fontSize: 12,

@@ -1005,6 +1005,17 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  void _openAccountSwitcher() {
+    if (widget.me == null) return;
+    unawaited(AccountSwitcherSheet.show(
+      context,
+      api: widget.api,
+      currentHandle: txt(widget.me?['h']),
+      onSwitch: widget.onSwitchAccount,
+      onAddAccount: widget.onAddAccount,
+    ));
+  }
+
   Future<void> _toggleDrawerTheme() async {
     if (_drawerThemeBusy) return;
     setState(() => _drawerThemeBusy = true);
@@ -1321,9 +1332,7 @@ class _AppShellState extends State<AppShell> {
           ],
         ) : null,
         drawer: Drawer(
-          backgroundColor: Theme.of(context).brightness == Brightness.dark
-              ? darkBg
-              : Colors.white,
+          backgroundColor: _xTimelineBackground(context),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           child: SafeArea(
@@ -1333,7 +1342,7 @@ class _AppShellState extends State<AppShell> {
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).scaffoldBackgroundColor,
+                    color: _xTimelineBackground(context),
                     border: Border(bottom: BorderSide(
                       color: Theme.of(context).dividerColor,
                       width: .6,
@@ -1360,13 +1369,7 @@ class _AppShellState extends State<AppShell> {
                                   padding: const EdgeInsetsDirectional.only(start: 5),
                                   child: InkWell(
                                     customBorder: const CircleBorder(),
-                                    onTap: () {
-                                      Navigator.pop(context);
-                                      final handle = txt(account['handle']);
-                                      if (handle.isNotEmpty) {
-                                        unawaited(widget.onSwitchAccount(handle));
-                                      }
-                                    },
+                                    onTap: _openAccountSwitcher,
                                     child: Container(
                                       padding: const EdgeInsets.all(2),
                                       decoration: BoxDecoration(
@@ -1392,13 +1395,7 @@ class _AppShellState extends State<AppShell> {
                             child: IconButton(
                               tooltip: tr('د حسابونو ترمنځ اوښتل'),
                               icon: const Icon(Icons.more_vert_rounded, size: 20),
-                              onPressed: () => AccountSwitcherSheet.show(
-                                context,
-                                api: widget.api,
-                                currentHandle: txt(user['h']),
-                                onSwitch: widget.onSwitchAccount,
-                                onAddAccount: widget.onAddAccount,
-                              ),
+                              onPressed: _openAccountSwitcher,
                             ),
                           ),
                         ],
@@ -2618,7 +2615,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                     color:Colors.white,iconSize:42,onPressed:_togglePlayback,icon:const Icon(Icons.play_arrow_rounded))),
                 Positioned(left:8,right:8,bottom:5,child:VideoProgressIndicator(player,allowScrubbing:true,
                   colors:const VideoProgressColors(playedColor:brand,bufferedColor:Colors.white54,backgroundColor:Colors.white24))),
-                Positioned(top:7,right:7,child:Material(
+                Positioned(bottom:35,right:7,child:Material(
                   color:Colors.black.withOpacity(.42),
                   shape:const CircleBorder(),
                   child:IconButton(
@@ -3106,6 +3103,16 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   }
 }
 
+Color _xTimelineBackground(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF000000)
+        : const Color(0xFFFFFFFF);
+
+Color _xTimelineDivider(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF2F3336)
+        : const Color(0xFFEFF3F4);
+
 class FeedPage extends StatefulWidget {
   const FeedPage({
     super.key, required this.api, required this.me, required this.onLogin,
@@ -3453,11 +3460,12 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
+      Positioned.fill(child: ColoredBox(color: _xTimelineBackground(context))),
       RefreshIndicator(
         edgeOffset: MediaQuery.paddingOf(context).top + (widget.me != null ? 104 : 56),
         displacement: 28,
         color: brand,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: _xTimelineBackground(context),
         onRefresh: () => load(refresh: true),
         child: CustomScrollView(
           primary: false,
@@ -3473,8 +3481,10 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
               toolbarHeight: 56,
               collapsedHeight: widget.me != null ? 104 : 56,
               centerTitle: true,
-              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              backgroundColor: _xTimelineBackground(context),
+              foregroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white
+                  : Colors.black,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               automaticallyImplyLeading: false,
@@ -3512,7 +3522,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                   : PreferredSize(
                       preferredSize: const Size.fromHeight(48),
                       child: Material(
-                        color: Theme.of(context).scaffoldBackgroundColor,
+                        color: _xTimelineBackground(context),
                         child: Row(children: [
                           Expanded(child: _FeedTab(
                             label: 'ستاسو لپاره', active: !followingTab,
@@ -3670,7 +3680,7 @@ class _FeedTabsDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => 48;
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      Material(color: Theme.of(context).scaffoldBackgroundColor, child: child);
+      Material(color: _xTimelineBackground(context), child: child);
   @override
   bool shouldRebuild(covariant _FeedTabsDelegate oldDelegate) => oldDelegate.child != child;
 }
@@ -3950,27 +3960,13 @@ class _PostCardState extends State<PostCard> {
   Widget _buildPostText(String value) {
     final isLong = value.runes.length > 200;
     final shown = isLong && !expandedText ? truncatePostAt(value, 200) : value;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _LinkifiedPostText(
-          text: isLong && !expandedText ? '$shown…' : shown,
-          style: const TextStyle(fontSize: 15, height: 1.8),
-        ),
-        if (isLong)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              onPressed: () => setState(() => expandedText = !expandedText),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(tr(expandedText ? 'لږ ولولئ' : 'نور ولولئ')),
-            ),
-          ),
-      ],
+    return _LinkifiedPostText(
+      text: isLong && !expandedText ? '$shown…' : shown,
+      trailingText: isLong ? tr(expandedText ? 'لږ ولولئ' : 'نور ولولئ') : null,
+      onTrailingTap: isLong
+          ? () => setState(() => expandedText = !expandedText)
+          : null,
+      style: const TextStyle(fontSize: 15, height: 1.8),
     );
   }
 
@@ -4075,14 +4071,14 @@ class _PostCardState extends State<PostCard> {
       return Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
+          color: _xTimelineBackground(context),
           border: Border(bottom: BorderSide(
-            color: Theme.of(context).dividerColor,
+            color: _xTimelineDivider(context),
             width: .6,
           )),
         ),
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 9),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               _Avatar(api: widget.api, user: user, size: 40),
@@ -4165,14 +4161,14 @@ class _PostCardState extends State<PostCard> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
+        color: _xTimelineBackground(context),
         border: Border(bottom: BorderSide(
-          color: Theme.of(context).dividerColor,
+          color: _xTimelineDivider(context),
           width: .6,
         )),
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 9),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (reposted)
             Padding(
@@ -4513,9 +4509,16 @@ String? firstPostUrl(String value) {
 }
 
 class _LinkifiedPostText extends StatelessWidget {
-  const _LinkifiedPostText({required this.text, required this.style});
+  const _LinkifiedPostText({
+    required this.text,
+    required this.style,
+    this.trailingText,
+    this.onTrailingTap,
+  });
   final String text;
   final TextStyle style;
+  final String? trailingText;
+  final VoidCallback? onTrailingTap;
 
   @override
   Widget build(BuildContext context) {
@@ -4559,6 +4562,19 @@ class _LinkifiedPostText extends StatelessWidget {
       last = match.end;
     }
     spans.add(TextSpan(text: text.substring(last)));
+    if (trailingText != null && onTrailingTap != null) {
+      spans.add(WidgetSpan(
+        alignment: PlaceholderAlignment.baseline,
+        baseline: TextBaseline.alphabetic,
+        child: GestureDetector(
+          onTap: onTrailingTap,
+          child: Text(
+            ' $trailingText',
+            style: style.copyWith(color: brand, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ));
+    }
     return SelectableText.rich(TextSpan(children: spans), style: style);
   }
 }
@@ -5801,13 +5817,15 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+      return Scaffold(
+        backgroundColor: _xTimelineBackground(context),
+        body: const Center(child: CircularProgressIndicator()),
       );
     }
     if (error != null || data == null) {
       return Scaffold(
-        appBar: AppBar(),
+        backgroundColor: _xTimelineBackground(context),
+        appBar: AppBar(backgroundColor: _xTimelineBackground(context)),
         body: _ErrorPanel(message: error ?? 'پروفایل ونه موندل شو', retry: load),
       );
     }
@@ -5827,7 +5845,7 @@ class _ProfilePageState extends State<ProfilePage> {
     };
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: _xTimelineBackground(context),
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
@@ -5838,8 +5856,10 @@ class _ProfilePageState extends State<ProfilePage> {
             collapsedHeight: 64,
             toolbarHeight: 64,
             automaticallyImplyLeading: false,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
+            backgroundColor: _xTimelineBackground(context),
+            foregroundColor: Theme.of(context).brightness == Brightness.dark
+                ? Colors.white
+                : Colors.black,
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             leading: Padding(
@@ -5981,7 +6001,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     child: Container(
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).scaffoldBackgroundColor,
+                        color: _xTimelineBackground(context),
                         shape: BoxShape.circle,
                       ),
                       child: _Avatar(api: widget.api, user: user, size: 74),
@@ -6132,9 +6152,9 @@ class _ProfilePageState extends State<ProfilePage> {
               delegate: _FeedTabsDelegate(
                 child: Container(
                   decoration: BoxDecoration(
-                    color: Theme.of(context).scaffoldBackgroundColor,
+                    color: _xTimelineBackground(context),
                     border: Border(
-                      bottom: BorderSide(color: Theme.of(context).dividerColor, width: .6),
+                      bottom: BorderSide(color: _xTimelineDivider(context), width: .6),
                     ),
                   ),
                   child: Row(
@@ -6190,7 +6210,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       return Container(
                         decoration: BoxDecoration(
                           border: Border(bottom: BorderSide(
-                            color: Theme.of(context).dividerColor,
+                            color: _xTimelineDivider(context),
                             width: .6,
                           )),
                         ),
@@ -6225,6 +6245,24 @@ class _ProfilePageState extends State<ProfilePage> {
                           onProfile: widget.onProfile,
                         ),
                       )),
+                      onOpenVideo: () {
+                        final videos = posts.map(obj).where((item) =>
+                          txt(item['video'], txt(item['video_path'])).isNotEmpty).toList();
+                        final start = videos.indexWhere((item) =>
+                          txt(item['id']) == txt(post['id']));
+                        if (start >= 0) {
+                          Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => VideoSwipePlayerPage(
+                              api: widget.api,
+                              posts: videos,
+                              startIndex: start,
+                              me: widget.me,
+                              onLogin: widget.onLogin,
+                              onProfile: widget.onProfile,
+                            ),
+                          ));
+                        }
+                      },
                       onUpdated: (_) => load(),
                     );
                   },

@@ -23,6 +23,9 @@ class AccountSwitcherSheet {
         isScrollControlled: true,
         showDragHandle: false,
         useSafeArea: true,
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? Colors.black
+            : Colors.white,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),

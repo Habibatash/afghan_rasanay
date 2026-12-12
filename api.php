@@ -1161,8 +1161,14 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
                    qu.id AS quote_author, qu.handle AS quote_handle, qu.name AS quote_name, qu.bio AS quote_bio,
                    qu.verified AS quote_verified, qu.avatar AS quote_avatar, qu.cover AS quote_cover,
                    qu.website AS quote_website, qu.location AS quote_location, qu.private_account AS quote_private,
+                   qu.verified_tier AS quote_verified_tier, qu.verified_until AS quote_verified_until,
+                   qu.badge_expires_at AS quote_badge_expires_at, qu.organization_id AS quote_organization_id,
+                   qu.badge_source AS quote_badge_source, qu.is_spokesperson AS quote_is_spokesperson,
+                   qu.role AS quote_role, qu.created AS quote_author_created, qu.country AS quote_author_country,
                    u.id AS author, u.handle, u.name, u.bio, u.verified,
                    u.avatar, u.cover, u.website, u.location, u.private_account,
+                   u.verified_tier, u.verified_until, u.badge_expires_at, u.organization_id,
+                   u.badge_source, u.is_spokesperson, u.role, u.created AS author_created, u.country AS author_country,
               (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS lk,
               (SELECT COUNT(*) FROM reposts WHERE post_id = p.id) AS rt,
               (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS cm,
@@ -1201,14 +1207,31 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
     }
     $res = [];
     foreach ($rows as $r) {
-        $author = userJ(['id'=>$r['author'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']]);
+        $author = userJ([
+            'id'=>$r['author'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],
+            'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],
+            'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account'],
+            'verified_tier'=>$r['verified_tier'],'verified_until'=>$r['verified_until'],
+            'badge_expires_at'=>$r['badge_expires_at'],'organization_id'=>$r['organization_id'],
+            'badge_source'=>$r['badge_source'],'is_spokesperson'=>$r['is_spokesperson'],
+            'role'=>$r['role'],'created'=>$r['author_created'],'country'=>$r['author_country']
+        ]);
         $imgs = $imagesByPost[(int)$r['id']] ?? [];
         if (!$imgs && !empty($r['img'])) $imgs = [$r['img']];
         $quoted = null;
         if (!empty($r['quote_post_id']) && $r['quote_author']) {
             $quoted = [
                 'id'=>(string)$r['quote_post_id'], 'text'=>(string)$r['quote_text'], 'img'=>$r['quote_img'],
-                'user'=>userJ(['id'=>$r['quote_author'],'handle'=>$r['quote_handle'],'name'=>$r['quote_name'],'bio'=>$r['quote_bio'],'verified'=>$r['quote_verified'],'avatar'=>$r['quote_avatar'],'cover'=>$r['quote_cover'],'website'=>$r['quote_website'],'location'=>$r['quote_location'],'private_account'=>$r['quote_private']])
+                'user'=>userJ([
+                    'id'=>$r['quote_author'],'handle'=>$r['quote_handle'],'name'=>$r['quote_name'],
+                    'bio'=>$r['quote_bio'],'verified'=>$r['quote_verified'],'avatar'=>$r['quote_avatar'],
+                    'cover'=>$r['quote_cover'],'website'=>$r['quote_website'],'location'=>$r['quote_location'],
+                    'private_account'=>$r['quote_private'],'verified_tier'=>$r['quote_verified_tier'],
+                    'verified_until'=>$r['quote_verified_until'],'badge_expires_at'=>$r['quote_badge_expires_at'],
+                    'organization_id'=>$r['quote_organization_id'],'badge_source'=>$r['quote_badge_source'],
+                    'is_spokesperson'=>$r['quote_is_spokesperson'],'role'=>$r['quote_role'],
+                    'created'=>$r['quote_author_created'],'country'=>$r['quote_author_country']
+                ])
             ];
         }
         $res[] = [

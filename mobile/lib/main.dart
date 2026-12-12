@@ -7094,6 +7094,128 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             if (posts.isEmpty)
               const SliverToBoxAdapter(child: _EmptyPanel('لا پوسټ نشته.'))
+            else if (tab == 'media')
+              SliverPadding(
+                padding: const EdgeInsets.all(2),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    crossAxisSpacing: 2,
+                    mainAxisSpacing: 2,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final mediaPost = obj(posts[index]);
+                      final images = RasanayApi.list(mediaPost['images'])
+                          .map((value) => txt(value))
+                          .where((value) => value.isNotEmpty)
+                          .toList();
+                      if (images.isEmpty && txt(mediaPost['img']).isNotEmpty) {
+                        images.add(txt(mediaPost['img']));
+                      }
+                      final videoPath = txt(mediaPost['video'], txt(mediaPost['video_path']));
+                      final isVideo = videoPath.isNotEmpty;
+                      final thumbnail = images.isNotEmpty
+                          ? images.first
+                          : txt(mediaPost['thumbnail'], txt(mediaPost['video_thumbnail']));
+                      final duration = numOf(mediaPost['video_duration'] ?? mediaPost['duration']);
+                      final durationLabel = duration > 0
+                          ? '${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}'
+                          : 'ویډیو';
+                      return InkWell(
+                        onTap: () {
+                          if (isVideo) {
+                            final videos = posts.map(obj).where((item) =>
+                              txt(item['video'], txt(item['video_path'])).isNotEmpty).toList();
+                            final start = videos.indexWhere((item) =>
+                              txt(item['id']) == txt(mediaPost['id']));
+                            if (start >= 0) {
+                              Navigator.push(context, MaterialPageRoute(
+                                builder: (_) => VideoSwipePlayerPage(
+                                  api: widget.api,
+                                  posts: videos,
+                                  startIndex: start,
+                                  me: widget.me,
+                                  onLogin: widget.onLogin,
+                                  onProfile: widget.onProfile,
+                                ),
+                              ));
+                            }
+                          } else if (images.isNotEmpty) {
+                            Navigator.push(context, MaterialPageRoute(
+                              builder: (_) => PhotoViewerPage(api: widget.api, paths: images),
+                            ));
+                          } else {
+                            Navigator.push(context, MaterialPageRoute(
+                              builder: (_) => PostDetailPage(
+                                api: widget.api,
+                                postId: txt(mediaPost['id']),
+                                me: widget.me,
+                                onLogin: widget.onLogin,
+                                onProfile: widget.onProfile,
+                              ),
+                            ));
+                          }
+                        },
+                        child: Stack(fit: StackFit.expand, children: [
+                          Container(
+                            color: const Color(0xFF202327),
+                            child: thumbnail.isNotEmpty
+                                ? Image.network(
+                                    widget.api.imageUrl(thumbnail),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Center(
+                                      child: Icon(Icons.broken_image_outlined, color: Colors.white54),
+                                    ),
+                                  )
+                                : Center(
+                                    child: Icon(
+                                      isVideo ? Icons.play_circle_outline_rounded : Icons.image_outlined,
+                                      size: 38,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
+                          ),
+                          if (isVideo)
+                            PositionedDirectional(
+                              start: 5,
+                              bottom: 5,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(.72),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  const Icon(Icons.play_arrow_rounded, size: 13, color: Colors.white),
+                                  Text(durationLabel, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                                ]),
+                              ),
+                            ),
+                          if (isVideo || numOf(mediaPost['views']) > 0)
+                            PositionedDirectional(
+                              end: 5,
+                              bottom: 5,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(.72),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  const Icon(Icons.visibility_outlined, size: 12, color: Colors.white),
+                                  const SizedBox(width: 3),
+                                  Text(shortCount(mediaPost['views']), style: const TextStyle(color: Colors.white, fontSize: 10)),
+                                ]),
+                              ),
+                            ),
+                        ]),
+                      );
+                    },
+                    childCount: posts.length,
+                  ),
+                ),
+              )
             else
               SliverList(
                 delegate: SliverChildBuilderDelegate(

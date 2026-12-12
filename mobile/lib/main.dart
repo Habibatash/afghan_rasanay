@@ -4654,7 +4654,6 @@ class _PostCardState extends State<PostCard> {
     final videoPath = txt(post['video']).isNotEmpty
         ? txt(post['video'])
         : txt(post['video_path']);
-    final mine = yes(post['mine']);
     final reposted = post['reposted_by'] != null;
     return Container(
       width: double.infinity,

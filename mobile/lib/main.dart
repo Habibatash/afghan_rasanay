@@ -1533,6 +1533,16 @@ class _AppShellState extends State<AppShell> {
                         onTap: () { Navigator.pop(context); _openProfileFromDrawer(txt(user['h'])); },
                       ),
                       ListTile(
+                        leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
+                        title: const Text('تایید / د نښې ارتقا'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => VerificationPage(api: widget.api),
+                          ));
+                        },
+                      ),
+                      ListTile(
                         leading: const Icon(Icons.bookmark_border),
                         title: const Text('خوندي شوي پوسټونه'),
                         onTap: () { Navigator.pop(context); _openBookmarks(user); },
@@ -4425,7 +4435,7 @@ class _PostCardState extends State<PostCard> {
                 onTap: () => widget.onProfile(txt(user['h'])),
                 child: Row(children: [
                   Flexible(
-                    flex: 3,
+                    flex: 5,
                     child: VerifiedName(
                       name: txt(user['n']),
                       verified: yes(user['v']),
@@ -4439,12 +4449,29 @@ class _PostCardState extends State<PostCard> {
                     ),
                   ),
                   if (txt(user['h']).isNotEmpty) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Flexible(
-                      flex: 4,
+                      flex: 3,
                       child: Text(
-                        '@${txt(user['h'])} · ${relativeTime(post['activity_at'] ?? post['t'])}',
+                        '@${txt(user['h'])}',
                         maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: TextDirection.ltr,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).hintColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Text('·', style: TextStyle(color: Colors.white54)),
+                    const SizedBox(width: 4),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 62),
+                      child: Text(
+                        relativeTime(post['activity_at'] ?? post['t']),
+                        maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         textDirection: TextDirection.ltr,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -6653,7 +6680,8 @@ class _ProfilePageState extends State<ProfilePage> {
     final tabs = <String, String>{
       'posts': 'پوسټونه',
       'replies': 'ځوابونه',
-      'media': 'رسنۍ',
+      'reposts': 'بیاپوسټونه',
+      'media': 'رسنۍ / ویډیوګانې',
       if (own) 'likes': 'خوښ شوي',
     };
 
@@ -7739,7 +7767,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                   spacing: 4,
                                   children: [
                                     VerifiedName.fromUser(
-                                      _notificationActor(n),
+                                      {
+                                        ..._notificationActor(n),
+                                        'n': _notificationActorLabel(n),
+                                      },
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontWeight: FontWeight.w700),
                                     ),

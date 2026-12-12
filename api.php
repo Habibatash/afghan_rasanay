@@ -23,8 +23,9 @@ if (is_file($phpMailerPath . 'Exception.php') && is_file($phpMailerPath . 'PHPMa
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
 header('Cache-Control: no-store, private');
-header('Referrer-Policy: same-origin');
+header('Referrer-Policy: strict-origin-when-cross-origin');
 ini_set('display_errors', '0');
 
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
@@ -64,6 +65,7 @@ function db() {
              PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
              PDO::ATTR_EMULATE_PREPARES => true]
         );
+        $pdo->exec('SET NAMES utf8mb4');
     }
     return $pdo;
 }
@@ -148,6 +150,12 @@ function appBaseUrl() {
     $host = isset($_SERVER['HTTP_HOST']) ? preg_replace('/[^a-zA-Z0-9.:-]/', '', $_SERVER['HTTP_HOST']) : 'afghanrasanay.kesug.com';
     $dir = isset($_SERVER['SCRIPT_NAME']) ? rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') : '';
     return $scheme . '://' . $host . ($dir === '.' ? '' : $dir);
+}
+function mediaPublicUrl($path) {
+    $path = trim((string)$path);
+    if ($path === '') return '';
+    if (preg_match('#^https?://#i', $path)) return $path;
+    return rtrim(appBaseUrl(), '/') . '/' . ltrim($path, '/');
 }
 function sendMailCode($toEmail, $subject, $bodyText) {
     if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
@@ -272,6 +280,15 @@ function throttle($key, $max, $seconds) {
     if ($n >= $max) fail('ډېرې هڅې وشوې، لږ وروسته بیا هڅه وکړئ', 429);
     q('INSERT INTO throttle (k, t) VALUES (?, ?)', [$key, $t]);
 }
+function throttleDuplicateContent($type, $uid, $fingerprint, $seconds = 5) {
+    $scope = $type === 'comment' ? 'c' : 'p';
+    $key = 'd:' . $scope . ':' . (int)$uid . ':' . hash('sha256', (string)$fingerprint);
+    $cutoff = now() - max(1, (int)$seconds) * 1000;
+    if (q('SELECT 1 FROM throttle WHERE k=? AND t>? LIMIT 1', [$key, $cutoff])->fetchColumn()) {
+        fail('ورته منځپانګه تازه لېږل شوې؛ څو شېبې وروسته بیا هڅه وکړئ', 429);
+    }
+    q('INSERT INTO throttle (k,t) VALUES (?,?)', [$key, now()]);
+}
 function userJ($r) {
     // Feed, search and comment queries sometimes select only display fields.
     // Load the badge/org metadata once per user/request so every screen uses
@@ -305,10 +322,14 @@ function userJ($r) {
     expirePaidBadgeRow($r);
     $termsVersion = isset($r['terms_version']) ? (string)$r['terms_version'] : '';
     $tier = activeTier($r['verified_tier'] ?? ((int)($r['verified'] ?? 0) ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
+    static $organizationMetaCache = [];
     $org = null;
     $orgId = (int)($r['organization_id'] ?? 0);
     if ($orgId > 0) {
-        $org = q("SELECT name,logo_path,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
+        if (!array_key_exists($orgId, $organizationMetaCache)) {
+            $organizationMetaCache[$orgId] = q("SELECT name,logo_path,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
+        }
+        $org = $organizationMetaCache[$orgId];
         if ($org && ($org['status'] !== 'approved' || activeTier($org['verified_tier'], $org['verified_until']) !== 'gold')) $org = null;
     }
     $role = isset($r['role']) ? $r['role'] : 'user';
@@ -634,13 +655,182 @@ function removeNotification($to, $type, $from, $pid = null) {
     if ($pidInt !== null) q('DELETE FROM notifications WHERE to_id = ? AND type = ? AND from_id = ? AND post_id = ?', [$to, $type, $fromId, $pidInt]);
     else q('DELETE FROM notifications WHERE to_id = ? AND type = ? AND from_id = ? AND post_id IS NULL', [$to, $type, $fromId]);
 }
+function cloudinaryConfig() {
+    $names = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'];
+    $values = [];
+    foreach ($names as $name) {
+        $value = defined($name) ? constant($name) : false;
+        if ($value === false || $value === null || trim((string)$value) === '') {
+            $envValue = getenv($name);
+            if ($envValue !== false && trim((string)$envValue) !== '') $value = $envValue;
+        }
+        if (!is_string($value) && !is_numeric($value)) return null;
+        $value = trim((string)$value);
+        if ($value === '') return null;
+        $values[$name] = $value;
+    }
+    if (!preg_match('/^[A-Za-z0-9_-]{1,128}$/D', $values['CLOUDINARY_CLOUD_NAME'])) return null;
+    return [
+        'cloud_name' => $values['CLOUDINARY_CLOUD_NAME'],
+        'api_key' => $values['CLOUDINARY_API_KEY'],
+        'api_secret' => $values['CLOUDINARY_API_SECRET'],
+    ];
+}
+function cloudinarySignParameters($parameters, $secret) {
+    ksort($parameters, SORT_STRING);
+    $parts = [];
+    foreach ($parameters as $key => $value) $parts[] = $key . '=' . $value;
+    return sha1(implode('&', $parts) . $secret);
+}
+function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType) {
+    $config = cloudinaryConfig();
+    if (!$config || !function_exists('curl_init') || !class_exists('CURLFile') || !is_file($filePath)) return null;
+    if (!in_array($resourceType, ['image', 'video'], true)) return null;
+    $timestamp = time();
+    $folder = 'afghan_rasanay';
+    $publicId = 'asset_' . bin2hex(random_bytes(12));
+    $signature = cloudinarySignParameters([
+        'folder' => $folder,
+        'public_id' => $publicId,
+        'timestamp' => $timestamp,
+    ], $config['api_secret']);
+    $endpoint = 'https://api.cloudinary.com/v1_1/' . rawurlencode($config['cloud_name']) . '/auto/upload';
+    $curl = curl_init($endpoint);
+    if (!$curl) return null;
+    $fields = [
+        'file' => new CURLFile($filePath, (string)$mime, $publicId . '.' . $extension),
+        'api_key' => $config['api_key'],
+        'timestamp' => $timestamp,
+        'folder' => $folder,
+        'public_id' => $publicId,
+        'signature' => $signature,
+    ];
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $fields,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => $resourceType === 'video' ? 150 : 45,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $response = curl_exec($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    $decoded = is_string($response) ? json_decode($response, true) : null;
+    $secureUrl = is_array($decoded) ? (string)($decoded['secure_url'] ?? '') : '';
+    $parts = $secureUrl !== '' ? parse_url($secureUrl) : false;
+    $expectedPrefix = '/' . $config['cloud_name'] . '/' . $resourceType . '/upload/';
+    if ($response === false || $status < 200 || $status >= 300 ||
+        !is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https' ||
+        strtolower((string)($parts['host'] ?? '')) !== 'res.cloudinary.com' ||
+        strpos((string)($parts['path'] ?? ''), $expectedPrefix) !== 0) {
+        error_log('[afghan-rasanay] Cloudinary upload unavailable; local media storage used.');
+        return null;
+    }
+    return $secureUrl;
+}
+function cloudinaryDestroyStoredUrl($url, $resourceType) {
+    $config = cloudinaryConfig();
+    if (!$config || !function_exists('curl_init') || !is_string($url) || strlen($url) > 2048) return false;
+    if (!in_array($resourceType, ['image', 'video'], true)) return false;
+    $parts = parse_url($url);
+    if (!is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https' ||
+        strtolower((string)($parts['host'] ?? '')) !== 'res.cloudinary.com') return false;
+    $prefix = '/' . $config['cloud_name'] . '/' . $resourceType . '/upload/';
+    $path = (string)($parts['path'] ?? '');
+    if (strpos($path, $prefix) !== 0) return false;
+    $segments = array_values(array_filter(explode('/', trim(substr($path, strlen($prefix)), '/')), 'strlen'));
+    if (!$segments) return false;
+    if (preg_match('/^v[0-9]+$/D', $segments[0])) array_shift($segments);
+    if (!$segments) return false;
+    $last = array_pop($segments);
+    $last = preg_replace('/\.[A-Za-z0-9]{1,12}$/', '', $last);
+    $segments[] = $last;
+    $segments = array_map('rawurldecode', $segments);
+    foreach ($segments as $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..' || !preg_match('/^[A-Za-z0-9_-]+$/D', $segment)) return false;
+    }
+    $publicId = implode('/', $segments);
+    $timestamp = time();
+    $signature = cloudinarySignParameters([
+        'public_id' => $publicId,
+        'timestamp' => $timestamp,
+    ], $config['api_secret']);
+    $endpoint = 'https://api.cloudinary.com/v1_1/' . rawurlencode($config['cloud_name']) . '/' . $resourceType . '/destroy';
+    $curl = curl_init($endpoint);
+    if (!$curl) return false;
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => [
+            'public_id' => $publicId,
+            'api_key' => $config['api_key'],
+            'timestamp' => $timestamp,
+            'signature' => $signature,
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $response = curl_exec($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    return $response !== false && $status >= 200 && $status < 300;
+}
+function uploadsGuardRules() {
+    return "# Afghan Rasanay protected uploads\n" .
+        "Options -Indexes -ExecCGI\n" .
+        "<IfModule mod_php.c>\n  php_flag engine off\n</IfModule>\n" .
+        "<IfModule mod_php7.c>\n  php_flag engine off\n</IfModule>\n" .
+        "<IfModule mod_php8.c>\n  php_flag engine off\n</IfModule>\n" .
+        "<IfModule mod_mime.c>\n  RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .phps .cgi .pl .py .sh\n  RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .phps .cgi .pl .py .sh\n</IfModule>\n" .
+        "<IfModule mod_authz_core.c>\n  <FilesMatch \"(?i)\\.(?:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|shtml|html?)$\">\n    Require all denied\n  </FilesMatch>\n</IfModule>\n" .
+        "<IfModule !mod_authz_core.c>\n  <FilesMatch \"(?i)\\.(?:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|shtml|html?)$\">\n    Order allow,deny\n    Deny from all\n  </FilesMatch>\n</IfModule>\n";
+}
+function ensureUploadsDirectory($directory) {
+    $root = __DIR__ . '/uploads';
+    if (!is_dir($root) && !@mkdir($root, 0755, true)) fail('د اپلوډونو خوندي پوښۍ نه شي جوړېدای', 500);
+    if ($directory !== $root && strpos($directory, $root . DIRECTORY_SEPARATOR) !== 0) fail('د اپلوډ پوښۍ ناسمه ده', 500);
+    if (!is_dir($directory) && !@mkdir($directory, 0755, true)) fail('د اپلوډونو خوندي پوښۍ نه شي جوړېدای', 500);
+    $targets = [$root];
+    if ($directory !== $root) $targets[] = $directory;
+    $rules = uploadsGuardRules();
+    foreach ($targets as $target) {
+        $guard = $target . '/.htaccess';
+        $current = @file_get_contents($guard);
+        if (!is_string($current) || strpos($current, '# Afghan Rasanay protected uploads') === false ||
+            strpos($current, 'Require all denied') === false || strpos($current, 'php_flag engine off') === false) {
+            if (@file_put_contents($guard, $rules, LOCK_EX) === false) fail('د اپلوډونو امنیتي .htaccess نه شي جوړېدای؛ اپلوډ بند شو', 503);
+            @chmod($guard, 0644);
+            $current = @file_get_contents($guard);
+        }
+        if (!is_string($current) || strpos($current, '# Afghan Rasanay protected uploads') === false ||
+            strpos($current, 'Require all denied') === false || strpos($current, 'php_flag engine off') === false) {
+            fail('د اپلوډونو امنیتي قاعده ناسمه ده؛ اپلوډ بند شو', 503);
+        }
+    }
+    return true;
+}
 function deleteStoredImage($path) {
-    if (!is_string($path) || !preg_match('#^uploads/[a-f0-9]{24}\.jpg$#', $path)) return;
+    if (!is_string($path)) return;
+    if (preg_match('#^https://#i', $path)) { cloudinaryDestroyStoredUrl($path, 'image'); return; }
+    if (!preg_match('#^uploads/[a-f0-9]{24}\.jpg$#', $path)) return;
     $full = __DIR__ . '/' . $path;
     if (is_file($full)) @unlink($full);
 }
 function deleteStoredVideo($path) {
-    if (!is_string($path) || !preg_match('#^uploads/videos/[a-f0-9]{24}\\.(mp4|mov)$#i', $path)) return;
+    if (!is_string($path)) return;
+    if (preg_match('#^https://#i', $path)) { cloudinaryDestroyStoredUrl($path, 'video'); return; }
+    if (!preg_match('#^uploads/videos/[a-f0-9]{24}\\.(mp4|mov)$#i', $path)) return;
     $full = __DIR__ . '/' . $path;
     if (is_file($full)) @unlink($full);
 }
@@ -703,8 +893,12 @@ function saveImg($data, $maxSide = 1200) {
         fail('انځور ناسم یا ډېر لوی دی');
     }
     $bin = base64_decode(substr($data, strlen($m[0])), true);
-    $info = $bin ? @getimagesizefromstring($bin) : false;
-    if (!$info || empty($info['mime']) || !in_array($info['mime'], ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true) || $info[0] < 1 || $info[1] < 1 || $info[0] > 4000 || $info[1] > 4000) {
+    if (!is_string($bin) || $bin === '' || !class_exists('finfo')) fail('د انځور MIME ډول نه شو تاییدولای', 503);
+    $info = @getimagesizefromstring($bin);
+    $magicMime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bin);
+    if (!$info || empty($info['mime']) || $magicMime !== $info['mime'] ||
+        !in_array($magicMime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true) ||
+        $info[0] < 1 || $info[1] < 1 || $info[0] > 4000 || $info[1] > 4000) {
         fail('انځور ناسم دی');
     }
     if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) fail('د انځور پروسس په دې هاست کې فعال نه دی', 503);
@@ -716,12 +910,28 @@ function saveImg($data, $maxSide = 1200) {
         $scaled = imagescale($im, max(1, (int) round($w * $k)), max(1, (int) round($h * $k)));
         if ($scaled) { imagedestroy($im); $im = $scaled; }
     }
+    ob_start();
+    $encoded = @imagejpeg($im, null, 82);
+    $jpeg = ob_get_clean();
+    imagedestroy($im);
+    if (!$encoded || !is_string($jpeg) || $jpeg === '') fail('انځور نه شو پروسس کېدای', 500);
+
+    $temporary = @tempnam(sys_get_temp_dir(), 'ar_img_');
+    if ($temporary !== false && @file_put_contents($temporary, $jpeg, LOCK_EX) !== false) {
+        @chmod($temporary, 0600);
+        $cloudUrl = cloudinaryUploadFile($temporary, 'image/jpeg', 'jpg', 'image');
+        @unlink($temporary);
+        if ($cloudUrl !== null) return $cloudUrl;
+    } elseif ($temporary !== false) {
+        @unlink($temporary);
+    }
+
     $dir = __DIR__ . '/uploads';
-    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) fail('د انځورونو پوښۍ نه شي جوړېدای', 500);
+    ensureUploadsDirectory($dir);
     $name = bin2hex(random_bytes(12)) . '.jpg';
     $path = $dir . '/' . $name;
-    if (!@imagejpeg($im, $path, 82)) { imagedestroy($im); fail('انځور نه شو ساتل کېدای', 500); }
-    imagedestroy($im);
+    if (@file_put_contents($path, $jpeg, LOCK_EX) === false) fail('انځور نه شو ساتل کېدای', 500);
+    @chmod($path, 0644);
     return 'uploads/' . $name;
 }
 function validText($value, $min, $max, $message) {
@@ -779,8 +989,12 @@ function audit($actor, $action, $targetType, $targetId, $detail = '') {
 function privateImage($data, $prefix = 'verify_') {
     if (!is_string($data) || strlen($data) > 950000 || !preg_match('#^data:image/(jpeg|png|webp|gif);base64,#', $data, $m)) fail('د پېژندپاڼې انځور ناسم یا ډېر لوی دی');
     $bin = base64_decode(substr($data, strlen($m[0])), true);
-    $info = $bin ? @getimagesizefromstring($bin) : false;
-    if (!$info || !in_array($info['mime'] ?? '', ['image/jpeg','image/png','image/webp','image/gif'], true) || $info[0] < 1 || $info[1] < 1 || $info[0] > 4000 || $info[1] > 4000) fail('د پېژندپاڼې انځور ناسم دی');
+    if (!is_string($bin) || $bin === '' || !class_exists('finfo')) fail('د پېژندپاڼې MIME ډول نه شو تاییدولای', 503);
+    $info = @getimagesizefromstring($bin);
+    $magicMime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bin);
+    if (!$info || $magicMime !== ($info['mime'] ?? '') ||
+        !in_array($magicMime, ['image/jpeg','image/png','image/webp','image/gif'], true) ||
+        $info[0] < 1 || $info[1] < 1 || $info[0] > 4000 || $info[1] > 4000) fail('د پېژندپاڼې انځور ناسم دی');
     if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) fail('د انځور پروسس په دې هاست کې فعال نه دی', 503);
     $im = @imagecreatefromstring($bin);
     if (!$im) fail('د پېژندپاڼې انځور نه لوستل کېږي');
@@ -970,7 +1184,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         }
         $res[] = [
             'id'=>(string)$r['id'], 'user'=>$author, 'text'=>$r['text'], 't'=>(int)$r['created'], 'img'=>$r['img'], 'images'=>$imgs,
-            'video'=>!empty($r['video_path']) ? (appBaseUrl() . '/' . ltrim((string)$r['video_path'], '/')) : null, 'video_duration'=>isset($r['video_duration']) ? (int)$r['video_duration'] : null,
+            'video'=>!empty($r['video_path']) ? mediaPublicUrl($r['video_path']) : null, 'video_duration'=>isset($r['video_duration']) ? (int)$r['video_duration'] : null,
             'edited'=>!empty($r['edited']), 'pinned'=>(bool)$r['is_pinned'], 'quote'=>$quoted,
             'likes'=>(int)$r['lk'], 'rts'=>(int)$r['rt'], 'cm'=>(int)$r['cm'], 'quotes'=>(int)$r['qt'], 'views'=>(int)$r['views'],
             'reposted_by'=>null,
@@ -1198,11 +1412,11 @@ try {
         $dob = validBirthDate($b['dob'] ?? null);
         if ($email === '' || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('د حساب جوړولو لپاره سم برېښنالیک ولیکئ');
         if (!isset($b['terms_accepted']) || $b['terms_accepted'] !== true) fail('د حساب جوړولو لپاره د کارولو شرایط او د ټولنې اصول منل اړین دي');
-        throttle('signup:' . hash('sha256', ip()), 10, 3600);
+        throttle('signup:' . hash('sha256', ip()), 5, 3600);
         if (!preg_match('/^[a-z0-9_]{3,20}$/', $h)) fail('کارن نوم: ۳ تر ۲۰ انګلیسي توري، شمېرې یا _');
         if (strlen($pw) < 6 || strlen($pw) > 72) fail('پټنوم باید ۶ تر ۷۲ توري وي');
         if (q('SELECT id FROM users WHERE handle = ? OR email = ? LIMIT 1', [$h, $email])->fetchColumn()) {
-            fail('دا کارن نوم یا برېښنالیک دمخه کارول شوی');
+            fail('د حساب جوړولو غوښتنه بشپړه نه شوه؛ معلومات بیا وګورئ یا لږ وروسته هڅه وکړئ');
         }
         $code = (string) random_int(100000, 999999);
         $mailResult = sendMailCode($email, 'افغان رسنۍ — د حساب جوړولو ۶ عددي کوډ', "ستاسې د نوي حساب جوړولو ۶ عددي تایید کوډ: " . $code . "\nدا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
@@ -1217,6 +1431,7 @@ try {
     }
 
     case 'signup': {
+        throttle('signup-complete:' . hash('sha256', ip()), 8, 3600);
         $b = body();
         $code = s(isset($b['code']) ? $b['code'] : '');
         if (!preg_match('/^\d{6}$/', $code)) fail('۶ عددي تایید کوډ سم ولیکئ');
@@ -1227,7 +1442,7 @@ try {
         try {
             q('INSERT INTO users (handle, name, pass_hash, email, dob, email_verified, created, country, terms_accepted_at, terms_version) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)', [$ps['h'], $ps['n'], $ps['pass_hash'], $ps['email'], $ps['dob'], now(), (string)($ps['country'] ?? 'افغانستان'), now(), '2026-12']);
         } catch (PDOException $e) {
-            if ($e->getCode() === '23000') fail('دا کارن نوم یا برېښنالیک دمخه کارول شوی');
+            if ($e->getCode() === '23000') fail('د حساب جوړولو غوښتنه بشپړه نه شوه؛ معلومات بیا وګورئ یا لږ وروسته هڅه وکړئ');
             throw $e;
         }
         unset($_SESSION['pending_signup']);
@@ -1255,7 +1470,8 @@ try {
         $b = body();
         $h = ltrim(strtolower(s(isset($b['h']) ? $b['h'] : '')), '@');
         $pw = isset($b['pw']) && is_string($b['pw']) ? $b['pw'] : '';
-        throttle('login:' . hash('sha256', ip()), 10, 600);
+        throttle('login:' . hash('sha256', ip()), 8, 600);
+        if ($h !== '') throttle('login-account:' . hash('sha256', $h), 8, 900);
         $r = q('SELECT * FROM users WHERE handle = ?', [$h])->fetch();
         $dummy = '$2y$10$abcdefghijklmnopqrstuuAbcdefghijklmnopqrstuvwxyz01234';
         $ok = password_verify($pw, $r ? $r['pass_hash'] : $dummy);
@@ -1341,13 +1557,16 @@ try {
         $duration = videoDurationSeconds($tmp);
         if ($duration === null || !is_finite($duration) || $duration <= 0) fail('د ویډیو موده ونه لوستل شوه؛ یو معیاري MP4 یا MOV فایل وټاکئ');
         if ($duration > MAX_VIDEO_SECONDS) fail('د ویډیو اعظمي موده ۶۰ ثانیې ده');
-        $dir = __DIR__ . '/uploads/videos';
-        if (!is_dir($dir) && !@mkdir($dir, 0755, true)) fail('د ویډیوګانو پوښۍ نه شي جوړېدای', 500);
         $filename = bin2hex(random_bytes(12)) . '.' . $extension;
-        $destination = $dir . '/' . $filename;
-        if (!@move_uploaded_file($tmp, $destination)) fail('ویډیو په سرور کې نه شوه ساتل کېدای', 500);
-        @chmod($destination, 0644);
-        $videoPath = 'uploads/videos/' . $filename;
+        $videoPath = cloudinaryUploadFile($tmp, $mime, $extension, 'video');
+        if ($videoPath === null) {
+            $dir = __DIR__ . '/uploads/videos';
+            ensureUploadsDirectory($dir);
+            $destination = $dir . '/' . $filename;
+            if (!@move_uploaded_file($tmp, $destination)) fail('ویډیو په سرور کې نه شوه ساتل کېدای', 500);
+            @chmod($destination, 0644);
+            $videoPath = 'uploads/videos/' . $filename;
+        }
         try {
             db()->beginTransaction();
             q('INSERT INTO posts (user_id,text,img,video_path,video_duration,created) VALUES (?,?,NULL,?,?,?)', [$meId,$text,$videoPath,(int)ceil($duration),now()]);
@@ -1964,6 +2183,9 @@ try {
         $maxLen = postLimit($meId);
         if (len($text)>$maxLen || ($text==='' && count($images)===0)) fail('پوسټ باید متن یا لږ تر لږه یو انځور ولري؛ متن تر ' . $maxLen . ' تورو وي');
         throttle('post:' . $meId, 30, 600);
+        $imageFingerprints = [];
+        foreach ($images as $imageData) if (is_string($imageData) && $imageData !== '') $imageFingerprints[] = hash('sha256', $imageData);
+        throttleDuplicateContent('post', $meId, $text . "\0" . implode("\0", $imageFingerprints), 5);
         if (count($images) > 4) fail('په یوه پوسټ کې تر څلورو ډېر انځورونه نه شي ورزیاتېدای');
         db()->beginTransaction();
         try {
@@ -2465,6 +2687,7 @@ try {
             if (isBlockedPair($meId,(int)$parentOwner)) fail('د دې کارن تبصرې ته ځواب نه شئ ورکولای',403);
         }
         throttle('comment:' . $meId, 30, 600);
+        throttleDuplicateContent('comment', $meId, (string)$pid . "\0" . $text, 5);
         q('INSERT INTO comments (post_id,parent_id,user_id,text,created) VALUES (?,?,?,?,?)', [$pid,$parent,$meId,$text,now()]);
         $cid=(int)db()->lastInsertId();
         $replyTargets=[(int)$p['user']['id']];
@@ -2609,11 +2832,12 @@ try {
     case 'changePassword': {
         $meId = need(); $b = body();
         throttle('password-change:' . $meId, 5, 3600);
+        throttle('password-change-ip:' . hash('sha256', ip()), 15, 3600);
         $current = isset($b['current_password']) && is_string($b['current_password']) ? $b['current_password'] : '';
         $new = isset($b['new_password']) && is_string($b['new_password']) ? $b['new_password'] : '';
         if (strlen($new) < 8 || strlen($new) > 72) fail('نوی پټنوم باید ۸ تر ۷۲ توري وي');
         $hash = q('SELECT pass_hash FROM users WHERE id = ?', [$meId])->fetchColumn();
-        if (!$hash || !password_verify($current, $hash)) fail('اوسنی پټنوم ناسم دی', 403);        q('UPDATE users SET pass_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $meId]);
+        if (!$hash || !password_verify($current, $hash)) fail('د پټنوم معلومات ناسم دي', 403);        q('UPDATE users SET pass_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $meId]);
         q('DELETE FROM user_sessions WHERE user_id = ? AND session_hash <> ?', [$meId, sessionHash()]);
         out(['changed' => true, 'other_sessions_logged_out' => true]);
     }
@@ -2795,6 +3019,7 @@ try {
 
     case 'requestVerification': {
         $meId=need(); $b=body(); throttle('verification-request:'.$meId,3,86400);
+        throttle('verification-request-ip:'.hash('sha256',ip()),10,86400);
         $full=validText($b['full_name'] ?? null,2,100,'بشپړ قانوني نوم باید ۲ تر ۱۰۰ توري وي');
         $category=isset($b['category']) && is_string($b['category']) ? $b['category'] : '';
         $linksRaw=isset($b['proof_links']) && is_string($b['proof_links']) ? trim($b['proof_links']) : '';
@@ -3254,6 +3479,7 @@ try {
     }
 
     case 'verifyEmailLink': {
+        throttle('verify-email-link:' . hash('sha256', ip()), 30, 900);
         $uid = filter_var($_GET['uid'] ?? null, FILTER_VALIDATE_INT);
         $code = s($_GET['code'] ?? '');
         header('Content-Type: text/html; charset=UTF-8');
@@ -3273,6 +3499,7 @@ try {
     case 'sendEmailCode': {
         $meId = need();
         throttle('email-code:' . $meId, 5, 900);
+        throttle('email-code-ip:' . hash('sha256', ip()), 12, 900);
         $u = q('SELECT email, email_verified FROM users WHERE id = ?', [$meId])->fetch();
         if (!$u || empty($u['email'])) fail('لومړی په امستنو کې خپل برېښنالیک ثبت کړئ');
         if ((int)$u['email_verified'] === 1) out(['already_verified' => true]);
@@ -3289,7 +3516,8 @@ try {
 
     case 'verifyEmailCode': {
         $meId = need(); $b = body();
-        throttle('verify-email:' . $meId, 10, 900);
+        throttle('verify-email:' . $meId, 8, 900);
+        throttle('verify-email-ip:' . hash('sha256', ip()), 20, 900);
         $code = s($b['code'] ?? '');
         if (!preg_match('/^\d{6}$/', $code)) fail('۶ عددي کوډ سم ولیکئ');
         $u = q('SELECT email_verify_code, email_verify_expires FROM users WHERE id = ?', [$meId])->fetch();

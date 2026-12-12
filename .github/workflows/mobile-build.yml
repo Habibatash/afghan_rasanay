@@ -11,6 +11,7 @@ on:
       - "backend/schema.sql"
       - "backend/vendor/PHPMailer/**"
       - "database_migrations/**"
+      - "uploads/**"
   workflow_dispatch:
     inputs:
       build_ios:
@@ -454,11 +455,12 @@ jobs:
           set -euo pipefail
           package="$RUNNER_TEMP/afghan-rasanay-backend"
           rm -rf "$package"
-          mkdir -p "$package/backend/vendor" "$package/database_migrations"
+          mkdir -p "$package/backend/vendor" "$package/database_migrations" "$package/uploads"
           cp api.php index.html "$package/"
           cp backend/schema.sql "$package/backend/"
           cp -R backend/vendor/PHPMailer "$package/backend/vendor/PHPMailer"
           cp database_migrations/*.sql "$package/database_migrations/"
+          cp uploads/.htaccess "$package/uploads/.htaccess"
           cat > "$package/README-PASHTU.txt" <<'EOF'
           افغان رسنۍ — د Backend ګډه بسته
 

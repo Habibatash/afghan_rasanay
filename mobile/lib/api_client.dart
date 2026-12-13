@@ -554,6 +554,110 @@ class RasanayApi {
   Future<Map<String, dynamic>> thread(String userId) async =>
       map(await get('thread', {'uid': userId}));
 
+  Future<Map<String, dynamic>> accountNotificationPreference(String accountId) async =>
+      map(await get('getAccountNotificationPref', {'account_id': accountId}));
+
+  Future<void> setAccountNotificationPreference(
+    String accountId,
+    String preference,
+  ) async {
+    await send('setAccountNotificationPref', {
+      'account_id': accountId,
+      'preference': preference,
+    });
+  }
+
+  Future<Map<String, dynamic>> schedulePost({
+    required String text,
+    required List<String> images,
+    required DateTime scheduledAt,
+    String? replyPolicy,
+    String? locationName,
+    List<String>? taggedUserIds,
+    Map<String, dynamic>? contentDisclosure,
+    List<String>? altText,
+  }) async => map(await send('schedulePost', {
+    'text': text,
+    'images': images,
+    'scheduled_at': scheduledAt.millisecondsSinceEpoch,
+    if (replyPolicy != null && replyPolicy.isNotEmpty) 'reply_policy': replyPolicy,
+    if (locationName != null && locationName.isNotEmpty) 'location_name': locationName,
+    if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': taggedUserIds,
+    if (contentDisclosure != null && contentDisclosure.isNotEmpty) 'content_disclosure': contentDisclosure,
+    if (altText != null && altText.any((value) => value.trim().isNotEmpty)) 'alt_text': altText,
+  }));
+
+  Future<List<dynamic>> scheduledPosts() async =>
+      list(map(await get('listScheduledPosts'))['items']);
+
+  Future<void> deleteScheduledPost(String id) async {
+    await send('deleteScheduledPost', {'id': id});
+  }
+
+  Future<Map<String, dynamic>> dmPinHash() async =>
+      map(await get('getDmPinHash'));
+
+  Future<void> setDmPinHash(String hash) async {
+    await send('setDmPinHash', {'dm_pin_hash': hash});
+  }
+
+  Future<Map<String, dynamic>> uploadDmAudio(
+    String filePath,
+    int durationSeconds,
+  ) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final token = await csrfToken();
+      try {
+        final form = FormData.fromMap({
+          'duration': durationSeconds,
+          'audio': await MultipartFile.fromFile(
+            filePath,
+            filename: filePath.split('/').last,
+          ),
+        });
+        final response = await _dio.postUri<dynamic>(
+          _url('uploadDmAudio'),
+          data: form,
+          options: Options(headers: {
+            'X-Requested-With': 'fetch',
+            'X-CSRF-Token': token,
+          }),
+        );
+        return map(decodeResponse(response.data));
+      } on DioException catch (error) {
+        final responseBody = decodeResponse(error.response?.data);
+        final serverMessage = responseBody is Map
+            ? responseBody['error']?.toString() ?? ''
+            : '';
+        final staleCsrf = error.response?.statusCode == 403 &&
+            (serverMessage.contains('امنیت نښه') || serverMessage.contains('CSRF'));
+        if (attempt == 0 && staleCsrf) {
+          _csrf = null;
+          continue;
+        }
+        if (error.response?.statusCode == 401) _csrf = null;
+        throw _error(error);
+      }
+    }
+    throw const ApiException('د امنیت نښه تازه نه شوه؛ بیا هڅه وکړئ.');
+  }
+
+  Future<void> sendVoiceMessage(
+    String userId,
+    String filePath,
+    int durationSeconds,
+  ) async {
+    final audio = await uploadDmAudio(filePath, durationSeconds);
+    final audioUrl = str(audio['audio_url']);
+    if (audioUrl.isEmpty) throw const ApiException('غږیز فایل په سرور کې ونه ساتل شو.');
+    await send('send', {
+      'uid': userId,
+      'text': '',
+      'audio_url': audioUrl,
+      'audio_duration': integer(audio['audio_duration']),
+    });
+  }
+
   Future<void> sendMessage(String userId, String text) async {
     await send('send', {'uid': userId, 'text': text});
   }

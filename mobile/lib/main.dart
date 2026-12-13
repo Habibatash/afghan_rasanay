@@ -10142,7 +10142,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   ? const Center(child: CircularProgressIndicator())
                   : error != null
                       ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
-                      : const _EmptyPanel('اوس خبرتیا نشته.')
+                      : more
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text('په دې پاڼه کې لومړیتوب خبرتیا نشته.'),
+                                    TextButton(
+                                      onPressed: () => load(),
+                                      child: const Text('نورې خبرتیاوې ولټوئ'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : const _EmptyPanel('اوس خبرتیا نشته.')
               : RefreshIndicator(
                           onRefresh: () => load(refresh: true),
                           child: ListView.separated(

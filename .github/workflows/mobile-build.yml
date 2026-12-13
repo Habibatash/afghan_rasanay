@@ -264,12 +264,6 @@ jobs:
                       count=1,
                   )
           settings.write_text(settings_source)
-          project_gradle = Path("android/build.gradle.kts")
-          if project_gradle.exists():
-              project_source = project_gradle.read_text()
-              if "maven.aliyun.com/repository/central" not in project_source:
-                  project_source += chr(10) + 'allprojects { repositories { ' + " ".join(mirror_lines) + ' } }' + chr(10)
-                  project_gradle.write_text(project_source)
           PY
 
       - name: کتابتونونه او د اپ Icon

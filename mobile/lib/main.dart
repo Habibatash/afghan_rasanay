@@ -11611,83 +11611,145 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (error != null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: _ErrorPanel(message: error!, retry: load),
-      );
-    }
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('امستنې'))),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
-            child: TextField(
-              controller: search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: tr('د ترتیباتو لټون'),
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  borderSide: BorderSide.none,
-                ),
+    final settingsTheme = Theme.of(context).copyWith(
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: Colors.black,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: false,
+      ),
+      dividerColor: const Color(0xFF2F3336),
+      listTileTheme: const ListTileThemeData(
+        iconColor: Color(0xFFE7E9EA),
+        textColor: Colors.white,
+      ),
+      inputDecorationTheme: const InputDecorationTheme(
+        filled: true,
+        fillColor: Color(0xFF16181C),
+        hintStyle: TextStyle(color: Color(0xFF71767B)),
+        prefixIconColor: Color(0xFF9CA3AF),
+      ),
+    );
+    return Theme(
+      data: settingsTheme,
+      child: Builder(
+        builder: (context) {
+          if (loading) {
+            return const Scaffold(
+              backgroundColor: Colors.black,
+              body: Center(
+                child: CircularProgressIndicator(color: Colors.white),
               ),
+            );
+          }
+          if (error != null) {
+            return Scaffold(
+              backgroundColor: Colors.black,
+              appBar: AppBar(),
+              body: _ErrorPanel(message: error!, retry: load),
+            );
+          }
+          return Scaffold(
+            backgroundColor: Colors.black,
+            appBar: AppBar(title: const Text('امستنې')),
+            body: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
+                  child: TextField(
+                    controller: search,
+                    style: const TextStyle(color: Colors.white),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'په امستنو کې لټون',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                      filled: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(28),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                if (visible('حساب your account account information logout')) ...[
+                  _settingsRow(
+                    'حساب',
+                    Icons.person_outline_rounded,
+                    _openAccount,
+                    subtitle: '@' + txt(widget.me['h']),
+                  ),
+                  const Divider(height: 1),
+                ],
+                if (visible('امنیت او لاسرسی security account access sessions')) ...[
+                  _settingsRow(
+                    'امنیت او لاسرسی',
+                    Icons.security_outlined,
+                    _openSecurity,
+                  ),
+                  const Divider(height: 1),
+                ],
+                if (visible('محرمیت privacy private mute block')) ...[
+                  _settingsRow(
+                    'محرمیت',
+                    Icons.lock_outline_rounded,
+                    _openPrivacy,
+                  ),
+                  const Divider(height: 1),
+                ],
+                if (visible('خبرتیاوې notifications alerts')) ...[
+                  _settingsRow(
+                    'خبرتیاوې',
+                    Icons.notifications_none_rounded,
+                    _openNotifications,
+                  ),
+                  const Divider(height: 1),
+                ],
+                if (visible('تایید / پریمیم verification verified premium')) ...[
+                  _settingsRow(
+                    'تایید / پریمیم',
+                    Icons.verified_outlined,
+                    () => open(VerificationPage(api: widget.api)),
+                  ),
+                  const Divider(height: 1),
+                ],
+                if (visible('بڼه display theme appearance')) ...[
+                  _settingsRow(
+                    'بڼه',
+                    Icons.palette_outlined,
+                    _openDisplay,
+                  ),
+                  const Divider(height: 1),
+                ],
+                if (visible('ژبې languages app language')) ...[
+                  _settingsRow(
+                    'ژبې',
+                    Icons.language_outlined,
+                    _openLanguages,
+                  ),
+                  const Divider(height: 1),
+                ],
+                if (visible('ذخیره او ډېټا data usage storage video autoplay')) ...[
+                  _settingsRow(
+                    'ذخیره او ډېټا',
+                    Icons.storage_outlined,
+                    _openDataUsage,
+                  ),
+                  const Divider(height: 1),
+                ],
+                if (visible('نورې سرچینې additional resources help legal terms privacy')) ...[
+                  _settingsRow(
+                    'نورې سرچینې',
+                    Icons.help_outline_rounded,
+                    _openResources,
+                  ),
+                ],
+              ],
             ),
-          ),
-          if (visible('ستاسو حساب your account account information logout')) ...[
-            _settingsRow(
-              'ستاسو حساب',
-              Icons.person_outline,
-              _openAccount,
-              subtitle: '@' + txt(widget.me['h']),
-            ),
-            const Divider(height: 1),
-          ],
-          if (visible('امنیت او لاسرسی security account access sessions')) ...[
-            _settingsRow('امنیت او لاسرسی', Icons.security_outlined, _openSecurity),
-            const Divider(height: 1),
-          ],
-          if (visible('محرمیت او خوندیتوب privacy safety private mute block')) ...[
-            _settingsRow('محرمیت او خوندیتوب', Icons.lock_outline, _openPrivacy),
-            const Divider(height: 1),
-          ],
-          if (visible('خبرتیاوې notifications alerts')) ...[
-            _settingsRow('خبرتیاوې', Icons.notifications_none, _openNotifications),
-            const Divider(height: 1),
-          ],
-          if (visible('تایید نښه verification verified')) ...[
-            _settingsRow(
-              'تایید نښه',
-              Icons.verified_outlined,
-              () => open(VerificationPage(api: widget.api)),
-            ),
-            const Divider(height: 1),
-          ],
-          if (visible('بڼه او کلیزه display calendar theme')) ...[
-            _settingsRow('بڼه او کلیزه', Icons.palette_outlined, _openDisplay),
-            const Divider(height: 1),
-          ],
-          if (visible('ژبې languages app language')) ...[
-            _settingsRow('ژبې', Icons.language_outlined, _openLanguages),
-            const Divider(height: 1),
-          ],
-          if (visible('حافظه او ډېټا data usage storage video autoplay')) ...[
-            _settingsRow('حافظه او ډېټا', Icons.data_usage_outlined, _openDataUsage),
-            const Divider(height: 1),
-          ],
-          if (visible('نورې سرچینې additional resources help legal terms privacy')) ...[
-            _settingsRow('نورې سرچینې', Icons.help_outline, _openResources),
-          ],
-        ],
+          );
+        },
       ),
     );
   }

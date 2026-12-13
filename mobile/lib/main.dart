@@ -1,12 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
+import 'package:audioplayers/audioplayers.dart';
+import 'package:crypto/crypto.dart';
+import 'package:record/record.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/rendering.dart';
@@ -10653,21 +10658,37 @@ class ThreadPage extends StatefulWidget {
 }
 class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   final text = TextEditingController();
+  final AudioRecorder _voiceRecorder = AudioRecorder();
+  final AudioPlayer _voicePlayer = AudioPlayer();
   Timer? timer;
   List<dynamic> messages = [];
   bool sending = false;
   bool readBadgeSynced = false;
+  bool _recording = false;
+  bool _uploadingAudio = false;
+  DateTime? _recordStarted;
+  String? _playingMessageId;
+  bool _pinLoading = true;
+  bool _pinUnlocked = false;
+  bool _pinConfirming = false;
+  String _pinInput = '';
+  String? _pinStoredHash;
+  String? _pinFirstEntry;
+  String? _pinError;
   String? error;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    load();
-    startPolling();
+    _voicePlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playingMessageId = null);
+    });
+    unawaited(_initializeDmPin());
   }
 
   void startPolling() {
+    if (!_pinUnlocked) return;
     timer?.cancel();
     timer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) load();
@@ -10675,6 +10696,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   }
 
   Future<void> load() async {
+    if (!_pinUnlocked) return;
     try {
       final data = await widget.api.thread(txt(widget.user['id']));
       if (mounted) setState(() { messages = RasanayApi.list(data['msgs']); error = null; });
@@ -10699,6 +10721,639 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => sending = false);
     }
+  }
+
+  String _pinPreferenceKey(String userId) => 'dm_pin_hash_$userId';
+  String _createPinHash(String userId, String pin) {
+    final random = math.Random.secure();
+    final salt = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    final digest = sha256.convert(utf8.encode('afghan-rasanay-dm-pin-v1:$userId:$salt:$pin')).toString();
+    return 'v1:$salt:$digest';
+  }
+  String _hashUsingSalt(String userId, String pin, String salt) =>
+      'v1:$salt:${sha256.convert(utf8.encode('afghan-rasanay-dm-pin-v1:$userId:$salt:$pin'))}';
+
+  Future<void> _initializeDmPin() async {
+    final userId = txt(widget.user['id']);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final localHash = preferences.getString(_pinPreferenceKey(userId));
+      String? remoteHash;
+      try { remoteHash = txt((await widget.api.dmPinHash())['dm_pin_hash']); } catch (_) {}
+      final hash = (remoteHash != null && RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}
+    const reasons = {
+      'spam': 'سپم',
+      'harassment': 'ځورونه',
+      'hate': 'کرکه',
+      'violence': 'تاوتریخوالی',
+      'child_safety': 'د ماشومانو خوندیتوب',
+      'other': 'نور',
+    };
+    var reason = 'other';
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('د پیغام راپور'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: reason,
+            items: reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) => update(() => reason = v ?? 'other'),
+          ),
+          TextField(controller: note, maxLines: 3, maxLength: 500,
+            decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('راپور ولېږئ')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await widget.api.report('message', id, reason, note.text.trim());
+        if (mounted) showAppSnackBar(context, 'راپور ثبت شو.');
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    note.dispose();
+  }
+
+  Future<void> _chatAction(String action) async {
+    try {
+      if (action == 'block') {
+        await widget.api.relation('blockUser', txt(widget.user['id']));
+        if (mounted) Navigator.pop(context);
+      } else if (action == 'mute') {
+        await widget.api.relation('muteUser', txt(widget.user['id']));
+      } else if (action == 'report') {
+        await widget.api.report('account', txt(widget.user['id']), 'other', 'د خبرو اترو له برخې څخه راپور');
+      } else if (action == 'copy') {
+        await Clipboard.setData(ClipboardData(
+          text: 'https://afghanrasanay.kesug.com/@${txt(widget.user['h'])}',
+        ));
+      }
+      if (mounted) showAppSnackBar(context, 'غوښتنه ثبت شوه.');
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _messageAction(Map<String, dynamic> message, String action) async {
+    if (action == 'delete') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: const Text('دا پیغام له خبرو اترو څخه حذف کړئ؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+          ],
+        ),
+      );
+      if (!mounted || ok != true) return;
+      try {
+        await widget.api.deleteMessage(txt(message['id']));
+        await load();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } else if (action == 'report') {
+      await reportMessage(txt(message['id']));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) timer?.cancel();
+    if (state == AppLifecycleState.resumed && _pinUnlocked) { load(); startPolling(); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Row(children: [
+        _Avatar(api: widget.api, user: widget.user, size: 34),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              VerifiedName(
+                name: txt(widget.user['n']),
+                verified: yes(widget.user['v']),
+                verifiedTier: txt(widget.user['verified_tier'], 'blue'),
+                miniBadge: txt(widget.user['mini_badge']),
+                miniBadgeLogo: txt(widget.user['organization_logo']),
+                isSpokesperson: yes(widget.user['is_spokesperson']),
+                organizationName: txt(widget.user['organization_name']),
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (txt(widget.user['h']).isNotEmpty)
+                Text('@${txt(widget.user['h'])}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  textDirection: TextDirection.ltr),
+            ],
+          ),
+        ),
+      ]),
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: tr('د خبرو اترو نور انتخابونه'),
+          onSelected: _chatAction,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'mute', child: Text('خاموشول')),
+            PopupMenuItem(value: 'block', child: Text('بلاک کول')),
+            PopupMenuItem(value: 'report', child: Text('د حساب راپور')),
+            PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
+          ],
+        ),
+      ],
+    ),
+    body: Column(children: [
+      Expanded(
+        child: ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: messages.length,
+          itemBuilder: (_, i) {
+            final m = obj(messages[i]);
+            final mine = yes(m['mine']);
+            return Align(
+              alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 310),
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: mine ? brand.withOpacity(.16) : Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(txt(m['text']), style: const TextStyle(height: 1.55)),
+                          if (mine)
+                            Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
+                              size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
+                        ],
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 18,
+                      onSelected: (action) => _messageAction(m, action),
+                      itemBuilder: (_) => [
+                        if (mine)
+                          const PopupMenuItem(value: 'delete', child: Text('زما پیغام حذفول'))
+                        else
+                          const PopupMenuItem(value: 'report', child: Text('د پیغام راپور')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      if (error != null)
+        Padding(padding: const EdgeInsets.all(4), child: Text(error!, style: const TextStyle(color: Colors.red))),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(children: [
+            Expanded(child: TextField(
+              controller: text,
+              maxLength: 1000,
+              decoration: InputDecoration(
+                hintText: tr('پیغام ولیکئ'),
+                border: OutlineInputBorder(),
+                counterText: '',
+              ),
+            )),
+            const SizedBox(width: 6),
+            IconButton.filled(
+              tooltip: tr('پیغام لېږل'),
+              onPressed: sending ? null : sendMessage,
+              icon: const Icon(Icons.send),
+            ),
+          ]),
+        ),
+      ),
+    ]),
+  );
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    timer?.cancel();
+    text.dispose();
+    super.dispose();
+  }
+}
+).hasMatch(remoteHash))
+          ? remoteHash : localHash;
+      if (hash != null && RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}
+    const reasons = {
+      'spam': 'سپم',
+      'harassment': 'ځورونه',
+      'hate': 'کرکه',
+      'violence': 'تاوتریخوالی',
+      'child_safety': 'د ماشومانو خوندیتوب',
+      'other': 'نور',
+    };
+    var reason = 'other';
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('د پیغام راپور'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: reason,
+            items: reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) => update(() => reason = v ?? 'other'),
+          ),
+          TextField(controller: note, maxLines: 3, maxLength: 500,
+            decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('راپور ولېږئ')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await widget.api.report('message', id, reason, note.text.trim());
+        if (mounted) showAppSnackBar(context, 'راپور ثبت شو.');
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    note.dispose();
+  }
+
+  Future<void> _chatAction(String action) async {
+    try {
+      if (action == 'block') {
+        await widget.api.relation('blockUser', txt(widget.user['id']));
+        if (mounted) Navigator.pop(context);
+      } else if (action == 'mute') {
+        await widget.api.relation('muteUser', txt(widget.user['id']));
+      } else if (action == 'report') {
+        await widget.api.report('account', txt(widget.user['id']), 'other', 'د خبرو اترو له برخې څخه راپور');
+      } else if (action == 'copy') {
+        await Clipboard.setData(ClipboardData(
+          text: 'https://afghanrasanay.kesug.com/@${txt(widget.user['h'])}',
+        ));
+      }
+      if (mounted) showAppSnackBar(context, 'غوښتنه ثبت شوه.');
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _messageAction(Map<String, dynamic> message, String action) async {
+    if (action == 'delete') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: const Text('دا پیغام له خبرو اترو څخه حذف کړئ؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+          ],
+        ),
+      );
+      if (!mounted || ok != true) return;
+      try {
+        await widget.api.deleteMessage(txt(message['id']));
+        await load();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } else if (action == 'report') {
+      await reportMessage(txt(message['id']));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) timer?.cancel();
+    if (state == AppLifecycleState.resumed) { load(); startPolling(); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Row(children: [
+        _Avatar(api: widget.api, user: widget.user, size: 34),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              VerifiedName(
+                name: txt(widget.user['n']),
+                verified: yes(widget.user['v']),
+                verifiedTier: txt(widget.user['verified_tier'], 'blue'),
+                miniBadge: txt(widget.user['mini_badge']),
+                miniBadgeLogo: txt(widget.user['organization_logo']),
+                isSpokesperson: yes(widget.user['is_spokesperson']),
+                organizationName: txt(widget.user['organization_name']),
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (txt(widget.user['h']).isNotEmpty)
+                Text('@${txt(widget.user['h'])}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  textDirection: TextDirection.ltr),
+            ],
+          ),
+        ),
+      ]),
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: tr('د خبرو اترو نور انتخابونه'),
+          onSelected: _chatAction,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'mute', child: Text('خاموشول')),
+            PopupMenuItem(value: 'block', child: Text('بلاک کول')),
+            PopupMenuItem(value: 'report', child: Text('د حساب راپور')),
+            PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
+          ],
+        ),
+      ],
+    ),
+    body: Column(children: [
+      Expanded(
+        child: ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: messages.length,
+          itemBuilder: (_, i) {
+            final m = obj(messages[i]);
+            final mine = yes(m['mine']);
+            return Align(
+              alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 310),
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: mine ? brand.withOpacity(.16) : Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(txt(m['text']), style: const TextStyle(height: 1.55)),
+                          if (mine)
+                            Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
+                              size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
+                        ],
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 18,
+                      onSelected: (action) => _messageAction(m, action),
+                      itemBuilder: (_) => [
+                        if (mine)
+                          const PopupMenuItem(value: 'delete', child: Text('زما پیغام حذفول'))
+                        else
+                          const PopupMenuItem(value: 'report', child: Text('د پیغام راپور')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      if (error != null)
+        Padding(padding: const EdgeInsets.all(4), child: Text(error!, style: const TextStyle(color: Colors.red))),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(children: [
+            Expanded(child: TextField(
+              controller: text,
+              maxLength: 1000,
+              decoration: InputDecoration(
+                hintText: tr('پیغام ولیکئ'),
+                border: OutlineInputBorder(),
+                counterText: '',
+              ),
+            )),
+            const SizedBox(width: 6),
+            IconButton.filled(
+              tooltip: tr('پیغام لېږل'),
+              onPressed: sending ? null : sendMessage,
+              icon: const Icon(Icons.send),
+            ),
+          ]),
+        ),
+      ),
+    ]),
+  );
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    timer?.cancel();
+    text.dispose();
+    super.dispose();
+  }
+}
+).hasMatch(hash)) {
+        await preferences.setString(_pinPreferenceKey(userId), hash);
+      }
+      if (mounted) setState(() { _pinStoredHash = hash; _pinLoading = false; _pinInput = ''; });
+    } catch (error) {
+      if (mounted) setState(() { _pinLoading = false; _pinError = 'د پټ کوډ د پرانیستلو ستونزه: $error'; });
+    }
+  }
+
+  Future<void> _submitDmPin() async {
+    if (_pinInput.length != 4) return;
+    final userId = txt(widget.user['id']);
+    final entered = _pinInput;
+    setState(() => _pinError = null);
+    if (_pinStoredHash == null || _pinStoredHash!.isEmpty) {
+      if (_pinFirstEntry == null) {
+        setState(() { _pinFirstEntry = entered; _pinConfirming = true; _pinInput = ''; });
+        return;
+      }
+      if (_pinFirstEntry != entered) {
+        setState(() { _pinFirstEntry = null; _pinConfirming = false; _pinInput = ''; _pinError = 'پټ کوډونه سره برابر نه دي؛ له سره یې جوړ کړئ.'; });
+        return;
+      }
+      final hash = _createPinHash(userId, entered);
+      try {
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.setString(_pinPreferenceKey(userId), hash);
+        try { await widget.api.setDmPinHash(hash); } catch (_) {}
+        if (!mounted) return;
+        setState(() { _pinStoredHash = hash; _pinUnlocked = true; _pinInput = ''; _pinError = null; });
+        await load();
+        startPolling();
+      } catch (error) {
+        if (mounted) setState(() => _pinError = 'پټ کوډ خوندي نه شو: $error');
+      }
+      return;
+    }
+    final parts = _pinStoredHash!.split(':');
+    if (parts.length != 3) {
+      setState(() => _pinError = 'خوندي شوی پټ کوډ ناسم دی.');
+      return;
+    }
+    if (_hashUsingSalt(userId, entered, parts[1]) != _pinStoredHash) {
+      setState(() { _pinInput = ''; _pinError = 'پټ کوډ ناسم دی؛ بیا هڅه وکړئ.'; });
+      return;
+    }
+    if (!mounted) return;
+    setState(() { _pinUnlocked = true; _pinInput = ''; _pinError = null; });
+    await load();
+    startPolling();
+  }
+  void _addDmPinDigit(String digit) {
+    if (_pinInput.length >= 4) return;
+    setState(() { _pinInput += digit; _pinError = null; });
+  }
+  void _removeDmPinDigit() {
+    if (_pinInput.isEmpty) return;
+    setState(() { _pinInput = _pinInput.substring(0, _pinInput.length - 1); _pinError = null; });
+  }
+
+  Future<void> _toggleVoiceRecording() async {
+    if (_uploadingAudio) return;
+    if (!_recording) {
+      try {
+        if (!await _voiceRecorder.hasPermission()) {
+          if (mounted) showAppSnackBar(context, 'د مایکروفون اجازه اړینه ده.');
+          return;
+        }
+        final directory = await getTemporaryDirectory();
+        final path = '${directory.path}/dm_voice_${DateTime.now().microsecondsSinceEpoch}.m4a';
+        await _voiceRecorder.start(
+          const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 44100), path: path);
+        if (mounted) setState(() { _recording = true; _recordStarted = DateTime.now(); });
+      } catch (error) {
+        if (mounted) showAppSnackBar(context, 'غږ ثبت نه شو: $error');
+      }
+      return;
+    }
+    String? path;
+    final elapsed = _recordStarted == null ? 0 : DateTime.now().difference(_recordStarted!).inSeconds;
+    try { path = await _voiceRecorder.stop(); } catch (_) {}
+    if (mounted) setState(() { _recording = false; _recordStarted = null; _uploadingAudio = true; });
+    if (path == null || elapsed < 1 || elapsed > 120) {
+      if (path != null) { try { await File(path).delete(); } catch (_) {} }
+      if (mounted) {
+        setState(() => _uploadingAudio = false);
+        showAppSnackBar(context, 'غږ باید له ۱ تر ۱۲۰ ثانیو وي.');
+      }
+      return;
+    }
+    try {
+      await widget.api.sendVoiceMessage(txt(widget.user['id']), path, elapsed);
+      await load();
+    } catch (error) {
+      if (mounted) showAppSnackBar(context, 'غږیز پیغام ونه لېږل شو: $error');
+    } finally {
+      try { await File(path).delete(); } catch (_) {}
+      if (mounted) setState(() => _uploadingAudio = false);
+    }
+  }
+
+  Future<void> _playVoiceMessage(Map<String, dynamic> message) async {
+    final id = txt(message['id']);
+    final path = txt(message['audio_url']);
+    if (path.isEmpty) return;
+    try {
+      if (_playingMessageId == id) {
+        await _voicePlayer.stop();
+        if (mounted) setState(() => _playingMessageId = null);
+        return;
+      }
+      setState(() => _playingMessageId = id);
+      await _voicePlayer.play(UrlSource(widget.api.imageUrl(path)));
+    } catch (error) {
+      if (mounted) { setState(() => _playingMessageId = null); showAppSnackBar(context, 'غږ ونه غږېد: $error'); }
+    }
+  }
+
+  Widget _buildDmPinLock() {
+    final setup = _pinStoredHash == null || _pinStoredHash!.isEmpty;
+    final title = setup ? (_pinConfirming ? 'پټ کوډ بیا ولیکئ' : 'نوی پټ کوډ جوړ کړئ') : 'د خبرو اترو پټ کوډ';
+    const keys = ['1','2','3','4','5','6','7','8','9','','0','back'];
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, elevation: 0,
+        leading: IconButton(tooltip: 'بېرته', onPressed: () => Navigator.maybePop(context),
+          icon: const Icon(Icons.arrow_back_rounded, size: 19)),
+        title: const Text('خوندي خبرې اترې')),
+      body: SafeArea(child: Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28,18,28,28),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 36),
+            const SizedBox(height: 18),
+            Text(title, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(setup ? 'د دې حساب د پیغامونو لپاره څلور عددي پټ کوډ وټاکئ.' : 'د پیغامونو د لیدلو لپاره خپل څلور عددي پټ کوډ دننه کړئ.',
+              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.45)),
+            const SizedBox(height: 26),
+            Row(mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(4, (index) => Container(
+                width: 13, height: 13, margin: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: index < _pinInput.length ? Colors.white : Colors.transparent,
+                  border: Border.all(color: Colors.white70, width: 1.3)),
+              ))),
+            if (_pinError != null) Padding(padding: const EdgeInsets.only(top: 14),
+              child: Text(_pinError!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF6B7A)))),
+            const SizedBox(height: 24),
+            GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: keys.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3,
+                mainAxisSpacing: 10,crossAxisSpacing: 16,childAspectRatio: 1.55),
+              itemBuilder: (context,index) {
+                final key=keys[index]; if(key.isEmpty)return const SizedBox.shrink();
+                final back=key=='back';
+                return InkWell(borderRadius: BorderRadius.circular(40),
+                  onTap: back ? _removeDmPinDigit : () => _addDmPinDigit(key),
+                  child: Center(child: back ? const Icon(Icons.backspace_outlined,color:Colors.white,size:22)
+                    : Text(localizeDigits(key),style:const TextStyle(color:Colors.white,fontSize:25,fontWeight:FontWeight.w500))));
+              }),
+            const SizedBox(height: 18),
+            SizedBox(width: double.infinity, child: FilledButton(
+              onPressed: _pinInput.length==4 ? _submitDmPin : null,
+              style: FilledButton.styleFrom(backgroundColor:const Color(0xFF1D9BF0),foregroundColor:Colors.white,
+                shape:const StadiumBorder(),padding:const EdgeInsets.symmetric(vertical:13)),
+              child: const Text('دوام'))),
+          ]),
+        ),
+      ))),
+    );
   }
 
   Future<void> reportMessage(String id) async {

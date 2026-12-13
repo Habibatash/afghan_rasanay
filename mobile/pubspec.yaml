@@ -22,7 +22,6 @@ dependencies:
   image_picker: 1.1.2
   image: ^4.13.1
   share_plus: 10.1.4
-  google_fonts: ^6.3.3
   url_launcher: ^6.3.1
   flutter_local_notifications: ^23.0.4
   workmanager: ^0.10.10

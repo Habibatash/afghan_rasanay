@@ -288,6 +288,48 @@ jobs:
           echo "د Future<void> د تابعو سرلیکونه:"
           grep -n "Future<void>" lib/main.dart | tail -30
 
+      - name: د Flutter Plugin د Maven 429 ستونزه حل کول
+        working-directory: mobile-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          cache_root = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
+          if not cache_root.is_dir():
+              raise SystemExit("Flutter Pub cache ونه موندل شو؛ لومړی flutter pub get باید اجرا شي.")
+
+          mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+          patched = []
+          for gradle_file in cache_root.glob("*/android/build.gradle"):
+              source = gradle_file.read_text(encoding="utf-8")
+              if "mavenCentral()" not in source:
+                  continue
+              if "maven-central.storage-download.googleapis.com" in source:
+                  continue
+              source, count = re.subn(
+                  r"(?m)^(\s*)mavenCentral\(\)\s*$",
+                  lambda match: match.group(1) + mirror + "\\n" + match.group(0),
+                  source,
+              )
+              if count:
+                  gradle_file.write_text(source, encoding="utf-8")
+                  patched.append(str(gradle_file))
+
+          audio_projects = list(cache_root.glob("audioplayers_android-*/android/build.gradle"))
+          if not audio_projects:
+              raise SystemExit("د audioplayers_android Gradle پروژه ونه موندل شوه.")
+          audio_source = audio_projects[0].read_text(encoding="utf-8")
+          if "maven-central.storage-download.googleapis.com" not in audio_source:
+              raise SystemExit("د audioplayers_android د Maven Central repository ځای ونه موندل شو.")
+          print("د Maven Central mirror د Flutter Android plugins لپاره مخکې فعال شو.")
+          print(f"د plugin Gradle فایلونه اصلاح شول: {len(patched)}")
+          for file_path in patched:
+              print(file_path)
+          PY
+
       - name: د Android ازمایښتي APK جوړول
         working-directory: mobile-build
         shell: bash

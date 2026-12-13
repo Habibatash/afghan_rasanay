@@ -253,7 +253,7 @@ jobs:
           settings = Path("android/settings.gradle.kts")
           settings_source = settings.read_text()
           for block in ["pluginManagement", "dependencyResolutionManagement"]:
-              pattern = rf"({block}\\s*\\{{[\\s\\S]*?repositories\\s*\\{{)"
+              pattern = rf"({block}\s*\{{[\s\S]*?repositories\s*\{{)"
               if re.search(pattern, settings_source):
                   settings_source = re.sub(
                       pattern,

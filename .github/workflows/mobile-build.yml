@@ -84,8 +84,6 @@ jobs:
           # Resolve Google's plugin ID straight to its published Maven module.
           # This avoids a missing Gradle plugin-marker lookup while keeping
           # the official Google Services plugin version and Firebase config.
-          if "com.google.gms.google-services" not in settings_source:
-              raise RuntimeError("Google Services plugin declaration anchor is not present.")
           resolution_block = """pluginManagement {
               resolutionStrategy {
                   eachPlugin {

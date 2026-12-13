@@ -667,6 +667,8 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final platformLightTextTheme = ThemeData.light().textTheme;
+    final platformDarkTextTheme = ThemeData.dark().textTheme;
     final light = ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B6E4F)),
@@ -679,17 +681,17 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFFEFF3F4),
       cardColor: const Color(0xFFFFFFFF),
-      // Keep the platform's native typeface and script fallback, as X does on Android.
-      textTheme: ThemeData.light().textTheme.copyWith(
-        bodyLarge: ThemeData.light().textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
-        bodyMedium: ThemeData.light().textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
-        bodySmall: ThemeData.light().textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
-        titleLarge: ThemeData.light().textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
-        titleMedium: ThemeData.light().textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
-        titleSmall: ThemeData.light().textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
-        headlineLarge: ThemeData.light().textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
-        headlineMedium: ThemeData.light().textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
-        headlineSmall: ThemeData.light().textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+      // Let Android/iOS use their native font and Arabic-script fallback.
+      textTheme: platformLightTextTheme.copyWith(
+        bodyLarge: platformLightTextTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
+        bodyMedium: platformLightTextTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
+        bodySmall: platformLightTextTheme.bodySmall?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
+        titleLarge: platformLightTextTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        titleMedium: platformLightTextTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        titleSmall: platformLightTextTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        headlineLarge: platformLightTextTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        headlineMedium: platformLightTextTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        headlineSmall: platformLightTextTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
       ),
     );
     final dark = ThemeData(
@@ -707,16 +709,16 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFF2F3336),
       cardColor: const Color(0xFF000000),
-      textTheme: ThemeData.dark().textTheme.copyWith(
-        bodyLarge: ThemeData.dark().textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-        bodyMedium: ThemeData.dark().textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-        bodySmall: ThemeData.dark().textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
-        titleLarge: ThemeData.dark().textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        titleMedium: ThemeData.dark().textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        titleSmall: ThemeData.dark().textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineLarge: ThemeData.dark().textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineMedium: ThemeData.dark().textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineSmall: ThemeData.dark().textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+      textTheme: platformDarkTextTheme.copyWith(
+        bodyLarge: platformDarkTextTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+        bodyMedium: platformDarkTextTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+        bodySmall: platformDarkTextTheme.bodySmall?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
+        titleLarge: platformDarkTextTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        titleMedium: platformDarkTextTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        titleSmall: platformDarkTextTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineLarge: platformDarkTextTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineMedium: platformDarkTextTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineSmall: platformDarkTextTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
       ),
     );
     return MaterialApp(

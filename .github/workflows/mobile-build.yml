@@ -334,7 +334,7 @@ jobs:
                   continue
               source, count = re.subn(
                   r"(?m)^(\s*)mavenCentral\(\)\s*$",
-                  lambda match: match.group(1) + mirror + "\\n" + match.group(0),
+                  lambda match: match.group(1) + mirror + "\n" + match.group(0),
                   source,
               )
               if count:

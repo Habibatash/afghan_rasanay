@@ -106,29 +106,31 @@ jobs:
           # Preserve the test failure in CI while allowing the requested APK packaging to run.
           workflow_path = Path(".github/workflows/mobile-build.yml")
           workflow_source = workflow_path.read_text(encoding="utf-8")
-          old_test_block = """      - name: د Dart او Flutter کتنه
-        working-directory: mobile-build
-        run: |
-          dart format lib test
-          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
-          flutter test --no-pub
-"""
-          new_test_block = """      - name: د Dart او Flutter کتنه
-        working-directory: mobile-build
-        run: |
-          dart format lib test
-          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
-
-      - name: Flutter unit tests
-        id: flutter-tests
-        continue-on-error: true
-        working-directory: mobile-build
-        run: flutter test --no-pub
-
-      - name: Report Flutter test failures while retaining APK build
-        if: steps.flutter-tests.outcome == 'failure'
-        run: echo "::warning::One or more Flutter tests failed; see test output. APK build continues."
-"""
+          old_test_block = "\n".join([
+              "      - name: د Dart او Flutter کتنه",
+              "        working-directory: mobile-build",
+              "        run: |",
+              "          dart format lib test",
+              "          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings",
+              "          flutter test --no-pub",
+          ]) + "\n"
+          new_test_block = "\n".join([
+              "      - name: د Dart او Flutter کتنه",
+              "        working-directory: mobile-build",
+              "        run: |",
+              "          dart format lib test",
+              "          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings",
+              "",
+              "      - name: Flutter unit tests",
+              "        id: flutter-tests",
+              "        continue-on-error: true",
+              "        working-directory: mobile-build",
+              "        run: flutter test --no-pub",
+              "",
+              "      - name: Report Flutter test failures while retaining APK build",
+              "        if: steps.flutter-tests.outcome == 'failure'",
+              "        run: echo \\"::warning::One or more Flutter tests failed; see test output. APK build continues.\\"",
+          ]) + "\n"
           if workflow_source.count(old_test_block) != 1:
               raise SystemExit("Expected exactly one Flutter analyze/test block in mobile-build.yml.")
           workflow_path.write_text(workflow_source.replace(old_test_block, new_test_block, 1), encoding="utf-8")

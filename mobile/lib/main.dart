@@ -3316,14 +3316,14 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     File? destination;
     try {
       final root = await getApplicationSupportDirectory();
-      final folder = Directory('\${root.path}/offline_videos');
+      final folder = Directory('${root.path}/offline_videos');
       await folder.create(recursive: true);
       final postId = txt(currentPost['id']).replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
       final safeId = postId.isEmpty ? 'video' : postId;
       final sourcePath = Uri.parse(_currentVideoUrl).path.toLowerCase();
       final extension = sourcePath.endsWith('.mov') ? 'mov' : 'mp4';
       final target = File(
-        '\${folder.path}/post_\${safeId}_\${DateTime.now().millisecondsSinceEpoch}.$extension',
+        '${folder.path}/post_${safeId}_${DateTime.now().millisecondsSinceEpoch}.$extension',
       );
       destination = target;
 
@@ -3346,14 +3346,14 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
         'avatar': txt(currentUser['avatar']),
         'saved_at': DateTime.now().toIso8601String(),
       };
-      await File('\${target.path}.json').writeAsString(jsonEncode(metadata));
+      await File('${target.path}.json').writeAsString(jsonEncode(metadata));
       if (mounted) showAppSnackBar(context, 'ویډیو آفلاین خوندي شوه.');
     } catch (error) {
       final partial = destination;
       if (partial != null) {
         try {
           if (await partial.exists()) await partial.delete();
-          final metadataFile = File('\${partial.path}.json');
+          final metadataFile = File('${partial.path}.json');
           if (await metadataFile.exists()) await metadataFile.delete();
         } catch (_) {}
       }
@@ -3781,7 +3781,7 @@ class _OfflineVideosPageState extends State<OfflineVideosPage> {
     if (mounted) setState(() => loading = true);
     try {
       final root = await getApplicationSupportDirectory();
-      final folder = Directory('\${root.path}/offline_videos');
+      final folder = Directory('${root.path}/offline_videos');
       if (!await folder.exists()) await folder.create(recursive: true);
       final files = await folder.list(followLinks: false).where((item) => item is File).cast<File>().toList();
       final next = <Map<String, dynamic>>[];
@@ -3789,7 +3789,7 @@ class _OfflineVideosPageState extends State<OfflineVideosPage> {
         final path = file.path.toLowerCase();
         if (!path.endsWith('.mp4') && !path.endsWith('.mov')) continue;
         Map<String, dynamic> metadata = {};
-        final metadataFile = File('\${file.path}.json');
+        final metadataFile = File('${file.path}.json');
         if (await metadataFile.exists()) {
           try {
             metadata = RasanayApi.map(jsonDecode(await metadataFile.readAsString()));

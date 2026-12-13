@@ -29,7 +29,7 @@ import 'notifications_service.dart';
 import 'gallery_media_saver.dart';
 import 'x_pages.dart';
 
-const brand = Color(0xFF2FB886);
+const brand = Color(0xFF1D9BF0);
 // One client-side limit, kept in sync with api.php.
 // ignore: constant_identifier_names
 const int MAX_VIDEO_SECONDS = 60;
@@ -298,7 +298,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   RasanayApi? api;
   Map<String, dynamic>? me;
   String language = 'ps';
-  ThemeMode themeMode = ThemeMode.light;
+  ThemeMode themeMode = ThemeMode.dark;
   bool loading = true;
   bool forceUpdateLocked = false;
   bool checkingUpdate = false;
@@ -484,13 +484,13 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       }
       var lang = 'ps';
       var calendar = 'gregorian';
-      var theme = ThemeMode.light;
+      var theme = ThemeMode.dark;
       if (user != null) {
         try {
           final settings = await client.settings();
           lang = txt(settings['language'], 'ps');
           calendar = txt(settings['calendar'], 'gregorian');
-          final rawTheme = txt(settings['theme'], 'auto');
+          final rawTheme = txt(settings['theme'], 'dark');
           theme = rawTheme == 'dark'
               ? ThemeMode.dark
               : rawTheme == 'light'
@@ -635,7 +635,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final lang = txt(settings['language'], language);
     AppLanguage.set(lang);
     AppCalendar.set(txt(settings['calendar'], AppCalendar.current));
-    final t = txt(settings['theme'], 'auto');
+    final t = txt(settings['theme'], 'dark');
     if (!mounted) return;
     setState(() {
       language = lang;
@@ -1711,6 +1711,14 @@ class _AppShellState extends State<AppShell> {
                         leading: const Icon(Icons.bookmark_border),
                         title: const Text('خوندي شوي پوسټونه'),
                         onTap: () { Navigator.pop(context); _openBookmarks(user); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.offline_pin_outlined),
+                        title: const Text('آفلاین ویډیوګانې'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _pushDrawerPage(const OfflineVideosPage());
+                        },
                       ),
                       ListTile(
                         leading: const Icon(Icons.list_alt_outlined),
@@ -3189,6 +3197,14 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                 dense: true,
                 textColor: Colors.white,
                 iconColor: Colors.white,
+                leading: const Icon(Icons.offline_pin_outlined),
+                title: const Text('آفلاین ویډیوګانو ته اضافه کول'),
+                onTap: () => Navigator.pop(sheetContext, 'offline'),
+              ),
+              ListTile(
+                dense: true,
+                textColor: Colors.white,
+                iconColor: Colors.white,
                 leading: const Icon(Icons.download_outlined),
                 title: const Text('بارگیری / د وسیلې له لارې خوندي کول'),
                 onTap: () => Navigator.pop(sheetContext, 'download'),
@@ -3231,7 +3247,17 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     } else if (action == 'download') {
       await _downloadShareVideo();
     } else if (action == 'post') {
-      await comment();
+      await Navigator.push<void>(context, MaterialPageRoute(
+        builder: (_) => PostDetailPage(
+          api: widget.api,
+          postId: txt(currentPost['id']),
+          me: widget.me,
+          onLogin: widget.onLogin,
+          onProfile: widget.onProfile,
+        ),
+      ));
+    } else if (action == 'offline') {
+      await _saveVideoOffline();
     } else if (action == 'report') {
       try {
         await widget.api.report('post', txt(currentPost['id']), 'other', 'د ویډیو راپور');
@@ -3281,6 +3307,59 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
           if (await temp.exists()) await temp.delete();
         } catch (_) {}
       }
+    }
+  }
+
+  Future<void> _saveVideoOffline() async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+    File? destination;
+    try {
+      final root = await getApplicationSupportDirectory();
+      final folder = Directory('\${root.path}/offline_videos');
+      await folder.create(recursive: true);
+      final postId = txt(currentPost['id']).replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final safeId = postId.isEmpty ? 'video' : postId;
+      final sourcePath = Uri.parse(_currentVideoUrl).path.toLowerCase();
+      final extension = sourcePath.endsWith('.mov') ? 'mov' : 'mp4';
+      final target = File(
+        '\${folder.path}/post_\${safeId}_\${DateTime.now().millisecondsSinceEpoch}.$extension',
+      );
+      destination = target;
+
+      final request = await client.getUrl(Uri.parse(_currentVideoUrl))
+          .timeout(const Duration(seconds: 20));
+      final headers = await widget.api.videoHeaders(_currentVideoUrl);
+      headers.forEach((key, value) => request.headers.set(key, value));
+      final response = await request.close()
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('ویډیو آفلاین نه شوه خوندي کېدای؛ د سرور ځواب ناسم دی.');
+      }
+      await response.pipe(target.openWrite());
+
+      final metadata = <String, dynamic>{
+        'id': txt(currentPost['id']),
+        'text': txt(currentPost['text']),
+        'name': txt(currentUser['n'], 'افغان رسنۍ'),
+        'handle': txt(currentUser['h']),
+        'avatar': txt(currentUser['avatar']),
+        'saved_at': DateTime.now().toIso8601String(),
+      };
+      await File('\${target.path}.json').writeAsString(jsonEncode(metadata));
+      if (mounted) showAppSnackBar(context, 'ویډیو آفلاین خوندي شوه.');
+    } catch (error) {
+      final partial = destination;
+      if (partial != null) {
+        try {
+          if (await partial.exists()) await partial.delete();
+          final metadataFile = File('\${partial.path}.json');
+          if (await metadataFile.exists()) await metadataFile.delete();
+        } catch (_) {}
+      }
+      if (mounted) showAppSnackBar(context, '$error');
+    } finally {
+      client.close(force: true);
     }
   }
 
@@ -3519,9 +3598,32 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                   ),
                   _videoAction(
                     icon: Icons.bar_chart_outlined,
-                    label: 'لیدنې',
+                    label: 'فعالیت',
                     count: currentPost['views'],
-                    onTap: comment,
+                    onTap: () {
+                      final ownerId = txt(currentUser['id'], txt(currentPost['user_id']));
+                      final activeId = txt(widget.me?['id'], txt(widget.me?['uid']));
+                      final isOwnPost = yes(currentPost['mine']) ||
+                          (ownerId.isNotEmpty && ownerId == activeId);
+                      if (isOwnPost) {
+                        Navigator.push<void>(context, MaterialPageRoute(
+                          builder: (_) => PostActivityPage(
+                            api: widget.api,
+                            post: Map<String, dynamic>.from(currentPost),
+                          ),
+                        ));
+                      } else {
+                        Navigator.push<void>(context, MaterialPageRoute(
+                          builder: (_) => PostDetailPage(
+                            api: widget.api,
+                            postId: txt(currentPost['id']),
+                            me: widget.me,
+                            onLogin: widget.onLogin,
+                            onProfile: widget.onProfile,
+                          ),
+                        ));
+                      }
+                    },
                   ),
                   _videoAction(
                     icon: yes(currentPost['liked']) ? Icons.favorite : Icons.favorite_border,
@@ -3655,6 +3757,162 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     unawaited(SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]));
     super.dispose();
   }
+}
+
+
+class OfflineVideosPage extends StatefulWidget {
+  const OfflineVideosPage({super.key});
+
+  @override
+  State<OfflineVideosPage> createState() => _OfflineVideosPageState();
+}
+
+class _OfflineVideosPageState extends State<OfflineVideosPage> {
+  bool loading = true;
+  List<Map<String, dynamic>> videos = [];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (mounted) setState(() => loading = true);
+    try {
+      final root = await getApplicationSupportDirectory();
+      final folder = Directory('\${root.path}/offline_videos');
+      if (!await folder.exists()) await folder.create(recursive: true);
+      final files = await folder.list(followLinks: false).where((item) => item is File).cast<File>().toList();
+      final next = <Map<String, dynamic>>[];
+      for (final file in files) {
+        final path = file.path.toLowerCase();
+        if (!path.endsWith('.mp4') && !path.endsWith('.mov')) continue;
+        Map<String, dynamic> metadata = {};
+        final metadataFile = File('\${file.path}.json');
+        if (await metadataFile.exists()) {
+          try {
+            metadata = RasanayApi.map(jsonDecode(await metadataFile.readAsString()));
+          } catch (_) {}
+        }
+        next.add({
+          ...metadata,
+          'file_path': file.path,
+          'saved_at': txt(metadata['saved_at'], (await file.lastModified()).toIso8601String()),
+        });
+      }
+      next.sort((a, b) => txt(b['saved_at']).compareTo(txt(a['saved_at'])));
+      if (mounted) setState(() { videos = next; loading = false; });
+    } catch (error) {
+      if (mounted) setState(() => loading = false);
+      if (mounted) showAppSnackBar(context, '$error');
+    }
+  }
+
+  Future<void> remove(Map<String, dynamic> video) async {
+    final path = txt(video['file_path']);
+    if (path.isEmpty) return;
+    try {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+      final metadata = File('$path.json');
+      if (await metadata.exists()) await metadata.delete();
+      await load();
+      if (mounted) showAppSnackBar(context, 'آفلاین ویډیو حذف شوه.');
+    } catch (error) {
+      if (mounted) showAppSnackBar(context, '$error');
+    }
+  }
+
+  void play(Map<String, dynamic> video) {
+    Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          title: Text(txt(video['name'], 'آفلاین ویډیو')),
+          surfaceTintColor: Colors.transparent,
+        ),
+        body: Center(
+          child: VideoPostPlayer(
+            filePath: txt(video['file_path']),
+            fullScreen: true,
+            autoStart: true,
+          ),
+        ),
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _xTimelineBackground(context),
+    appBar: AppBar(
+      backgroundColor: _xTimelineBackground(context),
+      surfaceTintColor: Colors.transparent,
+      title: const Text('آفلاین ویډیوګانې'),
+      actions: [
+        IconButton(
+          tooltip: 'تازه کول',
+          onPressed: load,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    ),
+    body: loading
+        ? const Center(child: CircularProgressIndicator())
+        : videos.isEmpty
+            ? const Center(child: _EmptyPanel('تر اوسه هېڅ ویډیو آفلاین نه ده خوندي شوې.'))
+            : RefreshIndicator(
+                color: brand,
+                backgroundColor: _xTimelineBackground(context),
+                onRefresh: load,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount: videos.length,
+                  separatorBuilder: (_, __) => Divider(height: 1, color: _xTimelineDivider(context)),
+                  itemBuilder: (context, index) {
+                    final video = videos[index];
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+                      leading: Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF101820),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.play_circle_fill_rounded, size: 36, color: verifiedBlue),
+                      ),
+                      title: Text(
+                        txt(video['name'], 'افغان رسنۍ'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(txt(video['text'], 'آفلاین ویډیو'), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          const SizedBox(height: 3),
+                          Text(
+                            txt(video['saved_at']),
+                            style: TextStyle(fontSize: 10, color: Theme.of(context).hintColor),
+                          ),
+                        ],
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'حذف',
+                        onPressed: () => remove(video),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                      ),
+                      onTap: () => play(video),
+                    );
+                  },
+                ),
+              ),
+  );
 }
 
 Color _xTimelineBackground(BuildContext context) =>

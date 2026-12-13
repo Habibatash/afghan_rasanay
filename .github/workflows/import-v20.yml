@@ -134,13 +134,13 @@ jobs:
           map_start = utils_source.find(map_marker)
           if map_start < 0:
               raise SystemExit("Could not find the primary app translations map.")
-          map_end = utils_source.find("\\n};", map_start)
+          map_end = utils_source.find("\n};", map_start)
           if map_end < 0:
               raise SystemExit("Could not find the end of the primary app translations map.")
           entry = "  'ویډیو باید تر ۵۰ MB کوچنۍ وي.': {'fa': 'حجم ویدیو باید کمتر از ۵۰ مگابایت باشد.', 'en': 'The video must be smaller than 50 MB.'},"
           primary_map = utils_source[map_start:map_end]
           if "'ویډیو باید تر ۵۰ MB کوچنۍ وي.'" not in primary_map:
-              utils_source = utils_source[:map_end] + "\\n" + entry + utils_source[map_end:]
+              utils_source = utils_source[:map_end] + "\n" + entry + utils_source[map_end:]
               utils_path.write_text(utils_source, encoding="utf-8")
 
           print("Applied the ThreadPage brace, current test label, and missing primary Persian translation.")

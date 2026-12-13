@@ -95,10 +95,8 @@ jobs:
           from pathlib import Path
           path = Path("mobile/lib/main.dart")
           source = path.read_text(encoding="utf-8")
-          old = """    ]),
-          );
-          
-            Widget _dmIntro() {"""
+          old = "    ]),\n  );\n\n  Widget _dmIntro() {"
+          new = "    ]),\n  );\n  }\n\n  Widget _dmIntro() {"
           count = source.count(old)
           if count != 1:
               raise SystemExit(f"Expected exactly one missing ThreadPage build-method brace location; found {count}.")

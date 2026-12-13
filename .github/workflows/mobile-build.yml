@@ -80,6 +80,31 @@ jobs:
 
           settings_gradle = Path("android/settings.gradle.kts")
           settings_source = settings_gradle.read_text()
+
+          # Resolve Google's plugin ID straight to its published Maven module.
+          # This avoids a missing Gradle plugin-marker lookup while keeping
+          # the official Google Services plugin version and Firebase config.
+          if "com.google.gms.google-services" not in settings_source:
+              raise RuntimeError("Google Services plugin declaration anchor is not present.")
+          resolution_block = """pluginManagement {
+              resolutionStrategy {
+                  eachPlugin {
+                      if (requested.id.id == "com.google.gms.google-services") {
+                          useModule("com.google.gms:google-services:4.6.0")
+                      }
+                  }
+              }
+          """
+          if "useModule(\"com.google.gms:google-services:4.6.0\")" not in settings_source:
+              if "pluginManagement {" not in settings_source:
+                  raise RuntimeError("pluginManagement block not found in settings.gradle.kts.")
+              settings_source = settings_source.replace(
+                  "pluginManagement {",
+                  resolution_block,
+                  1,
+              )
+              settings_gradle.write_text(settings_source)
+
           google_plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
           if "com.google.gms.google-services" not in settings_source:
               settings_source = settings_source.replace(

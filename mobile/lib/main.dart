@@ -677,7 +677,17 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       ),
       dividerColor: const Color(0xFF2F3336),
       cardColor: const Color(0xFFFFFFFF),
-      textTheme: GoogleFonts.notoNaskhArabicTextTheme(),
+      textTheme: GoogleFonts.notoSansArabicTextTheme().copyWith(
+        bodyLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
+        bodyMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
+        bodySmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
+        titleLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
+        titleMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
+        titleSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
+        headlineLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
+        headlineMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
+        headlineSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
+      ),
     );
     final dark = ThemeData(
       useMaterial3: true,
@@ -693,8 +703,18 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       ),
       dividerColor: const Color(0xFF2F3336),
       cardColor: const Color(0xFF000000),
-      textTheme: GoogleFonts.notoNaskhArabicTextTheme(
+      textTheme: GoogleFonts.notoSansArabicTextTheme(
         ThemeData.dark().textTheme,
+      ).copyWith(
+        bodyLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+        bodyMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+        bodySmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
+        titleLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        titleMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        titleSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
       ),
     );
     return MaterialApp(
@@ -1507,8 +1527,8 @@ class _AppShellState extends State<AppShell> {
                 borderRadius: BorderRadius.circular(9),
                 child: Image.asset(
                   'assets/icon.png',
-                  width: 32,
-                  height: 32,
+                  width: 34,
+                  height: 34,
                   errorBuilder: (_, __, ___) => Container(
                     color: brand,
                     width: 32,
@@ -1521,12 +1541,6 @@ class _AppShellState extends State<AppShell> {
                 ),
               ),
               const SizedBox(width: 9),
-              Text(
-                'افغان رسنۍ',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
             ],
           ),
           actions: [
@@ -1854,30 +1868,30 @@ class _AppShellState extends State<AppShell> {
           },
           destinations: [
             NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon: const Icon(Icons.home_rounded),
+              icon: const Icon(Icons.home_outlined, size: 19),
+              selectedIcon: const Icon(Icons.home_rounded, size: 19),
               label: tr('کور'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.search_rounded),
-              selectedIcon: const Icon(Icons.travel_explore_rounded),
+              icon: const Icon(Icons.search_rounded, size: 19),
+              selectedIcon: const Icon(Icons.travel_explore_rounded, size: 19),
               label: tr('کشف'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.video_library_outlined),
-              selectedIcon: const Icon(Icons.video_library_rounded),
+              icon: const Icon(Icons.video_library_outlined, size: 19),
+              selectedIcon: const Icon(Icons.video_library_rounded, size: 19),
               label: tr('رېلز'),
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
-                count: numOf(counts['notifications'])),
+                count: numOf(counts['notifications']), size: 19),
               selectedIcon: _BadgeIcon(icon: Icons.notifications_rounded,
                 count: numOf(counts['notifications'])),
               label: tr('خبرتیاوې'),
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.mail_outline_rounded,
-                count: numOf(counts['messages'])),
+                count: numOf(counts['messages']), size: 19),
               selectedIcon: _BadgeIcon(icon: Icons.mail_rounded,
                 count: numOf(counts['messages'])),
               label: tr('پیغامونه'),
@@ -1895,12 +1909,13 @@ class _AppShellState extends State<AppShell> {
 }
 
 class _BadgeIcon extends StatelessWidget {
-  const _BadgeIcon({required this.icon, required this.count});
+  const _BadgeIcon({required this.icon, required this.count, this.size = 19});
   final IconData icon;
   final int count;
+  final double size;
   @override
   Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
-    Icon(icon),
+    Icon(icon, size: size),
     if (count > 0)
       Positioned(
         top: -7, right: -9,
@@ -8560,11 +8575,13 @@ class _ProfilePageState extends State<ProfilePage> {
   String _joinedMonthYear(dynamic value) {
     final date = _profileDate(value);
     if (date == null) return tr('د یوځای کېدو نېټه نشته');
-    const psMonths = ['جنوري', 'فبروري', 'مارچ', 'اپرېل', 'مې', 'جون', 'جولای', 'اګست', 'سپټمبر', 'اکتوبر', 'نومبر', 'ډسمبر'];
+    const psMonths = ['جنوري', 'فبروري', 'مارچ', 'اپرېل', 'مې', 'جون', 'جولای', 'اګست', 'سپټمبر', 'اکتوبر', 'نومبر', 'دسمبر'];
     const faMonths = ['ژانویه', 'فوریه', 'مارچ', 'آوریل', 'مه', 'ژوئن', 'ژوئیه', 'اوت', 'سپتامبر', 'اکتبر', 'نوامبر', 'دسامبر'];
     const enMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     final months = AppLanguage.current == 'en' ? enMonths : AppLanguage.current == 'fa' ? faMonths : psMonths;
-    return '${months[date.month - 1]} ${fa('${date.year}')}';
+    if (AppLanguage.current == 'en') return '${months[date.month - 1]} ${date.year}';
+    if (AppLanguage.current == 'fa') return 'در ${fa('${date.year}')} در ${months[date.month - 1]}';
+    return 'د ${fa('${date.year}')} په ${months[date.month - 1]} کې';
   }
 
   Future<void> _openProfileMessage(Map<String, dynamic> user) async {
@@ -8598,6 +8615,104 @@ class _ProfilePageState extends State<ProfilePage> {
           child: Tooltip(
             message: tooltip,
             child: Icon(icon, size: 18, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _profileBellButton({
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return SizedBox(
+      width: 38,
+      height: 38,
+      child: Material(
+        color: Colors.black.withOpacity(.48),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Tooltip(
+                message: tooltip,
+                child: const Icon(Icons.notifications_none_rounded, size: 19, color: Colors.white),
+              ),
+              PositionedDirectional(
+                end: 5,
+                top: 4,
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: const BoxDecoration(color: brand, shape: BoxShape.circle),
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.add, size: 9, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAccountNotificationSheet(Map<String, dynamic> user) async {
+    final accountId = txt(user['id']);
+    if (accountId.isEmpty) return;
+    var selected = 'off';
+    try {
+      selected = txt((await widget.api.accountNotificationPreference(accountId))['preference'], 'off');
+    } catch (_) {}
+    if (!const ['all_posts','posts_and_replies','live_only','off'].contains(selected)) selected = 'off';
+    const options = <Map<String, String>>[
+      {'value':'all_posts','title':'ټولې خپرونې','subtitle':'هر پوسټ، ځواب او ژوندۍ خپرونه'},
+      {'value':'posts_and_replies','title':'خپرونې او ځوابونه','subtitle':'نوي پوسټونه او ځوابونه'},
+      {'value':'live_only','title':'یوازې ژوندۍ خپرونې','subtitle':'یوازې د ژوندۍ خپرونې خبرتیا'},
+      {'value':'off','title':'بندول','subtitle':'د دې حساب خبرتیاوې مه لېږئ'},
+    ];
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, refreshSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsetsDirectional.only(start: 8, bottom: 8),
+                  child: Text('هیڅ شی مه له لاسه ورکوئ',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                ),
+                ...options.map((option) => RadioListTile<String>(
+                  value: option['value']!,
+                  groupValue: selected,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  title: Text(option['title']!, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(option['subtitle']!),
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    try {
+                      await widget.api.setAccountNotificationPreference(accountId, value);
+                      selected = value;
+                      refreshSheet(() {});
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      if (mounted) showAppSnackBar(context, 'د خبرتیا انتخاب خوندي شو.');
+                    } catch (error) {
+                      if (mounted) showAppSnackBar(context, '$error');
+                    }
+                  },
+                )),
+              ],
+            ),
           ),
         ),
       ),
@@ -8867,7 +8982,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final following = yes(data!['following']);
     final requested = yes(data!['requested']);
     final birthDate = txt(user['dob'], txt(user['date_of_birth']));
-    final profileLocation = txt(user['location'], txt(user['country'], 'افغانستان'));
+    final profileLocation = txt(user['location']).trim();
     final tabs = <String, String>{
       'posts': 'پوسټونه',
       'replies': 'ځوابونه',
@@ -8878,9 +8993,12 @@ class _ProfilePageState extends State<ProfilePage> {
 
     return Scaffold(
       backgroundColor: _xTimelineBackground(context),
-      body: CustomScrollView(
-        controller: _profileScroll,
-        slivers: [
+      body: RefreshIndicator(
+        onRefresh: load,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          controller: _profileScroll,
+          slivers: [
           SliverAppBar(
             pinned: true,
             floating: false,
@@ -9068,62 +9186,26 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
                   ),
-                  PositionedDirectional(
-                    end: 12,
-                    bottom: 20,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (own) ...[
-                          OutlinedButton.icon(
-                            onPressed: () => unawaited(_editOwnProfile(user)),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              backgroundColor: Colors.black.withOpacity(.48),
-                              side: const BorderSide(color: Colors.white70),
-                              shape: const StadiumBorder(),
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                            ),
-                            icon: const Icon(Icons.edit_outlined, size: 16),
-                            label: const Text('پروفایل سمول'),
-                          ),
-                          const SizedBox(width: 7),
-                        ],
-                        if (!own) ...[
-                          FilledButton(
-                            onPressed: follow,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: brand,
-                              foregroundColor: Colors.white,
-                              shape: const StadiumBorder(),
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            ),
-                            child: Text(
-                              following
-                                  ? 'تعقیب لغوه'
-                                  : requested
-                                      ? 'غوښتنه لېږل شوې'
-                                      : 'تعقیب',
-                            ),
-                          ),
-                          const SizedBox(width: 7),
+                  if (!own)
+                    PositionedDirectional(
+                      end: 12,
+                      bottom: 20,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           _profileActionIcon(
-                            icon: Icons.chat_bubble_outline_rounded,
-                            tooltip: tr('پیغام'),
-                            onPressed: () => unawaited(_openProfileMessage(user)),
+                            icon: Icons.link_rounded,
+                            tooltip: 'شېر',
+                            onPressed: () => profileMenu('share', user, false),
                           ),
-                          const SizedBox(width: 7),
+                          const SizedBox(width: 8),
+                          _profileBellButton(
+                            tooltip: 'د حساب خبرتیاوې',
+                            onPressed: () => unawaited(_showAccountNotificationSheet(user)),
+                          ),
                         ],
-                        _profileActionIcon(
-                          icon: Icons.share_outlined,
-                          tooltip: tr('شریکول'),
-                          onPressed: () => profileMenu('share', user, own),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -9157,11 +9239,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 7),
                     child: Wrap(spacing: 14, runSpacing: 5, children: [
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.location_on_outlined, size: 16),
-                        const SizedBox(width: 3),
-                        Text(profileLocation),
-                      ]),
+                      if (profileLocation.isNotEmpty)
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.location_on_outlined, size: 16),
+                          const SizedBox(width: 3),
+                          Text(profileLocation),
+                        ]),
                       if (txt(user['website']).isNotEmpty)
                         Row(mainAxisSize: MainAxisSize.min, children: [
                           const Icon(Icons.link, size: 16),
@@ -9210,7 +9293,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               size: 16, color: Theme.of(context).hintColor),
                             const SizedBox(width: 5),
                             Text(
-                              '${_joinedMonthYear(user['created'] ?? user['created_at'])} ${tr('کې یوځای شوی')}',
+                              '${_joinedMonthYear(user['created'] ?? user['created_at'])} یوځای شوی',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             const SizedBox(width: 2),
@@ -9236,6 +9319,60 @@ class _ProfilePageState extends State<ProfilePage> {
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ]),
+                  const SizedBox(height: 12),
+                  if (own)
+                    Row(
+                      children: [
+                        Expanded(child: OutlinedButton.icon(
+                          onPressed: () => unawaited(_editOwnProfile(user)),
+                          style: OutlinedButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            side: BorderSide(color: Theme.of(context).dividerColor),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('پروفایل سمول'),
+                        )),
+                        const SizedBox(width: 9),
+                        Expanded(child: OutlinedButton.icon(
+                          onPressed: () => profileMenu('share', user, true),
+                          style: OutlinedButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            side: BorderSide(color: Theme.of(context).dividerColor),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          icon: const Icon(Icons.link_rounded, size: 18),
+                          label: const Text('شېر کول'),
+                        )),
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(child: FilledButton(
+                          onPressed: follow,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: following ? Colors.transparent : brand,
+                            foregroundColor: following ? Theme.of(context).colorScheme.onSurface : Colors.white,
+                            side: BorderSide(color: following ? Theme.of(context).dividerColor : brand),
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          child: Text(following ? 'تعقیب شوی' : requested ? 'غوښتنه لېږل شوې' : 'تعقیب کړئ'),
+                        )),
+                        const SizedBox(width: 9),
+                        Expanded(child: OutlinedButton.icon(
+                          onPressed: () => unawaited(_openProfileMessage(user)),
+                          style: OutlinedButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            side: BorderSide(color: Theme.of(context).dividerColor),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          icon: const Icon(Icons.mail_outline_rounded, size: 18),
+                          label: const Text('پیغام'),
+                        )),
+                      ],
+                    ),
                   const SizedBox(height: 7),
                 ],
               ),
@@ -9576,8 +9713,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   childCount: posts.length,
                 ),
               ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

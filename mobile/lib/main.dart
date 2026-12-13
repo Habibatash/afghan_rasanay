@@ -4662,7 +4662,9 @@ class _PostCardState extends State<PostCard> {
       if (sponsorImages.isEmpty && imagePath.isNotEmpty) sponsorImages.add(imagePath);
       final videoPath = txt(post['video'], txt(post['video_path']));
       final link = txt(post['link_url']);
-      final sponsorUri = Uri.tryParse(link);
+      final normalizedLink = link.isEmpty || link.startsWith('https://') || link.startsWith('http://')
+          ? link : 'https://$link';
+      final sponsorUri = Uri.tryParse(normalizedLink);
       final sponsorDomain = txt(post['domain'], sponsorUri?.host ?? link);
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -4688,18 +4690,46 @@ class _PostCardState extends State<PostCard> {
                   child: Row(children: [
                     Flexible(
                       flex: 3,
-                      child: VerifiedName(
-                        name: txt(user['n'], tr('اعلان ورکوونکی')),
-                        verified: yes(user['v']),
-                        verifiedTier: txt(user['verified_tier'], 'blue'),
-                        miniBadge: txt(user['mini_badge']),
-                        miniBadgeLogo: txt(user['organization_logo']),
-                        isSpokesperson: yes(user['is_spokesperson']),
-                        organizationName: txt(user['organization_name']),
+                      child: Text(
+                        txt(user['n'], tr('اعلان ورکوونکی')),
+                        maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
+                    if (yes(user['v']))
+                      Icon(
+                        Icons.verified_rounded, size: 15,
+                        color: txt(user['verified_tier']) == 'gold'
+                            ? const Color(0xFFD4AF37)
+                            : txt(user['verified_tier']) == 'gray'
+                                ? const Color(0xFF536471) : verifiedBlue,
+                      ),
+                    if (txt(user['mini_badge']) == 'staff')
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: Image.asset('assets/icon.png', width: 13, height: 13, fit: BoxFit.cover),
+                      )
+                    else if (txt(user['mini_badge']) == 'organization')
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: txt(user['organization_logo']).isEmpty
+                            ? const Icon(Icons.apartment_rounded, size: 13, color: Color(0xFFD4AF37))
+                            : Image.network(
+                                txt(user['organization_logo']), width: 13, height: 13, fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Icon(Icons.apartment_rounded, size: 13, color: Color(0xFFD4AF37)),
+                              ),
+                      ),
+                    if (yes(user['is_spokesperson']))
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF536471).withOpacity(.12),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text('ویاند', style: TextStyle(fontSize: 9, color: Color(0xFF536471))),
+                      ),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -4726,10 +4756,12 @@ class _PostCardState extends State<PostCard> {
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(color: brand.withOpacity(.12),
-                  borderRadius: BorderRadius.circular(20)),
-                child: const Text('سپانسر',
-                  style: TextStyle(color: brand, fontWeight: FontWeight.bold, fontSize: 12)),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).hintColor.withOpacity(.10),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text('سپانسر',
+                  style: TextStyle(color: Theme.of(context).hintColor, fontWeight: FontWeight.w700, fontSize: 11)),
               ),
               IconButton(
                 tooltip: tr('نور انتخابونه'),

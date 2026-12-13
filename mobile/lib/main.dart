@@ -10723,6 +10723,342 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     }
   }
 
+  String _pinPreferenceKey(String userId) => 'dm_pin_hash_$userId';
+
+  String _hashDmPin(String userId, String pin, String salt) =>
+      'v1:$salt:\${sha256.convert(utf8.encode('afghan-rasanay-dm-pin-v1:$userId:$salt:$pin'))}';
+
+  Future<void> _initializeDmPin() async {
+    final userId = txt(widget.user['id']);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final localHash = preferences.getString(_pinPreferenceKey(userId));
+      String? remoteHash;
+      try {
+        remoteHash = txt((await widget.api.dmPinHash())['dm_pin_hash']);
+      } catch (_) {}
+      final validHash = RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}
+    const reasons = {
+      'spam': 'سپم',
+      'harassment': 'ځورونه',
+      'hate': 'کرکه',
+      'violence': 'تاوتریخوالی',
+      'child_safety': 'د ماشومانو خوندیتوب',
+      'other': 'نور',
+    };
+    var reason = 'other';
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('د پیغام راپور'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: reason,
+            items: reasons.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) => update(() => reason = v ?? 'other'),
+          ),
+          TextField(controller: note, maxLines: 3, maxLength: 500,
+            decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('راپور ولېږئ')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      try {
+        await widget.api.report('message', id, reason, note.text.trim());
+        if (mounted) showAppSnackBar(context, 'راپور ثبت شو.');
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+    note.dispose();
+  }
+
+  Future<void> _chatAction(String action) async {
+    try {
+      if (action == 'block') {
+        await widget.api.relation('blockUser', txt(widget.user['id']));
+        if (mounted) Navigator.pop(context);
+      } else if (action == 'mute') {
+        await widget.api.relation('muteUser', txt(widget.user['id']));
+      } else if (action == 'report') {
+        await widget.api.report('account', txt(widget.user['id']), 'other', 'د خبرو اترو له برخې څخه راپور');
+      } else if (action == 'copy') {
+        await Clipboard.setData(ClipboardData(
+          text: 'https://afghanrasanay.kesug.com/@${txt(widget.user['h'])}',
+        ));
+      }
+      if (mounted) showAppSnackBar(context, 'غوښتنه ثبت شوه.');
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _messageAction(Map<String, dynamic> message, String action) async {
+    if (action == 'delete') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: const Text('دا پیغام له خبرو اترو څخه حذف کړئ؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+          ],
+        ),
+      );
+      if (!mounted || ok != true) return;
+      try {
+        await widget.api.deleteMessage(txt(message['id']));
+        await load();
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } else if (action == 'report') {
+      await reportMessage(txt(message['id']));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) timer?.cancel();
+    if (state == AppLifecycleState.resumed && _pinUnlocked) { load(); startPolling(); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Row(children: [
+        _Avatar(api: widget.api, user: widget.user, size: 34),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              VerifiedName(
+                name: txt(widget.user['n']),
+                verified: yes(widget.user['v']),
+                verifiedTier: txt(widget.user['verified_tier'], 'blue'),
+                miniBadge: txt(widget.user['mini_badge']),
+                miniBadgeLogo: txt(widget.user['organization_logo']),
+                isSpokesperson: yes(widget.user['is_spokesperson']),
+                organizationName: txt(widget.user['organization_name']),
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (txt(widget.user['h']).isNotEmpty)
+                Text('@${txt(widget.user['h'])}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  textDirection: TextDirection.ltr),
+            ],
+          ),
+        ),
+      ]),
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: tr('د خبرو اترو نور انتخابونه'),
+          onSelected: _chatAction,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'mute', child: Text('خاموشول')),
+            PopupMenuItem(value: 'block', child: Text('بلاک کول')),
+            PopupMenuItem(value: 'report', child: Text('د حساب راپور')),
+            PopupMenuItem(value: 'copy', child: Text('د پروفایل لینک کاپي')),
+          ],
+        ),
+      ],
+    ),
+    body: Column(children: [
+      Expanded(
+        child: ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: messages.length,
+          itemBuilder: (_, i) {
+            final m = obj(messages[i]);
+            final mine = yes(m['mine']);
+            return Align(
+              alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 310),
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: mine ? brand.withOpacity(.16) : Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(txt(m['text']), style: const TextStyle(height: 1.55)),
+                          if (mine)
+                            Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
+                              size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
+                        ],
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 18,
+                      onSelected: (action) => _messageAction(m, action),
+                      itemBuilder: (_) => [
+                        if (mine)
+                          const PopupMenuItem(value: 'delete', child: Text('زما پیغام حذفول'))
+                        else
+                          const PopupMenuItem(value: 'report', child: Text('د پیغام راپور')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      if (error != null)
+        Padding(padding: const EdgeInsets.all(4), child: Text(error!, style: const TextStyle(color: Colors.red))),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(children: [
+            Expanded(child: TextField(
+              controller: text,
+              maxLength: 1000,
+              decoration: InputDecoration(
+                hintText: tr('پیغام ولیکئ'),
+                border: OutlineInputBorder(),
+                counterText: '',
+              ),
+            )),
+            const SizedBox(width: 6),
+            IconButton.filled(
+              tooltip: tr('پیغام لېږل'),
+              onPressed: sending ? null : sendMessage,
+              icon: const Icon(Icons.send),
+            ),
+          ]),
+        ),
+      ),
+    ]),
+  );
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    timer?.cancel();
+    text.dispose();
+    super.dispose();
+  }
+}
+);
+      final hash = remoteHash != null && validHash.hasMatch(remoteHash)
+          ? remoteHash
+          : localHash;
+      if (hash != null && validHash.hasMatch(hash)) {
+        await preferences.setString(_pinPreferenceKey(userId), hash);
+      }
+      if (!mounted) return;
+      setState(() {
+        _pinStoredHash = hash;
+        _pinLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _pinLoading = false;
+        _pinError = 'د پټ کوډ د پرانیستلو ستونزه: $error';
+      });
+    }
+  }
+
+  Future<void> _submitDmPin() async {
+    if (_pinInput.length != 4) return;
+    final userId = txt(widget.user['id']);
+    final value = _pinInput;
+    setState(() => _pinError = null);
+    final existingHash = _pinStoredHash;
+    if (existingHash == null || existingHash.isEmpty) {
+      if (_pinFirstEntry == null) {
+        setState(() {
+          _pinFirstEntry = value;
+          _pinConfirming = true;
+          _pinInput = '';
+        });
+        return;
+      }
+      if (_pinFirstEntry != value) {
+        setState(() {
+          _pinFirstEntry = null;
+          _pinConfirming = false;
+          _pinInput = '';
+          _pinError = 'پټ کوډونه سره برابر نه دي؛ له سره یې جوړ کړئ.';
+        });
+        return;
+      }
+      final random = math.Random.secure();
+      final salt = List.generate(16, (_) =>
+          random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      final hash = _hashDmPin(userId, value, salt);
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(_pinPreferenceKey(userId), hash);
+      try {
+        await widget.api.setDmPinHash(hash);
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _pinStoredHash = hash;
+        _pinUnlocked = true;
+        _pinInput = '';
+      });
+      await load();
+      startPolling();
+      return;
+    }
+    final parts = existingHash.split(':');
+    if (parts.length != 3 || !existingHash.startsWith('v1:')) {
+      setState(() => _pinError = 'خوندي شوی پټ کوډ ناسم دی.');
+      return;
+    }
+    if (_hashDmPin(userId, value, parts[1]) != existingHash) {
+      setState(() {
+        _pinInput = '';
+        _pinError = 'پټ کوډ ناسم دی؛ بیا هڅه وکړئ.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _pinUnlocked = true;
+      _pinInput = '';
+    });
+    await load();
+    startPolling();
+  }
+
+  void _addDmPinDigit(String digit) {
+    if (_pinInput.length >= 4) return;
+    setState(() {
+      _pinInput += digit;
+      _pinError = null;
+    });
+  }
+
+  void _removeDmPinDigit() {
+    if (_pinInput.isEmpty) return;
+    setState(() {
+      _pinInput = _pinInput.substring(0, _pinInput.length - 1);
+      _pinError = null;
+    });
+  }
+
   Future<void> reportMessage(String id) async {
     const reasons = {
       'spam': 'سپم',

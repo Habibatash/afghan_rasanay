@@ -137,6 +137,27 @@ jobs:
                   print("  " + name)
           PY
 
+      - name: Minimal Dart compile fix for missing ThreadPage build closure
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("lib/main.dart")
+          source = path.read_text(encoding="utf-8")
+          old = "    ]),\\n  );\\n\\n  Widget _dmIntro() {"
+          new = "    ]),\\n  );\\n  }\\n\\n  Widget _dmIntro() {"
+          count = source.count(old)
+          if count != 1:
+              raise SystemExit(
+                  "Refusing to guess a Dart edit: expected exactly one missing ThreadPage build brace marker, "
+                  f"found {count}."
+              )
+          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Applied one missing closing brace before ThreadPage._dmIntro(); no UI or logic changed.")
+          PY
+
       - name: flutter pub get
         working-directory: mobile
         run: flutter pub get

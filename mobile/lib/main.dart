@@ -11,7 +11,6 @@ import 'dm_features.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/rendering.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
@@ -680,16 +679,17 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFFEFF3F4),
       cardColor: const Color(0xFFFFFFFF),
-      textTheme: GoogleFonts.notoSansArabicTextTheme().copyWith(
-        bodyLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
-        bodyMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
-        bodySmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
-        titleLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        titleMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        titleSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        headlineLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        headlineMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        headlineSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
+      // Keep the platform's native typeface and script fallback, as X does on Android.
+      textTheme: ThemeData.light().textTheme.copyWith(
+        bodyLarge: ThemeData.light().textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
+        bodyMedium: ThemeData.light().textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
+        bodySmall: ThemeData.light().textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w400, height: 1.45),
+        titleLarge: ThemeData.light().textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        titleMedium: ThemeData.light().textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        titleSmall: ThemeData.light().textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        headlineLarge: ThemeData.light().textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        headlineMedium: ThemeData.light().textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+        headlineSmall: ThemeData.light().textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45),
       ),
     );
     final dark = ThemeData(
@@ -707,18 +707,16 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFF2F3336),
       cardColor: const Color(0xFF000000),
-      textTheme: GoogleFonts.notoSansArabicTextTheme(
-        ThemeData.dark().textTheme,
-      ).copyWith(
-        bodyLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-        bodyMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-        bodySmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
-        titleLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        titleMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        titleSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+      textTheme: ThemeData.dark().textTheme.copyWith(
+        bodyLarge: ThemeData.dark().textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+        bodyMedium: ThemeData.dark().textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+        bodySmall: ThemeData.dark().textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
+        titleLarge: ThemeData.dark().textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        titleMedium: ThemeData.dark().textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        titleSmall: ThemeData.dark().textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineLarge: ThemeData.dark().textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineMedium: ThemeData.dark().textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineSmall: ThemeData.dark().textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
       ),
     );
     return MaterialApp(

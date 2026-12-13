@@ -1887,14 +1887,14 @@ class _AppShellState extends State<AppShell> {
               icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
                 count: numOf(counts['notifications']), size: 19),
               selectedIcon: _BadgeIcon(icon: Icons.notifications_rounded,
-                count: numOf(counts['notifications'])),
+                count: numOf(counts['notifications']), size: 19),
               label: tr('خبرتیاوې'),
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.mail_outline_rounded,
                 count: numOf(counts['messages']), size: 19),
               selectedIcon: _BadgeIcon(icon: Icons.mail_rounded,
-                count: numOf(counts['messages'])),
+                count: numOf(counts['messages']), size: 19),
               label: tr('پیغامونه'),
             ),
           ],
@@ -2213,7 +2213,7 @@ class _AuthPageState extends State<AuthPage> {
                     items: [
                       DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
                       DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
-                      DropdownMenuItem(value: 'en', child: Text('English')),
+                      DropdownMenuItem(value: 'en', child: Text('انګلیسي')),
                     ],
                     onChanged: (value) {
                       if (value == null) return;
@@ -10349,6 +10349,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
     const verbs = {
       'like': 'ستاسې پوسټ یې خوښ کړ',
       'repost': 'ستاسې پوسټ یې بیا خپور کړ',
+      'account_post': 'هغه حساب نوی پوسټ خپور کړ چې خبرتیاوې یې فعاله کړې دي',
+      'account_reply': 'هغه حساب نوی ځواب ولیکه چې خبرتیاوې یې فعاله کړې دي',
+      'account_live': 'هغه حساب ژوندۍ خپرونه پیل کړه چې خبرتیاوې یې فعاله کړې دي',
       'quote': 'ستاسې پوسټ یې اقتباس کړ',
       'reply': 'ستاسې پوسټ ته یې ځواب ورکړ',
       'follow': 'تاسې یې تعقیب کړل',
@@ -11493,7 +11496,7 @@ class _SettingsPageState extends State<SettingsPage> {
             items: [
               DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
               DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
-              DropdownMenuItem(value: 'en', child: const Text('English')),
+              DropdownMenuItem(value: 'en', child: const Text('انګلیسي')),
             ],
             onChanged: (value) {
               if (value == null) return;

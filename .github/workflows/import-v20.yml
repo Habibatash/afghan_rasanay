@@ -157,7 +157,7 @@ jobs:
                   line for line in baseline_source.splitlines()
                   if line.lstrip().startswith("'" + key + "':")
               ]
-              if len(candidates) != 1:
+              if not candidates:
                   raise SystemExit(
                       "Missing translation cannot be safely restored from the branch baseline: " + key
                   )

@@ -8191,35 +8191,91 @@ class _ComposePageState extends State<ComposePage> {
         if (error != null)
           Padding(padding: const EdgeInsets.only(top: 10),
             child: Text(error!, softWrap: true, style: const TextStyle(color: Colors.red))),
-        const Divider(height: 25),
-        Wrap(spacing: 5, runSpacing: 3, alignment: WrapAlignment.spaceBetween, children: [
-          IconButton(tooltip: tr('انځورونه زیاتول'),
-            onPressed: busy || images.length >= 4 || videoFile != null ||
-              audience == 'community' || quote != null ? null : _addImages,
-            icon: const Icon(Icons.image_outlined, color: verifiedBlue)),
-          IconButton(
-            tooltip: 'له ګالرۍ ویډیو ټاکل',
-            onPressed: busy || images.isNotEmpty || videoFile != null ||
-                threadParts.isNotEmpty || quote != null || audience == 'community'
-                ? null
-                : () => _pickVideo(source: ImageSource.gallery),
-            icon: const Icon(Icons.video_library_outlined, color: verifiedBlue),
-          ),
-          IconButton(tooltip: 'کمره',
-            onPressed: busy || images.length >= 4 || audience == 'community' || quote != null
-              ? null : _cameraMenu,
-            icon: const Icon(Icons.camera_alt_outlined, color: verifiedBlue)),
-          IconButton(tooltip: 'نقل قول', onPressed: busy ? null : _quotePicker,
-            icon: const Icon(Icons.format_quote_rounded, color: verifiedBlue)),
-          IconButton(tooltip: 'ژوندۍ فضا', onPressed: busy ? null : _liveOptions,
-            icon: const Icon(Icons.podcasts_outlined, color: verifiedBlue)),
-          IconButton(tooltip: 'پېش‌لیک خوندي کول',
-            onPressed: busy || !hasContent ? null : _saveDraft,
-            icon: const Icon(Icons.save_outlined)),
-        ]),
+        const SizedBox(height: 12),
         Text('انځورونه: تر ۴ پورې • ویډیو: تر ۶۰ ثانیو پورې',
           style: Theme.of(context).textTheme.bodySmall),
       ]),
+    ),
+    bottomNavigationBar: SafeArea(
+      top: false,
+      child: Container(
+        height: 56,
+        decoration: BoxDecoration(
+          color: _xTimelineBackground(context),
+          border: Border(top: BorderSide(color: _xTimelineDivider(context), width: .7)),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            IconButton(
+              tooltip: 'انځورونه زیاتول',
+              onPressed: busy || images.length >= 4 || videoFile != null ||
+                  audience == 'community' || quote != null ? null : _addImages,
+              icon: const Icon(Icons.image_outlined, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'له ګالرۍ ویډیو ټاکل',
+              onPressed: busy || images.isNotEmpty || videoFile != null ||
+                  threadParts.isNotEmpty || quote != null || audience == 'community'
+                  ? null : () => _pickVideo(source: ImageSource.gallery),
+              icon: const Icon(Icons.video_library_outlined, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'کمره',
+              onPressed: busy || images.length >= 4 || audience == 'community' || quote != null
+                  ? null : _cameraMenu,
+              icon: const Icon(Icons.camera_alt_outlined, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'د ځای زیاتول',
+              onPressed: busy ? null : _setLocation,
+              icon: const Icon(Icons.location_on_outlined, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'د ځواب اجازه',
+              onPressed: busy ? null : _pickReplyPolicy,
+              icon: const Icon(Icons.people_outline_rounded, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'د منځپانګې روڼتیا',
+              onPressed: busy ? null : _composerMetadata,
+              icon: const Icon(Icons.tune_rounded, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'مهال‌وېش',
+              onPressed: busy ? null : _pickScheduledTime,
+              icon: const Icon(Icons.calendar_month_outlined, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'نقل قول',
+              onPressed: busy ? null : _quotePicker,
+              icon: const Icon(Icons.format_quote_rounded, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'ژوندۍ فضا',
+              onPressed: busy ? null : _liveOptions,
+              icon: const Icon(Icons.podcasts_outlined, color: verifiedBlue),
+            ),
+            if (images.isNotEmpty)
+              IconButton(
+                tooltip: 'کسان نښه کول',
+                onPressed: busy ? null : _tagPeople,
+                icon: const Icon(Icons.person_add_alt_1_outlined, color: verifiedBlue),
+              ),
+            IconButton(
+              tooltip: 'د لړۍ بله برخه زیاتول',
+              onPressed: busy || audience == 'community' || quote != null || videoFile != null
+                  ? null : () => setState(() => threadParts.add(TextEditingController())),
+              icon: const Icon(Icons.add_circle_outline_rounded, color: verifiedBlue),
+            ),
+            IconButton(
+              tooltip: 'پېش‌لیک خوندي کول',
+              onPressed: busy || !hasContent ? null : _saveDraft,
+              icon: const Icon(Icons.save_outlined, color: verifiedBlue),
+            ),
+          ]),
+        ),
+      ),
     ),
   );
 

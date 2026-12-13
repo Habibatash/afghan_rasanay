@@ -664,6 +664,88 @@ function notify($to, $type, $from, $pid = null, $detail = '') {
         fcmSendToUser($to, $type, $fromId, $detail, $pid, null, $notificationId);
     }
 }
+function notifyAccountSubscribers($accountId, $event, $postId = null, $detail = '') {
+    $accountId = (int)$accountId;
+    if ($accountId < 1 || !in_array($event, ['post','reply','live'], true)) return;
+    $allowed = [
+        'post' => ['all_posts','posts_and_replies'],
+        'reply' => ['all_posts','posts_and_replies'],
+        'live' => ['all_posts','live_only'],
+    ];
+    $types = $allowed[$event];
+    $marks = implode(',', array_fill(0, count($types), '?'));
+    $rows = q(
+        "SELECT subscriber_id FROM account_notification_prefs
+         WHERE account_id=? AND preference IN ($marks) ORDER BY subscriber_id ASC",
+        array_merge([$accountId], $types)
+    )->fetchAll();
+    $notificationType = $event === 'post' ? 'account_post' : ($event === 'reply' ? 'account_reply' : 'account_live');
+    foreach ($rows as $row) {
+        $subscriberId = (int)($row['subscriber_id'] ?? 0);
+        if ($subscriberId < 1 || $subscriberId === $accountId ||
+            isBlockedPair($subscriberId, $accountId) || isMutedBy($subscriberId, $accountId)) continue;
+        $key = hash('sha256', 'account-subscription|' . $subscriberId . '|' . $accountId . '|' . $notificationType . '|' . (int)$postId);
+        $insert = q(
+            'INSERT IGNORE INTO notifications (to_id,type,from_id,post_id,created,detail,dedupe_key) VALUES (?,?,?,?,?,?,?)',
+            [$subscriberId,$notificationType,$accountId,$postId ? (int)$postId : null,now(),substr((string)$detail,0,500),$key]
+        );
+        if ($insert->rowCount() > 0) {
+            $notificationId = (int)db()->lastInsertId();
+            fcmSendToUser($subscriberId, $notificationType, $accountId, $detail, $postId, null, $notificationId);
+        }
+    }
+}
+
+function publishDueScheduledPosts($limit = 20) {
+    try {
+        $published = [];
+        db()->beginTransaction();
+        $rows = q(
+            "SELECT id,user_id,text,images_json,reply_policy,location_name,tagged_user_ids,content_disclosure,alt_text
+             FROM scheduled_posts
+             WHERE status='scheduled' AND scheduled_at<=?
+             ORDER BY scheduled_at ASC,id ASC
+             LIMIT " . max(1,min(50,(int)$limit)) . " FOR UPDATE",
+            [now()]
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $imagePaths = json_decode((string)($row['images_json'] ?? '[]'), true);
+            if (!is_array($imagePaths)) $imagePaths = [];
+            $imagePaths = array_values(array_filter($imagePaths, static function($path) {
+                return is_string($path) && (preg_match('#^https://res\.cloudinary\.com/[A-Za-z0-9_-]+/image/upload/#', $path) ||
+                    preg_match('#^uploads/[a-f0-9]{24}\.jpg$#', $path));
+            }));
+            $firstImage = $imagePaths[0] ?? null;
+            q(
+                'INSERT INTO posts (user_id,text,img,created,reply_policy,location_name,tagged_user_ids,content_disclosure,alt_text)
+                 VALUES (?,?,?,?,?,?,?,?,?)',
+                [(int)$row['user_id'],(string)$row['text'],$firstImage,now(),$row['reply_policy'],$row['location_name'],
+                 $row['tagged_user_ids'],$row['content_disclosure'],$row['alt_text']]
+            );
+            $postId = (int)db()->lastInsertId();
+            foreach ($imagePaths as $index=>$imagePath) {
+                q('INSERT INTO post_images (post_id,image_path,sort_order,created) VALUES (?,?,?,?)',
+                  [$postId,$imagePath,(int)$index,now()]);
+            }
+            q(
+                "UPDATE scheduled_posts SET status='published',published_post_id=?,updated=? WHERE id=? AND status='scheduled'",
+                [$postId,now(),(int)$row['id']]
+            );
+            $published[] = ['post_id'=>$postId,'user_id'=>(int)$row['user_id'],'text'=>(string)$row['text']];
+        }
+        db()->commit();
+        foreach ($published as $item) {
+            registerPostEntities($item['text'],$item['user_id'],$item['post_id']);
+            notifyAccountSubscribers($item['user_id'],'post',$item['post_id'],'نوی پوسټ خپور کړ');
+        }
+        return count($published);
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
+        error_log('[afghan-rasanay] Scheduled post publishing skipped.');
+        return 0;
+    }
+}
+
 function removeNotification($to, $type, $from, $pid = null) {
     $to = (int)$to; $fromId = $from ? (int)$from : null; $pidInt = $pid ? (int)$pid : null;
     $key = notifDedupeKey($to, $type, $fromId, $pidInt);
@@ -1315,6 +1397,7 @@ function postOne($id) {
 }
 
 function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid = null) {
+    publishDueScheduledPosts();
     $ct = null; $cid = null;
     if ($cursorRaw !== null && $cursorRaw !== '') {
         if (preg_match('/^(\d+)_(\d+)$/', (string)$cursorRaw, $m)) {
@@ -1448,6 +1531,7 @@ $POSTS = [
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction',
     'submitAppeal','adminAppealAction','submitSponsoredAd','boostPost','adminSponsoredAction',
     'markNotifsRead','createStory','deleteStory','editPost','quotePost','pinPost','deleteComment','deleteMessage',
+    'setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash',
     'acceptTerms','publicDeletionRequest','adminDeletionAction',
     'sendEmailCode','verifyEmailCode','forgotPassword','resetPassword','uploadVideo','adminAppUpdateSave','savePushToken','removePushToken'
 ];
@@ -1603,6 +1687,151 @@ try {
         out(1);
     }
 
+    case 'getAccountNotificationPref': {
+        $meId = need();
+        $accountId = filter_var($_GET['account_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$accountId || (int)$accountId === $meId || !q('SELECT 1 FROM users WHERE id=? LIMIT 1',[(int)$accountId])->fetchColumn()) {
+            fail('حساب ونه موندل شو',404);
+        }
+        if (isBlockedPair($meId,(int)$accountId)) fail('دا حساب نه شي پرانیستل کېدای',404);
+        $preference = q('SELECT preference FROM account_notification_prefs WHERE subscriber_id=? AND account_id=?',
+            [$meId,(int)$accountId])->fetchColumn();
+        out(['preference'=>$preference ?: 'off']);
+    }
+
+    case 'setAccountNotificationPref': {
+        $meId = need(); $b = body();
+        $accountId = filter_var($b['account_id'] ?? null, FILTER_VALIDATE_INT);
+        $preference = isset($b['preference']) && is_string($b['preference']) ? trim($b['preference']) : '';
+        if (!$accountId || (int)$accountId === $meId ||
+            !in_array($preference,['all_posts','posts_and_replies','live_only','off'],true)) {
+            fail('د خبرتیا انتخاب ناسم دی');
+        }
+        if (!q('SELECT 1 FROM users WHERE id=? LIMIT 1',[(int)$accountId])->fetchColumn() ||
+            isBlockedPair($meId,(int)$accountId)) fail('حساب ونه موندل شو',404);
+        q('INSERT INTO account_notification_prefs (subscriber_id,account_id,preference,created,updated)
+           VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE preference=VALUES(preference),updated=VALUES(updated)',
+           [$meId,(int)$accountId,$preference,now(),now()]);
+        out(['saved'=>true,'preference'=>$preference]);
+    }
+
+    case 'getDmPinHash': {
+        $meId = need();
+        $hash = q('SELECT dm_pin_hash FROM users WHERE id=? LIMIT 1',[$meId])->fetchColumn();
+        out(['dm_pin_hash'=>is_string($hash) ? $hash : null]);
+    }
+
+    case 'setDmPinHash': {
+        $meId = need(); $b = body();
+        $hash = isset($b['dm_pin_hash']) && is_string($b['dm_pin_hash']) ? trim($b['dm_pin_hash']) : '';
+        if ($hash !== '' && !preg_match('/^v1:[a-f0-9]{32}:[a-f0-9]{64}$/D',$hash)) {
+            fail('د PIN خوندي بڼه ناسمه ده');
+        }
+        q('UPDATE users SET dm_pin_hash=? WHERE id=?',[$hash !== '' ? $hash : null,$meId]);
+        out(['saved'=>true]);
+    }
+
+    case 'schedulePost': {
+        $meId = need(); $b = body(); requireCurrentTerms($meId);
+        $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
+        $images = isset($b['images']) && is_array($b['images']) ? $b['images'] : [];
+        $replyPolicy = isset($b['reply_policy']) && is_string($b['reply_policy']) ? trim($b['reply_policy']) : null;
+        $locationName = isset($b['location_name']) && is_string($b['location_name']) ? trim($b['location_name']) : null;
+        $scheduledAt = filter_var($b['scheduled_at'] ?? null,FILTER_VALIDATE_INT);
+        $maxLen = postLimit($meId);
+        if (len($text)>$maxLen || ($text==='' && !$images)) fail('مهال‌وېش باید متن یا انځور ولري؛ متن تر '.$maxLen.' تورو وي');
+        if (!is_array($images) || count($images)>4) fail('تر څلورو ډېر انځورونه نه شي مهال‌وېش کېدای');
+        if ($replyPolicy !== null && $replyPolicy !== '' && !in_array($replyPolicy,['everyone','following','verified','mentioned'],true)) fail('د ځواب اجازه ناسمه ده');
+        if ($locationName !== null && (len($locationName)>120 || $locationName==='')) fail('د ځای نوم ناسم دی');
+        if ($scheduledAt === false || $scheduledAt < now()+60000 || $scheduledAt > now()+31536000000) fail('د مهال‌وېش وخت باید له یوې دقیقې وروسته او د یوه کال دننه وي');
+        throttle('schedule-post:'.$meId,20,600);
+        $tagged = $b['tagged_user_ids'] ?? [];
+        if (!is_array($tagged) || count($tagged)>10) fail('د نښه شوو کسانو لېست ناسم دی');
+        foreach ($tagged as $tagId) if (filter_var($tagId,FILTER_VALIDATE_INT)===false || !q('SELECT 1 FROM users WHERE id=? LIMIT 1',[(int)$tagId])->fetchColumn()) fail('نښه شوی حساب ونه موندل شو');
+        $contentDisclosure = isset($b['content_disclosure']) && is_array($b['content_disclosure']) ? $b['content_disclosure'] : null;
+        $altText = isset($b['alt_text']) && is_array($b['alt_text']) ? $b['alt_text'] : null;
+        if ($altText !== null && count($altText)>4) fail('د ALT تشریحونه تر څلورو ډېر نه شي کېدای');
+        $savedPaths = [];
+        try {
+            foreach ($images as $imageData) {
+                if (!is_string($imageData) || $imageData==='') continue;
+                $savedPaths[] = saveImg($imageData,1400);
+            }
+            if ($text==='' && !$savedPaths) fail('د پوسټ منځپانګه تشه ده');
+            q('INSERT INTO scheduled_posts (user_id,text,images_json,reply_policy,location_name,tagged_user_ids,content_disclosure,alt_text,scheduled_at,status,created,updated)
+               VALUES (?,?,?,?,?,?,?,?,?,"scheduled",?,?)',
+              [$meId,$text,$savedPaths ? json_encode($savedPaths,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE) : null,
+               $replyPolicy ?: null,$locationName ?: null,$tagged ? json_encode(array_values(array_unique(array_map('intval',$tagged))),JSON_UNESCAPED_UNICODE) : null,
+               $contentDisclosure ? json_encode($contentDisclosure,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE) : null,
+               $altText ? json_encode($altText,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE) : null,
+               (int)$scheduledAt,now(),now()]);
+            $id = (int)db()->lastInsertId();
+        } catch (Throwable $e) {
+            foreach ($savedPaths as $path) deleteStoredImage($path);
+            throw $e;
+        }
+        out(['id'=>(string)$id,'scheduled_at'=>(int)$scheduledAt,'status'=>'scheduled']);
+    }
+
+    case 'listScheduledPosts': {
+        $meId = need();
+        publishDueScheduledPosts();
+        $rows = q("SELECT id,text,images_json,scheduled_at,status,published_post_id FROM scheduled_posts
+                   WHERE user_id=? AND status='scheduled' ORDER BY scheduled_at ASC,id ASC LIMIT 100",[$meId])->fetchAll();
+        $items = [];
+        foreach ($rows as $row) {
+            $images = json_decode((string)($row['images_json'] ?? '[]'),true);
+            if (!is_array($images)) $images=[];
+            $items[]=['id'=>(string)$row['id'],'text'=>(string)$row['text'],'images'=>$images,
+                'scheduled_at'=>(int)$row['scheduled_at'],'status'=>$row['status']];
+        }
+        out(['items'=>$items]);
+    }
+
+    case 'deleteScheduledPost': {
+        $meId = need(); $b = body();
+        $id = filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('مهال‌وېش شوی پوسټ ونه موندل شو',404);
+        $row = q("SELECT images_json FROM scheduled_posts WHERE id=? AND user_id=? AND status='scheduled'",[(int)$id,$meId])->fetch();
+        if (!$row) fail('مهال‌وېش شوی پوسټ ونه موندل شو',404);
+        q("UPDATE scheduled_posts SET status='cancelled',updated=? WHERE id=? AND user_id=? AND status='scheduled'",[now(),(int)$id,$meId]);
+        $images=json_decode((string)($row['images_json'] ?? '[]'),true);
+        if (is_array($images)) foreach($images as $path) deleteStoredImage($path);
+        out(['deleted'=>true]);
+    }
+
+    case 'uploadDmAudio': {
+        $meId = need(); requireCurrentTerms($meId);
+        throttle('dm-audio:'.$meId,30,600);
+        $duration = filter_var($_POST['duration'] ?? null,FILTER_VALIDATE_INT);
+        if ($duration===false || $duration<1 || $duration>120) fail('د غږیز پیغام موده باید له ۱ تر ۱۲۰ ثانیو وي');
+        if (!isset($_FILES['audio']) || !is_array($_FILES['audio'])) fail('د غږ ثبت فایل وټاکئ');
+        $file=$_FILES['audio'];
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK) fail('د غږیز پیغام اپلوډ ناکام شو');
+        $tmp=(string)($file['tmp_name'] ?? '');
+        $size=(int)($file['size'] ?? 0);
+        $extension=strtolower(pathinfo((string)($file['name'] ?? ''),PATHINFO_EXTENSION));
+        if (!is_uploaded_file($tmp) || $size<1 || $size>8*1024*1024) fail('د غږ فایل ناسم یا له ۸ MB لوی دی',413);
+        $mimeMap=[
+            'm4a'=>['audio/mp4','audio/x-m4a','application/octet-stream'],
+            'aac'=>['audio/aac','audio/mp4','application/octet-stream'],
+            'mp3'=>['audio/mpeg','audio/mp3','application/octet-stream'],
+            'ogg'=>['audio/ogg','application/ogg'],
+            'wav'=>['audio/wav','audio/x-wav','audio/wave'],
+            'webm'=>['audio/webm','video/webm'],
+        ];
+        if (!isset($mimeMap[$extension]) || !class_exists('finfo')) fail('د غږ فایل ډول نه منل کېږي');
+        $finfo=new finfo(FILEINFO_MIME_TYPE); $mime=$finfo->file($tmp);
+        if (!in_array($mime,$mimeMap[$extension],true)) fail('د فایل ډول د غږیز ثبت سره سمون نه لري');
+        $directory=__DIR__.'/uploads/audio';
+        ensureUploadsDirectory($directory);
+        $filename='u'.$meId.'_'.bin2hex(random_bytes(12)).'.'.$extension;
+        $destination=$directory.'/'.$filename;
+        if (!@move_uploaded_file($tmp,$destination)) fail('غږ په سرور کې نه شو ساتل کېدای',500);
+        @chmod($destination,0644);
+        out(['audio_url'=>'uploads/audio/'.$filename,'audio_duration'=>(int)$duration]);
+    }
+
     case 'reels': {
         $meId = need();
         $items = posts('p.video_path IS NOT NULL', [], 40, true, false);
@@ -1659,10 +1888,12 @@ try {
             throw $e;
         }
         registerPostEntities($text, $meId, $postId);
+        notifyAccountSubscribers($meId,'post',$postId,'نوې ویډیو خپره شوه');
         out(postOne($postId));
     }
 
     case 'feed': {
+        publishDueScheduledPosts();
         $meId = me();
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
@@ -1671,6 +1902,7 @@ try {
     }
 
     case 'feedPage': {
+        publishDueScheduledPosts();
         $meId = me();
         $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
@@ -1690,6 +1922,7 @@ try {
     }
 
     case 'feed_new': {
+        publishDueScheduledPosts();
         $meId = need();
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         $since = isset($_GET['since']) ? filter_var($_GET['since'], FILTER_VALIDATE_INT) : 0;
@@ -1863,6 +2096,7 @@ try {
         q('INSERT INTO live_sessions (host_user_id,session_type,title,description,status,created) VALUES (?,?,?,?,?,?)', [$uid,$kind,$title,$description,'live',now()]);
         $sid = (int)db()->lastInsertId();
         q('INSERT INTO live_session_members (session_id,user_id,joined,left_at) VALUES (?,?,?,NULL)', [$sid,$uid,now()]);
+        notifyAccountSubscribers($uid,'live',null,'ژوندۍ خپرونه پیل شوه');
         out(array_merge(['id'=>$sid,'type'=>$kind,'title'=>$title,'status'=>'live'], liveKitCredentials($uid, $sid, true)));
     }
 
@@ -2337,6 +2571,7 @@ try {
             throw $e;
         }
         registerPostEntities($text, $meId, $pid);
+        notifyAccountSubscribers($meId,'post',$pid,'نوی پوسټ خپور شو');
         out(postOne($pid));
     }
 
@@ -2748,11 +2983,17 @@ try {
         $u = $o ? getUser($o) : null;
         if (!$u || isBlockedPair($meId, $o)) fail('دا خبرې نه شي پرانیستل کېدای', 404);
         q('UPDATE messages SET read_at=? WHERE from_id=? AND to_id=? AND read_at IS NULL', [now(),$o,$meId]);
-        $rows = q('SELECT id, from_id, text, read_at, is_deleted FROM messages
+        $rows = q('SELECT id, from_id, text, audio_url, audio_duration, read_at, is_deleted FROM messages
                    WHERE (from_id = :me AND to_id = :o) OR (from_id = :o AND to_id = :me)
                    ORDER BY id DESC LIMIT 200', ['me' => $meId, 'o' => $o])->fetchAll();
         $msgs = [];
-        foreach (array_reverse($rows) as $r) $msgs[] = ['id'=>(string)$r['id'], 'mine'=>((int)$r['from_id'])===$meId, 'text'=>(int)$r['is_deleted']?'دا پیغام حذف شوی دی':$r['text'], 'seen'=>((int)$r['from_id']===$meId && !empty($r['read_at']))];
+        foreach (array_reverse($rows) as $r) $msgs[] = [
+            'id'=>(string)$r['id'],'mine'=>((int)$r['from_id'])===$meId,
+            'text'=>(int)$r['is_deleted']?'دا پیغام حذف شوی دی':$r['text'],
+            'audio_url'=>(int)$r['is_deleted'] ? null : ($r['audio_url'] ?: null),
+            'audio_duration'=>(int)$r['is_deleted'] ? null : ($r['audio_duration'] !== null ? (int)$r['audio_duration'] : null),
+            'seen'=>((int)$r['from_id']===$meId && !empty($r['read_at']))
+        ];
         out(['user'=>$u,'msgs'=>$msgs]);
     }
 
@@ -2760,7 +3001,18 @@ try {
         $meId = need(); $b = body();
         requireCurrentTerms($meId);
         $o = filter_var(isset($b['uid']) ? $b['uid'] : null, FILTER_VALIDATE_INT);
-        $text = validText(isset($b['text']) ? $b['text'] : null, 1, 1000, 'پیغام ناسم دی');
+        $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
+        $audioUrl = isset($b['audio_url']) && is_string($b['audio_url']) ? trim($b['audio_url']) : '';
+        $audioDuration = isset($b['audio_duration']) ? filter_var($b['audio_duration'],FILTER_VALIDATE_INT) : null;
+        if ($text !== '') $text = validText($text,1,1000,'پیغام ناسم دی');
+        if ($audioUrl !== '') {
+            if (!preg_match('#^uploads/audio/u'.(int)$meId.'_([a-f0-9]{24})\\.(?:m4a|aac|mp3|ogg|wav|webm)$#D',$audioUrl) ||
+                !is_file(__DIR__.'/'.$audioUrl) || $audioDuration===false || $audioDuration<1 || $audioDuration>120) {
+                fail('غږیز پیغام ناسم دی');
+            }
+        } elseif ($text === '') {
+            fail('پیغام ولیکئ یا غږ ثبت کړئ');
+        }
         if (!$o || $o === $meId || !getUser($o)) fail('ترلاسه کوونکی ناسم دی');
         if (isBlockedPair($meId, $o)) fail('پیغام نه شي لېږل کېدای', 403);
         $privacy = q('SELECT message_privacy FROM users WHERE id = ?', [$o])->fetchColumn();
@@ -2770,11 +3022,12 @@ try {
         throttle('send:' . $meId, 60, 60);
         // Private messages are intentionally not inserted into the Notifications table.
         // Chats/unreadCounts and the Android notificationPoll endpoint handle DMs separately.
-        q('INSERT INTO messages (from_id, to_id, text, created) VALUES (?, ?, ?, ?)', [$meId, $o, $text, now()]);
+        q('INSERT INTO messages (from_id,to_id,text,created,audio_url,audio_duration) VALUES (?,?,?,?,?,?)',
+          [$meId,$o,$text,now(),$audioUrl !== '' ? $audioUrl : null,$audioUrl !== '' ? (int)$audioDuration : null]);
         $messageId = (int)db()->lastInsertId();
         $pushEnabled = (int)q('SELECT notif_messages FROM users WHERE id=?', [$o])->fetchColumn();
         if ($pushEnabled === 1) {
-            fcmSendToUser($o, 'message', $meId, $text, null, $messageId);
+            fcmSendToUser($o, 'message', $meId, $text !== '' ? $text : 'غږیز پیغام', null, $messageId);
         }
         out(1);
     }
@@ -2832,6 +3085,7 @@ try {
         $replyTargets=[(int)$p['user']['id']];
         if ($parentOwner) $replyTargets[]=(int)$parentOwner;
         foreach(array_unique($replyTargets) as $replyTarget) if ($replyTarget!==$meId) notify($replyTarget,'reply',$meId,$pid,'نوې تبصره یا ځواب');
+        notifyAccountSubscribers($meId,'reply',$pid,'نوی ځواب ولیکه');
         if (preg_match_all('/(?<![a-zA-Z0-9_])@([a-zA-Z0-9_]{3,20})/',$text,$mentions)) foreach(array_unique(array_map('strtolower',$mentions[1])) as $handle){$target=q('SELECT id FROM users WHERE handle=?',[$handle])->fetchColumn();if($target&&(int)$target!==$meId&&!isBlockedPair($meId,(int)$target))notify((int)$target,'mention',$meId,$pid,'تاسې په یوه تبصره کې یاد شوي یاست.');}
         out(['id'=>(string)$cid]);
     }

@@ -109,8 +109,8 @@ jobs:
 
           main_path = Path("mobile/lib/main.dart")
           main_source = main_path.read_text(encoding="utf-8")
-          old_brace_marker = "    ]),\\n  );\\n\\n  Widget _dmIntro() {"
-          new_brace_marker = "    ]),\\n  );\\n  }\\n\\n  Widget _dmIntro() {"
+          old_brace_marker = "    ]),\n  );\n\n  Widget _dmIntro() {"
+          new_brace_marker = "    ]),\n  );\n  }\n\n  Widget _dmIntro() {"
           brace_count = main_source.count(old_brace_marker)
           if brace_count != 1:
               raise SystemExit(f"Expected exactly one missing ThreadPage build brace location; found {brace_count}.")

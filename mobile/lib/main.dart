@@ -5487,7 +5487,7 @@ class PostActivityPage extends StatelessWidget {
               const SizedBox(height: 7),
               _metric(context, Icons.mode_comment_outlined, 'ځوابونه', replies),
               const SizedBox(height: 7),
-              _metric(context, Icons.repeat, 'بیاپوسټونه', reposts),
+              _metric(context, Icons.repeat, 'بیا پوسټونه', reposts),
             ],
           ),
           if (hasProfileVisits) ...[
@@ -9126,7 +9126,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final tabs = <String, String>{
       'posts': 'پوسټونه',
       'replies': 'ځوابونه',
-      'reposts': 'بیاپوسټونه',
+      'reposts': 'بیا پوسټونه',
       'media': 'رسنۍ / ویډیوګانې',
       if (own) 'likes': 'خوښ شوي',
     };
@@ -11404,7 +11404,7 @@ class _SettingsPageState extends State<SettingsPage> {
           final notifications = obj(settings['notifications']);
           final entries = <List<String>>[
             ['likes', 'خوښونې'],
-            ['reposts', 'بیاپوسټونه'],
+            ['reposts', 'بیا پوسټونه'],
             ['replies', 'تبصرې او ځوابونه'],
             ['follows', 'تعقیبول'],
             ['mentions', 'یادونې'],

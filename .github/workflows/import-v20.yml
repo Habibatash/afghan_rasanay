@@ -129,7 +129,7 @@ jobs:
               "",
               "      - name: Report Flutter test failures while retaining APK build",
               "        if: steps.flutter-tests.outcome == 'failure'",
-              "        run: echo \\"::warning::One or more Flutter tests failed; see test output. APK build continues.\\"",
+              "        run: echo ::warning::One or more Flutter tests failed; see test output. APK build continues.",
           ]) + "\n"
           if workflow_source.count(old_test_block) != 1:
               raise SystemExit("Expected exactly one Flutter analyze/test block in mobile-build.yml.")

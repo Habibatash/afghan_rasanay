@@ -675,8 +675,8 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         foregroundColor: Color(0xFF17211D),
         elevation: 0,
       ),
-      dividerColor: const Color(0xFFEFF3F4),
-      cardColor: const Color(0xFFF7F9F9),
+      dividerColor: const Color(0xFF2F3336),
+      cardColor: const Color(0xFFFFFFFF),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(),
     );
     final dark = ThemeData(
@@ -692,7 +692,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         elevation: 0,
       ),
       dividerColor: const Color(0xFF2F3336),
-      cardColor: const Color(0xFF16181C),
+      cardColor: const Color(0xFF000000),
       textTheme: GoogleFonts.notoNaskhArabicTextTheme(
         ThemeData.dark().textTheme,
       ),
@@ -1106,14 +1106,14 @@ class _AppShellState extends State<AppShell> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: Text('تیاره حالت', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                child: Text('د بڼې ټاکل', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               ),
               const SizedBox(height: 10),
               RadioListTile<String>(
                 value: 'light',
                 groupValue: selected,
                 onChanged: (value) => updateSheet(() => selected = value!),
-                title: const Text('خاموش (رڼا)'),
+                title: const Text('روښانه'),
                 secondary: const Icon(Icons.light_mode_outlined),
                 contentPadding: EdgeInsets.zero,
               ),
@@ -1121,7 +1121,7 @@ class _AppShellState extends State<AppShell> {
                 value: 'dark',
                 groupValue: selected,
                 onChanged: (value) => updateSheet(() => selected = value!),
-                title: const Text('روښان (تیاره)'),
+                title: const Text('تور'),
                 secondary: const Icon(Icons.dark_mode_outlined),
                 contentPadding: EdgeInsets.zero,
               ),
@@ -1129,7 +1129,7 @@ class _AppShellState extends State<AppShell> {
                 value: 'auto',
                 groupValue: selected,
                 onChanged: (value) => updateSheet(() => selected = value!),
-                title: const Text('د وسیلې تنظیمات'),
+                title: const Text('د موبایل تنظیمات'),
                 secondary: const Icon(Icons.settings_brightness_outlined),
                 contentPadding: EdgeInsets.zero,
               ),
@@ -4532,7 +4532,7 @@ class _PostCardState extends State<PostCard> {
           : null,
       onHashtagTap: _openHashtagSearch,
       onMentionTap: widget.onProfile,
-      style: const TextStyle(fontSize: 15, height: 1.8),
+      style: const TextStyle(fontSize: 15, height: 1.45),
     );
   }
 
@@ -7536,6 +7536,14 @@ class _ComposePageState extends State<ComposePage> {
             onPressed: busy || images.length >= 4 || videoFile != null ||
               audience == 'community' || quote != null ? null : _addImages,
             icon: const Icon(Icons.image_outlined, color: verifiedBlue)),
+          IconButton(
+            tooltip: 'له ګالرۍ ویډیو ټاکل',
+            onPressed: busy || images.isNotEmpty || videoFile != null ||
+                threadParts.isNotEmpty || quote != null || audience == 'community'
+                ? null
+                : () => _pickVideo(source: ImageSource.gallery),
+            icon: const Icon(Icons.video_library_outlined, color: verifiedBlue),
+          ),
           IconButton(tooltip: 'کمره',
             onPressed: busy || images.length >= 4 || audience == 'community' || quote != null
               ? null : _cameraMenu,
@@ -9429,25 +9437,102 @@ class _ProfilePageState extends State<ProfilePage> {
                   (context, index) {
                     final post = obj(posts[index]);
                     if (tab == 'replies') {
-                      return Container(
-                        decoration: BoxDecoration(
-                          border: Border(bottom: BorderSide(
-                            color: _xTimelineDivider(context),
-                            width: .6,
-                          )),
-                        ),
-                        child: ListTile(
-                          title: Text(txt(post['text'])),
-                          subtitle: Text(tr('د پوسټ مخینه: ') + txt(post['post_preview'])),
-                          onTap: () => Navigator.push(context, MaterialPageRoute(
-                            builder: (_) => PostDetailPage(
-                              api: widget.api,
-                              postId: txt(post['post_id']),
-                              me: widget.me,
-                              onLogin: widget.onLogin,
-                              onProfile: widget.onProfile,
-                            ),
-                          )),
+                      final replyUser = obj(post['user']);
+                      final replyTo = obj(post['reply_to']);
+                      return InkWell(
+                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => PostDetailPage(
+                            api: widget.api,
+                            postId: txt(post['post_id']),
+                            me: widget.me,
+                            onLogin: widget.onLogin,
+                            onProfile: widget.onProfile,
+                          ),
+                        )),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 12, 14),
+                          decoration: BoxDecoration(
+                            color: _xTimelineBackground(context),
+                            border: Border(bottom: BorderSide(
+                              color: _xTimelineDivider(context),
+                              width: .5,
+                            )),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Column(
+                                children: [
+                                  _Avatar(api: widget.api, user: replyUser, size: 40),
+                                  Container(
+                                    width: 2,
+                                    height: 48,
+                                    margin: const EdgeInsets.only(top: 5),
+                                    decoration: BoxDecoration(
+                                      color: _xTimelineDivider(context),
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    VerifiedName.fromUser(
+                                      replyUser,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                                    ),
+                                    Text(
+                                      '@${txt(replyUser['h'])} · ${relativeTime(post['t'])}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        color: Theme.of(context).hintColor,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 7),
+                                    Text(txt(post['text']), style: const TextStyle(height: 1.45)),
+                                    const SizedBox(height: 9),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(color: _xTimelineDivider(context)),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'ځواب یې ورکړ ${txt(replyTo['name'], '@${txt(replyTo['handle'])}')} ته',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Theme.of(context).hintColor,
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            txt(post['post_preview']),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(height: 1.4, fontSize: 13),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     }
@@ -9910,9 +9995,16 @@ class _NotificationsPageState extends State<NotificationsPage> {
     try {
       final data = await widget.api.notifications(
         cursor: refresh ? null : cursor,
-        tab: tab,
+        tab: tab == 'mentions' ? 'mentions' : 'all',
       );
-      final values = RasanayApi.list(data['items']);
+      final fetchedValues = RasanayApi.list(data['items']);
+      const priorityTypes = <String>{
+        'follow', 'follow_accepted', 'mention', 'reply', 'quote',
+        'verification', 'moderation',
+      };
+      final values = tab == 'important'
+          ? fetchedValues.where((value) => priorityTypes.contains(txt(obj(value)['type']))).toList()
+          : fetchedValues;
       final ids = <String>[];
       for (final value in values) {
         ids.addAll(RasanayApi.list(obj(value)['ids']).map((e) => '$e'));
@@ -10006,6 +10098,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 onTap: () {
                   if (tab == 'all') return;
                   setState(() => tab = 'all');
+                  load(refresh: true);
+                },
+              )),
+              Expanded(child: _FeedTab(
+                label: 'لومړیتوب',
+                active: tab == 'important',
+                onTap: () {
+                  if (tab == 'important') return;
+                  setState(() => tab = 'important');
                   load(refresh: true);
                 },
               )),
@@ -14626,7 +14727,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                   scrollDirection: Axis.horizontal,
                   child: Row(children: [
                     ('all','ټول'),
-                    ('host','کوربه'),
+                    ('host','کوربانه'),
                     ('speaker','ویناوال'),
                     ('listener','اورېدونکي'),
                   ].map((choice) => Padding(

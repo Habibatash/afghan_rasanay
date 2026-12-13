@@ -5943,6 +5943,7 @@ class _ComposePageState extends State<ComposePage> {
   Duration? videoDuration;
   bool busy = false;
   bool draftsBusy = false;
+  DateTime? scheduledAt;
   String? error;
 
   int get characterLimit => verifiedPostLimit(widget.user);
@@ -6005,6 +6006,105 @@ class _ComposePageState extends State<ComposePage> {
     } catch (e) {
       if (notify && mounted) showAppSnackBar(context, 'پېش‌لیک خوندي نه شو: $e');
     }
+  }
+
+  Future<void> _pickScheduledTime() async {
+    final now = DateTime.now();
+    final chosenDate = await showDatePicker(
+      context: context,
+      initialDate: DateTime(now.year, now.month, now.day),
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 1, now.month, now.day),
+      helpText: 'د پوسټ د خپرېدو ورځ وټاکئ',
+      cancelText: 'لغوه',
+      confirmText: 'بل پړاو',
+    );
+    if (chosenDate == null || !mounted) return;
+    final chosenTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+      helpText: 'د خپرېدو وخت وټاکئ',
+      cancelText: 'لغوه',
+      confirmText: 'وخت خوندي کول',
+    );
+    if (chosenTime == null || !mounted) return;
+    final value = DateTime(
+      chosenDate.year, chosenDate.month, chosenDate.day,
+      chosenTime.hour, chosenTime.minute,
+    );
+    if (!value.isAfter(DateTime.now().add(const Duration(minutes: 1)))) {
+      showAppSnackBar(context, 'د خپرېدو وخت باید لږ تر لږه یوه دقیقه راتلونکی وي.');
+      return;
+    }
+    setState(() => scheduledAt = value);
+  }
+
+  String _scheduledDateLabel(DateTime value) =>
+      '${localizeDigits(value.year.toString())}/${localizeDigits(value.month.toString().padLeft(2, '0'))}/${localizeDigits(value.day.toString().padLeft(2, '0'))}  ${localizeDigits(value.hour.toString().padLeft(2, '0'))}:${localizeDigits(value.minute.toString().padLeft(2, '0'))}';
+
+  Future<void> _openScheduledPosts() async {
+    List<dynamic> items;
+    try {
+      items = await widget.api.scheduledPosts();
+    } catch (error) {
+      if (mounted) showAppSnackBar(context, '$error');
+      return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, refreshSheet) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .68,
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: Text('مهال‌وېش شوي پوسټونه',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                ),
+                Expanded(
+                  child: items.isEmpty
+                    ? const _EmptyPanel('اوس مهال مهال‌وېش شوی پوسټ نشته.')
+                    : ListView.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final item = obj(items[index]);
+                          final date = DateTime.fromMillisecondsSinceEpoch(numOf(item['scheduled_at']));
+                          return ListTile(
+                            leading: const Icon(Icons.schedule_outlined),
+                            title: Text(txt(item['text'], 'د انځور پوسټ'),
+                              maxLines: 2, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(_scheduledDateLabel(date)),
+                            trailing: IconButton(
+                              tooltip: 'مهال‌وېش ړنګول',
+                              icon: const Icon(Icons.delete_outline_rounded),
+                              onPressed: () async {
+                                try {
+                                  await widget.api.deleteScheduledPost(txt(item['id']));
+                                  items.removeAt(index);
+                                  refreshSheet(() {});
+                                  if (mounted) showAppSnackBar(context, 'مهال‌وېش حذف شو.');
+                                } catch (error) {
+                                  if (mounted) showAppSnackBar(context, '$error');
+                                }
+                              },
+                            ),
+                          );
+                        },
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openDrafts() async {
@@ -7249,11 +7349,33 @@ class _ComposePageState extends State<ComposePage> {
       setState(() => error = 'ویډیو له څو-برخیزې لړۍ سره نه خپرېږي.');
       return;
     }
+    if (scheduledAt != null && (audience != 'everyone' || quote != null || videoFile != null || parts.isNotEmpty)) {
+      setState(() => error = 'مهال‌وېش اوس د عادي متن او انځور پوسټ لپاره دی؛ ټولنه، نقل قول، ویډیو او لړۍ جلا خپرې کړئ.');
+      return;
+    }
 
     setState(() { busy = true; error = null; });
     var rootPublished = false;
     try {
-      if (audience == 'community') {
+      if (scheduledAt != null) {
+        await widget.api.schedulePost(
+          text: rootText,
+          images: images,
+          scheduledAt: scheduledAt!,
+          replyPolicy: replyPolicy,
+          locationName: locationName.isEmpty ? null : locationName,
+          taggedUserIds: taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList(),
+          contentDisclosure: {
+            if (paidPartnership) 'paid_partnership': true,
+            if (aiGenerated) 'ai_generated': true,
+          },
+          altText: imageAltTexts,
+        );
+        if (mounted) {
+          showAppSnackBar(context, 'پوسټ د ټاکلي وخت لپاره خوندي شو.');
+          Navigator.pop(context, true);
+        }
+      } else if (audience == 'community') {
         await widget.api.communityPost(communityId!, rootText);
       } else if (quote != null) {
         await widget.api.quotePost(txt(quote!['id']), rootText);
@@ -7353,6 +7475,11 @@ class _ComposePageState extends State<ComposePage> {
         icon: const Icon(Icons.close_rounded)),
       title: const Text('نوی پوسټ'),
       actions: [
+        IconButton(
+          tooltip: 'مهال‌وېش شوي پوسټونه',
+          onPressed: busy ? null : _openScheduledPosts,
+          icon: const Icon(Icons.event_note_outlined, size: 19),
+        ),
         TextButton(
           onPressed: draftsBusy || busy ? null : _openDrafts,
           child: draftsBusy
@@ -7399,6 +7526,18 @@ class _ComposePageState extends State<ComposePage> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
+            ActionChip(
+              avatar: const Icon(Icons.schedule_outlined, size: 16),
+              label: Text(scheduledAt == null ? 'مهال‌وېش' : _scheduledDateLabel(scheduledAt!)),
+              onPressed: busy ? null : _pickScheduledTime,
+            ),
+            if (scheduledAt != null)
+              IconButton(
+                tooltip: 'مهال‌وېش پاکول',
+                visualDensity: VisualDensity.compact,
+                onPressed: busy ? null : () => setState(() => scheduledAt = null),
+                icon: const Icon(Icons.close_rounded, size: 17),
+              ),
             ActionChip(
               avatar: const Icon(Icons.chat_bubble_outline, size: 16),
               label: Text(replyPolicy == 'everyone' ? 'هر څوک ځواب ورکولی شي' :

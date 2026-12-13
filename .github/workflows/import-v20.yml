@@ -1,17 +1,17 @@
-name: Import Afghan Rasanay v20 ZIP
+name: Import Afghan Rasanay v23 ZIP
 
 on:
   push:
     branches: [fix/focused-mobile-items]
     paths:
-      - "afghan-rasanay-github-v20 (1).zip"
+      - "afghan-rasanay-github-v23*.zip"
       - ".github/workflows/import-v20.yml"
 
 permissions:
   contents: write
 
 concurrency:
-  group: import-afghan-rasanay-v20
+  group: import-afghan-rasanay-v23
   cancel-in-progress: false
 
 jobs:
@@ -30,162 +30,110 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Extract and apply ZIP contents
+      - name: Extract v23 ZIP with protected backend files preserved
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path, PurePosixPath
+          import hashlib
           import shutil
           import zipfile
 
-          # Keep the current branch's translation map before the ZIP replaces it.
-          baseline_utils = Path("mobile/lib/app_utils.dart")
-          if baseline_utils.is_file():
-              Path("/tmp/afghan_rasanay_app_utils_before_v20.dart").write_text(
-                  baseline_utils.read_text(encoding="utf-8"), encoding="utf-8"
+          candidates = sorted(Path(".").glob("afghan-rasanay-github-v23*.zip"))
+          if len(candidates) != 1:
+              raise SystemExit(
+                  "Expected exactly one v23 ZIP (with or without '(1)' suffix); found: "
+                  + ", ".join(str(p) for p in candidates)
               )
-          archive = Path("afghan-rasanay-github-v20 (1).zip")
-          root_name = "afghan_rasanay-fix-focused-mobile-items"
-          if not archive.is_file():
-              raise SystemExit(f"Required uploaded ZIP not found: {archive}")
-
+          archive = candidates[0]
+          protected = {
+              "api.php",
+              "index.html",
+              "uploads/.htaccess",
+          }
+          migrations_prefix = "database_migrations/"
           applied = []
-          workflow_captured = False
+          preserved = []
           with zipfile.ZipFile(archive) as zf:
               bad = zf.testzip()
               if bad:
                   raise SystemExit(f"ZIP integrity check failed at: {bad}")
 
-              for info in zf.infolist():
-                  if info.is_dir():
-                      continue
-                  name = info.filename
-                  path = PurePosixPath(name)
-                  if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != root_name:
-                      raise SystemExit(f"Unsafe or unexpected ZIP member: {name}")
-                  relative = Path(*path.parts[1:])
-                  if not relative.parts:
-                      continue
+              members = [i for i in zf.infolist() if not i.is_dir()]
+              roots = []
+              for info in members:
+                  parts = PurePosixPath(info.filename).parts
+                  if len(parts) >= 2 and parts[-2:] == ("mobile", "pubspec.yaml"):
+                      roots.append("/".join(parts[:-2]))
+              roots = sorted(set(roots))
+              if len(roots) != 1:
+                  raise SystemExit(
+                      "Could not identify one ZIP project root from mobile/pubspec.yaml: "
+                      + repr(roots)
+                  )
+              root = roots[0]
+              required_mobile = {
+                  f"{root}/mobile/pubspec.yaml" if root else "mobile/pubspec.yaml",
+                  f"{root}/mobile/lib/main.dart" if root else "mobile/lib/main.dart",
+              }
+              member_names = {i.filename for i in members}
+              missing = required_mobile - member_names
+              if missing:
+                  raise SystemExit("ZIP is missing required Flutter files: " + ", ".join(sorted(missing)))
+
+              for info in members:
+                  path = PurePosixPath(info.filename)
+                  if path.is_absolute() or ".." in path.parts or not path.parts:
+                      raise SystemExit(f"Unsafe ZIP member: {info.filename}")
                   mode = (info.external_attr >> 16) & 0o170000
                   if mode == 0o120000:
-                      raise SystemExit(f"Symbolic link is not permitted: {name}")
+                      raise SystemExit(f"Symbolic link is not permitted: {info.filename}")
+                  parts = path.parts
+                  if root:
+                      if not parts or parts[0] != root:
+                          continue
+                      parts = parts[1:]
+                  if not parts:
+                      continue
+                  relative = "/".join(parts)
 
-                  # Keep the supplied workflow for an authenticated Contents-API update
-                  # after the regular source commit (the runner token lacks Workflows permission).
-                  if relative.as_posix() == ".github/workflows/mobile-build.yml":
-                      with zf.open(info, "r") as src:
-                          Path("mobile-build-v20.yml").write_bytes(src.read())
-                      workflow_captured = True
-                  else:
-                      destination = Path(".") / relative
+                  # Keep these exact branch versions; the ZIP is never allowed to alter them.
+                  if relative in protected or relative.startswith(migrations_prefix):
+                      source_bytes = zf.read(info)
+                      current = Path(relative)
+                      if not current.is_file():
+                          raise SystemExit(f"Protected branch file is missing: {relative}")
+                      current_bytes = current.read_bytes()
+                      if hashlib.sha256(source_bytes).digest() != hashlib.sha256(current_bytes).digest():
+                          preserved.append(relative)
+                      continue
+
+                  # The requested source scope is mobile/* only. Do not import unrelated ZIP files.
+                  if relative == "mobile" or relative.startswith("mobile/"):
+                      destination = Path(relative)
                       destination.parent.mkdir(parents=True, exist_ok=True)
                       with zf.open(info, "r") as src, destination.open("wb") as dst:
                           shutil.copyfileobj(src, dst)
-                  applied.append(relative.as_posix())
+                      applied.append(relative)
 
-          required = [
-              "mobile/pubspec.yaml",
-              "mobile/lib/main.dart",
-              "mobile/test/app_utils_test.dart",
-              "api.php",
-              "index.html",
-              "uploads/.htaccess",
-              "database_migrations/18_x_advanced_parity.sql",
-              "mobile-build-v20.yml",
-              ".github/workflows/mobile-build.yml",
-          ]
-          missing = [name for name in required if not Path(name).is_file()]
-          if missing:
-              raise SystemExit("ZIP is missing required project files: " + ", ".join(missing))
-          if not workflow_captured:
-              raise SystemExit("The v20 ZIP did not include .github/workflows/mobile-build.yml.")
+          if not Path("mobile/pubspec.yaml").is_file() or not Path("mobile/lib/main.dart").is_file():
+              raise SystemExit("The ZIP did not produce the required mobile Flutter project.")
+          if not Path("api.php").is_file() or not Path("index.html").is_file():
+              raise SystemExit("A protected backend file is unexpectedly missing.")
+          if not Path("uploads/.htaccess").is_file():
+              raise SystemExit("The protected uploads/.htaccess file is unexpectedly missing.")
+          if not Path("database_migrations").is_dir():
+              raise SystemExit("The protected database_migrations directory is unexpectedly missing.")
 
           archive.unlink()
-          print(f"Applied {len(applied)} project files; removed the uploaded ZIP.")
-          print("Captured the ZIP's mobile build workflow as mobile-build-v20.yml for its authorized update.")
-          PY
-
-      - name: Minimal source fixes for the compile error and stale test label
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          main_path = Path("mobile/lib/main.dart")
-          main_source = main_path.read_text(encoding="utf-8")
-          old_brace_marker = "    ]),\n  );\n\n  Widget _dmIntro() {"
-          new_brace_marker = "    ]),\n  );\n  }\n\n  Widget _dmIntro() {"
-          brace_count = main_source.count(old_brace_marker)
-          if brace_count != 1:
-              raise SystemExit(f"Expected exactly one missing ThreadPage build brace location; found {brace_count}.")
-          main_path.write_text(main_source.replace(old_brace_marker, new_brace_marker, 1), encoding="utf-8")
-
-          test_path = Path("mobile/test/app_utils_test.dart")
-          test_source = test_path.read_text(encoding="utf-8")
-          old_label = "د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)"
-          new_label = "د پوسټ وده — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)"
-          label_count = test_source.count(old_label)
-          if label_count != 1:
-              raise SystemExit(f"Expected one outdated test label; found {label_count}.")
-          test_path.write_text(test_source.replace(old_label, new_label, 1), encoding="utf-8")
-
-          # Preserve translations already present on the branch for every visible
-          # label explicitly covered by the ZIP's localization regression test.
-          utils_path = Path("mobile/lib/app_utils.dart")
-          utils_source = utils_path.read_text(encoding="utf-8")
-          baseline_path = Path("/tmp/afghan_rasanay_app_utils_before_v20.dart")
-          test_path = Path("mobile/test/app_utils_test.dart")
-          test_source = test_path.read_text(encoding="utf-8")
-          test_marker = "test('all remaining visible labels and action feedback are translated in fa and en', () {"
-          if test_marker not in test_source:
-              raise SystemExit("Could not find the visible-label localization regression test.")
-          test_block = test_source.split(test_marker, 1)[1].split("\n  });", 1)[0]
-          keys_match = re.search(r"const keys = \[([\s\S]*?)\];", test_block)
-          if not keys_match:
-              raise SystemExit("Could not read the localization regression-test keys.")
-          test_keys = re.findall(r"^\s*'([^']*)',?\s*$", keys_match.group(1), re.MULTILINE)
-
-          baseline_source = baseline_path.read_text(encoding="utf-8")
-          missing_entries = []
-          for key in test_keys:
-              if "'" + key + "':" in utils_source:
-                  continue
-              candidates = [
-                  line for line in baseline_source.splitlines()
-                  if line.lstrip().startswith("'" + key + "':")
-              ]
-              if not candidates:
-                  raise SystemExit(
-                      "Missing translation cannot be safely restored from the branch baseline: " + key
-                  )
-              missing_entries.append(candidates[0])
-
-          if missing_entries:
-              map_marker = "const Map<String, Map<String, String>> _translations = {"
-              map_start = utils_source.find(map_marker)
-              if map_start < 0:
-                  raise SystemExit("Could not find the primary app translations map.")
-              map_end = utils_source.find("\n};", map_start)
-              if map_end < 0:
-                  raise SystemExit("Could not find the end of the primary app translations map.")
-              utils_source = (
-                  utils_source[:map_end]
-                  + "\n"
-                  + "\n".join(missing_entries)
-                  + utils_source[map_end:]
-              )
-              utils_path.write_text(utils_source, encoding="utf-8")
-          workflow_copy = Path("mobile-build-v20.yml")
-          if workflow_copy.is_file():
-              workflow_text = workflow_copy.read_text(encoding="utf-8")
-              normalized = "\n".join(line.rstrip() for line in workflow_text.splitlines()).rstrip() + "\n"
-              workflow_copy.write_text(normalized, encoding="utf-8")
-
-          print(f"Restored {len(missing_entries)} missing translations from the branch baseline.")
-          print("Applied the ThreadPage brace, current test label, and missing primary Persian translation.")
+          print(f"Applied {len(applied)} files under mobile/ from {archive.name}.")
+          print(f"Removed uploaded ZIP: {archive.name}")
+          print("Preserved api.php, index.html, uploads/.htaccess, and database_migrations/* byte-for-byte.")
+          if preserved:
+              print("ZIP versions differed and were intentionally NOT applied to protected files:")
+              for name in preserved:
+                  print("  " + name)
           PY
 
       - name: flutter pub get
@@ -194,25 +142,25 @@ jobs:
 
       - name: flutter analyze
         working-directory: mobile
-        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+        run: flutter analyze
 
       - name: flutter test
         working-directory: mobile
-        run: flutter test --no-pub
+        run: flutter test
 
-      - name: Commit and push source, backend, migrations, and ZIP cleanup
+      - name: Commit and push imported mobile source and ZIP cleanup
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- mobile "afghan-rasanay-github-v23.zip" "afghan-rasanay-github-v23 (1).zip"
           git add -A
           git diff --cached --check
           if git diff --cached --quiet; then
-            echo "No repository changes were produced by the ZIP import." >&2
+            echo "No changes were produced by the v23 ZIP import." >&2
             exit 1
           fi
-          git commit -m "Apply Afghan Rasanay v20 uploaded ZIP"
+          git commit -m "Apply Afghan Rasanay v23 mobile ZIP"
           git push origin "HEAD:${GITHUB_REF_NAME}"
-          echo "V20 source and backend changes committed and pushed."
-          echo "The APK workflow will be updated through the GitHub Contents API and then run."
+          echo "v23 mobile source committed and pushed. Android build workflow will run on the mobile changes."

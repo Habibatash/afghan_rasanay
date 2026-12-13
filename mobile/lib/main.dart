@@ -4654,8 +4654,20 @@ class _PostCardState extends State<PostCard> {
     final user = obj(post['user']);
     if (yes(post['sponsored'])) {
       final imagePath = txt(post['img']);
+      final sponsorImages = RasanayApi.list(post['images'])
+          .map((value) => txt(value))
+          .where((value) => value.isNotEmpty)
+          .take(4)
+          .toList();
+      if (sponsorImages.isEmpty && imagePath.isNotEmpty) sponsorImages.add(imagePath);
+      final videoPath = txt(post['video'], txt(post['video_path']));
       final link = txt(post['link_url']);
-      return Container(
+      final sponsorUri = Uri.tryParse(link);
+      final sponsorDomain = txt(post['domain'], sponsorUri?.host ?? link);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onOpen,
+        child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
           color: _xTimelineBackground(context),
@@ -4689,13 +4701,24 @@ class _PostCardState extends State<PostCard> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Expanded(
+                    Flexible(
                       child: Text(
                         '@${txt(user['h'])}',
                         maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         textDirection: TextDirection.ltr,
                         style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '· ${relativeTime(post['activity_at'] ?? post['t'])}',
+                      maxLines: 1,
+                      softWrap: false,
+                      textDirection: TextDirection.ltr,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFF71767B),
                       ),
                     ),
                   ]),
@@ -4720,30 +4743,74 @@ class _PostCardState extends State<PostCard> {
             if (txt(post['text']).isNotEmpty)
               _buildPostText(txt(post['text'])),
             _linkPreviewCard(),
-            if (imagePath.isNotEmpty) ...[
-              const SizedBox(height: 9),
-              ClipRRect(borderRadius: BorderRadius.circular(12),
-                child: Image.network(widget.api.imageUrl(imagePath),
-                  width: double.infinity, fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink())),
-            ],
+            if (videoPath.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 9),
+                child: VideoPostPlayer(
+                  key: ValueKey('sponsored-video-${txt(post['id'])}'),
+                  api: widget.api,
+                  url: widget.api.videoUrl(videoPath),
+                  postId: txt(post['id']),
+                  autoPlayOnWifi: true,
+                  onOpenFullscreen: widget.onOpenVideo,
+                ),
+              ),
+            if (sponsorImages.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 9),
+                child: _PhotoGrid(api: widget.api, paths: sponsorImages),
+              ),
             if (link.isNotEmpty) ...[
               const SizedBox(height: 9),
-              Align(alignment: AlignmentDirectional.centerStart,
-                child: FilledButton.tonalIcon(
-                  onPressed: () async {
-                    final uri = Uri.tryParse(link);
-                    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-                      await launchUrl(uri, mode: LaunchMode.externalApplication);
-                    }
-                  },
-                  icon: const Icon(Icons.open_in_new, size: 17),
-                  label: Text(tr('اعلان پرانیستل')),
-                )),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () async {
+                  if (sponsorUri != null &&
+                      (sponsorUri.scheme == 'https' || sponsorUri.scheme == 'http')) {
+                    await launchUrl(sponsorUri, mode: LaunchMode.externalApplication);
+                  }
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: _xTimelineDivider(context)),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.public_rounded, size: 17, color: Color(0xFF71767B)),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(
+                      sponsorDomain,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 12),
+                    )),
+                    const Icon(Icons.open_in_new_rounded, size: 16, color: Color(0xFF71767B)),
+                  ]),
+                ),
+              ),
             ],
+            const SizedBox(height: 7),
+            Row(children: [
+              Expanded(child: _PostAction(icon: Icons.mode_comment_outlined, value: post['cm'], onTap: widget.onOpen)),
+              Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), onTap: showRepostMenu)),
+              Expanded(child: _PostAction(
+                icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
+                value: post['likes'], active: yes(post['liked']),
+                activeColor: const Color(0xFFF91880), onTap: () => react('like'),
+              )),
+              Expanded(child: _PostAction(icon: Icons.bar_chart_outlined, value: post['views'], onTap: widget.onOpen)),
+              Expanded(child: _PostAction(
+                icon: yes(post['bm']) ? Icons.bookmark : Icons.bookmark_border,
+                value: null, active: yes(post['bm']), onTap: () => react('bm'),
+              )),
+              Expanded(child: _PostAction(icon: Icons.share_outlined, value: null, onTap: sharePost)),
+            ]),
           ]),
         ),
-      );
+      ));
     }
     final pics = RasanayApi.list(post['images']).map((e) => txt(e)).where((e) => e.isNotEmpty).toList();
     if (pics.isEmpty && txt(post['img']).isNotEmpty) pics.add(txt(post['img']));
@@ -4751,7 +4818,10 @@ class _PostCardState extends State<PostCard> {
         ? txt(post['video'])
         : txt(post['video_path']);
     final reposted = post['reposted_by'] != null;
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onOpen,
+      child: Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: _xTimelineBackground(context),
@@ -4837,9 +4907,9 @@ class _PostCardState extends State<PostCard> {
                       ),
                     ],
                     const SizedBox(width: 5),
-                    Expanded(
+                    Flexible(
                       child: Text(
-                        '@${txt(user['h'])} · ${relativeTime(post['activity_at'] ?? post['t'])}',
+                        '@${txt(user['h'])}',
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
@@ -4848,6 +4918,17 @@ class _PostCardState extends State<PostCard> {
                           color: const Color(0xFF71767B),
                           fontWeight: FontWeight.w400,
                         ),
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      '· ${relativeTime(post['activity_at'] ?? post['t'])}',
+                      maxLines: 1,
+                      softWrap: false,
+                      textDirection: TextDirection.ltr,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFF71767B),
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
@@ -4913,7 +4994,7 @@ class _PostCardState extends State<PostCard> {
           ]),
         ]),
       ),
-    );
+    ));
   }
 
   Future<void> _showPostOptions() async {
@@ -4943,28 +5024,32 @@ class _PostCardState extends State<PostCard> {
 
     final selected = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: _xTimelineBackground(context),
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 6, 16, 12),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text('د پوسټ انتخابونه',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * .85),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 6, 16, 12),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text('د پوسټ انتخابونه',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                ),
               ),
-            ),
-            for (final option in options)
-              ListTile(
-                leading: Icon(option['icon'] as IconData),
-                title: Text(option['label'] as String, softWrap: true),
-                onTap: () => Navigator.pop(sheetContext, option['value'] as String),
-              ),
-            const SizedBox(height: 7),
-          ],
+              for (final option in options)
+                ListTile(
+                  leading: Icon(option['icon'] as IconData),
+                  title: Text(option['label'] as String, softWrap: true),
+                  onTap: () => Navigator.pop(sheetContext, option['value'] as String),
+                ),
+              const SizedBox(height: 7),
+            ]),
+          ),
         ),
       ),
     );
@@ -7472,6 +7557,9 @@ class _PostDetailPageState extends State<PostDetailPage> {
   String? replyParentId;
   String? replyParentHandle;
   String commentSort = 'relevant';
+  String sponsorFollowLabel = 'تعقیب کړئ';
+  bool sponsorFollowBusy = false;
+  bool sponsorFollowAvailable = false;
 
   @override
   void initState() { super.initState(); load(); }
@@ -7481,8 +7569,26 @@ class _PostDetailPageState extends State<PostDetailPage> {
       final data = await widget.api.postDetail(widget.postId);
       final page = await widget.api.comments(widget.postId);
       if (!mounted) return;
+      final loadedPost = obj(data['post']);
+      var followLabel = 'تعقیب کړئ';
+      var followAvailable = false;
+      if (yes(loadedPost['sponsored'])) {
+        final sponsorHandle = txt(obj(loadedPost['user'])['h']);
+        if (sponsorHandle.isNotEmpty) {
+          try {
+            final sponsorProfile = await widget.api.profile(sponsorHandle);
+            followLabel = yes(sponsorProfile['following'])
+                ? 'تعقیب شوی'
+                : yes(sponsorProfile['requested']) ? 'غوښتنه لېږل شوې' : 'تعقیب کړئ';
+            followAvailable = true;
+          } catch (_) {}
+        }
+      }
+      if (!mounted) return;
       setState(() {
-        post = obj(data['post']);
+        post = loadedPost;
+        sponsorFollowLabel = followLabel;
+        sponsorFollowAvailable = followAvailable;
         comments = RasanayApi.list(page['items']).map(obj).toList();
         cursor = page['next_cursor']?.toString();
         more = yes(page['has_more']);
@@ -7563,6 +7669,27 @@ class _PostDetailPageState extends State<PostDetailPage> {
     }
   }
 
+  Future<void> _followSponsoredAccount() async {
+    if (widget.me == null) {
+      await widget.onLogin();
+      return;
+    }
+    if (!sponsorFollowAvailable || sponsorFollowBusy || sponsorFollowLabel != 'تعقیب کړئ') return;
+    final targetId = txt(obj(post?['user'])['id']);
+    if (targetId.isEmpty) return;
+    setState(() => sponsorFollowBusy = true);
+    try {
+      final response = obj(await widget.api.follow(targetId));
+      if (!mounted) return;
+      final requested = txt(response['status']) == 'requested';
+      setState(() => sponsorFollowLabel = requested ? 'غوښتنه لېږل شوې' : 'تعقیب شوی');
+      showAppSnackBar(context, requested ? 'د تعقیب غوښتنه واستول شوه.' : 'حساب مو تعقیب کړ.');
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => sponsorFollowBusy = false);
+    }
+  }
   void startReply(String id, String handle) {
     setState(() {
       replyParentId = id;
@@ -7657,6 +7784,45 @@ class _PostDetailPageState extends State<PostDetailPage> {
         Expanded(
           child: ListView(children: [
             if (post != null) ...[
+              if (yes(post!['sponsored']))
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 5),
+                  child: Row(children: [
+                    const Expanded(child: Text('سپانسر شوی پوسټ',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+                    FilledButton(
+                      onPressed: !sponsorFollowAvailable || sponsorFollowBusy || sponsorFollowLabel != 'تعقیب کړئ'
+                          ? null : _followSponsoredAccount,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brand, foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: sponsorFollowBusy
+                          ? const SizedBox(width: 15, height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : Text(sponsorFollowLabel),
+                    ),
+                  ]),
+                ),
+              if (yes(post!['sponsored']) &&
+                  txt(post!['reply_policy'], 'everyone').toLowerCase() != 'everyone')
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 8),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF171717) : const Color(0xFFF2F4F5),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Text('🔒 یوازې ټاکل شوي حسابونه ځواب ورکولی شي',
+                      softWrap: true,
+                      style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+                  ),
+                ),
               PostCard(
                 api: widget.api,
                 post: post!,
@@ -8462,7 +8628,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.workspace_premium_outlined),
-                  title: const Text('د تایید نښې غوښتنه / ارتقا'),
+                  title: const Text('تایید ترلاسه کړئ'),
                   subtitle: const Text('آبي، طلایي یا خړه نښه وغواړئ'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
@@ -9050,46 +9216,54 @@ class _ProfilePageState extends State<ProfilePage> {
                       bottom: BorderSide(color: _xTimelineDivider(context), width: .6),
                     ),
                   ),
-                  child: Row(
-                    children: tabs.entries.map((entry) => Expanded(
-                      child: InkWell(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: tabs.entries.map((entry) => InkWell(
                         onTap: () async {
                           if (tab == entry.key) return;
                           setState(() { tab = entry.key; loading = true; });
                           await load();
                         },
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Center(
-                                child: Text(
-                                  entry.value,
-                                  style: TextStyle(
-                                    color: tab == entry.key
-                                        ? Theme.of(context).colorScheme.onSurface
-                                        : Theme.of(context).hintColor,
-                                    fontWeight: tab == entry.key
-                                        ? FontWeight.w800
-                                        : FontWeight.normal,
+                        child: SizedBox(
+                          width: entry.key == 'media' ? 138 : 108,
+                          height: 52,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                                    child: Text(
+                                      entry.value,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      softWrap: false,
+                                      style: TextStyle(
+                                        color: tab == entry.key
+                                            ? Theme.of(context).colorScheme.onSurface
+                                            : Theme.of(context).hintColor,
+                                        fontWeight: tab == entry.key ? FontWeight.w800 : FontWeight.normal,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            Container(
-                              height: 3,
-                              width: 62,
-                              decoration: BoxDecoration(
-                                color: tab == entry.key ? brand : Colors.transparent,
-                                borderRadius: BorderRadius.circular(3),
+                              Container(
+                                height: 3, width: 62,
+                                decoration: BoxDecoration(
+                                  color: tab == entry.key ? brand : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    )).toList(),
-                  ),
-                ),
+                      )).toList(),
+                    ),
+                  ),                ),
               ),
             ),
             if (posts.isEmpty)

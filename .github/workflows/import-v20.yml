@@ -50,7 +50,7 @@ jobs:
           archive = candidates[0]
 
           def function_span(source: str, name: str):
-              match = re.search(r"\\bfunction\\s+" + re.escape(name) + r"\\s*\\(", source)
+              match = re.search(r"\bfunction\s+" + re.escape(name) + r"\s*\(", source)
               if not match:
                   raise SystemExit(f"Protected PHP function not found: {name}")
               opening = source.find("{", match.end())
@@ -84,12 +84,12 @@ jobs:
                           if depth == 0:
                               return match.start(), i + 1
                   elif state in ("single", "double", "backtick"):
-                      if ch == "\\\\":
+                      if ch == "\\":
                           i += 1
                       elif (state == "single" and ch == "'") or (state == "double" and ch == '"') or (state == "backtick" and ch == "`"):
                           state = "code"
                   elif state == "line_comment":
-                      if ch == "\\n":
+                      if ch == "\n":
                           state = "code"
                   elif state == "block_comment":
                       if ch == "*" and nxt == "/":

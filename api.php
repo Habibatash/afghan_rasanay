@@ -501,7 +501,7 @@ function fcmActionText($type, $detail) {
 function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = null, $messageId = null, $notificationId = null) {
     // This integration must never make the underlying social action fail.
     try {
-        if (!function_exists('curl_init') || !function_exists('curl_multi_init') ||
+        if (!function_exists('curl_init') ||
             !function_exists('openssl_sign') || (int)$recipientId < 1) return false;
 
         $account = fcmServiceAccount();
@@ -532,9 +532,12 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
         if (!preg_match('/^[a-z0-9][a-z0-9-]{3,80}$/i', $projectId)) return false;
         $endpoint = 'https://fcm.googleapis.com/v1/projects/' . rawurlencode($projectId) . '/messages:send';
 
-        $handles = [];
-        $multi = curl_multi_init();
+        // Sequential curl_exec() delivery (InfinityFree-safe); one token at a time.
+        $allSent = true;
+        $sentAny = false;
+        $deadline = microtime(true) + 9.0;
         foreach ($tokens as $row) {
+            if (microtime(true) >= $deadline) { $allSent = false; break; }
             $deviceToken = trim((string)($row['token'] ?? ''));
             if ($deviceToken === '' || strlen($deviceToken) > 2048) continue;
             $data = [
@@ -577,7 +580,7 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                 ],
             ];
             $ch = @curl_init($endpoint);
-            if (!$ch) continue;
+            if (!$ch) { $allSent = false; continue; }
             @curl_setopt_array($ch, [
                 CURLOPT_POST => true,
                 CURLOPT_POSTFIELDS => json_encode($message, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
@@ -587,33 +590,16 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                 ],
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-                CURLOPT_CONNECTTIMEOUT_MS => 5000,
-                CURLOPT_TIMEOUT_MS => 8000,
+                CURLOPT_CONNECTTIMEOUT_MS => 4000,
+                CURLOPT_TIMEOUT_MS => 6000,
                 CURLOPT_NOSIGNAL => true,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
             ]);
-            $handles[] = ['handle' => $ch, 'token' => $deviceToken];
-            @curl_multi_add_handle($multi, $ch);
-        }
-        if (!$handles) {
-            @curl_multi_close($multi);
-            return false;
-        }
-        $running = null;
-        $deadline = microtime(true) + 8.2;
-        do {
-            $result = curl_multi_exec($multi, $running);
-            if ($running > 0 && microtime(true) < $deadline) {
-                $selected = curl_multi_select($multi, 0.08);
-                if ($selected === -1) usleep(10000);
-            }
-        } while ($running > 0 && microtime(true) < $deadline && $result === CURLM_OK);
-        $allSent = $running === 0 && $result === CURLM_OK;
-        foreach ($handles as $handle) {
-            $ch = $handle['handle'];
+            $response = @curl_exec($ch);
             $status = (int) @curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $response = @curl_multi_getcontent($ch);
+            @curl_close($ch);
+            $sentAny = true;
             $decoded = is_string($response) ? json_decode($response, true) : null;
             $errorCodes = [];
             if (is_array($decoded) && is_array($decoded['error'] ?? null)) {
@@ -629,14 +615,11 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                 (in_array('UNREGISTERED', $errorCodes, true) ||
                  in_array('INVALID_ARGUMENT', $errorCodes, true))) {
                 q('DELETE FROM user_push_tokens WHERE user_id=? AND token=?',
-                    [(int)$recipientId, (string)$handle['token']]);
+                    [(int)$recipientId, $deviceToken]);
             }
             if ($status < 200 || $status >= 300) $allSent = false;
-            @curl_multi_remove_handle($multi, $ch);
-            @curl_close($ch);
         }
-        @curl_multi_close($multi);
-        return $allSent;
+        return $sentAny && $allSent;
     } catch (Throwable $e) {
         // Log only a generic, non-sensitive diagnostic. Never expose service-account data.
         error_log('[afghan-rasanay] FCM push skipped/failed; user action was retained.');
@@ -885,14 +868,13 @@ function cloudinaryDestroyStoredUrl($url, $resourceType) {
     return $response !== false && $status >= 200 && $status < 300;
 }
 function uploadsGuardRules() {
+    // InfinityFree-safe: only FilesMatch deny rules (no server-config directives).
     return "# Afghan Rasanay protected uploads\n" .
-        "Options -Indexes -ExecCGI\n" .
-        "<IfModule mod_php.c>\n  php_flag engine off\n</IfModule>\n" .
-        "<IfModule mod_php7.c>\n  php_flag engine off\n</IfModule>\n" .
-        "<IfModule mod_php8.c>\n  php_flag engine off\n</IfModule>\n" .
-        "<IfModule mod_mime.c>\n  RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .phps .cgi .pl .py .sh\n  RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .phps .cgi .pl .py .sh\n</IfModule>\n" .
         "<IfModule mod_authz_core.c>\n  <FilesMatch \"(?i)\\.(?:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|shtml|html?)$\">\n    Require all denied\n  </FilesMatch>\n</IfModule>\n" .
         "<IfModule !mod_authz_core.c>\n  <FilesMatch \"(?i)\\.(?:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|shtml|html?)$\">\n    Order allow,deny\n    Deny from all\n  </FilesMatch>\n</IfModule>\n";
+}
+function uploadsGuardHasUnsafeDirective($rules) {
+    return (bool) preg_match('/^\s*(?:Options|php_flag|php_value|RemoveHandler|RemoveType)\b/mi', (string)$rules);
 }
 function ensureUploadsDirectory($directory) {
     $root = __DIR__ . '/uploads';
@@ -907,14 +889,15 @@ function ensureUploadsDirectory($directory) {
         $current = @file_get_contents($guard);
         if (!is_string($current)) $current = '';
         if (strpos($current, '# Afghan Rasanay protected uploads') === false ||
-            strpos($current, 'Require all denied') === false || strpos($current, 'php_flag engine off') === false) {
-            $updated = trim($current) === '' ? $rules : rtrim($current) . "\n\n" . $rules;
+            strpos($current, 'Require all denied') === false || uploadsGuardHasUnsafeDirective($current)) {
+            // Replace outright when an old unsafe version is present (it would cause HTTP 500 on InfinityFree).
+            $updated = (trim($current) === '' || uploadsGuardHasUnsafeDirective($current)) ? $rules : rtrim($current) . "\n\n" . $rules;
             if (@file_put_contents($guard, $updated, LOCK_EX) === false) fail('د اپلوډونو امنیتي .htaccess نه شي جوړېدای؛ اپلوډ بند شو', 503);
             @chmod($guard, 0644);
             $current = @file_get_contents($guard);
         }
         if (!is_string($current) || strpos($current, '# Afghan Rasanay protected uploads') === false ||
-            strpos($current, 'Require all denied') === false || strpos($current, 'php_flag engine off') === false) {
+            strpos($current, 'Require all denied') === false || uploadsGuardHasUnsafeDirective($current)) {
             fail('د اپلوډونو امنیتي قاعده ناسمه ده؛ اپلوډ بند شو', 503);
         }
     }
@@ -1522,6 +1505,35 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
     return ['items' => $items, 'next_cursor' => $next, 'has_more' => $more];
 }
 
+/* For You: ranks one chronological batch, so cursor paging never skips or repeats posts. */
+function rankForYou($items, $meId) {
+    $followed = $meId ? array_flip(q('SELECT followee_id FROM follows WHERE follower_id=?', [$meId])->fetchAll(PDO::FETCH_COLUMN)) : [];
+    $t = now();
+    $score = function ($i) use ($followed, $t) {
+        $engagement = 1 + (int)$i['likes'] + 2 * (int)$i['rts'] + 1.5 * (int)$i['cm'];
+        $boost = isset($followed[(int)$i['user']['id']]) ? 2 : 1;
+        $hours = max(0, $t - (int)$i['activity_t']) / 3600000;
+        return $engagement * $boost / pow($hours + 2, 1.5);
+    };
+    usort($items, function ($a, $b) use ($score) { return $score($b) <=> $score($a); });
+    return $items;
+}
+
+/* Email-code 2FA. A row in user_2fa means it is on. */
+function requireSecondStep($u, $code) {
+    try { $row = q('SELECT code_hash,expires FROM user_2fa WHERE user_id=?', [(int)$u['id']])->fetch(); }
+    catch (PDOException $e) { if ($e->getCode() === '42S02') return; throw $e; }
+    if (!$row) return;
+    if ($code === '') {
+        $new = (string)random_int(100000, 999999);
+        q('UPDATE user_2fa SET code_hash=?,expires=? WHERE user_id=?', [password_hash($new, PASSWORD_DEFAULT), now() + 600000, (int)$u['id']]);
+        requireMailSent(sendMailCode($u['email'], 'افغان رسنۍ — د ننوتلو کوډ', 'ستاسې د ننوتلو کوډ: ' . $new));
+        fail('د ننوتلو کوډ مو برېښنالیک ته ولېږل شو (2FA)', 401);
+    }
+    if (empty($row['code_hash']) || (int)$row['expires'] < now() || !password_verify($code, $row['code_hash'])) fail('کوډ ناسم دی یا یې وخت تېر دی', 401);
+    q('UPDATE user_2fa SET code_hash=NULL,expires=0 WHERE user_id=?', [(int)$u['id']]);
+}
+
 /* ---------- HTTP guards ---------- */
 $route = isset($_GET['r']) ? (string) $_GET['r'] : '';
 $POSTS = [
@@ -1532,7 +1544,7 @@ $POSTS = [
     'submitAppeal','adminAppealAction','submitSponsoredAd','boostPost','adminSponsoredAction',
     'markNotifsRead','createStory','deleteStory','editPost','quotePost','pinPost','deleteComment','deleteMessage',
     'setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash',
-    'acceptTerms','publicDeletionRequest','adminDeletionAction',
+    'acceptTerms','publicDeletionRequest','set2fa','folderCreate','folderSet','adminDeletionAction',
     'sendEmailCode','verifyEmailCode','forgotPassword','resetPassword','uploadVideo','adminAppUpdateSave','savePushToken','removePushToken'
 ];
 if (in_array($route, $POSTS, true)) {
@@ -1639,6 +1651,7 @@ try {
         $dummy = '$2y$10$abcdefghijklmnopqrstuuAbcdefghijklmnopqrstuvwxyz01234';
         $ok = password_verify($pw, $r ? $r['pass_hash'] : $dummy);
         if (!$r || !$ok) fail('کارن نوم یا پټنوم ناسم دی', 401);
+        requireSecondStep($r, s($b['code'] ?? ''));
         // Restricted accounts may sign in only to view and submit an appeal. Protected
         // application routes still pass through need(), which rejects restricted users.
         // Preserve the previous account session for one-tap switching.
@@ -1907,7 +1920,8 @@ try {
         $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
-        $page = feedUnionPage($meId, $tab, $cursor === '' ? null : $cursor, 20);
+        $page = feedUnionPage($meId, $tab, $cursor === '' ? null : $cursor, $tab === 'fy' ? 60 : 20);
+        if ($tab === 'fy') $page['items'] = rankForYou($page['items'], $meId);
         if ($cursor === null || $cursor === '') {
             $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? ORDER BY a.created DESC LIMIT 1",[now(),now()])->fetchAll();
             foreach ($ads as $ad) {
@@ -2611,10 +2625,21 @@ try {
         if ((int)$row['user_id']!==$meId) fail('یوازې خپل پوسټ سمولای شئ',403);
         if (now()-(int)$row['created']>900000) fail('د پوسټ د سمون ۱۵ دقیقې وخت پای ته رسېدلی دی',409);
         throttle('edit-post:'.$meId,30,600);
+        try { q('INSERT INTO post_edits (post_id,old_text,created) SELECT id,text,? FROM posts WHERE id=?',[now(),$pid]); }
+        catch (PDOException $ignored) {} // editing still works before migration 18
         q('UPDATE posts SET text=?,edited=? WHERE id=?',[$text,now(),$pid]);
         q('DELETE FROM post_hashtags WHERE post_id=?',[$pid]);
         registerPostEntities($text,$meId,$pid);
         out(postOne($pid));
+    }
+
+    case 'postHistory': {
+        $pid=filter_var($_GET['pid'] ?? null,FILTER_VALIDATE_INT);
+        if (!$pid || !postOne($pid)) fail('پوسټ ونه موندل شو',404);
+        $items=[];
+        try { $items=q('SELECT old_text AS text,created AS t FROM post_edits WHERE post_id=? ORDER BY id DESC LIMIT 20',[$pid])->fetchAll(); }
+        catch (PDOException $ignored) {}
+        out(['items'=>$items]);
     }
 
     case 'quotePost': {
@@ -2830,9 +2855,42 @@ try {
         $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('کیسه ونه موندل شوه',404);$row=q('SELECT image_path FROM stories WHERE id=? AND user_id=?',[$id,$meId])->fetch();if(!$row)fail('یوازې خپله کیسه حذفولی شئ',403);q('DELETE FROM stories WHERE id=? AND user_id=?',[$id,$meId]);deleteStoredImage($row['image_path']);out(['deleted'=>true]);
     }
 
+    case 'get2fa': {
+        out(['enabled'=>(bool)q('SELECT 1 FROM user_2fa WHERE user_id=?',[need()])->fetchColumn()]);
+    }
+    case 'set2fa': {
+        $uid=need(); $b=body(); throttle('2fa:'.$uid,5,900);
+        $u=q('SELECT pass_hash,email,email_verified FROM users WHERE id=?',[$uid])->fetch();
+        if (!password_verify((string)($b['password'] ?? ''),$u['pass_hash'])) fail('پټنوم ناسم دی',403);
+        if (empty($b['enabled'])) q('DELETE FROM user_2fa WHERE user_id=?',[$uid]);
+        else {
+            if (empty($u['email']) || !(int)$u['email_verified']) fail('لومړی خپل برېښنالیک تایید کړئ');
+            q('INSERT IGNORE INTO user_2fa (user_id) VALUES (?)',[$uid]);
+        }
+        out(['enabled'=>!empty($b['enabled'])]);
+    }
+    case 'bookmarkFolders': {
+        out(['items'=>q('SELECT id,name FROM bookmark_folders WHERE user_id=? ORDER BY id',[need()])->fetchAll()]);
+    }
+    case 'folderCreate': {
+        $uid=need(); throttle('folder:'.$uid,20,3600);
+        q('INSERT INTO bookmark_folders (user_id,name) VALUES (?,?)',[$uid,validText(body()['name'] ?? null,1,40,'د فولډر نوم ولیکئ')]);
+        out(['saved'=>true]);
+    }
+    case 'folderSet': {
+        $uid=need(); $b=body(); $pid=(int)($b['pid'] ?? 0); $fid=(int)($b['folder'] ?? 0);
+        if (!q('SELECT 1 FROM bookmarks WHERE user_id=? AND post_id=?',[$uid,$pid])->fetchColumn()) fail('لومړی پوسټ خوندي کړئ',404);
+        if ($fid && !q('SELECT 1 FROM bookmark_folders WHERE id=? AND user_id=?',[$fid,$uid])->fetchColumn()) fail('فولډر ونه موندل شو',404);
+        q('DELETE i FROM bookmark_folder_items i JOIN bookmark_folders f ON f.id=i.folder_id WHERE f.user_id=? AND i.post_id=?',[$uid,$pid]);
+        if ($fid) q('INSERT INTO bookmark_folder_items (folder_id,post_id) VALUES (?,?)',[$fid,$pid]);
+        out(['saved'=>true]);
+    }
+
     case 'bookmarks': {
         $meId = need();
-        $bmIds = q('SELECT post_id FROM bookmarks WHERE user_id = ? ORDER BY created DESC, post_id DESC LIMIT 50', [$meId])->fetchAll(PDO::FETCH_COLUMN);
+        $fid = (int)($_GET['folder'] ?? 0);
+        $only = $fid ? ' AND post_id IN (SELECT i.post_id FROM bookmark_folder_items i JOIN bookmark_folders f ON f.id=i.folder_id WHERE f.id=' . $fid . ' AND f.user_id=' . (int)$meId . ')' : '';
+        $bmIds = q('SELECT post_id FROM bookmarks WHERE user_id = ?' . $only . ' ORDER BY created DESC, post_id DESC LIMIT 50', [$meId])->fetchAll(PDO::FETCH_COLUMN);
         if (!$bmIds) out([]);
         $namedMarks = []; $namedArgs = [];
         foreach ($bmIds as $idx => $bidVal) { $k = 'bm_' . $idx; $namedMarks[] = ':' . $k; $namedArgs[$k] = (int)$bidVal; }

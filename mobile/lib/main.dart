@@ -178,7 +178,8 @@ String relativeTime(dynamic value) {
     return '${fa('${elapsed.inDays}')} ${tr('ورځې')}';
   }
   // Older than a month: show the date only, never a clock time.
-  return formatCalendarDate(date);
+  // Same year -> "۱۲ دسمبر"; older year -> "۱۲ دسمبر ۲۰۲۶".
+  return formatCalendarDate(date, includeYear: date.year != now.year);
 }
 
 String reportReasonLabel(dynamic value) {
@@ -676,7 +677,8 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         foregroundColor: Color(0xFF17211D),
         elevation: 0,
       ),
-      dividerColor: const Color(0xFF2F3336),
+      navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
+      dividerColor: const Color(0xFFEFF3F4),
       cardColor: const Color(0xFFFFFFFF),
       textTheme: GoogleFonts.notoSansArabicTextTheme().copyWith(
         bodyLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
@@ -702,6 +704,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
+      navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFF2F3336),
       cardColor: const Color(0xFF000000),
       textTheme: GoogleFonts.notoSansArabicTextTheme(
@@ -844,7 +847,7 @@ class _AppealPageState extends State<AppealPage> {
               await widget.api.logout();
               widget.onExit();
             },
-            icon: const Icon(Icons.logout),
+            icon: const Icon(Icons.logout_outlined),
           ),
         ],
       ),
@@ -1009,7 +1012,7 @@ class StartupError extends StatelessWidget {
     body: Center(child: Padding(
       padding: const EdgeInsets.all(24),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.cloud_off, color: Colors.white70, size: 48),
+        const Icon(Icons.cloud_off_outlined, color: Colors.white70, size: 48),
         const SizedBox(height: 14),
         const Text('افغان رسنۍ', style: TextStyle(color: Colors.white, fontSize: 24)),
         const SizedBox(height: 8),
@@ -1772,7 +1775,7 @@ class _AppShellState extends State<AppShell> {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.logout, color: Colors.red),
+                  leading: const Icon(Icons.logout_outlined, color: Colors.red),
                   title: const Text('له حسابه وتل', style: TextStyle(color: Colors.red)),
                   onTap: () async {
                     Navigator.pop(context);
@@ -1869,32 +1872,32 @@ class _AppShellState extends State<AppShell> {
           },
           destinations: [
             NavigationDestination(
-              icon: const Icon(Icons.home_outlined, size: 19),
-              selectedIcon: const Icon(Icons.home_rounded, size: 19),
+              icon: const Icon(Icons.home_outlined, size: 26),
+              selectedIcon: const Icon(Icons.home_outlined, size: 26),
               label: tr('کور'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.search_rounded, size: 19),
-              selectedIcon: const Icon(Icons.travel_explore_rounded, size: 19),
+              icon: const Icon(Icons.search_rounded, size: 26),
+              selectedIcon: const Icon(Icons.travel_explore_rounded, size: 26),
               label: tr('کشف'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.video_library_outlined, size: 19),
-              selectedIcon: const Icon(Icons.video_library_rounded, size: 19),
+              icon: const Icon(Icons.video_library_outlined, size: 26),
+              selectedIcon: const Icon(Icons.video_library_outlined, size: 26),
               label: tr('رېلز'),
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
-                count: numOf(counts['notifications']), size: 19),
-              selectedIcon: _BadgeIcon(icon: Icons.notifications_rounded,
-                count: numOf(counts['notifications']), size: 19),
+                count: numOf(counts['notifications']), size: 26),
+              selectedIcon: _BadgeIcon(icon: Icons.notifications_outlined,
+                count: numOf(counts['notifications']), size: 26),
               label: tr('خبرتیاوې'),
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.mail_outline_rounded,
-                count: numOf(counts['messages']), size: 19),
-              selectedIcon: _BadgeIcon(icon: Icons.mail_rounded,
-                count: numOf(counts['messages']), size: 19),
+                count: numOf(counts['messages']), size: 26),
+              selectedIcon: _BadgeIcon(icon: Icons.mail_outlined,
+                count: numOf(counts['messages']), size: 26),
               label: tr('پیغامونه'),
             ),
           ],
@@ -2078,10 +2081,15 @@ class _AuthPageState extends State<AuthPage> {
       if (signupMode) {
         result = await accountApi.signup(code.text.trim());
       } else {
-        result = await accountApi.login(
-          handle.text.trim().replaceFirst(RegExp(r'^@'), ''),
-          password.text,
-        );
+        final name = handle.text.trim().replaceFirst(RegExp(r'^@'), '');
+        try {
+          result = await accountApi.login(name, password.text);
+        } catch (e) {
+          if (!'$e'.contains('(2FA)') || !mounted) rethrow;
+          final entered = await _askText(context, '$e');
+          if (entered == null) rethrow;
+          result = await accountApi.login(name, password.text, entered);
+        }
       }
       if (!mounted) return;
       final user = extractUser(result);
@@ -2213,7 +2221,7 @@ class _AuthPageState extends State<AuthPage> {
                     items: [
                       DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
                       DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
-                      DropdownMenuItem(value: 'en', child: Text('انګلیسي')),
+                      DropdownMenuItem(value: 'en', child: Text('English')),
                     ],
                     onChanged: (value) {
                       if (value == null) return;
@@ -2823,7 +2831,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                               unawaited(player.setVolume(muted ? 0 : 1));
                               setState(() {});
                             },
-                            icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+                            icon: Icon(muted ? Icons.volume_off_outlined : Icons.volume_up_outlined),
                           ),
                           Text(
                             '${_videoClock(player.value.position)} / ${_videoClock(player.value.duration)}',
@@ -2874,7 +2882,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                     onPressed:(){
                       muted=!muted;unawaited(player.setVolume(muted?0:1));setState((){});
                     },
-                    icon:Icon(muted?Icons.volume_off:Icons.volume_up,size:17),
+                    icon:Icon(muted?Icons.volume_off_outlined:Icons.volume_up_outlined,size:17),
                   ),
                 )),
                 Positioned(top:8,right:8,child:DecoratedBox(
@@ -3189,7 +3197,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                 dense: true,
                 textColor: Colors.white,
                 iconColor: Colors.white,
-                leading: const Icon(Icons.link_rounded),
+                leading: const Icon(Icons.link_outlined),
                 title: const Text('کاپي پیوند ویډیو'),
                 onTap: () => Navigator.pop(sheetContext, 'copy'),
               ),
@@ -3510,7 +3518,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                     onTap: () => react('rt'),
                   ),
                   _videoAction(
-                    icon: Icons.bar_chart_rounded,
+                    icon: Icons.bar_chart_outlined,
                     label: 'لیدنې',
                     count: currentPost['views'],
                     onTap: comment,
@@ -3578,7 +3586,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                                   padding: EdgeInsets.zero,
                                   color: Colors.white,
                                   onPressed: _toggleMute,
-                                  icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+                                  icon: Icon(muted ? Icons.volume_off_outlined : Icons.volume_up_outlined),
                                 ),
                                 Text(
                                   '${_clock(player.value.position)} / ${_clock(player.value.duration)}',
@@ -4083,15 +4091,14 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                       : null,
                 ),
               ),
-              title: Row(mainAxisSize: MainAxisSize.min, children: [
-                ClipRRect(
+              title: Semantics(
+                label: tr('افغان رسنۍ'),
+                child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.asset('assets/icon.png', width: 30, height: 30,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.public, color: brand)),
+                  child: Image.asset('assets/icon.png', width: 32, height: 32,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.public_outlined, color: brand)),
                 ),
-                const SizedBox(width: 8),
-                const Text('افغان رسنۍ', style: TextStyle(fontWeight: FontWeight.w800)),
-              ]),
+              ),
               actions: [
                 IconButton(tooltip: tr('لټون'), onPressed: widget.onOpenSearch,
                   icon: const Icon(Icons.search_rounded)),
@@ -4113,7 +4120,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                             },
                           )),
                           Expanded(child: _FeedTab(
-                            label: 'تعقیبوونکي', active: followingTab,
+                            label: 'تعقیب', active: followingTab,
                             onTap: () {
                               if (followingTab) return;
                               setState(() { followingTab = true; });
@@ -4395,7 +4402,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                         radius: 25,
                         backgroundImage: url.isNotEmpty ? NetworkImage(url) : null,
                         backgroundColor: brand.withOpacity(.12),
-                        child: url.isEmpty ? const Icon(Icons.image, color: brand) : null,
+                        child: url.isEmpty ? const Icon(Icons.image_outlined, color: brand) : null,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -4436,13 +4443,46 @@ class StoryViewerPage extends StatelessWidget {
           child: Image.network(
             url,
             fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white, size: 50),
+            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white, size: 50),
           ),
         ),
       ),
       bottomNavigationBar: null,
     );
   }
+}
+
+bool _looksForeign(String value) {
+  // Show the translate link only when the text is in another script/language than the app UI.
+  final hasLatin = RegExp(r'[A-Za-z]{3,}').hasMatch(value);
+  final hasArabic = RegExp(r'[\u0600-\u06FF]{2,}').hasMatch(value);
+  return AppLanguage.current == 'en' ? hasArabic : (hasLatin && !hasArabic);
+}
+
+Future<void> _openTranslation(String value) async {
+  final target = AppLanguage.current == 'en' ? 'en' : (AppLanguage.current == 'fa' ? 'fa' : 'ps');
+  final clipped = value.runes.length > 1500 ? truncatePostAt(value, 1500) : value;
+  final uri = Uri.https('translate.google.com', '/', {
+    'sl': 'auto',
+    'tl': target,
+    'text': clipped,
+    'op': 'translate',
+  });
+  try {
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {}
+}
+
+Future<String?> _askText(BuildContext context, String title, {bool secret = false}) {
+  final input = TextEditingController();
+  return showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+    title: Text(title, style: const TextStyle(fontSize: 16)),
+    content: TextField(controller: input, obscureText: secret, autofocus: true),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
+      FilledButton(onPressed: () => Navigator.pop(ctx, input.text.trim()), child: Text(tr('تایید'))),
+    ],
+  ));
 }
 
 class _FeedTab extends StatelessWidget {
@@ -4453,13 +4493,22 @@ class _FeedTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    child: Container(
+    child: SizedBox(
       height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: active ? brand : Colors.transparent, width: 3)),
+      child: Center(
+        child: IntrinsicWidth(
+          child: Column(children: [
+            Expanded(child: Center(child: Text(tr(label), style: TextStyle(
+              fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+              color: active ? null : const Color(0xFF71767B),
+            )))),
+            Container(height: 4, decoration: BoxDecoration(
+              color: active ? brand : Colors.transparent,
+              borderRadius: BorderRadius.circular(4),
+            )),
+          ]),
+        ),
       ),
-      child: Text(label, style: TextStyle(fontWeight: active ? FontWeight.bold : FontWeight.normal)),
     ),
   );
 }
@@ -4540,6 +4589,26 @@ class _PostCardState extends State<PostCard> {
   Widget _buildPostText(String value) {
     final isLong = value.runes.length > 200;
     final shown = isLong && !expandedText ? truncatePostAt(value, 200) : value;
+    final body = _buildLinkifiedText(value, isLong, shown);
+    if (!_looksForeign(value)) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        body,
+        InkWell(
+          onTap: () => _openTranslation(value),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(tr('ژباړه وښایاست'),
+              style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 14)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLinkifiedText(String value, bool isLong, String shown) {
     return _LinkifiedPostText(
       text: isLong && !expandedText ? '$shown…' : shown,
       trailingText: isLong ? tr(expandedText ? 'لږ ولولئ' : 'نور وښایاست') : null,
@@ -4731,10 +4800,10 @@ class _PostCardState extends State<PostCard> {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(3),
                         child: txt(user['organization_logo']).isEmpty
-                            ? const Icon(Icons.apartment_rounded, size: 13, color: Color(0xFFD4AF37))
+                            ? const Icon(Icons.apartment_outlined, size: 13, color: Color(0xFFD4AF37))
                             : Image.network(
                                 txt(user['organization_logo']), width: 13, height: 13, fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(Icons.apartment_rounded, size: 13, color: Color(0xFFD4AF37)),
+                                errorBuilder: (_, __, ___) => const Icon(Icons.apartment_outlined, size: 13, color: Color(0xFFD4AF37)),
                               ),
                       ),
                     if (yes(user['is_spokesperson']))
@@ -4826,7 +4895,7 @@ class _PostCardState extends State<PostCard> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(children: [
-                    const Icon(Icons.public_rounded, size: 17, color: Color(0xFF71767B)),
+                    const Icon(Icons.public_outlined, size: 17, color: Color(0xFF71767B)),
                     const SizedBox(width: 8),
                     Expanded(child: Text(
                       sponsorDomain,
@@ -4843,7 +4912,7 @@ class _PostCardState extends State<PostCard> {
             const SizedBox(height: 7),
             Row(children: [
               Expanded(child: _PostAction(icon: Icons.mode_comment_outlined, value: post['cm'], onTap: widget.onOpen)),
-              Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), onTap: showRepostMenu)),
+              Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), activeColor: const Color(0xFF00BA7C), onTap: showRepostMenu)),
               Expanded(child: _PostAction(
                 icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
                 value: post['likes'], active: yes(post['liked']),
@@ -4884,7 +4953,7 @@ class _PostCardState extends State<PostCard> {
           if (yes(post['pinned']))
             Padding(
               padding: const EdgeInsets.only(bottom: 5),
-              child: Text('📌 ${tr('پین شوی پوسټ')}',
+              child: Text('${tr('پین شوی پوسټ')}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).hintColor,
                   fontWeight: FontWeight.w600,
@@ -4893,7 +4962,7 @@ class _PostCardState extends State<PostCard> {
           if (reposted)
             Padding(
               padding: const EdgeInsets.only(bottom: 7),
-              child: Text('🔁 ${txt(obj(post['reposted_by'])['n'])} ${tr('بیا پوسټ کړ')}',
+              child: Text('${txt(obj(post['reposted_by'])['n'])} ${tr('بیا پوسټ کړ')}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor)),
             ),
           Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -4942,14 +5011,14 @@ class _PostCardState extends State<PostCard> {
                             ? Container(
                                 width: 14, height: 14,
                                 color: const Color(0xFFD4AF37).withOpacity(.18),
-                                child: const Icon(Icons.apartment_rounded,
+                                child: const Icon(Icons.apartment_outlined,
                                   size: 11, color: Color(0xFFD4AF37)),
                               )
                             : Image.network(
                                 txt(user['organization_logo']),
                                 width: 14, height: 14, fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) => const Icon(
-                                  Icons.apartment_rounded, size: 13,
+                                  Icons.apartment_outlined, size: 13,
                                   color: Color(0xFFD4AF37)),
                               ),
                       ),
@@ -5015,7 +5084,7 @@ class _PostCardState extends State<PostCard> {
           const SizedBox(height: 7),
           Row(children: [
             Expanded(child: _PostAction(icon: Icons.mode_comment_outlined, value: post['cm'], onTap: widget.onOpen)),
-            Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), onTap: showRepostMenu)),
+            Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), activeColor: const Color(0xFF00BA7C), onTap: showRepostMenu)),
             Expanded(child: _PostAction(icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
               value: post['likes'], active: yes(post['liked']), activeColor: const Color(0xFFF91880), onTap: () => react('like'))),
             Expanded(child: _PostAction(
@@ -5065,10 +5134,11 @@ class _PostCardState extends State<PostCard> {
       add('block', Icons.block_outlined, 'بلاک کول');
       add('report', Icons.flag_outlined, 'د پوسټ راپور');
     }
-    add('copy', Icons.link_rounded, 'لینک کاپي کول');
+    add('copy', Icons.link_outlined, 'لینک کاپي کول');
     add('share', Icons.share_outlined, 'له نورو سره شریکول');
     add('send_dm', Icons.send_outlined, 'په پیغام کې لېږل');
     add('bookmark', Icons.bookmark_border_rounded, 'خوندي کول / لرې کول');
+    if (yes(post['edited'])) add('history', Icons.history_rounded, tr('د سمون تاریخچه'));
 
     final selected = await showModalBottomSheet<String>(
       context: context,
@@ -5181,6 +5251,20 @@ class _PostCardState extends State<PostCard> {
         if (sent == true && mounted) {
           showAppSnackBar(context, 'پوسټ په پیغام کې ولېږل شو.');
         }
+        return;
+      }
+      if (action == 'history') {
+        final items = await widget.api.postHistory(txt(post['id']));
+        if (!mounted) return;
+        await showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          builder: (_) => ListView(children: [
+            ListTile(title: Text(tr('د سمون تاریخچه'), style: const TextStyle(fontWeight: FontWeight.bold))),
+            if (items.isEmpty) ListTile(title: Text(tr('پخوانۍ نسخه نشته'))),
+            for (final e in items) ListTile(title: Text(txt(obj(e)['text']))),
+          ]),
+        );
         return;
       }
       if (action == 'bookmark') {
@@ -5474,9 +5558,9 @@ class PostActivityPage extends StatelessWidget {
             maxLines: 4, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 15, height: 1.45)),
           const SizedBox(height: 18),
-          _metric(context, Icons.visibility_outlined, 'لیدنې', post['views']),
+          _metric(context, Icons.visibility_outlined, 'لیدنې / لیدنې', post['views']),
           const SizedBox(height: 9),
-          _metric(context, Icons.bolt_outlined, 'تعاملونه', engagements),
+          _metric(context, Icons.bolt_outlined, 'تعاملونه / تعاملات', engagements),
           const SizedBox(height: 9),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
@@ -5487,7 +5571,7 @@ class PostActivityPage extends StatelessWidget {
               const SizedBox(height: 7),
               _metric(context, Icons.mode_comment_outlined, 'ځوابونه', replies),
               const SizedBox(height: 7),
-              _metric(context, Icons.repeat, 'بیا پوسټونه', reposts),
+              _metric(context, Icons.repeat, 'بیاپوسټونه', reposts),
             ],
           ),
           if (hasProfileVisits) ...[
@@ -5708,7 +5792,7 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
             textColor: Colors.white,
             iconColor: Colors.white,
             leading: const Icon(Icons.download_outlined),
-            title: const Text('انځور خوندي کول / د موبایل انځورونو ته لېږل'),
+            title: const Text('ذخیره عکس / د وسیلې ګالري ته لېږل'),
             onTap: () => Navigator.pop(sheetContext, 'save'),
           ),
           ListTile(
@@ -5755,7 +5839,7 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
       }
       const maximumImageBytes = 32 * 1024 * 1024;
       if (response.contentLength > maximumImageBytes) {
-        throw StateError('د عکس فایل تر ۳۲ MB لوی دی؛ کوچنی انځور وټاکئ.');
+        throw StateError('د عکس فایل تر ۳۲ مېګابایټ لوی دی؛ کوچنی انځور وټاکئ.');
       }
 
       final uriPath = Uri.parse(_currentUrl).path.toLowerCase();
@@ -6497,7 +6581,7 @@ class _ComposePageState extends State<ComposePage> {
       if (!lower.endsWith('.mp4') && !lower.endsWith('.mov')) throw ApiException('یوازې MP4 او MOV ویډیوګانې منل کېږي.');
       final file = File(picked.path);
       final length = await file.length();
-      if (length < 1 || length > 50 * 1024 * 1024) throw ApiException('ویډیو باید تر ۵۰ MB کوچنۍ وي.');
+      if (length < 1 || length > 50 * 1024 * 1024) throw ApiException('ویډیو باید تر ۵۰ مېګابایټ کوچنۍ وي.');
       final probe = VideoPlayerController.file(file);
       await probe.initialize();
       final duration = probe.value.duration;
@@ -6920,7 +7004,7 @@ class _ComposePageState extends State<ComposePage> {
         }
         imageAltTexts[index] = alt.text.trim();
         setState(() {});
-        showAppSnackBar(context, 'د انځور سمون او ALT تشریح خوندي شول.');
+        showAppSnackBar(context, 'د انځور سمون او بدیل متن تشریح خوندي شول.');
       } catch (e) {
         showAppSnackBar(context, 'انځور سم نه شو: $e');
       }
@@ -6988,7 +7072,7 @@ class _ComposePageState extends State<ComposePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('👤 کسان نښه کول',
+                  const Text('کسان نښه کول',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 10),
                   Row(children: [
@@ -7171,7 +7255,7 @@ class _ComposePageState extends State<ComposePage> {
               icon: const Icon(Icons.edit_outlined, size: 15),
               label: Text(
                 index < imageAltTexts.length && imageAltTexts[index].isNotEmpty
-                    ? 'ALT ✓' : 'ALT',
+                    ? 'ALT' : 'ALT',
               ),
             ),
           ),
@@ -7298,7 +7382,7 @@ class _ComposePageState extends State<ComposePage> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.graphic_eq, color: brand),
             title: const Text('د خبرو خونه'), onTap: () => Navigator.pop(ctx, 'audio')),
-          ListTile(leading: const Icon(Icons.videocam, color: Colors.red),
+          ListTile(leading: const Icon(Icons.videocam_outlined, color: Colors.red),
             title: const Text('ژوندۍ خپرونه'), onTap: () => Navigator.pop(ctx, 'video')),
         ]),
       ),
@@ -7572,7 +7656,7 @@ class _ComposePageState extends State<ComposePage> {
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 4, top: 4),
             child: Row(children: [
-              const Icon(Icons.location_on, size: 15, color: verifiedBlue),
+              const Icon(Icons.location_on_outlined, size: 15, color: verifiedBlue),
               const SizedBox(width: 4),
               Expanded(child: Text(locationName, maxLines: 1, overflow: TextOverflow.ellipsis)),
               IconButton(
@@ -7588,9 +7672,9 @@ class _ComposePageState extends State<ComposePage> {
             style: TextStyle(fontSize: 12,
               color: text.text.runes.length > characterLimit ? Colors.red : Theme.of(context).hintColor)),
           const Spacer(),
-          IconButton(tooltip: 'Undo', onPressed: undoStack.isEmpty || busy ? null : _undo,
+          IconButton(tooltip: 'بېرته کول', onPressed: undoStack.isEmpty || busy ? null : _undo,
             icon: const Icon(Icons.undo_rounded)),
-          IconButton(tooltip: 'Redo', onPressed: redoStack.isEmpty || busy ? null : _redo,
+          IconButton(tooltip: 'بیا کول', onPressed: redoStack.isEmpty || busy ? null : _redo,
             icon: const Icon(Icons.redo_rounded)),
           _counterRing(),
           const SizedBox(width: 7),
@@ -8013,7 +8097,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                           ? const Color(0xFF171717) : const Color(0xFFF2F4F5),
                       borderRadius: BorderRadius.circular(11),
                     ),
-                    child: Text('🔒 یوازې ټاکل شوي حسابونه ځواب ورکولی شي',
+                    child: Text('یوازې ټاکل شوي حسابونه ځواب ورکولی شي',
                       softWrap: true,
                       style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
                   ),
@@ -8118,7 +8202,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                       controller: reply,
                       maxLength: 280,
                       decoration: InputDecoration(
-                        hintText: tr('خپله تبصره ولیکئ'),
+                        hintText: tr('خپل ځواب ولیکئ'),
                         border: OutlineInputBorder(),
                         counterText: '',
                       ),
@@ -8909,7 +8993,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     verified ? Icons.verified_rounded : Icons.verified_outlined,
                     color: verified ? (tier == 'gold' ? const Color(0xFFD4AF37) : tier == 'gray' ? const Color(0xFF536471) : verifiedBlue) : Theme.of(sheetContext).hintColor,
                   ),
-                  title: Text(verified ? 'تایید شوی حساب ✓' : 'عادي حساب'),
+                  title: Text(verified ? 'تایید شوی حساب' : 'عادي حساب'),
                   subtitle: Text(badgeLabel),
                 ),
                 if (txt(user['badge_expires_at']).isNotEmpty)
@@ -9065,7 +9149,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       ));
                     }),
-                    actionCircle(Icons.link_rounded, 'لینک کاپي کول', () async {
+                    actionCircle(Icons.link_outlined, 'لینک کاپي کول', () async {
                       await Clipboard.setData(ClipboardData(text: link));
                       if (sheetContext.mounted) Navigator.pop(sheetContext);
                       if (mounted) showAppSnackBar(context, 'د پروفایل لینک کاپي شو.');
@@ -9126,7 +9210,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final tabs = <String, String>{
       'posts': 'پوسټونه',
       'replies': 'ځوابونه',
-      'reposts': 'بیا پوسټونه',
+      'reposts': 'بیاپوسټونه',
       'media': 'رسنۍ / ویډیوګانې',
       if (own) 'likes': 'خوښ شوي',
     };
@@ -9334,7 +9418,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _profileActionIcon(
-                            icon: Icons.link_rounded,
+                            icon: Icons.link_outlined,
                             tooltip: 'شېر',
                             onPressed: () => profileMenu('share', user, false),
                           ),
@@ -9374,7 +9458,18 @@ class _ProfilePageState extends State<ProfilePage> {
                   if (txt(user['bio']).isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(txt(user['bio']), style: const TextStyle(height: 1.7)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(txt(user['bio']), style: const TextStyle(height: 1.7)),
+                        if (_looksForeign(txt(user['bio'])))
+                          InkWell(
+                            onTap: () => _openTranslation(txt(user['bio'])),
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(tr('ژباړه وښایاست'),
+                                style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 14)),
+                            ),
+                          ),
+                      ]),
                     ),
                   Padding(
                     padding: const EdgeInsets.only(top: 7),
@@ -9387,7 +9482,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ]),
                       if (txt(user['website']).isNotEmpty)
                         Row(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.link, size: 16),
+                          const Icon(Icons.link_outlined, size: 16),
                           const SizedBox(width: 3),
                           InkWell(
                             onTap: () {
@@ -9481,7 +9576,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             side: BorderSide(color: Theme.of(context).dividerColor),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                           ),
-                          icon: const Icon(Icons.link_rounded, size: 18),
+                          icon: const Icon(Icons.link_outlined, size: 18),
                           label: const Text('شېر کول'),
                         )),
                       ],
@@ -10349,9 +10444,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
     const verbs = {
       'like': 'ستاسې پوسټ یې خوښ کړ',
       'repost': 'ستاسې پوسټ یې بیا خپور کړ',
-      'account_post': 'هغه حساب نوی پوسټ خپور کړ چې خبرتیاوې یې فعاله کړې دي',
-      'account_reply': 'هغه حساب نوی ځواب ولیکه چې خبرتیاوې یې فعاله کړې دي',
-      'account_live': 'هغه حساب ژوندۍ خپرونه پیل کړه چې خبرتیاوې یې فعاله کړې دي',
       'quote': 'ستاسې پوسټ یې اقتباس کړ',
       'reply': 'ستاسې پوسټ ته یې ځواب ورکړ',
       'follow': 'تاسې یې تعقیب کړل',
@@ -10633,6 +10725,7 @@ class _ChatsPageState extends State<ChatsPage> {
                 api: widget.api,
                 user: u,
                 onRead: widget.onRead,
+                onProfile: widget.onProfile,
               ),
             )).then((_) => load()),
           );
@@ -10648,10 +10741,12 @@ class ThreadPage extends StatefulWidget {
     required this.api,
     required this.user,
     this.onRead,
+    this.onProfile,
   });
   final RasanayApi api;
   final Map<String, dynamic> user;
   final Future<void> Function()? onRead;
+  final ValueChanged<String>? onProfile;
   @override
   State<ThreadPage> createState() => _ThreadPageState();
 }
@@ -10662,6 +10757,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   bool sending = false;
   bool readBadgeSynced = false;
   bool _pinUnlocked = false;
+  bool _loadedOnce = false;
   String? error;
 
   @override
@@ -10682,7 +10778,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     if (!_pinUnlocked) return;
     try {
       final data = await widget.api.thread(txt(widget.user['id']));
-      if (mounted) setState(() { messages = RasanayApi.list(data['msgs']); error = null; });
+      if (mounted) setState(() { messages = RasanayApi.list(data['msgs']); error = null; _loadedOnce = true; });
       if (!readBadgeSynced && widget.onRead != null) {
         readBadgeSynced = true;
         await widget.onRead!();
@@ -10854,7 +10950,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     ),
     body: Column(children: [
       Expanded(
-        child: ListView.builder(
+        child: (_loadedOnce && messages.isEmpty && error == null) ? _dmIntro() : ListView.builder(
           padding: const EdgeInsets.all(12),
           itemCount: messages.length,
           itemBuilder: (_, i) {
@@ -10948,6 +11044,62 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
+  }
+
+  Widget _dmIntro() {
+    final handle = txt(widget.user['h']);
+    final created = widget.user['created'] ?? widget.user['created_at'];
+    final createdNum = numOf(created);
+    final hasJoined = createdNum > 0 || DateTime.tryParse(txt(created)) != null;
+    final joined = hasJoined
+        ? '${tr('سره یوځای شوی')} ${formatCalendarDate(createdNum > 0 ? createdNum : created)}'
+        : '';
+    const quick = ['سلام!', 'څنګه یاست؟', 'مننه!'];
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          _Avatar(api: widget.api, user: widget.user, size: 72),
+          const SizedBox(height: 12),
+          Text(txt(widget.user['n']),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          if (handle.isNotEmpty)
+            Text('@$handle',
+              textDirection: TextDirection.ltr,
+              style: Theme.of(context).textTheme.bodySmall),
+          if (joined.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(joined, style: Theme.of(context).textTheme.bodySmall),
+            ),
+          if (widget.onProfile != null && handle.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: OutlinedButton(
+                onPressed: () => widget.onProfile!(handle),
+                child: Text(tr('پروفایل وګورئ')),
+              ),
+            ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final label in quick)
+                ActionChip(
+                  label: Text(label),
+                  onPressed: sending ? null : () {
+                    text.text = label;
+                    sendMessage();
+                  },
+                ),
+            ],
+          ),
+        ]),
+      ),
+    );
   }
 
   @override
@@ -11054,11 +11206,31 @@ class _BookmarksPageState extends State<BookmarksPage> {
   List<dynamic> items = [];
   bool loading = true;
   String? error;
+  List<dynamic> folders = [];
+  int folder = 0;
+
+  Future<void> newFolder() async {
+    final name = await _askText(context, tr('نوی فولډر'));
+    if (name == null || name.isEmpty) return;
+    try { await widget.api.createFolder(name); await load(); }
+    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  Future<void> moveTo(String postId) async {
+    final id = await showModalBottomSheet<int>(context: context, builder: (ctx) => ListView(children: [
+      ListTile(title: Text(tr('له فولډر څخه لرې کول')), onTap: () => Navigator.pop(ctx, 0)),
+      for (final f in folders) ListTile(title: Text(txt(obj(f)['name'])), onTap: () => Navigator.pop(ctx, numOf(obj(f)['id']).toInt())),
+    ]));
+    if (id == null) return;
+    try { await widget.api.setFolder(postId, id); await load(); }
+    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
   @override
   void initState() { super.initState(); load(); }
   Future<void> load() async {
     try {
-      final v = await widget.api.bookmarks();
+      try { folders = await widget.api.bookmarkFolders(); } catch (_) {}
+      final v = await widget.api.bookmarks(folder);
       if (mounted) setState(() { items = v; loading = false; error = null; });
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
@@ -11088,18 +11260,33 @@ class _BookmarksPageState extends State<BookmarksPage> {
         backgroundColor: _xTimelineBackground(context),
         surfaceTintColor: Colors.transparent,
         title: const Text('خوندي شوي پوسټونه'),
+        actions: [IconButton(tooltip: tr('نوی فولډر'), onPressed: newFolder, icon: const Icon(Icons.create_new_folder_outlined))],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: SizedBox(height: 48, child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final f in [{'id': 0, 'name': tr('ټول')}, ...folders])
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ChoiceChip(
+                label: Text(txt(obj(f)['name'])),
+                selected: folder == numOf(obj(f)['id']).toInt(),
+                onSelected: (_) { folder = numOf(obj(f)['id']).toInt(); load(); },
+              )),
+          ])),
+        ),
       ),
       body: items.isEmpty ? const _EmptyPanel('تر اوسه مو پوسټ نه دی خوندي کړی.')
           : RefreshIndicator(
               onRefresh: load,
               child: ListView(children: items.map((v) {
                 final p = obj(v);
-                return PostCard(
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  PostCard(
                   api: widget.api, post: p, me: widget.me,
                   onLogin: widget.onLogin, onProfile: widget.onProfile,
                   onOpen: () => widget.onOpenPost(txt(p['id'])),
                   onUpdated: (_) => load(),
-                );
+                ),
+                  TextButton.icon(onPressed: () => moveTo(txt(p['id'])), icon: const Icon(Icons.folder_outlined, size: 18), label: Text(tr('فولډر ته'))),
+                ]);
               }).toList()),
             ),
     );
@@ -11325,6 +11512,19 @@ class _SettingsPageState extends State<SettingsPage> {
             () => open(SessionsPage(api: widget.api)),
           ),
           const Divider(height: 1),
+          _settingsRow('دوه‌پړاویز امنیت (ایمیل)', Icons.security_outlined, () async {
+            try {
+              final on = await widget.api.twoFactor();
+              if (!mounted) return;
+              final password = await _askText(context, tr(on ? 'د بندولو لپاره پټنوم' : 'د فعالولو لپاره پټنوم'), secret: true);
+              if (password == null) return;
+              await widget.api.setTwoFactor(!on, password);
+              if (mounted) showAppSnackBar(context, on ? '2FA بند شو.' : '2FA فعال شو.');
+            } catch (e) {
+              if (mounted) showAppSnackBar(context, '$e');
+            }
+          }),
+          const Divider(height: 1),
           _settingsRow(
             'خوندي شوي حسابونه',
             Icons.switch_account,
@@ -11404,7 +11604,7 @@ class _SettingsPageState extends State<SettingsPage> {
           final notifications = obj(settings['notifications']);
           final entries = <List<String>>[
             ['likes', 'خوښونې'],
-            ['reposts', 'بیا پوسټونه'],
+            ['reposts', 'بیاپوسټونه'],
             ['replies', 'تبصرې او ځوابونه'],
             ['follows', 'تعقیبول'],
             ['mentions', 'یادونې'],
@@ -11497,7 +11697,7 @@ class _SettingsPageState extends State<SettingsPage> {
             items: [
               DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
               DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
-              DropdownMenuItem(value: 'en', child: const Text('انګلیسي')),
+              DropdownMenuItem(value: 'en', child: const Text('English')),
             ],
             onChanged: (value) {
               if (value == null) return;
@@ -11536,7 +11736,7 @@ class _SettingsPageState extends State<SettingsPage> {
             contentPadding: EdgeInsets.zero,
             value: false,
             groupValue: VideoAutoplayPolicy.cellularAllowed.value,
-            title: Text(tr('یوازې د بېسیمې شبکې له لارې')),
+            title: Text(tr('یوازې د Wi-Fi له لارې')),
             subtitle: Text(tr('په موبایل ډاټا کې د پلی تڼۍ ووهئ.')),
             onChanged: (value) {
               VideoAutoplayPolicy.cellularAllowed.value = value ?? false;
@@ -11547,7 +11747,7 @@ class _SettingsPageState extends State<SettingsPage> {
             contentPadding: EdgeInsets.zero,
             value: true,
             groupValue: VideoAutoplayPolicy.cellularAllowed.value,
-            title: Text(tr('بېسیمه شبکه او ګرځنده معلومات')),
+            title: Text(tr('Wi-Fi او موبایل ډاټا')),
             subtitle: Text(tr('ویډیو په دواړو شبکو کې په اتومات ډول چلېږي.')),
             onChanged: (value) {
               VideoAutoplayPolicy.cellularAllowed.value = value ?? true;
@@ -12228,7 +12428,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       const SizedBox(height: 22),
       OutlinedButton.icon(
         onPressed: busy ? null : widget.onLogout,
-        icon: const Icon(Icons.logout, color: Colors.red),
+        icon: const Icon(Icons.logout_outlined, color: Colors.red),
         label: Text(
           tr('وتل'),
           style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
@@ -12474,7 +12674,7 @@ class _SessionsPageState extends State<SessionsPage> {
         IconButton(
           tooltip: tr('له ټولو وسایلو وتل'),
           onPressed: logoutAll,
-          icon: const Icon(Icons.logout),
+          icon: const Icon(Icons.logout_outlined),
         ),
       ],
     ),
@@ -12484,7 +12684,7 @@ class _SessionsPageState extends State<SessionsPage> {
           itemBuilder: (context, i) {
             final session = obj(sessions[i]);
             return ListTile(
-              leading: const Icon(Icons.devices),
+              leading: const Icon(Icons.devices_outlined),
               title: Text(txt(session['device'], 'وسیله')),
               subtitle: Text(tr('وروستی فعالیت: ') + relativeTime(session['last_seen'])), 
               trailing: yes(session['current'])
@@ -12492,7 +12692,7 @@ class _SessionsPageState extends State<SessionsPage> {
                   : IconButton(
                       tooltip: tr('ناسته بنده کړه'),
                       onPressed: () async { await widget.api.revokeSession(txt(session['id'])); await load(); },
-                      icon: const Icon(Icons.logout),
+                      icon: const Icon(Icons.logout_outlined),
                     ),
             );
           },
@@ -12904,11 +13104,11 @@ class _VerificationPageState extends State<VerificationPage> {
 
   Future<void> submit() async {
     if (tier != 'blue' && (idImage == null || idImage!.isEmpty)) {
-      showAppSnackBar(context, 'د ذهبي یا خړې نښې لپاره د هویت سند هم پورته کړئ.');
+      showAppSnackBar(context, 'د Gold/Gray نښې لپاره د هویت سند هم اپلوډ کړئ.');
       return;
     }
     if (tier != 'blue' && (paymentReceipt == null || paymentReceipt!.isEmpty)) {
-      showAppSnackBar(context, tr('د ذهبي یا خړې نښې د تایید لپاره د تادیې رسید ورزیات کړئ.'));
+      showAppSnackBar(context, tr('د Gold/Gray تایید لپاره د تادیې رسید ورزیات کړئ.'));
       return;
     }
     setState(() => busy = true);
@@ -13223,8 +13423,8 @@ class _BoostPostSheetState extends State<BoostPostSheet> {
     child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(tr('سپانسر کول'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
       const SizedBox(height: 6),
-      const Text('د پوسټ د پیاوړتیا خدمت — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)'),
-      const ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.public), title: Text('هدفمنه سیمه'), subtitle: Text('افغانستان')),
+      const Text('د پوسټ وده — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)'),
+      const ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.public_outlined), title: Text('هدفمنه سیمه'), subtitle: Text('افغانستان')),
       const Card(child: Padding(padding: EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('نوی کابل بانک', style: TextStyle(fontWeight: FontWeight.bold)),
         SizedBox(height: 8),
@@ -13234,7 +13434,7 @@ class _BoostPostSheetState extends State<BoostPostSheet> {
         Text('د کارت د ختمېدو نېټه نه غواړي.'),
       ]))),
       const SizedBox(height: 8),
-      OutlinedButton.icon(onPressed: submitting ? null : pickReceipt, icon: const Icon(Icons.receipt_long_outlined), label: Text(receipt == null ? 'د تادیې بانکي رسید پورته کړئ' : 'رسید ټاکل شوی؛ بدلول')),
+      OutlinedButton.icon(onPressed: submitting ? null : pickReceipt, icon: const Icon(Icons.receipt_long_outlined), label: Text(receipt == null ? 'د payment_receipt بانکي رسید اپلوډ کړئ' : 'رسید ټاکل شوی؛ بدلول')),
       if (receipt != null) Padding(padding: const EdgeInsets.only(top: 8), child: Image.memory(cachedPreviewBytes(receipt!), height: 115, fit: BoxFit.contain)),
       if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.red))),
       const SizedBox(height: 10),
@@ -13654,11 +13854,11 @@ class _AdminPageState extends State<AdminPage> {
       final entered = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(tr('د ذهبي سازمان پېژندشمېره')),
+          title: Text(tr('د زرین سازمان پېژندشمېره')),
           content: TextField(
             controller: controller,
             keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: tr('د سازمان پېژندشمېره')),
+            decoration: InputDecoration(labelText: tr('Organization ID')),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
@@ -13891,14 +14091,14 @@ class _AdminPageState extends State<AdminPage> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(tr('اجباري تازه کول فعالول')),
-          subtitle: Text(tr('د لږ تر لږه Build څخه زړې نسخې به اپ ته دننه نه پرېږدي.')),
+          subtitle: Text(tr('د لږ تر لږه جوړښت څخه زړې نسخې به اپ ته دننه نه پرېږدي.')),
           value: yes(appUpdateSettings['force_update']),
           onChanged: (value) => setState(() => appUpdateSettings['force_update'] = value),
         ),
         TextField(
           controller: minVersionController,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(labelText: tr('د اپ لږ تر لږه اړین نسخه شمېره')),
+          decoration: InputDecoration(labelText: tr('لږ تر لږه جوړښت نمبر (min_version_code)')),
         ),
         TextField(
           controller: latestVersionController,
@@ -13915,8 +14115,8 @@ class _AdminPageState extends State<AdminPage> {
           keyboardType: TextInputType.url,
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(
-            labelText: tr('د اندروېډ نصبېدونکي فایل مستقیم ډاونلوډ پته'),
-            helperText: tr('لوی اندروېډ نصبېدونکی فایل د خوندي لینک له لارې ورکړئ.'),
+            labelText: tr('مستقیم نصب فایل ډاونلوډ پته'),
+            helperText: tr('لوی نصب فایل د مستقیم HTTPS لینک له لارې ورکړئ.'),
           ),
         ),
         const SizedBox(height: 18),
@@ -14128,7 +14328,7 @@ class _AdminPageState extends State<AdminPage> {
                   const PopupMenuItem(value: 'tier_none', child: Text('تایید نښه لرې کول')),
                   const PopupMenuItem(value: 'spokesperson_on', child: Text('د ویاند نښه ورکول')),
                   const PopupMenuItem(value: 'spokesperson_off', child: Text('د ویاند نښه لرې کول')),
-                  const PopupMenuItem(value: 'org_link', child: Text('له Gold سازمان سره تړل')),
+                  const PopupMenuItem(value: 'org_link', child: Text('له زرین سازمان سره تړل')),
                   const PopupMenuItem(value: 'org_unlink', child: Text('د سازمان تړاو لرې کول')),
                   const PopupMenuItem(value: 'delete', child: Text('حساب ړنګول')),
                 ],
@@ -14499,7 +14699,7 @@ class _ListsPageState extends State<ListsPage> {
               ),
               child: ListTile(
                 dense: false,
-                leading: Icon(pinned ? Icons.push_pin : Icons.list_alt, color: pinned ? brand : null),
+                leading: Icon(pinned ? Icons.push_pin_outlined : Icons.list_alt, color: pinned ? brand : null),
                 title: Text(txt(item['name'])),
                 subtitle: Text(txt(item['description']) + '\n' + shortCount(item['member_count']) + ' ' + tr('غړي')),
                 isThreeLine: true,
@@ -14612,8 +14812,8 @@ class _CommunitiesPageState extends State<CommunitiesPage> {
         TextField(controller: name, maxLength: 80, decoration: InputDecoration(labelText: tr('د انجمن نوم'))),
         TextField(controller: description, maxLength: 400, maxLines: 2, decoration: InputDecoration(labelText: tr('تشریح'))),
         TextField(controller: rules, maxLength: 3000, maxLines: 3, decoration: InputDecoration(labelText: tr('د انجمن اصول'))),
-        TextField(controller: avatar, maxLength: 500, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د انجمن د انځور URL'))),
-        TextField(controller: banner, maxLength: 500, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د انجمن د سرليک انځور URL'))),
+        TextField(controller: avatar, maxLength: 500, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د انجمن د انځور پته'))),
+        TextField(controller: banner, maxLength: 500, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د انجمن د سرليک انځور پته'))),
       ])),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
@@ -14913,7 +15113,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       if (next) {
         final permission = await Permission.microphone.request();
         if (!permission.isGranted) {
-          throw const ApiException('د Space لپاره د مایکروفون اجازه اړینه ده.');
+          throw const ApiException('د خبرو خونه لپاره د مایکروفون اجازه اړینه ده.');
         }
       }
       if (!mounted) return;
@@ -15236,7 +15436,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                     ],
                   )),
                   IconButton(
-                    tooltip: 'Space بېرته پرانیستل',
+                    tooltip: 'خبرو خونه بېرته پرانیستل',
                     onPressed: () => setState(() => _spaceCollapsed = false),
                     icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white),
                   ),
@@ -15281,7 +15481,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                   builder: (sheetContext) => SafeArea(child: Padding(
                     padding: const EdgeInsets.all(18),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Text('د Space تنظیمات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
+                      const Text('د خبرو خونه تنظیمات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
                       ListTile(
                         textColor: Colors.white,
                         iconColor: Colors.white70,
@@ -15309,8 +15509,8 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                 showDialog<void>(
                   context: context,
                   builder: (dialogContext) => AlertDialog(
-                    title: const Text('د Space راپور'),
-                    content: const Text('د دې Space په اړه راپور لېږل غواړئ؟'),
+                    title: const Text('د خبرو خونه راپور'),
+                    content: const Text('د دې خبرو خونه په اړه راپور لېږل غواړئ؟'),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('لغوه')),
                       FilledButton(onPressed: () {
@@ -15325,7 +15525,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'settings', child: Text('تنظیمات')),
               PopupMenuItem(value: 'rules', child: Text('اصول')),
-              PopupMenuItem(value: 'report', child: Text('د Space راپور')),
+              PopupMenuItem(value: 'report', child: Text('د خبرو خونه راپور')),
               PopupMenuDivider(),
               PopupMenuItem(value: 'participants', child: Text('ګډونوال')),
               PopupMenuItem(value: 'reactions', child: Text('غبرګونونه')),
@@ -15539,7 +15739,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
         : audio ? _spaceRoomBody(host, joined, canSpeak)
         : ListView(padding: const EdgeInsets.all(18), children: [
           const SizedBox(height: 18),
-          Icon(audio ? Icons.graphic_eq : Icons.videocam, size: 60, color: brand),
+          Icon(audio ? Icons.graphic_eq : Icons.videocam_outlined, size: 60, color: brand),
           const SizedBox(height: 12),
           Text(txt(session['title']), textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
@@ -15566,7 +15766,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               ),
               if (!audio) FilledButton.tonalIcon(
                 onPressed: _toggleCamera,
-                icon: Icon(cameraEnabled ? Icons.videocam : Icons.videocam_off),
+                icon: Icon(cameraEnabled ? Icons.videocam_outlined : Icons.videocam_off),
                 label: Text(cameraEnabled ? tr('کمره بندول') : tr('کمره پرانیستل')),
               ),
             ]),
@@ -15579,7 +15779,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               icon: const Icon(Icons.stop_circle), label: Text(tr('خپرونه ختمول')))
           else if (joined)
             OutlinedButton.icon(onPressed: busy ? null : () => runAction('leave'),
-              icon: const Icon(Icons.logout), label: Text(tr('ناسته پرېښودل')))
+              icon: const Icon(Icons.logout_outlined), label: Text(tr('ناسته پرېښودل')))
           else FilledButton.icon(onPressed: busy ? null : () => runAction('join'),
             icon: const Icon(Icons.login), label: Text(tr('ګډون کول'))),
           OutlinedButton.icon(onPressed: load, icon: const Icon(Icons.refresh), label: Text(tr('تازه کول'))),
@@ -15681,7 +15881,7 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
             maxLength: 120,
             style: const TextStyle(color: Colors.white, fontSize: 19),
             decoration: InputDecoration(
-              hintText: 'د Space موضوع ولیکئ...',
+              hintText: 'د خبرو خونه موضوع ولیکئ...',
               hintStyle: const TextStyle(color: Colors.white38),
               filled: true,
               fillColor: const Color(0xFF17141F),
@@ -15801,7 +16001,7 @@ class _SpacePreJoinSheetState extends State<SpacePreJoinSheet> {
           onChanged: loading || starting ? null : (value) => setState(() => anonymous = value),
           title: const Text('په پټه اورېدل',
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-          subtitle: const Text('ستاسې نوم به د Space د ګډونوالو په لېست کې پټ وي.',
+          subtitle: const Text('ستاسې نوم به د خبرو خونه د ګډونوالو په لېست کې پټ وي.',
             style: TextStyle(color: Colors.white54, fontSize: 11)),
         ),
         const SizedBox(height: 8),
@@ -15839,8 +16039,8 @@ class SpaceParticipantsGrid extends StatelessWidget {
 
   String _role(String value) {
     switch (value) {
-      case 'host': return 'کوربه';
-      case 'cohost': return 'مرستیال کوربه';
+      case 'host': return 'کوربه / Host';
+      case 'cohost': return 'همکار';
       case 'speaker': return 'ویناوال';
       default: return 'اورېدونکی';
     }
@@ -15930,7 +16130,7 @@ class SpaceParticipantsGrid extends StatelessWidget {
                 onSelected: (role) => onRoleSelected!(user, role),
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'speaker', child: Text('ویناوال ټاکل')),
-                  PopupMenuItem(value: 'cohost', child: Text('مرستیال کوربه ټاکل')),
+                  PopupMenuItem(value: 'cohost', child: Text('همکار ټاکل')),
                   PopupMenuItem(value: 'listener', child: Text('اورېدونکی کول')),
                 ],
                 child: const Icon(Icons.more_horiz, size: 19, color: Colors.white54),
@@ -16136,7 +16336,7 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
                                                 child: const Text('LIVE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
                                               ),
                                               const SizedBox(width: 8),
-                                              Icon(audio ? Icons.graphic_eq : Icons.videocam, size: 15, color: Colors.white70),
+                                              Icon(audio ? Icons.graphic_eq : Icons.videocam_outlined, size: 15, color: Colors.white70),
                                               const SizedBox(width: 4),
                                               Text('${shortCount(session['member_count'])} اورېدونکي',
                                                 style: const TextStyle(color: Colors.white70, fontSize: 11)),

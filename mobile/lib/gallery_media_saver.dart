@@ -15,7 +15,7 @@ class GalleryMediaSaver {
     required String mimeType,
   }) async {
     if (!Platform.isAndroid) {
-      throw UnsupportedError('مستقیم Gallery خوندي کول یوازې په Android کې فعال دي.');
+      throw UnsupportedError('مستقیم ګالري خوندي کول یوازې په Android کې فعال دي.');
     }
     if (!await file.exists()) {
       throw FileSystemException('د خوندي کولو فایل ونه موندل شو.', file.path);

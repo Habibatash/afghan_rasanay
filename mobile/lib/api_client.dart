@@ -171,8 +171,13 @@ class RasanayApi {
   }
 
   Future<dynamic> session() => get('session');
-  Future<dynamic> login(String handle, String password) =>
-      send('login', {'h': handle, 'pw': password});
+  Future<dynamic> login(String handle, String password, [String code = '']) =>
+      send('login', {'h': handle, 'pw': password, 'code': code});
+
+  Future<bool> twoFactor() async => map(await get('get2fa'))['enabled'] == true;
+  Future<void> setTwoFactor(bool enabled, String password) async {
+    await send('set2fa', {'enabled': enabled, 'password': password});
+  }
 
   Future<dynamic> sendSignupCode({
     required String name,
@@ -320,6 +325,9 @@ class RasanayApi {
   Future<Map<String, dynamic>> react(String postId, String kind) async =>
       map(await send('react', {'pid': postId, 'kind': kind}));
 
+  Future<List<dynamic>> postHistory(String postId) async =>
+      (map(await get('postHistory', {'pid': postId}))['items'] as List?) ?? const [];
+
   Future<Map<String, dynamic>> editPost(String postId, String text) async =>
       map(await send('editPost', {'pid': postId, 'text': text}));
 
@@ -397,8 +405,16 @@ class RasanayApi {
     await send('deleteStory', {'id': storyId});
   }
 
-  Future<List<dynamic>> bookmarks() async =>
-      list(await get('bookmarks'));
+  Future<List<dynamic>> bookmarks([int folder = 0]) async =>
+      list(await get('bookmarks', {'folder': folder}));
+  Future<List<dynamic>> bookmarkFolders() async =>
+      list(map(await get('bookmarkFolders'))['items']);
+  Future<void> createFolder(String name) async {
+    await send('folderCreate', {'name': name});
+  }
+  Future<void> setFolder(String postId, int folder) async {
+    await send('folderSet', {'pid': postId, 'folder': folder});
+  }
 
   Future<Map<String, dynamic>> notifications({
     String? cursor,

@@ -50,6 +50,20 @@ jobs:
           channel: stable
           cache: true
 
+      - name: د mobile/ سرچینې pub get، analyze او test
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          set +e
+          flutter analyze
+          analyze_status=$?
+          set -e
+          echo "flutter analyze exit code: $analyze_status"
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+
       - name: د Flutter او Android اصلي پروژه جوړول
         shell: bash
         run: |
@@ -397,6 +411,21 @@ jobs:
             echo "د Maven موقتي محدودیت؛ $sleep_seconds ثانیې وروسته بیا هڅه."
             sleep "$sleep_seconds"
           done
+
+      - name: د APK signing certificate د SHA-256 fingerprint تایید
+        working-directory: mobile-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/app/outputs/flutter-apk/app-debug.apk"
+          test -s "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/afghan-rasanay-apk-certs.txt"
+          fingerprint="$(awk -F': ' '/certificate SHA-256 digest:/ { print $NF; exit }' "$RUNNER_TEMP/afghan-rasanay-apk-certs.txt")"
+          test -n "$fingerprint"
+          echo "APK signing certificate SHA-256: $fingerprint"
+          echo "**APK signing certificate SHA-256:** `$fingerprint`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: د Android APK د Artifact په توګه ساتل
         uses: actions/upload-artifact@v4

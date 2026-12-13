@@ -1,0 +1,132 @@
+name: Import Afghan Rasanay v20 ZIP
+
+on:
+  push:
+    branches: [fix/focused-mobile-items]
+    paths:
+      - "afghan-rasanay-github-v20 (1).zip"
+      - ".github/workflows/import-v20.yml"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: import-afghan-rasanay-v20
+  cancel-in-progress: false
+
+jobs:
+  import-test-and-trigger-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout uploaded branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Extract ZIP and apply every archived file
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import shutil
+          import zipfile
+
+          archive = Path("afghan-rasanay-github-v20 (1).zip")
+          root_name = "afghan_rasanay-fix-focused-mobile-items"
+          if not archive.is_file():
+              raise SystemExit(f"Required uploaded ZIP not found: {archive}")
+
+          applied = []
+          with zipfile.ZipFile(archive) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity check failed at: {bad}")
+
+              members = [info for info in zf.infolist() if not info.is_dir()]
+              for info in members:
+                  name = info.filename
+                  path = PurePosixPath(name)
+                  if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != root_name:
+                      raise SystemExit(f"Unsafe or unexpected ZIP member: {name}")
+                  relative = Path(*path.parts[1:])
+                  if not relative.parts:
+                      continue
+                  # Reject symbolic links; only normal files may be applied.
+                  mode = (info.external_attr >> 16) & 0o170000
+                  if mode == 0o120000:
+                      raise SystemExit(f"Symbolic link is not permitted in the project ZIP: {name}")
+                  destination = Path(".") / relative
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(info, "r") as src, destination.open("wb") as dst:
+                      shutil.copyfileobj(src, dst)
+                  applied.append(relative.as_posix())
+
+          required = [
+              "mobile/pubspec.yaml",
+              "mobile/lib/main.dart",
+              "api.php",
+              "index.html",
+              "uploads/.htaccess",
+              "database_migrations/18_x_advanced_parity.sql",
+              ".github/workflows/mobile-build.yml",
+          ]
+          missing = [name for name in required if not Path(name).is_file()]
+          if missing:
+              raise SystemExit("ZIP is missing required project files: " + ", ".join(missing))
+
+          archive.unlink()
+          print(f"Applied {len(applied)} files from {archive.name}; removed the uploaded ZIP from the checkout.")
+          PY
+
+      - name: flutter pub get
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: flutter analyze
+        working-directory: mobile
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+
+      - name: flutter test
+        working-directory: mobile
+        run: flutter test --no-pub
+
+      - name: Commit, push, and dispatch the official Android build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --check
+          if git diff --cached --quiet; then
+            echo "No repository changes were produced by the ZIP import." >&2
+            exit 1
+          fi
+          git commit -m "Apply Afghan Rasanay v20 uploaded ZIP"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          COMMIT_SHA="$(git rev-parse HEAD)"
+          echo "commit_sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+
+          gh workflow run mobile-build.yml --ref "$GITHUB_REF_NAME"
+          for attempt in $(seq 1 30); do
+            RUN_ID="$(gh run list --workflow mobile-build.yml --branch "$GITHUB_REF_NAME" --event workflow_dispatch --limit 10 --json databaseId,headSha --jq ".[] | select(.headSha == \"$COMMIT_SHA\") | .databaseId" | head -n 1)"
+            if [ -n "$RUN_ID" ]; then
+              echo "build_run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+              echo "Dispatched mobile-build.yml: https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The official mobile-build workflow was dispatched, but its run ID was not yet visible." >&2
+          exit 1

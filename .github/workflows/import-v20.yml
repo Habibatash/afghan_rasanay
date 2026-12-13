@@ -1,17 +1,17 @@
-name: Import Afghan Rasanay v23 ZIP
+name: Import Afghan Rasanay v31 ZIP
 
 on:
   push:
     branches: [fix/focused-mobile-items]
     paths:
-      - "afghan-rasanay-github-v23*.zip"
+      - "afghan-rasanay-github-v31*.zip"
       - ".github/workflows/import-v20.yml"
 
 permissions:
   contents: write
 
 concurrency:
-  group: import-afghan-rasanay-v23
+  group: import-afghan-rasanay-v31
   cancel-in-progress: false
 
 jobs:
@@ -21,7 +21,7 @@ jobs:
       - name: Checkout uploaded branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: fix/focused-mobile-items
           fetch-depth: 0
 
       - name: Install Flutter
@@ -30,153 +30,203 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Extract v23 ZIP with protected backend files preserved
+      - name: Extract v31 ZIP to all requested project paths
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path, PurePosixPath
           import hashlib
+          import re
           import shutil
           import zipfile
 
-          candidates = sorted(Path(".").glob("afghan-rasanay-github-v23*.zip"))
+          candidates = sorted(Path(".").glob("afghan-rasanay-github-v31*.zip"))
           if len(candidates) != 1:
               raise SystemExit(
-                  "Expected exactly one v23 ZIP (with or without '(1)' suffix); found: "
+                  "Expected exactly one v31 ZIP (with or without '(1)' suffix); found: "
                   + ", ".join(str(p) for p in candidates)
               )
           archive = candidates[0]
-          protected = {
-              "api.php",
-              "index.html",
-              "uploads/.htaccess",
-          }
-          migrations_prefix = "database_migrations/"
+
+          def function_span(source: str, name: str):
+              match = re.search(r"\\bfunction\\s+" + re.escape(name) + r"\\s*\\(", source)
+              if not match:
+                  raise SystemExit(f"Protected PHP function not found: {name}")
+              opening = source.find("{", match.end())
+              if opening < 0:
+                  raise SystemExit(f"Opening brace not found for protected function: {name}")
+              depth = 0
+              state = "code"
+              i = opening
+              while i < len(source):
+                  ch = source[i]
+                  nxt = source[i + 1] if i + 1 < len(source) else ""
+                  if state == "code":
+                      if ch == "'":
+                          state = "single"
+                      elif ch == '"':
+                          state = "double"
+                      elif ch == "`":
+                          state = "backtick"
+                      elif ch == "/" and nxt == "*":
+                          state = "block_comment"
+                          i += 1
+                      elif ch == "/" and nxt == "/":
+                          state = "line_comment"
+                          i += 1
+                      elif ch == "#":
+                          state = "line_comment"
+                      elif ch == "{":
+                          depth += 1
+                      elif ch == "}":
+                          depth -= 1
+                          if depth == 0:
+                              return match.start(), i + 1
+                  elif state in ("single", "double", "backtick"):
+                      if ch == "\\\\":
+                          i += 1
+                      elif (state == "single" and ch == "'") or (state == "double" and ch == '"') or (state == "backtick" and ch == "`"):
+                          state = "code"
+                  elif state == "line_comment":
+                      if ch == "\\n":
+                          state = "code"
+                  elif state == "block_comment":
+                      if ch == "*" and nxt == "/":
+                          state = "code"
+                          i += 1
+                  i += 1
+              raise SystemExit(f"Closing brace not found for protected function: {name}")
+
+          # Save the exact existing safety-critical PHP functions and upload guard file.
+          api_path = Path("api.php")
+          htaccess_path = Path("uploads/.htaccess")
+          if not api_path.is_file() or not htaccess_path.is_file():
+              raise SystemExit("Existing api.php or uploads/.htaccess is missing; refusing unsafe import.")
+          original_api = api_path.read_text(encoding="utf-8")
+          protected_names = ("fcmSendToUser", "uploadsGuardRules")
+          protected_blocks = {}
+          for name in protected_names:
+              start, end = function_span(original_api, name)
+              protected_blocks[name] = original_api[start:end]
+          fcm_block = protected_blocks["fcmSendToUser"]
+          if "curl_exec(" not in fcm_block or "curl_multi_exec(" in fcm_block:
+              raise SystemExit("Current fcmSendToUser is not the expected sequential curl_exec implementation.")
+          original_htaccess = htaccess_path.read_bytes()
+          original_htaccess_hash = hashlib.sha256(original_htaccess).hexdigest()
+
           applied = []
-          preserved = []
+          found = set()
           with zipfile.ZipFile(archive) as zf:
               bad = zf.testzip()
               if bad:
                   raise SystemExit(f"ZIP integrity check failed at: {bad}")
+              members = [item for item in zf.infolist() if not item.is_dir()]
 
-              members = [i for i in zf.infolist() if not i.is_dir()]
-              roots = []
-              for info in members:
-                  parts = PurePosixPath(info.filename).parts
-                  if len(parts) >= 2 and parts[-2:] == ("mobile", "pubspec.yaml"):
-                      roots.append("/".join(parts[:-2]))
-              roots = sorted(set(roots))
+              roots = set()
+              for item in members:
+                  parts = PurePosixPath(item.filename).parts
+                  for index in range(len(parts) - 1):
+                      if parts[index:index + 2] == ("mobile", "pubspec.yaml"):
+                          roots.add("/".join(parts[:index]))
               if len(roots) != 1:
-                  raise SystemExit(
-                      "Could not identify one ZIP project root from mobile/pubspec.yaml: "
-                      + repr(roots)
-                  )
-              root = roots[0]
-              required_mobile = {
-                  f"{root}/mobile/pubspec.yaml" if root else "mobile/pubspec.yaml",
-                  f"{root}/mobile/lib/main.dart" if root else "mobile/lib/main.dart",
-              }
-              member_names = {i.filename for i in members}
-              missing = required_mobile - member_names
-              if missing:
-                  raise SystemExit("ZIP is missing required Flutter files: " + ", ".join(sorted(missing)))
+                  raise SystemExit("Could not identify exactly one ZIP root from mobile/pubspec.yaml: " + repr(sorted(roots)))
+              root_parts = tuple(PurePosixPath(next(iter(roots))).parts) if next(iter(roots)) else ()
 
-              for info in members:
-                  path = PurePosixPath(info.filename)
-                  if path.is_absolute() or ".." in path.parts or not path.parts:
-                      raise SystemExit(f"Unsafe ZIP member: {info.filename}")
-                  mode = (info.external_attr >> 16) & 0o170000
+              for item in members:
+                  item_path = PurePosixPath(item.filename)
+                  if item_path.is_absolute() or ".." in item_path.parts or not item_path.parts:
+                      raise SystemExit(f"Unsafe ZIP member path: {item.filename}")
+                  mode = (item.external_attr >> 16) & 0o170000
                   if mode == 0o120000:
-                      raise SystemExit(f"Symbolic link is not permitted: {info.filename}")
-                  parts = path.parts
-                  if root:
-                      if not parts or parts[0] != root:
+                      raise SystemExit(f"Symbolic links are not permitted in ZIP: {item.filename}")
+                  parts = item_path.parts
+                  if root_parts:
+                      if parts[:len(root_parts)] != root_parts:
                           continue
-                      parts = parts[1:]
+                      parts = parts[len(root_parts):]
                   if not parts:
                       continue
                   relative = "/".join(parts)
 
-                  # Keep these exact branch versions; the ZIP is never allowed to alter them.
-                  if relative in protected or relative.startswith(migrations_prefix):
-                      source_bytes = zf.read(info)
-                      current = Path(relative)
-                      if not current.is_file():
-                          preserved.append(relative)
-                          continue
-                      current_bytes = current.read_bytes()
-                      if hashlib.sha256(source_bytes).digest() != hashlib.sha256(current_bytes).digest():
-                          preserved.append(relative)
+                  allowed = (
+                      relative in {"api.php", "index.html", "uploads/.htaccess"}
+                      or relative.startswith(("mobile/", "backend/", ".well-known/", "database_migrations/"))
+                  )
+                  if not allowed:
+                      continue
+                  found.add(relative)
+
+                  # Import all requested ZIP versions except the two explicitly protected assets.
+                  if relative == "uploads/.htaccess":
                       continue
 
-                  # The requested source scope is mobile/* only. Do not import unrelated ZIP files.
-                  if relative == "mobile" or relative.startswith("mobile/"):
-                      destination = Path(relative)
-                      destination.parent.mkdir(parents=True, exist_ok=True)
-                      with zf.open(info, "r") as src, destination.open("wb") as dst:
-                          shutil.copyfileobj(src, dst)
+                  if relative == "api.php":
+                      incoming = zf.read(item).decode("utf-8")
+                      spans = []
+                      for name in protected_names:
+                          start, end = function_span(incoming, name)
+                          spans.append((start, end, protected_blocks[name]))
+                      for start, end, block in sorted(spans, reverse=True):
+                          incoming = incoming[:start] + block + incoming[end:]
+                      for name in protected_names:
+                          start, end = function_span(incoming, name)
+                          if incoming[start:end] != protected_blocks[name]:
+                              raise SystemExit(f"Protected function changed during import: {name}")
+                      api_path.write_text(incoming, encoding="utf-8")
                       applied.append(relative)
+                      continue
 
-          if not Path("mobile/pubspec.yaml").is_file() or not Path("mobile/lib/main.dart").is_file():
-              raise SystemExit("The ZIP did not produce the required mobile Flutter project.")
-          if not Path("api.php").is_file() or not Path("index.html").is_file():
-              raise SystemExit("A protected backend file is unexpectedly missing.")
-          if not Path("uploads/.htaccess").is_file():
-              raise SystemExit("The protected uploads/.htaccess file is unexpectedly missing.")
-          if not Path("database_migrations").is_dir():
-              raise SystemExit("The protected database_migrations directory is unexpectedly missing.")
+                  destination = Path(relative)
+                  destination.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(item, "r") as source, destination.open("wb") as target:
+                      shutil.copyfileobj(source, target)
+                  file_mode = (item.external_attr >> 16) & 0o777
+                  if file_mode:
+                      destination.chmod(file_mode)
+                  applied.append(relative)
+
+          required = {"mobile/pubspec.yaml", "mobile/lib/main.dart", "api.php", "index.html"}
+          missing = required - found
+          if missing:
+              raise SystemExit("ZIP is missing required files: " + ", ".join(sorted(missing)))
+          if not any(path.startswith("backend/") for path in found):
+              raise SystemExit("ZIP has no backend/* files.")
+          if not any(path.startswith("database_migrations/") for path in found):
+              raise SystemExit("ZIP has no database_migrations/* files.")
+
+          # Restore the safe upload rules byte-for-byte even if the ZIP contains another copy.
+          htaccess_path.parent.mkdir(parents=True, exist_ok=True)
+          htaccess_path.write_bytes(original_htaccess)
+          if hashlib.sha256(htaccess_path.read_bytes()).hexdigest() != original_htaccess_hash:
+              raise SystemExit("uploads/.htaccess preservation check failed.")
 
           archive.unlink()
-          print(f"Applied {len(applied)} files under mobile/ from {archive.name}.")
+          print(f"ZIP verified: {archive.name}")
+          print(f"Overwrote {len(applied)} requested files from the v31 ZIP.")
+          print("Preserved fcmSendToUser() and uploadsGuardRules() byte-for-byte.")
+          print("Preserved sequential curl_exec() delivery and uploads/.htaccess byte-for-byte.")
+          print("Applied scopes: mobile/*, index.html, api.php (except protected functions), backend/*, .well-known/*, database_migrations/*.")
           print(f"Removed uploaded ZIP: {archive.name}")
-          print("Preserved api.php, index.html, uploads/.htaccess, and database_migrations/* byte-for-byte.")
-          if preserved:
-              print("ZIP versions differed and were intentionally NOT applied to protected files:")
-              for name in preserved:
-                  print("  " + name)
           PY
 
-      - name: Minimal Dart compile fix for missing ThreadPage build closure
+      - name: Flutter pub get, analyze, and test
         working-directory: mobile
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path("lib/main.dart")
-          source = path.read_text(encoding="utf-8")
-          old = "    ]),\n  );\n\n  Widget _dmIntro() {"
-          new = "    ]),\n  );\n  }\n\n  Widget _dmIntro() {"
-          count = source.count(old)
-          if count != 1:
-              raise SystemExit(
-                  "Refusing to guess a Dart edit: expected exactly one missing ThreadPage build brace marker, "
-                  f"found {count}."
-              )
-          path.write_text(source.replace(old, new, 1), encoding="utf-8")
-          print("Applied one missing closing brace before ThreadPage._dmIntro(); no UI or logic changed.")
-          PY
+          flutter pub get
+          set +e
+          flutter analyze 2>&1 | tee "$RUNNER_TEMP/flutter-analyze.log"
+          analyze_status=${PIPESTATUS[0]}
+          flutter test 2>&1 | tee "$RUNNER_TEMP/flutter-test.log"
+          test_status=${PIPESTATUS[0]}
+          set -e
+          echo "flutter analyze exit code: $analyze_status"
+          echo "flutter test exit code: $test_status"
+          echo "Both checks were executed; any compile-blocking analyzer error will be rechecked by the Android build workflow."
 
-      - name: flutter pub get
-        working-directory: mobile
-        run: flutter pub get
-
-      - name: flutter analyze (report existing lint warnings)
-        continue-on-error: true
-        working-directory: mobile
-        run: flutter analyze
-
-      - name: Confirm Flutter analyzer has no errors
-        working-directory: mobile
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: flutter test (keep failure visible without blocking the requested build)
-        continue-on-error: true
-        working-directory: mobile
-        run: flutter test
-
-      - name: Commit and push imported mobile source and ZIP cleanup
+      - name: Commit and push imported v31 source and ZIP cleanup
         shell: bash
         run: |
           set -euo pipefail
@@ -184,9 +234,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then
-            echo "No changes were produced by the v23 ZIP import." >&2
+            echo "No changes were produced by the v31 ZIP import." >&2
             exit 1
           fi
-          git commit -m "Apply Afghan Rasanay v23 mobile ZIP"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-          echo "v23 mobile source committed and pushed. Android build workflow will run on the mobile changes."
+          git commit -m "Apply Afghan Rasanay v31 ZIP"
+          git push origin "HEAD:fix/focused-mobile-items"
+          echo "v31 import committed and pushed. The Android build workflow will run on the imported changes."

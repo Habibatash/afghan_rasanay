@@ -161,7 +161,7 @@ jobs:
           import io.flutter.plugin.common.MethodChannel
           import java.io.File
           import java.io.IOException
-          
+
           class MainActivity : FlutterActivity() {
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
@@ -577,4 +577,3 @@ jobs:
           path: dist/afghan-rasanay-backend-combined.zip
           if-no-files-found: error
           retention-days: 30
-

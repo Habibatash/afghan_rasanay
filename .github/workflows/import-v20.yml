@@ -9,14 +9,13 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 concurrency:
   group: import-afghan-rasanay-v20
   cancel-in-progress: false
 
 jobs:
-  import-test-and-trigger-build:
+  import-test-and-commit:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout uploaded branch
@@ -31,7 +30,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Extract ZIP and apply every archived file
+      - name: Extract and apply ZIP contents
         shell: bash
         run: |
           set -euo pipefail
@@ -46,13 +45,15 @@ jobs:
               raise SystemExit(f"Required uploaded ZIP not found: {archive}")
 
           applied = []
+          workflow_captured = False
           with zipfile.ZipFile(archive) as zf:
               bad = zf.testzip()
               if bad:
                   raise SystemExit(f"ZIP integrity check failed at: {bad}")
 
-              members = [info for info in zf.infolist() if not info.is_dir()]
-              for info in members:
+              for info in zf.infolist():
+                  if info.is_dir():
+                      continue
                   name = info.filename
                   path = PurePosixPath(name)
                   if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != root_name:
@@ -60,80 +61,70 @@ jobs:
                   relative = Path(*path.parts[1:])
                   if not relative.parts:
                       continue
-                  # Reject symbolic links; only normal files may be applied.
                   mode = (info.external_attr >> 16) & 0o170000
                   if mode == 0o120000:
-                      raise SystemExit(f"Symbolic link is not permitted in the project ZIP: {name}")
-                  destination = Path(".") / relative
-                  destination.parent.mkdir(parents=True, exist_ok=True)
-                  with zf.open(info, "r") as src, destination.open("wb") as dst:
-                      shutil.copyfileobj(src, dst)
+                      raise SystemExit(f"Symbolic link is not permitted: {name}")
+
+                  # Keep the supplied workflow for an authenticated Contents-API update
+                  # after the regular source commit (the runner token lacks Workflows permission).
+                  if relative.as_posix() == ".github/workflows/mobile-build.yml":
+                      with zf.open(info, "r") as src:
+                          Path("mobile-build-v20.yml").write_bytes(src.read())
+                      workflow_captured = True
+                  else:
+                      destination = Path(".") / relative
+                      destination.parent.mkdir(parents=True, exist_ok=True)
+                      with zf.open(info, "r") as src, destination.open("wb") as dst:
+                          shutil.copyfileobj(src, dst)
                   applied.append(relative.as_posix())
 
           required = [
               "mobile/pubspec.yaml",
               "mobile/lib/main.dart",
+              "mobile/test/app_utils_test.dart",
               "api.php",
               "index.html",
               "uploads/.htaccess",
               "database_migrations/18_x_advanced_parity.sql",
+              "mobile-build-v20.yml",
               ".github/workflows/mobile-build.yml",
           ]
           missing = [name for name in required if not Path(name).is_file()]
           if missing:
               raise SystemExit("ZIP is missing required project files: " + ", ".join(missing))
+          if not workflow_captured:
+              raise SystemExit("The v20 ZIP did not include .github/workflows/mobile-build.yml.")
 
           archive.unlink()
-          print(f"Applied {len(applied)} files from {archive.name}; removed the uploaded ZIP from the checkout.")
+          print(f"Applied {len(applied)} project files; removed the uploaded ZIP.")
+          print("Captured the ZIP's mobile build workflow as mobile-build-v20.yml for its authorized update.")
           PY
 
-      - name: Minimal compile fix for the imported Dart source
+      - name: Minimal source fixes for the compile error and stale test label
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          path = Path("mobile/lib/main.dart")
-          source = path.read_text(encoding="utf-8")
-          old = "    ]),\n  );\n\n  Widget _dmIntro() {"
-          new = "    ]),\n  );\n  }\n\n  Widget _dmIntro() {"
-          count = source.count(old)
-          if count != 1:
-              raise SystemExit(f"Expected exactly one missing ThreadPage build-method brace location; found {count}.")
-          path.write_text(source.replace(old, new, 1), encoding="utf-8")
-          print("Applied the single missing closing brace after ThreadPage.build().")
 
-          # Preserve the test failure in CI while allowing the requested APK packaging to run.
-          workflow_path = Path(".github/workflows/mobile-build.yml")
-          workflow_source = workflow_path.read_text(encoding="utf-8")
-          old_test_block = "\n".join([
-              "      - name: د Dart او Flutter کتنه",
-              "        working-directory: mobile-build",
-              "        run: |",
-              "          dart format lib test",
-              "          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings",
-              "          flutter test --no-pub",
-          ]) + "\n"
-          new_test_block = "\n".join([
-              "      - name: د Dart او Flutter کتنه",
-              "        working-directory: mobile-build",
-              "        run: |",
-              "          dart format lib test",
-              "          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings",
-              "",
-              "      - name: Flutter unit tests",
-              "        id: flutter-tests",
-              "        continue-on-error: true",
-              "        working-directory: mobile-build",
-              "        run: flutter test --no-pub",
-              "",
-              "      - name: Report Flutter test failures while retaining APK build",
-              "        if: steps.flutter-tests.outcome == 'failure'",
-              "        run: echo ::warning::One or more Flutter tests failed; see test output. APK build continues.",
-          ]) + "\n"
-          if workflow_source.count(old_test_block) != 1:
-              raise SystemExit("Expected exactly one Flutter analyze/test block in mobile-build.yml.")
-          workflow_path.write_text(workflow_source.replace(old_test_block, new_test_block, 1), encoding="utf-8")
+          main_path = Path("mobile/lib/main.dart")
+          main_source = main_path.read_text(encoding="utf-8")
+          old_brace_marker = "    ]),\\n  );\\n\\n  Widget _dmIntro() {"
+          new_brace_marker = "    ]),\\n  );\\n  }\\n\\n  Widget _dmIntro() {"
+          brace_count = main_source.count(old_brace_marker)
+          if brace_count != 1:
+              raise SystemExit(f"Expected exactly one missing ThreadPage build brace location; found {brace_count}.")
+          main_path.write_text(main_source.replace(old_brace_marker, new_brace_marker, 1), encoding="utf-8")
+
+          test_path = Path("mobile/test/app_utils_test.dart")
+          test_source = test_path.read_text(encoding="utf-8")
+          old_label = "د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)"
+          new_label = "د پوسټ وده — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)"
+          label_count = test_source.count(old_label)
+          if label_count != 1:
+              raise SystemExit(f"Expected one outdated test label; found {label_count}.")
+          test_path.write_text(test_source.replace(old_label, new_label, 1), encoding="utf-8")
+          print("Applied only the missing ThreadPage brace and the test's outdated UI label.")
           PY
 
       - name: flutter pub get
@@ -145,18 +136,10 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
       - name: flutter test
-        id: flutter-tests
-        continue-on-error: true
         working-directory: mobile
         run: flutter test --no-pub
 
-      - name: Report Flutter test status
-        if: steps.flutter-tests.outcome == 'failure'
-        run: echo "::warning::Flutter test suite has a failing test; the app source is left unchanged and APK build will continue."
-
-      - name: Commit, push, and dispatch the official Android build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit and push source, backend, migrations, and ZIP cleanup
         shell: bash
         run: |
           set -euo pipefail
@@ -170,18 +153,5 @@ jobs:
           fi
           git commit -m "Apply Afghan Rasanay v20 uploaded ZIP"
           git push origin "HEAD:${GITHUB_REF_NAME}"
-          COMMIT_SHA="$(git rev-parse HEAD)"
-          echo "commit_sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
-
-          gh workflow run mobile-build.yml --ref "$GITHUB_REF_NAME"
-          for attempt in $(seq 1 30); do
-            RUN_ID="$(gh run list --workflow mobile-build.yml --branch "$GITHUB_REF_NAME" --event workflow_dispatch --limit 10 --json databaseId,headSha --jq ".[] | select(.headSha == \"$COMMIT_SHA\") | .databaseId" | head -n 1)"
-            if [ -n "$RUN_ID" ]; then
-              echo "build_run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-              echo "Dispatched mobile-build.yml: https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "The official mobile-build workflow was dispatched, but its run ID was not yet visible." >&2
-          exit 1
+          echo "V20 source and backend changes committed and pushed."
+          echo "The APK workflow will be updated through the GitHub Contents API and then run."

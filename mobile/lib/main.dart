@@ -372,7 +372,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final senderId = txt(data['sender_id']);
     final postId = txt(data['post_id']);
     if (type == 'call') {
-      checkIncomingCall(context, widget.api);
+      checkIncomingCall(context, client);
       return;
     }
     if (type == 'message' && senderId.isNotEmpty) {
@@ -11077,6 +11077,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
+  }
 
   Widget _dmIntro() {
     final handle = txt(widget.user['h']);

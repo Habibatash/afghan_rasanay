@@ -11059,6 +11059,101 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _toggleVoiceRecording() async {
+    if (_uploadingAudio) return;
+    if (!_recording) {
+      try {
+        if (!await _voiceRecorder.hasPermission()) {
+          if (mounted) showAppSnackBar(context, 'د مایکروفون اجازه اړینه ده.');
+          return;
+        }
+        final directory = await getTemporaryDirectory();
+        final path = '\${directory.path}/dm_voice_\${DateTime.now().microsecondsSinceEpoch}.m4a';
+        await _voiceRecorder.start(
+          const RecordConfig(
+            encoder: AudioEncoder.aacLc,
+            bitRate: 64000,
+            sampleRate: 44100,
+          ),
+          path: path,
+        );
+        if (mounted) {
+          setState(() {
+            _recording = true;
+            _recordStarted = DateTime.now();
+          });
+        }
+      } catch (error) {
+        if (mounted) showAppSnackBar(context, 'غږ ثبت نه شو: $error');
+      }
+      return;
+    }
+
+    String? path;
+    final elapsed = _recordStarted == null
+        ? 0
+        : DateTime.now().difference(_recordStarted!).inSeconds;
+    try {
+      path = await _voiceRecorder.stop();
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _recording = false;
+        _recordStarted = null;
+        _uploadingAudio = true;
+      });
+    }
+    if (path == null || elapsed < 1 || elapsed > 120) {
+      if (path != null) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+      if (mounted) {
+        setState(() => _uploadingAudio = false);
+        showAppSnackBar(context, 'غږ باید له ۱ تر ۱۲۰ ثانیو وي.');
+      }
+      return;
+    }
+    try {
+      await widget.api.sendVoiceMessage(
+        txt(widget.user['id']),
+        path,
+        elapsed,
+      );
+      await load();
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(context, 'غږیز پیغام ونه لېږل شو: $error');
+      }
+    } finally {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      if (mounted) setState(() => _uploadingAudio = false);
+    }
+  }
+
+  Future<void> _playVoiceMessage(Map<String, dynamic> message) async {
+    final id = txt(message['id']);
+    final path = txt(message['audio_url']);
+    if (path.isEmpty) return;
+    try {
+      if (_playingMessageId == id) {
+        await _voicePlayer.stop();
+        if (mounted) setState(() => _playingMessageId = null);
+        return;
+      }
+      setState(() => _playingMessageId = id);
+      await _voicePlayer.play(UrlSource(widget.api.imageUrl(path)));
+    } catch (error) {
+      if (mounted) {
+        setState(() => _playingMessageId = null);
+        showAppSnackBar(context, 'غږ ونه غږېد: $error');
+      }
+    }
+  }
+
   Future<void> reportMessage(String id) async {
     const reasons = {
       'spam': 'سپم',

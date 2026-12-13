@@ -11154,6 +11154,160 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     }
   }
 
+  Widget _buildDmPinLock() {
+    final setup = _pinStoredHash == null || _pinStoredHash!.isEmpty;
+    final title = setup
+        ? (_pinConfirming ? 'پټ کوډ بیا ولیکئ' : 'نوی پټ کوډ جوړ کړئ')
+        : 'د خبرو اترو پټ کوډ';
+    const keys = [
+      '1', '2', '3', '4', '5', '6',
+      '7', '8', '9', '', '0', 'back',
+    ];
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'بېرته',
+          onPressed: () => Navigator.maybePop(context),
+          icon: const Icon(Icons.arrow_back_rounded, size: 19),
+        ),
+        title: const Text('خوندي خبرې اترې'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(28, 18, 28, 28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.lock_outline_rounded,
+                    color: Colors.white,
+                    size: 36,
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    setup
+                        ? 'د دې حساب د پیغامونو لپاره څلور عددي پټ کوډ وټاکئ.'
+                        : 'د پیغامونو د لیدلو لپاره خپل څلور عددي پټ کوډ دننه کړئ.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(
+                      4,
+                      (index) => Container(
+                        width: 13,
+                        height: 13,
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: index < _pinInput.length
+                              ? Colors.white
+                              : Colors.transparent,
+                          border: Border.all(
+                            color: Colors.white70,
+                            width: 1.3,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_pinError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Text(
+                        _pinError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xFFFF6B7A),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 24),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: keys.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 16,
+                      childAspectRatio: 1.55,
+                    ),
+                    itemBuilder: (context, index) {
+                      final key = keys[index];
+                      if (key.isEmpty) return const SizedBox.shrink();
+                      final back = key == 'back';
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(40),
+                        onTap: back
+                            ? _removeDmPinDigit
+                            : () => _addDmPinDigit(key),
+                        child: Center(
+                          child: back
+                              ? const Icon(
+                                  Icons.backspace_outlined,
+                                  color: Colors.white,
+                                  size: 22,
+                                )
+                              : Text(
+                                  localizeDigits(key),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 25,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _pinInput.length == 4
+                          ? _submitDmPin
+                          : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF1D9BF0),
+                        foregroundColor: Colors.white,
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
+                      child: const Text('دوام'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> reportMessage(String id) async {
     const reasons = {
       'spam': 'سپم',

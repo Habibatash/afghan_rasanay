@@ -243,18 +243,33 @@ jobs:
           project = re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [^;]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 14.0;', project)
           pbx.write_text(project)
 
-          # Use Google's public mirror before Maven Central to avoid transient 429 responses.
-          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
-          for gradle_file in [Path("android/settings.gradle.kts"), Path("android/build.gradle.kts")]:
-              if gradle_file.exists():
-                  gradle_source = gradle_file.read_text()
-                  if "maven-central.storage-download.googleapis.com" not in gradle_source:
-                      gradle_source = gradle_source.replace(
-                          "repositories {",
-                          "repositories {" + chr(10) + "        google()" + chr(10) + "        " + mirror,
-                          1,
-                      )
-                      gradle_file.write_text(gradle_source)
+          # Put independent Maven Central mirrors first in both plugin and dependency
+          # resolution. Maven Central intermittently returns HTTP 429 on GitHub runners.
+          mirror_lines = [
+              'maven { url = uri("https://maven.aliyun.com/repository/central") }',
+              'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',
+              'maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }',
+          ]
+          settings = Path("android/settings.gradle.kts")
+          settings_source = settings.read_text()
+          for block in ["pluginManagement", "dependencyResolutionManagement"]:
+              pattern = rf"({block}\\s*\\{{[\\s\\S]*?repositories\\s*\\{{)"
+              if re.search(pattern, settings_source):
+                  settings_source = re.sub(
+                      pattern,
+                      lambda match: match.group(1) + chr(10) + chr(10).join(
+                          "        " + line for line in mirror_lines
+                      ),
+                      settings_source,
+                      count=1,
+                  )
+          settings.write_text(settings_source)
+          project_gradle = Path("android/build.gradle.kts")
+          if project_gradle.exists():
+              project_source = project_gradle.read_text()
+              if "maven.aliyun.com/repository/central" not in project_source:
+                  project_source += chr(10) + 'allprojects { repositories { ' + " ".join(mirror_lines) + ' } }' + chr(10)
+                  project_gradle.write_text(project_source)
           PY
 
       - name: کتابتونونه او د اپ Icon
@@ -281,7 +296,22 @@ jobs:
 
       - name: د Android ازمایښتي APK جوړول
         working-directory: mobile-build
-        run: flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            echo "د Android APK جوړولو هڅه: $attempt/5"
+            if flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "APK د پنځو هڅو وروسته هم جوړ نه شو."
+              exit 1
+            fi
+            sleep_seconds=$((attempt * 20))
+            echo "د Maven موقتي محدودیت؛ $sleep_seconds ثانیې وروسته بیا هڅه."
+            sleep "$sleep_seconds"
+          done
 
       - name: د Android APK د Artifact په توګه ساتل
         uses: actions/upload-artifact@v4

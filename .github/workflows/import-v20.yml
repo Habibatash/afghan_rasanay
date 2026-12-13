@@ -103,7 +103,8 @@ jobs:
                       source_bytes = zf.read(info)
                       current = Path(relative)
                       if not current.is_file():
-                          raise SystemExit(f"Protected branch file is missing: {relative}")
+                          preserved.append(relative)
+                          continue
                       current_bytes = current.read_bytes()
                       if hashlib.sha256(source_bytes).digest() != hashlib.sha256(current_bytes).digest():
                           preserved.append(relative)
@@ -154,7 +155,6 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- mobile "afghan-rasanay-github-v23.zip" "afghan-rasanay-github-v23 (1).zip"
           git add -A
           git diff --cached --check
           if git diff --cached --quiet; then

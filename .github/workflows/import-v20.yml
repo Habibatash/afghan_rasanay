@@ -87,6 +87,23 @@ jobs:
           print(f"Applied {len(applied)} files from {archive.name}; removed the uploaded ZIP from the checkout.")
           PY
 
+      - name: Minimal compile fix for the imported Dart source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("mobile/lib/main.dart")
+          source = path.read_text(encoding="utf-8")
+          old = "    ]),\\n  );\\n\\n  Widget _dmIntro() {"
+          new = "    ]),\\n  );\\n  }\\n\\n  Widget _dmIntro() {"
+          count = source.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one missing ThreadPage build-method brace location; found {count}.")
+          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Applied the single missing closing brace after ThreadPage.build().")
+          PY
+
       - name: flutter pub get
         working-directory: mobile
         run: flutter pub get

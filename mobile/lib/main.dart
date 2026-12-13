@@ -10658,21 +10658,37 @@ class ThreadPage extends StatefulWidget {
 }
 class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   final text = TextEditingController();
+  final AudioRecorder _voiceRecorder = AudioRecorder();
+  final AudioPlayer _voicePlayer = AudioPlayer();
   Timer? timer;
   List<dynamic> messages = [];
   bool sending = false;
   bool readBadgeSynced = false;
+  bool _recording = false;
+  bool _uploadingAudio = false;
+  DateTime? _recordStarted;
+  String? _playingMessageId;
+  bool _pinLoading = true;
+  bool _pinUnlocked = false;
+  bool _pinConfirming = false;
+  String _pinInput = '';
+  String? _pinStoredHash;
+  String? _pinFirstEntry;
+  String? _pinError;
   String? error;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    load();
-    startPolling();
+    _voicePlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playingMessageId = null);
+    });
+    unawaited(_initializeDmPin());
   }
 
   void startPolling() {
+    if (!_pinUnlocked) return;
     timer?.cancel();
     timer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) load();
@@ -10680,6 +10696,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   }
 
   Future<void> load() async {
+    if (!_pinUnlocked) return;
     try {
       final data = await widget.api.thread(txt(widget.user['id']));
       if (mounted) setState(() { messages = RasanayApi.list(data['msgs']); error = null; });
@@ -10794,7 +10811,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) timer?.cancel();
-    if (state == AppLifecycleState.resumed) { load(); startPolling(); }
+    if (state == AppLifecycleState.resumed && _pinUnlocked) { load(); startPolling(); }
   }
 
   @override

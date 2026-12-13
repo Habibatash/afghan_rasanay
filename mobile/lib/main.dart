@@ -10832,7 +10832,11 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (_pinLoading) return const Scaffold(backgroundColor: Colors.black,
+      body: Center(child: CircularProgressIndicator(color: Colors.white)));
+    if (!_pinUnlocked) return _buildDmPinLock();
+    return Scaffold(
     appBar: AppBar(
       title: Row(children: [
         _Avatar(api: widget.api, user: widget.user, size: 34),
@@ -10900,7 +10904,16 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(txt(m['text']), style: const TextStyle(height: 1.55)),
+                          if (txt(m['audio_url']).isNotEmpty)
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(visualDensity: VisualDensity.compact, tooltip: 'غږیز پیغام غږول',
+                                onPressed: () => _playVoiceMessage(m),
+                                icon: Icon(_playingMessageId == txt(m['id']) ? Icons.stop_circle_outlined : Icons.play_circle_outline_rounded, size: 23)),
+                              Text('غږیز پیغام · ${localizeDigits(txt(m['audio_duration'], '0'))} ثانیې',
+                                style: const TextStyle(height: 1.45, fontSize: 12)),
+                            ]),
+                          if (txt(m['text']).isNotEmpty)
+                            Text(txt(m['text']), style: const TextStyle(height: 1.45)),
                           if (mine)
                             Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
                               size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
@@ -10941,7 +10954,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 counterText: '',
               ),
             )),
-            const SizedBox(width: 6),
+            IconButton(
+              tooltip: _recording ? 'غږ ثبتول بندول او لېږل' : 'غږیز پیغام ثبتول',
+              onPressed: sending || _uploadingAudio ? null : _toggleVoiceRecording,
+              icon: _uploadingAudio
+                  ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(_recording ? Icons.stop_circle_outlined : Icons.mic_none_rounded,
+                      size: 19, color: _recording ? Colors.red : null),
+            ),
+            const SizedBox(width: 4),
             IconButton.filled(
               tooltip: tr('پیغام لېږل'),
               onPressed: sending ? null : sendMessage,
@@ -10952,11 +10973,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
+  }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
+    if (_recording) unawaited(_voiceRecorder.stop());
+    unawaited(_voiceRecorder.dispose());
+    unawaited(_voicePlayer.dispose());
     text.dispose();
     super.dispose();
   }
@@ -11051,11 +11076,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) timer?.cancel();
-    if (state == AppLifecycleState.resumed) { load(); startPolling(); }
+    if (state == AppLifecycleState.resumed && _pinUnlocked) { load(); startPolling(); }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (_pinLoading) return const Scaffold(backgroundColor: Colors.black,
+      body: Center(child: CircularProgressIndicator(color: Colors.white)));
+    if (!_pinUnlocked) return _buildDmPinLock();
+    return Scaffold(
     appBar: AppBar(
       title: Row(children: [
         _Avatar(api: widget.api, user: widget.user, size: 34),
@@ -11123,7 +11152,16 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(txt(m['text']), style: const TextStyle(height: 1.55)),
+                          if (txt(m['audio_url']).isNotEmpty)
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(visualDensity: VisualDensity.compact, tooltip: 'غږیز پیغام غږول',
+                                onPressed: () => _playVoiceMessage(m),
+                                icon: Icon(_playingMessageId == txt(m['id']) ? Icons.stop_circle_outlined : Icons.play_circle_outline_rounded, size: 23)),
+                              Text('غږیز پیغام · ${localizeDigits(txt(m['audio_duration'], '0'))} ثانیې',
+                                style: const TextStyle(height: 1.45, fontSize: 12)),
+                            ]),
+                          if (txt(m['text']).isNotEmpty)
+                            Text(txt(m['text']), style: const TextStyle(height: 1.45)),
                           if (mine)
                             Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
                               size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
@@ -11164,7 +11202,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 counterText: '',
               ),
             )),
-            const SizedBox(width: 6),
+            IconButton(
+              tooltip: _recording ? 'غږ ثبتول بندول او لېږل' : 'غږیز پیغام ثبتول',
+              onPressed: sending || _uploadingAudio ? null : _toggleVoiceRecording,
+              icon: _uploadingAudio
+                  ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(_recording ? Icons.stop_circle_outlined : Icons.mic_none_rounded,
+                      size: 19, color: _recording ? Colors.red : null),
+            ),
+            const SizedBox(width: 4),
             IconButton.filled(
               tooltip: tr('پیغام لېږل'),
               onPressed: sending ? null : sendMessage,
@@ -11175,11 +11221,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
+  }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
+    if (_recording) unawaited(_voiceRecorder.stop());
+    unawaited(_voiceRecorder.dispose());
+    unawaited(_voicePlayer.dispose());
     text.dispose();
     super.dispose();
   }
@@ -11222,10 +11272,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       return;
     }
     final parts = _pinStoredHash!.split(':');
-    if (parts.length != 3) {
-      setState(() => _pinError = 'خوندي شوی پټ کوډ ناسم دی.');
-      return;
-    }
+    if (parts.length != 3) { setState(() => _pinError = 'خوندي شوی پټ کوډ ناسم دی.'); return; }
     if (_hashUsingSalt(userId, entered, parts[1]) != _pinStoredHash) {
       setState(() { _pinInput = ''; _pinError = 'پټ کوډ ناسم دی؛ بیا هڅه وکړئ.'; });
       return;
@@ -11255,7 +11302,9 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         final directory = await getTemporaryDirectory();
         final path = '${directory.path}/dm_voice_${DateTime.now().microsecondsSinceEpoch}.m4a';
         await _voiceRecorder.start(
-          const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 44100), path: path);
+          const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 44100),
+          path: path,
+        );
         if (mounted) setState(() { _recording = true; _recordStarted = DateTime.now(); });
       } catch (error) {
         if (mounted) showAppSnackBar(context, 'غږ ثبت نه شو: $error');
@@ -11308,7 +11357,8 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     const keys = ['1','2','3','4','5','6','7','8','9','','0','back'];
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, elevation: 0,
+      appBar: AppBar(
+        backgroundColor: Colors.black, foregroundColor: Colors.white, elevation: 0,
         leading: IconButton(tooltip: 'بېرته', onPressed: () => Navigator.maybePop(context),
           icon: const Icon(Icons.arrow_back_rounded, size: 19)),
         title: const Text('خوندي خبرې اترې')),
@@ -11444,11 +11494,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) timer?.cancel();
-    if (state == AppLifecycleState.resumed) { load(); startPolling(); }
+    if (state == AppLifecycleState.resumed && _pinUnlocked) { load(); startPolling(); }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (_pinLoading) return const Scaffold(backgroundColor: Colors.black,
+      body: Center(child: CircularProgressIndicator(color: Colors.white)));
+    if (!_pinUnlocked) return _buildDmPinLock();
+    return Scaffold(
     appBar: AppBar(
       title: Row(children: [
         _Avatar(api: widget.api, user: widget.user, size: 34),
@@ -11516,7 +11570,16 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(txt(m['text']), style: const TextStyle(height: 1.55)),
+                          if (txt(m['audio_url']).isNotEmpty)
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(visualDensity: VisualDensity.compact, tooltip: 'غږیز پیغام غږول',
+                                onPressed: () => _playVoiceMessage(m),
+                                icon: Icon(_playingMessageId == txt(m['id']) ? Icons.stop_circle_outlined : Icons.play_circle_outline_rounded, size: 23)),
+                              Text('غږیز پیغام · ${localizeDigits(txt(m['audio_duration'], '0'))} ثانیې',
+                                style: const TextStyle(height: 1.45, fontSize: 12)),
+                            ]),
+                          if (txt(m['text']).isNotEmpty)
+                            Text(txt(m['text']), style: const TextStyle(height: 1.45)),
                           if (mine)
                             Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
                               size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
@@ -11557,7 +11620,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 counterText: '',
               ),
             )),
-            const SizedBox(width: 6),
+            IconButton(
+              tooltip: _recording ? 'غږ ثبتول بندول او لېږل' : 'غږیز پیغام ثبتول',
+              onPressed: sending || _uploadingAudio ? null : _toggleVoiceRecording,
+              icon: _uploadingAudio
+                  ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(_recording ? Icons.stop_circle_outlined : Icons.mic_none_rounded,
+                      size: 19, color: _recording ? Colors.red : null),
+            ),
+            const SizedBox(width: 4),
             IconButton.filled(
               tooltip: tr('پیغام لېږل'),
               onPressed: sending ? null : sendMessage,
@@ -11568,11 +11639,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
+  }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
+    if (_recording) unawaited(_voiceRecorder.stop());
+    unawaited(_voiceRecorder.dispose());
+    unawaited(_voicePlayer.dispose());
     text.dispose();
     super.dispose();
   }

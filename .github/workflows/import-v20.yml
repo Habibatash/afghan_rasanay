@@ -178,6 +178,12 @@ jobs:
                   + utils_source[map_end:]
               )
               utils_path.write_text(utils_source, encoding="utf-8")
+          workflow_copy = Path("mobile-build-v20.yml")
+          if workflow_copy.is_file():
+              workflow_text = workflow_copy.read_text(encoding="utf-8")
+              normalized = "\n".join(line.rstrip() for line in workflow_text.splitlines()).rstrip() + "\n"
+              workflow_copy.write_text(normalized, encoding="utf-8")
+
           print(f"Restored {len(missing_entries)} missing translations from the branch baseline.")
           print("Applied the ThreadPage brace, current test label, and missing primary Persian translation.")
           PY

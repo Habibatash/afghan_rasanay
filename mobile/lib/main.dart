@@ -5096,7 +5096,7 @@ class _PostCardState extends State<PostCard> {
                      txt(user['id']) == txt(widget.me?['id']));
                 if (ownPost) {
                   Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => PostActivityPage(post: Map<String, dynamic>.from(post)),
+                    builder: (_) => PostActivityPage(api: widget.api, post: Map<String, dynamic>.from(post)),
                   ));
                 } else {
                   widget.onOpen();
@@ -5513,37 +5513,104 @@ class _LinkifiedPostText extends StatelessWidget {
 
 
 class PostActivityPage extends StatelessWidget {
-  const PostActivityPage({super.key, required this.post});
+  const PostActivityPage({super.key, required this.api, required this.post});
+  final RasanayApi api;
   final Map<String, dynamic> post;
 
-  Widget _metric(BuildContext context, IconData icon, String label, dynamic value) {
+  Widget _metricCard(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required dynamic value,
+    Color? accent,
+  }) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final color = accent ?? const Color(0xFF1D9BF0);
     return Container(
+      constraints: const BoxConstraints(minHeight: 104),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFF101010) : const Color(0xFFF7F7F7),
-        border: Border.all(color: Theme.of(context).dividerColor),
-        borderRadius: BorderRadius.circular(14),
+        color: dark ? const Color(0xFF101820) : const Color(0xFFF3F8FC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: dark ? const Color(0xFF263746) : const Color(0xFFDCEAF4),
+        ),
       ),
-      child: Row(children: [
-        Icon(icon, color: Theme.of(context).hintColor, size: 20),
-        const SizedBox(width: 10),
-        Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600))),
-        Text(shortCount(value), style: const TextStyle(fontWeight: FontWeight.w800)),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(children: [
+            Icon(icon, color: color, size: 19),
+            const SizedBox(width: 7),
+            Expanded(child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).hintColor,
+                fontWeight: FontWeight.w600,
+              ),
+            )),
+          ]),
+          const SizedBox(height: 10),
+          Text(
+            shortCount(value),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+          ),
+        ],
+      ),
     );
   }
+
+  Widget _sectionTitle(String title, {String? subtitle}) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(2, 20, 2, 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        if (subtitle != null) ...[
+          const SizedBox(height: 3),
+          Text(subtitle, style: const TextStyle(fontSize: 12, color: Color(0xFF71767B))),
+        ],
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final likes = numOf(post['likes']);
     final replies = numOf(post['cm']);
     final reposts = numOf(post['rts']);
-    final engagements = likes + replies + reposts;
-    final hasProfileVisits = post.containsKey('profile_visits');
-    final hasRetention = post.containsKey('video_retention') ||
-        post.containsKey('average_watch_seconds') ||
-        post.containsKey('avg_watch_seconds');
+    final engagements = post['engagements'] ?? likes + replies + reposts;
+    final impressionValue = post['impressions'] ?? post['views'];
+    final hasImpressions = impressionValue != null;
+    final isVideo = txt(post['video'], txt(post['video_path'])).isNotEmpty;
+    final engagementMetrics = <({IconData icon, String label, dynamic value, Color? color})>[
+      (icon: Icons.favorite_border_rounded, label: 'خوښونې', value: post['likes'], color: const Color(0xFFF91880)),
+      (icon: Icons.mode_comment_outlined, label: 'ځوابونه', value: post['cm'], color: const Color(0xFF1D9BF0)),
+      (icon: Icons.repeat_rounded, label: 'بیاپوسټونه', value: post['rts'], color: const Color(0xFF00BA7C)),
+      if (post['detail_expands'] != null)
+        (icon: Icons.open_in_full_rounded, label: 'د پوسټ تفصیل پرانیستل', value: post['detail_expands'], color: null),
+      if (post['profile_visits'] != null)
+        (icon: Icons.person_outline_rounded, label: 'د پروفایل لیدنې', value: post['profile_visits'], color: null),
+    ];
+    final videoMetrics = <({IconData icon, String label, dynamic value, Color? color})>[
+      if (post['video_unique_views'] != null)
+        (icon: Icons.person_search_outlined, label: 'بېلابېل لیدونکي', value: post['video_unique_views'], color: null),
+      if (post['video_views'] != null)
+        (icon: Icons.play_circle_outline_rounded, label: 'د ویډیو لیدنې', value: post['video_views'], color: null),
+      if (post['video_retention'] != null)
+        (icon: Icons.timelapse_rounded, label: 'د ویډیو ساتنه', value: post['video_retention'], color: null),
+      if (post['average_watch_seconds'] != null || post['avg_watch_seconds'] != null)
+        (icon: Icons.schedule_rounded, label: 'منځنی وخت', value: post['average_watch_seconds'] ?? post['avg_watch_seconds'], color: null),
+      if (post['video_completion_rate'] != null)
+        (icon: Icons.done_all_rounded, label: 'د ویډیو بشپړ لیدل', value: post['video_completion_rate'], color: null),
+    ];
+
     return Scaffold(
       backgroundColor: _xTimelineBackground(context),
       appBar: AppBar(
@@ -5552,46 +5619,143 @@ class PostActivityPage extends StatelessWidget {
         title: const Text('د پوسټ فعالیت'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          Text(txt(post['text'], 'د پوسټ فعالیت'),
-            maxLines: 4, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 15, height: 1.45)),
-          const SizedBox(height: 18),
-          _metric(context, Icons.visibility_outlined, 'لیدنې / لیدنې', post['views']),
-          const SizedBox(height: 9),
-          _metric(context, Icons.bolt_outlined, 'تعاملونه / تعاملات', engagements),
-          const SizedBox(height: 9),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('د تعاملاتو تفصیل',
-              style: TextStyle(fontWeight: FontWeight.w700)),
-            children: [
-              _metric(context, Icons.favorite_border, 'خوښونې', likes),
-              const SizedBox(height: 7),
-              _metric(context, Icons.mode_comment_outlined, 'ځوابونه', replies),
-              const SizedBox(height: 7),
-              _metric(context, Icons.repeat, 'بیاپوسټونه', reposts),
-            ],
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF101820)
+                  : const Color(0xFFF3F8FC),
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: Theme.of(context).dividerColor),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Icon(Icons.analytics_outlined, color: Color(0xFF1D9BF0), size: 21),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('د پوسټ احصایې', style: TextStyle(fontWeight: FontWeight.w800))),
+                  if (isVideo)
+                    const Chip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: Icon(Icons.videocam_outlined, size: 15),
+                      label: Text('ویډیو'),
+                    ),
+                ]),
+                const SizedBox(height: 9),
+                Text(
+                  txt(post['text'], 'د پوسټ فعالیت'),
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, height: 1.5),
+                ),
+                if (txt(post['created_at'], txt(post['t'])).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _postTimestampLine(post),
+                    style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor),
+                  ),
+                ],
+              ],
+            ),
           ),
-          if (hasProfileVisits) ...[
-            const SizedBox(height: 9),
-            _metric(context, Icons.person_outline, 'د پروفایل لیدنې', post['profile_visits']),
+          if (hasImpressions) ...[
+            _sectionTitle('رسېدنه', subtitle: 'د خلکو ترمنځ د پوسټ د لیدل کېدو شمېر'),
+            _metricCard(
+              context,
+              icon: Icons.visibility_outlined,
+              label: post['impressions'] != null ? 'Impressions / ښودل کېدل' : 'لیدنې',
+              value: impressionValue,
+            ),
           ],
-          if (hasRetention) ...[
-            const SizedBox(height: 9),
-            _metric(context, Icons.play_circle_outline, 'د ویډیو منځنۍ کتنه',
-              post['video_retention'] ?? post['average_watch_seconds'] ?? post['avg_watch_seconds']),
+          _sectionTitle('تعاملات', subtitle: 'د خلکو غبرګونونه او د پوسټ تعامل'),
+          _metricCard(
+            context,
+            icon: Icons.bolt_outlined,
+            label: 'ټول تعاملات',
+            value: engagements,
+            accent: const Color(0xFF00BA7C),
+          ),
+          const SizedBox(height: 9),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: engagementMetrics.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 9,
+              mainAxisSpacing: 9,
+              mainAxisExtent: 104,
+            ),
+            itemBuilder: (context, index) {
+              final item = engagementMetrics[index];
+              return _metricCard(
+                context,
+                icon: item.icon,
+                label: item.label,
+                value: item.value,
+                accent: item.color,
+              );
+            },
+          ),
+          if (videoMetrics.isNotEmpty) ...[
+            _sectionTitle('د ویډیو احصایې', subtitle: 'یوازې هغه شمېرې ښودل کېږي چې د سرور له خوا ورکړل شوې وي'),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: videoMetrics.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 9,
+                mainAxisSpacing: 9,
+                mainAxisExtent: 104,
+              ),
+              itemBuilder: (context, index) {
+                final item = videoMetrics[index];
+                return _metricCard(
+                  context,
+                  icon: item.icon,
+                  label: item.label,
+                  value: item.value,
+                  accent: item.color,
+                );
+              },
+            ),
           ],
+          const SizedBox(height: 22),
+          FilledButton.icon(
+            onPressed: () async {
+              final sent = await BoostPostSheet.show(
+                context,
+                api: api,
+                postId: txt(post['id']),
+              );
+              if (sent == true && context.mounted) {
+                showAppSnackBar(context, 'غوښتنه د ادارې ارزونې ته واستول شوه.');
+              }
+            },
+            icon: const Icon(Icons.campaign_outlined),
+            label: const Text('پوسټ سپانسر کول'),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF1D9BF0),
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(48),
+              shape: const StadiumBorder(),
+            ),
+          ),
           const SizedBox(height: 12),
-          Text('دا معلومات د همدې پوسټ له موجودو احصایو څخه ښودل کېږي.',
-            style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+          Text(
+            'احصایې یوازې د همدې پوسټ له موجودو معلوماتو څخه ښودل کېږي؛ نشت شمېرې نه اټکل کېږي.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor),
+          ),
         ],
       ),
     );
   }
 }
-
 class _PostAction extends StatelessWidget {
   const _PostAction({
     required this.icon, required this.value, required this.onTap,

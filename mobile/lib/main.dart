@@ -9263,7 +9263,8 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       )).toList(),
                     ),
-                  ),                ),
+                  ),
+                ),
               ),
             ),
             if (posts.isEmpty)

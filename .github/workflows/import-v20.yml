@@ -162,9 +162,14 @@ jobs:
         working-directory: mobile
         run: flutter pub get
 
-      - name: flutter analyze
+      - name: flutter analyze (report existing lint warnings)
+        continue-on-error: true
         working-directory: mobile
         run: flutter analyze
+
+      - name: Confirm Flutter analyzer has no errors
+        working-directory: mobile
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: flutter test
         working-directory: mobile

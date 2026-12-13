@@ -10948,6 +10948,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
+  }
 
   @override
   void dispose() {

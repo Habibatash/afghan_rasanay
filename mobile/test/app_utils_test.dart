@@ -96,7 +96,7 @@ void main() {
       'حساب: 94180038',
       'د ادارې تایید ته لېږل',
       'د حساب لرونکی: HABIBULLAH',
-      'د پوسټ وده — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)',
+      'د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)',
       'د کارت د ختمېدو نېټه نه غواړي.',
       'نوی کابل بانک',
       'هدفمنه سیمه',
@@ -173,13 +173,13 @@ void main() {
     expect(tr('نسخه'), 'Version');
   });
 
-  test('verified and staff accounts receive 4000 characters, others 280', () {
+  test('verified and staff accounts receive 25000 characters, others 280', () {
     expect(verifiedPostLimit(null), 280);
     expect(verifiedPostLimit(<String, dynamic>{'v': false}), 280);
-    expect(verifiedPostLimit(<String, dynamic>{'v': true}), 4000);
-    expect(verifiedPostLimit(<String, dynamic>{'verified': 1}), 4000);
-    expect(verifiedPostLimit(<String, dynamic>{'role': 'moderator'}), 4000);
-    expect(verifiedPostLimit(<String, dynamic>{'role': 'admin'}), 4000);
+    expect(verifiedPostLimit(<String, dynamic>{'v': true}), 25000);
+    expect(verifiedPostLimit(<String, dynamic>{'verified': 1}), 25000);
+    expect(verifiedPostLimit(<String, dynamic>{'role': 'moderator'}), 25000);
+    expect(verifiedPostLimit(<String, dynamic>{'role': 'admin'}), 25000);
   });
 
   test('number digits respect the selected UI language', () {

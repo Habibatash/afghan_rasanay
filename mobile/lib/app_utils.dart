@@ -294,11 +294,6 @@ const Map<String, Map<String, String>> _translations = {
   'یادونه: ': {'fa': 'یادداشت: ', 'en': 'Note: '},
   'اعلان د مدیر تر تایید او د فیس تر بهرني تایید وروسته فعالېږي. په اپ کې آنلاین تادیه نشته.': {'fa': 'آگهی پس از تأیید مدیر و تأیید جداگانه هزینه فعال می‌شود. پرداخت آنلاین در برنامه وجود ندارد.', 'en': 'Ads go live after admin approval and external fee confirmation. In-app payment is not available.'},
   'ستاسې د حساب د حذف غوښتنه ثبت شوه.': {'fa': 'درخواست حذف حساب شما ثبت شد.', 'en': 'Your account deletion request was recorded.'},
-  'ویډیو باید تر ۵۰ MB کوچنۍ وي.': {'fa': 'حجم ویدیو باید کمتر از ۵۰ مگابایت باشد.', 'en': 'The video must be smaller than 50 MB.'},
-  'د لږ تر لږه Build څخه زړې نسخې به اپ ته دننه نه پرېږدي.': {'fa': 'نسخه‌های قدیمی‌تر از حداقل Build اجازه ورود به برنامه را ندارند.', 'en': 'Versions below the minimum build will be blocked from the app.'},
-  'لږ تر لږه Build نمبر (min_version_code)': {'fa': 'حداقل شماره ساخت (min_version_code)', 'en': 'Minimum build number (min_version_code)'},
-  'مستقیم APK ډاونلوډ URL': {'fa': 'نشانی مستقیم دانلود APK', 'en': 'Direct APK download URL'},
-  'لوی APK د مستقیم HTTPS لینک له لارې ورکړئ.': {'fa': 'فایل بزرگ APK را از طریق پیوند مستقیم HTTPS ارائه کنید.', 'en': 'Provide the large APK using a direct HTTPS link.'},
 };
 
 const Map<String, Map<String, String>> _extraTranslations = {
@@ -1048,7 +1043,7 @@ int verifiedPostLimit(Map<String, dynamic>? user) {
   final handle = (user['h'] ?? user['handle'] ?? '').toString().toLowerCase();
   final staff = role == 'admin' || role == 'moderator' || handle == 'afghan_rasanay';
   final verified = _verifiedBool(user['v'] ?? user['verified']);
-  return staff || verified ? 4000 : 280;
+  return staff || verified ? 25000 : 280;
 }
 
 class VerifiedName extends StatelessWidget {

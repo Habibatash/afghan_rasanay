@@ -254,12 +254,13 @@ class RasanayApi {
   Future<Map<String, dynamic>> reels() async =>
       map(await get('reels'));
 
-  Future<Map<String, dynamic>> uploadVideo(String filePath, String text) async {
+  Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone'}) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       final token = await csrfToken();
       try {
         final form = FormData.fromMap({
           'text': text,
+          'reply_policy': replyPolicy,
           'video': await MultipartFile.fromFile(
             filePath,
             filename: filePath.split('/').last,

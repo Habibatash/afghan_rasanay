@@ -1,3 +1,5 @@
+import 'community_notes.dart';
+import 'parental.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -16,6 +18,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -23,6 +26,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api_client.dart';
+import 'call.dart';
 import 'app_utils.dart';
 import 'account_store.dart';
 import 'firebase_push_service.dart';
@@ -367,6 +371,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final type = txt(data['notification_type'], txt(data['type'])).toLowerCase();
     final senderId = txt(data['sender_id']);
     final postId = txt(data['post_id']);
+    if (type == 'call') {
+      checkIncomingCall(context, widget.api);
+      return;
+    }
     if (type == 'message' && senderId.isNotEmpty) {
       navigator.push(MaterialPageRoute(
         builder: (_) => ThreadPage(
@@ -1064,9 +1072,14 @@ class _AppShellState extends State<AppShell> {
   bool _drawerThemeBusy = false;
   Map<String, dynamic> counts = {'notifications': 0, 'messages': 0};
   Timer? badgeTimer;
+  Timer? callTimer;
+  Timer? parentalTimer;
+
   @override
   void initState() {
     super.initState();
+    parentalTimer = startParentalPing(widget.api);
+    callTimer = Timer.periodic(const Duration(seconds: 6), (_) => checkIncomingCall(context, widget.api));
     refreshBadges();
     badgeTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
@@ -1283,7 +1296,10 @@ class _AppShellState extends State<AppShell> {
       if (feed != null) await feed.loadFollowedLiveSessions();
     }
     if (done == true && mounted) {
-      showAppSnackBar(context, 'پوسټ خپور شو.');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('ستاسې پوسټ خپور شو — تر ۱ ساعت پورې یې سمولی شئ'),
+        action: SnackBarAction(label: tr('وګورئ'), onPressed: () => setState(() => index = 0)),
+      ));
       setState(() => index = 0);
       await feedKey.currentState?.reload();
     }
@@ -1908,6 +1924,8 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     badgeTimer?.cancel();
+    callTimer?.cancel();
+    parentalTimer?.cancel();
     super.dispose();
   }
 }
@@ -2017,7 +2035,7 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _openLegal(String path) async {
     final url = Uri.parse('https://afghanrasanay.kesug.com/$path');
-    if (!await launchUrl(url, mode: LaunchMode.externalApplication) && mounted) {
+    if (!await openWebLink(url) && mounted) {
       showAppSnackBar(context, 'دا لینک نه پرانیستل کېږي.');
     }
   }
@@ -4469,7 +4487,7 @@ Future<void> _openTranslation(String value) async {
     'op': 'translate',
   });
   try {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    await openWebLink(uri);
   } catch (_) {}
 }
 
@@ -4656,7 +4674,7 @@ class _PostCardState extends State<PostCard> {
         onTap: () {
           final uri = Uri.tryParse(url);
           if (uri != null) {
-            unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+            unawaited(openWebLink(uri));
           }
         },
         child: Container(
@@ -4884,7 +4902,7 @@ class _PostCardState extends State<PostCard> {
                 onTap: () async {
                   if (sponsorUri != null &&
                       (sponsorUri.scheme == 'https' || sponsorUri.scheme == 'http')) {
-                    await launchUrl(sponsorUri, mode: LaunchMode.externalApplication);
+                    await openWebLink(sponsorUri);
                   }
                 },
                 child: Container(
@@ -4909,6 +4927,7 @@ class _PostCardState extends State<PostCard> {
                 ),
               ),
             ],
+            CommunityNotes(api: widget.api, post: post, signedIn: widget.me != null),
             const SizedBox(height: 7),
             Row(children: [
               Expanded(child: _PostAction(icon: Icons.mode_comment_outlined, value: post['cm'], onTap: widget.onOpen)),
@@ -5126,7 +5145,9 @@ class _PostCardState extends State<PostCard> {
 
     if (mine) {
       add('boost', Icons.campaign_outlined, 'سپانسر کول');
-      add('edit', Icons.edit_outlined, 'پوسټ سمول');
+      if (DateTime.now().millisecondsSinceEpoch - numOf(post['t']) <= 3600000) {
+        add('edit', Icons.edit_outlined, 'پوسټ سمول');
+      }
       add('pin', Icons.push_pin_outlined,
         yes(post['pinned']) ? 'له پروفایل څخه پین لرې کول' : 'پروفایل ته پین کول');
       add('delete', Icons.delete_outline_rounded, 'پوسټ ړنګول');
@@ -5461,7 +5482,7 @@ class _LinkifiedPostText extends StatelessWidget {
                 if (uri != null &&
                     (uri.scheme == 'http' || uri.scheme == 'https')) {
                   try {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    await openWebLink(uri);
                   } catch (_) {}
                 }
               },
@@ -5622,7 +5643,12 @@ class _PostAction extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 7),
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Icon(icon, size: 18, color: active ? (activeColor ?? brand) : Theme.of(context).hintColor),
+        TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: active ? 1 : 0),
+          duration: const Duration(milliseconds: 450),
+          builder: (_, v, child) => Transform.scale(scale: 1 + 1.8 * v * (1 - v), child: child),
+          child: Icon(icon, size: 18, color: active ? (activeColor ?? brand) : Theme.of(context).hintColor),
+        ),
         if (numOf(value) > 0)
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 3),
@@ -5646,6 +5672,9 @@ class _Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = api.imageUrl(txt(user['avatar']));
+    if (txt(user['verified_tier']) == 'gold' && url.isNotEmpty) {
+      return ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(url, width: size, height: size, fit: BoxFit.cover));
+    }
     return CircleAvatar(
       radius: size / 2,
       backgroundColor: brand.withOpacity(.13),
@@ -6577,7 +6606,7 @@ class _ComposePageState extends State<ComposePage> {
       return;
     }
     try {
-      final picked = await picker.pickVideo(source: source, maxDuration: const Duration(seconds: MAX_VIDEO_SECONDS));
+      final picked = await picker.pickVideo(source: source, maxDuration: Duration(seconds: characterLimit > 280 ? 600 : MAX_VIDEO_SECONDS));
       if (picked == null) return;
       final lower = picked.path.toLowerCase();
       if (!lower.endsWith('.mp4') && !lower.endsWith('.mov')) throw ApiException('یوازې MP4 او MOV ویډیوګانې منل کېږي.');
@@ -6588,7 +6617,7 @@ class _ComposePageState extends State<ComposePage> {
       await probe.initialize();
       final duration = probe.value.duration;
       await probe.dispose();
-      if (duration <= Duration.zero || duration > const Duration(seconds: MAX_VIDEO_SECONDS)) {
+      if (duration <= Duration.zero || duration > Duration(seconds: characterLimit > 280 ? 600 : MAX_VIDEO_SECONDS)) {
         throw ApiException('د ویډیو اعظمي موده ۶۰ ثانیې ده.');
       }
       if (mounted) setState(() {
@@ -7467,7 +7496,7 @@ class _ComposePageState extends State<ComposePage> {
       } else if (quote != null) {
         await widget.api.quotePost(txt(quote!['id']), rootText);
       } else if (videoFile != null) {
-        await widget.api.uploadVideo(videoFile!.path, rootText);
+        await widget.api.uploadVideo(videoFile!.path, rootText, replyPolicy: replyPolicy);
       } else {
         final created = await widget.api.createPost(
           rootText,
@@ -7558,6 +7587,7 @@ class _ComposePageState extends State<ComposePage> {
     appBar: AppBar(
       backgroundColor: _xTimelineBackground(context),
       surfaceTintColor: Colors.transparent,
+      bottom: busy ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3)) : null,
       leading: IconButton(tooltip: tr('بېرته'), onPressed: busy ? null : _closeComposer,
         icon: const Icon(Icons.close_rounded)),
       title: const Text('نوی پوسټ'),
@@ -10829,6 +10859,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
         ]),
         actions: [
+        ...callActions(context, widget.api, widget.user),
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('راپور ولېږئ')),
         ],
@@ -11046,7 +11077,6 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
-  }
 
   Widget _dmIntro() {
     final handle = txt(widget.user['h']);
@@ -11295,6 +11325,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 }
 
+Future<bool> openWebLink(Uri uri) async {
+  final prefs = await SharedPreferences.getInstance();
+  final inApp = (prefs.getBool('links_in_app') ?? false) && uri.scheme.startsWith('http');
+  return launchUrl(uri, mode: inApp ? LaunchMode.inAppBrowserView : LaunchMode.externalApplication);
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key, required this.api, required this.me, required this.onLogout,
@@ -11442,6 +11478,11 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openAccount() => openSection(
         'ستاسو حساب',
         (_) => [
+          _settingsRow(
+            'د والدینو کنټرول',
+            Icons.family_restroom,
+            () => open(ParentalPage(api: widget.api)),
+          ),
           _settingsRow(
             'د حساب معلومات',
             Icons.person_outline,
@@ -11908,6 +11949,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   
                 ],
+                if (visible('بهرني لینکونه links browser'))
+                  _settingsRow('بهرني لینکونه', Icons.open_in_browser, () async {
+                    final value = await showDialog<bool>(
+                      context: context,
+                      builder: (dialog) => SimpleDialog(title: const Text('بهرني لینکونه'), children: [
+                        SimpleDialogOption(onPressed: () => Navigator.pop(dialog, true), child: const Text('د اپ دننه براوزر')),
+                        SimpleDialogOption(onPressed: () => Navigator.pop(dialog, false), child: const Text('بهرنی براوزر')),
+                      ]),
+                    );
+                    if (value != null) (await SharedPreferences.getInstance()).setBool('links_in_app', value);
+                  }),
                 if (visible('چټ پیغام chat message'))
                   _settingsRow('چټ', Icons.chat_bubble_outline, _openPrivacy),
                 if (visible('ژبې languages app language')) ...[
@@ -13128,8 +13180,8 @@ class _VerificationPageState extends State<VerificationPage> {
     ),
     child: ListTile(
       contentPadding: const EdgeInsets.all(16),
-      title: Text('$name\n$price', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-      subtitle: Text('$note\n✓ د تایید نښه\n✓ تر ۲۵۰۰۰ تورو اوږد پوسټ'),
+      title: Text('${tr(name)}\n${tr(price)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      subtitle: Text('${tr(note)}\n✓ ${tr(id == 'gold' ? 'طلایي نښه او مربع انځور' : id == 'gray' ? 'خړه دولتي نښه او ګرد انځور' : 'آبي نښه او ګرد انځور')}\n✓ ${tr('په ځوابونو کې لومړیتوب')}\n✓ ${tr('تر ۲۵۰۰۰ تورو اوږد پوسټ')}'),
       trailing: Icon(Icons.verified, color: id == 'gold' ? const Color(0xFFE0A100) : id == 'gray' ? const Color(0xFF71767B) : const Color(0xFF1D9BF0)),
       onTap: busy ? null : () => setState(() {
         tier = id;

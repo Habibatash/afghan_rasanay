@@ -151,7 +151,7 @@ jobs:
           baseline_source = baseline_path.read_text(encoding="utf-8")
           missing_entries = []
           for key in test_keys:
-              if "'" + key + "'" in utils_source:
+              if "'" + key + "':" in utils_source:
                   continue
               candidates = [
                   line for line in baseline_source.splitlines()

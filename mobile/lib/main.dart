@@ -10658,17 +10658,17 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   List<dynamic> messages = [];
   bool sending = false;
   bool readBadgeSynced = false;
+  bool _pinUnlocked = false;
   String? error;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    load();
-    startPolling();
   }
 
   void startPolling() {
+    if (!_pinUnlocked) return;
     timer?.cancel();
     timer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) load();
@@ -10676,6 +10676,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   }
 
   Future<void> load() async {
+    if (!_pinUnlocked) return;
     try {
       final data = await widget.api.thread(txt(widget.user['id']));
       if (mounted) setState(() { messages = RasanayApi.list(data['msgs']); error = null; });
@@ -10790,11 +10791,24 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) timer?.cancel();
-    if (state == AppLifecycleState.resumed) { load(); startPolling(); }
+    if (state == AppLifecycleState.resumed && _pinUnlocked) { load(); startPolling(); }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (!_pinUnlocked) {
+      return DmPinLockScreen(
+        api: widget.api,
+        userId: txt(widget.user['id']),
+        onUnlocked: () {
+          if (!mounted) return;
+          setState(() => _pinUnlocked = true);
+          load();
+          startPolling();
+        },
+      );
+    }
+    return Scaffold(
     appBar: AppBar(
       title: Row(children: [
         _Avatar(api: widget.api, user: widget.user, size: 34),
@@ -10862,7 +10876,13 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(txt(m['text']), style: const TextStyle(height: 1.55)),
+                          if (txt(m['audio_url']).isNotEmpty)
+                            DmVoiceMessagePlayer(
+                              url: widget.api.imageUrl(txt(m['audio_url'])),
+                              durationSeconds: numOf(m['audio_duration']),
+                            ),
+                          if (txt(m['text']).isNotEmpty)
+                            Text(txt(m['text']), style: const TextStyle(height: 1.45)),
                           if (mine)
                             Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
                               size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
@@ -10903,7 +10923,18 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 counterText: '',
               ),
             )),
-            const SizedBox(width: 6),
+            DmVoiceRecordButton(
+              enabled: !sending,
+              onSend: (path, durationSeconds) async {
+                await widget.api.sendVoiceMessage(
+                  txt(widget.user['id']),
+                  path,
+                  durationSeconds,
+                );
+                await load();
+              },
+            ),
+            const SizedBox(width: 4),
             IconButton.filled(
               tooltip: tr('پیغام لېږل'),
               onPressed: sending ? null : sendMessage,

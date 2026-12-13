@@ -5474,9 +5474,9 @@ class PostActivityPage extends StatelessWidget {
             maxLines: 4, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 15, height: 1.45)),
           const SizedBox(height: 18),
-          _metric(context, Icons.visibility_outlined, 'لیدنې / Impressions', post['views']),
+          _metric(context, Icons.visibility_outlined, 'لیدنې', post['views']),
           const SizedBox(height: 9),
-          _metric(context, Icons.bolt_outlined, 'تعاملونه / Engagements', engagements),
+          _metric(context, Icons.bolt_outlined, 'تعاملونه', engagements),
           const SizedBox(height: 9),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
@@ -5708,7 +5708,7 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
             textColor: Colors.white,
             iconColor: Colors.white,
             leading: const Icon(Icons.download_outlined),
-            title: const Text('ذخیره عکس / د وسیلې Gallery ته لېږل'),
+            title: const Text('انځور خوندي کول / د موبایل انځورونو ته لېږل'),
             onTap: () => Navigator.pop(sheetContext, 'save'),
           ),
           ListTile(
@@ -6795,7 +6795,7 @@ class _ComposePageState extends State<ComposePage> {
                               controller: alt,
                               maxLength: 500,
                               decoration: const InputDecoration(
-                                labelText: 'ALT — د لاسرسي لپاره د انځور تشریح',
+                                labelText: 'بدیل متن — د لاسرسي لپاره د انځور تشریح',
                                 prefixIcon: Icon(Icons.accessibility_new_rounded),
                                 isDense: true,
                               ),
@@ -7297,9 +7297,9 @@ class _ComposePageState extends State<ComposePage> {
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.graphic_eq, color: brand),
-            title: const Text('د خبرو خونه / Space'), onTap: () => Navigator.pop(ctx, 'audio')),
+            title: const Text('د خبرو خونه'), onTap: () => Navigator.pop(ctx, 'audio')),
           ListTile(leading: const Icon(Icons.videocam, color: Colors.red),
-            title: const Text('ژوندۍ خپرونه / Live Video'), onTap: () => Navigator.pop(ctx, 'video')),
+            title: const Text('ژوندۍ خپرونه'), onTap: () => Navigator.pop(ctx, 'video')),
         ]),
       ),
     );
@@ -7705,7 +7705,7 @@ class _ComposePageState extends State<ComposePage> {
             icon: const Icon(Icons.camera_alt_outlined, color: verifiedBlue)),
           IconButton(tooltip: 'نقل قول', onPressed: busy ? null : _quotePicker,
             icon: const Icon(Icons.format_quote_rounded, color: verifiedBlue)),
-          IconButton(tooltip: 'ژوندۍ فضا / LIVE', onPressed: busy ? null : _liveOptions,
+          IconButton(tooltip: 'ژوندۍ فضا', onPressed: busy ? null : _liveOptions,
             icon: const Icon(Icons.podcasts_outlined, color: verifiedBlue)),
           IconButton(tooltip: 'پېش‌لیک خوندي کول',
             onPressed: busy || !hasContent ? null : _saveDraft,
@@ -11536,7 +11536,7 @@ class _SettingsPageState extends State<SettingsPage> {
             contentPadding: EdgeInsets.zero,
             value: false,
             groupValue: VideoAutoplayPolicy.cellularAllowed.value,
-            title: Text(tr('یوازې د Wi-Fi له لارې')),
+            title: Text(tr('یوازې د بېسیمې شبکې له لارې')),
             subtitle: Text(tr('په موبایل ډاټا کې د پلی تڼۍ ووهئ.')),
             onChanged: (value) {
               VideoAutoplayPolicy.cellularAllowed.value = value ?? false;
@@ -11547,7 +11547,7 @@ class _SettingsPageState extends State<SettingsPage> {
             contentPadding: EdgeInsets.zero,
             value: true,
             groupValue: VideoAutoplayPolicy.cellularAllowed.value,
-            title: Text(tr('Wi-Fi او موبایل ډاټا')),
+            title: Text(tr('بېسیمه شبکه او ګرځنده معلومات')),
             subtitle: Text(tr('ویډیو په دواړو شبکو کې په اتومات ډول چلېږي.')),
             onChanged: (value) {
               VideoAutoplayPolicy.cellularAllowed.value = value ?? true;
@@ -12904,11 +12904,11 @@ class _VerificationPageState extends State<VerificationPage> {
 
   Future<void> submit() async {
     if (tier != 'blue' && (idImage == null || idImage!.isEmpty)) {
-      showAppSnackBar(context, 'د Gold/Gray نښې لپاره د هویت سند هم اپلوډ کړئ.');
+      showAppSnackBar(context, 'د ذهبي یا خړې نښې لپاره د هویت سند هم پورته کړئ.');
       return;
     }
     if (tier != 'blue' && (paymentReceipt == null || paymentReceipt!.isEmpty)) {
-      showAppSnackBar(context, tr('د Gold/Gray تایید لپاره د تادیې رسید ورزیات کړئ.'));
+      showAppSnackBar(context, tr('د ذهبي یا خړې نښې د تایید لپاره د تادیې رسید ورزیات کړئ.'));
       return;
     }
     setState(() => busy = true);
@@ -13223,7 +13223,7 @@ class _BoostPostSheetState extends State<BoostPostSheet> {
     child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(tr('سپانسر کول'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
       const SizedBox(height: 6),
-      const Text('د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)'),
+      const Text('د پوسټ د پیاوړتیا خدمت — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)'),
       const ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.public), title: Text('هدفمنه سیمه'), subtitle: Text('افغانستان')),
       const Card(child: Padding(padding: EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('نوی کابل بانک', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -13234,7 +13234,7 @@ class _BoostPostSheetState extends State<BoostPostSheet> {
         Text('د کارت د ختمېدو نېټه نه غواړي.'),
       ]))),
       const SizedBox(height: 8),
-      OutlinedButton.icon(onPressed: submitting ? null : pickReceipt, icon: const Icon(Icons.receipt_long_outlined), label: Text(receipt == null ? 'د payment_receipt بانکي رسید اپلوډ کړئ' : 'رسید ټاکل شوی؛ بدلول')),
+      OutlinedButton.icon(onPressed: submitting ? null : pickReceipt, icon: const Icon(Icons.receipt_long_outlined), label: Text(receipt == null ? 'د تادیې بانکي رسید پورته کړئ' : 'رسید ټاکل شوی؛ بدلول')),
       if (receipt != null) Padding(padding: const EdgeInsets.only(top: 8), child: Image.memory(cachedPreviewBytes(receipt!), height: 115, fit: BoxFit.contain)),
       if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.red))),
       const SizedBox(height: 10),
@@ -13654,11 +13654,11 @@ class _AdminPageState extends State<AdminPage> {
       final entered = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(tr('د Gold سازمان پېژندشمېره')),
+          title: Text(tr('د ذهبي سازمان پېژندشمېره')),
           content: TextField(
             controller: controller,
             keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: tr('Organization ID')),
+            decoration: InputDecoration(labelText: tr('د سازمان پېژندشمېره')),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
@@ -13898,7 +13898,7 @@ class _AdminPageState extends State<AdminPage> {
         TextField(
           controller: minVersionController,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(labelText: tr('لږ تر لږه Build نمبر (min_version_code)')),
+          decoration: InputDecoration(labelText: tr('د اپ لږ تر لږه اړین نسخه شمېره')),
         ),
         TextField(
           controller: latestVersionController,
@@ -13915,8 +13915,8 @@ class _AdminPageState extends State<AdminPage> {
           keyboardType: TextInputType.url,
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(
-            labelText: tr('مستقیم APK ډاونلوډ URL'),
-            helperText: tr('لوی APK د مستقیم HTTPS لینک له لارې ورکړئ.'),
+            labelText: tr('د اندروېډ نصبېدونکي فایل مستقیم ډاونلوډ پته'),
+            helperText: tr('لوی اندروېډ نصبېدونکی فایل د خوندي لینک له لارې ورکړئ.'),
           ),
         ),
         const SizedBox(height: 18),
@@ -15799,7 +15799,7 @@ class _SpacePreJoinSheetState extends State<SpacePreJoinSheet> {
           activeColor: const Color(0xFFA78BFA),
           value: anonymous,
           onChanged: loading || starting ? null : (value) => setState(() => anonymous = value),
-          title: const Text('په پټه اورېدل / Listen anonymously',
+          title: const Text('په پټه اورېدل',
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
           subtitle: const Text('ستاسې نوم به د Space د ګډونوالو په لېست کې پټ وي.',
             style: TextStyle(color: Colors.white54, fontSize: 11)),
@@ -15817,7 +15817,7 @@ class _SpacePreJoinSheetState extends State<SpacePreJoinSheet> {
               foregroundColor: Colors.white,
               shape: const StadiumBorder(),
             ),
-            child: const Text('اورېدل پیل کړئ / Start Listening',
+            child: const Text('اورېدل پیل کړئ',
               style: TextStyle(fontWeight: FontWeight.w900)),
           ),
         ),
@@ -15839,10 +15839,10 @@ class SpaceParticipantsGrid extends StatelessWidget {
 
   String _role(String value) {
     switch (value) {
-      case 'host': return 'کوربه / Host';
-      case 'cohost': return 'همکار / Co-host';
-      case 'speaker': return 'ویناوال / Speaker';
-      default: return 'اورېدونکی / Listener';
+      case 'host': return 'کوربه';
+      case 'cohost': return 'مرستیال کوربه';
+      case 'speaker': return 'ویناوال';
+      default: return 'اورېدونکی';
     }
   }
 
@@ -15929,9 +15929,9 @@ class SpaceParticipantsGrid extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 onSelected: (role) => onRoleSelected!(user, role),
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'speaker', child: Text('ویناوال ټاکل / Speaker')),
-                  PopupMenuItem(value: 'cohost', child: Text('همکار ټاکل / Co-host')),
-                  PopupMenuItem(value: 'listener', child: Text('اورېدونکی کول / Listener')),
+                  PopupMenuItem(value: 'speaker', child: Text('ویناوال ټاکل')),
+                  PopupMenuItem(value: 'cohost', child: Text('مرستیال کوربه ټاکل')),
+                  PopupMenuItem(value: 'listener', child: Text('اورېدونکی کول')),
                 ],
                 child: const Icon(Icons.more_horiz, size: 19, color: Colors.white54),
               ),

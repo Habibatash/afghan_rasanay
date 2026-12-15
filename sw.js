@@ -71,15 +71,16 @@ async function trimCache(cache) {
 
 async function networkFirstNavigation(request) {
   const cache = await caches.open(CACHE_NAME);
+  const url = new URL(request.url);
   try {
     const response = await fetch(request);
     const type = response.headers.get('content-type') || '';
-    if (response.ok && type.includes('text/html')) {
+    if ((url.pathname === '/' || url.pathname === '/index.html') &&
+        response.ok && type.includes('text/html')) {
       await cache.put('/index.html', response.clone());
     }
     return response;
   } catch (_) {
-    const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/index.html') {
       const shell = await cache.match('/index.html') || await cache.match('/');
       if (shell) return shell;

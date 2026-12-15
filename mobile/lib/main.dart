@@ -6248,6 +6248,10 @@ class _ComposePageState extends State<ComposePage> {
   final suggestions = <Map<String, dynamic>>[];
   final taggedPeople = <Map<String, dynamic>>[];
   Timer? suggestionTimer;
+  Timer? _composerPreviewTimer;
+  String? _composerPreviewUrl;
+  Map<String, dynamic>? _composerLinkPreview;
+  bool _composerPreviewDismissed = false;
   String trackedText = '';
   String suggestionKind = '';
   String audience = 'everyone';
@@ -6275,6 +6279,118 @@ class _ComposePageState extends State<ComposePage> {
     super.initState();
     text.text = widget.initialText;
     trackedText = text.text;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scheduleComposerLinkPreview(text.text);
+    });
+  }
+
+  void _scheduleComposerLinkPreview(String content) {
+    final url = firstPostUrl(content);
+    if (url == _composerPreviewUrl) return;
+    _composerPreviewTimer?.cancel();
+    _composerPreviewUrl = url;
+    _composerLinkPreview = null;
+    _composerPreviewDismissed = false;
+    if (url != null) {
+      _composerPreviewTimer = Timer(
+        const Duration(milliseconds: 450),
+        () => unawaited(_fetchComposerLinkPreview(url)),
+      );
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _fetchComposerLinkPreview(String url) async {
+    try {
+      final value = await widget.api.linkPreview(url);
+      if (!mounted || _composerPreviewUrl != url || _composerPreviewDismissed) return;
+      setState(() {
+        _composerLinkPreview = yes(value['available']) ? value : null;
+      });
+    } catch (_) {
+      if (mounted && _composerPreviewUrl == url) {
+        setState(() => _composerLinkPreview = null);
+      }
+    }
+  }
+
+  Widget _composerLinkPreviewCard() {
+    final preview = _composerLinkPreview;
+    if (preview == null || _composerPreviewDismissed) {
+      return const SizedBox.shrink();
+    }
+    final url = txt(preview['url'], _composerPreviewUrl ?? '');
+    final title = txt(preview['title'], txt(preview['domain'], url));
+    final domain = txt(preview['domain']);
+    final image = txt(preview['image']);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Stack(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(13),
+            onTap: () {
+              final uri = Uri.tryParse(url);
+              if (uri != null) unawaited(openWebLink(uri));
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: Theme.of(context).dividerColor),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                children: [
+                  if (image.isNotEmpty)
+                    Image.network(
+                      image,
+                      width: 92,
+                      height: 88,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox(width: 92, height: 88),
+                    ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 42, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                          if (domain.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(domain, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            top: 2,
+            end: 2,
+            child: Material(
+              color: Theme.of(context).colorScheme.surface.withOpacity(.94),
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: tr('مخکتنه بندول'),
+                visualDensity: VisualDensity.compact,
+                onPressed: busy ? null : () => setState(() {
+                  _composerPreviewDismissed = true;
+                  _composerLinkPreview = null;
+                }),
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<File> _draftFile() async {
@@ -6508,6 +6624,7 @@ class _ComposePageState extends State<ComposePage> {
       ..addAll(RasanayApi.list(selected['tagged_people'])
           .map((value) => Map<String, dynamic>.from(obj(value))));
     trackedText = text.text;
+    _scheduleComposerLinkPreview(text.text);
     undoStack.clear();
     redoStack.clear();
     setState(() {});
@@ -6702,6 +6819,7 @@ class _ComposePageState extends State<ComposePage> {
       trackedText = value;
     }
     setState(() {});
+    _scheduleComposerLinkPreview(value);
     suggestionTimer?.cancel();
     final cursor = text.selection.isValid ? text.selection.baseOffset : value.length;
     final before = value.substring(0, cursor.clamp(0, value.length).toInt());
@@ -7842,6 +7960,7 @@ class _ComposePageState extends State<ComposePage> {
           enabled: !busy, onChanged: _onTextChanged,
           decoration: InputDecoration(hintText: tr('څه خبره لرئ؟'), border: InputBorder.none, counterText: '')),
         _suggestionList(),
+        _composerLinkPreviewCard(),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -8038,6 +8157,7 @@ class _ComposePageState extends State<ComposePage> {
   @override
   void dispose() {
     suggestionTimer?.cancel();
+    _composerPreviewTimer?.cancel();
     text.dispose();
     for (final part in threadParts) {
       part.dispose();

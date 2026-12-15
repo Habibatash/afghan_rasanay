@@ -1,5 +1,5 @@
 name: afghan_rasanay_app
-description: "افغان رسنۍ — اصلي Android او iPhone اپ"
+description: "نوا — اصلي Android او iPhone اپ"
 publish_to: "none"
 version: 1.0.0+1
 
@@ -46,11 +46,12 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon.png
+    - assets/images/nawa_logo.png
 
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: assets/icon.png
-  adaptive_icon_background: "#087A52"
-  adaptive_icon_foreground: assets/icon.png
+  image_path: assets/images/nawa_logo.png
+  adaptive_icon_background: "#000000"
+  adaptive_icon_foreground: assets/images/nawa_logo.png
   remove_alpha_ios: true

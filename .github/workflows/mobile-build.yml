@@ -406,7 +406,12 @@ jobs:
           fi
           if ! git diff --cached --quiet; then
             git commit -m "Generate Nawa logo and native platform icons"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            if ! git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "Remote branch advanced; rebasing generated resource commit onto the latest branch."
+              git fetch origin "${GITHUB_REF_NAME}"
+              git rebase "origin/${GITHUB_REF_NAME}"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            fi
           fi
 
       - name: د Dart او Flutter کتنه

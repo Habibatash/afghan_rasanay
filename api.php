@@ -3873,7 +3873,7 @@ try {
         $current = q('SELECT handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?',[$meId])->fetch();
         if (!$current) fail('حساب ونه موندل شو',404);
         $currentTier = activeTier($current['verified_tier'] ?? ((int)$current['verified'] ? 'blue' : 'none'), $current['badge_expires_at'] ?? $current['verified_until'] ?? null);
-        if (strtolower((string)$current['handle']) === 'afghan_rasanay' || in_array($current['role'],['admin','moderator'],true) || in_array($current['badge_source'],['staff','admin'],true)) fail('د ادارې او رسمي حسابونو نښه د پیسو له لارې نه بدلېږي',409);
+        if (in_array(strtolower((string)$current['handle']), ['afghan_rasanay','afghanrasanay','nawa'], true) || in_array($current['role'],['admin','moderator'],true) || in_array($current['badge_source'],['staff','admin'],true)) fail('د ادارې او رسمي حسابونو نښه د پیسو له لارې نه بدلېږي',409);
         if ($tier === 'blue' && $currentTier !== 'none') fail('ستاسې حساب لا دمخه تایید شوی دی',409);
         if ($tier !== 'blue' && in_array($currentTier,['gold','gray'],true)) fail('ستاسې تادیه شوې نښه لا فعاله ده؛ د پای نېټې وروسته د نوي کولو غوښتنه وکړئ',409);
         if ($tier === 'gray' && $category !== 'government_official') fail('خړه نښه یوازې د دولتي چارواکو لپاره ده');

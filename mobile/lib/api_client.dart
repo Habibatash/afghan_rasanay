@@ -962,8 +962,16 @@ class RasanayApi {
     final value = path?.trim() ?? '';
     if (value.isEmpty) return '';
     final parsed = Uri.tryParse(value);
-    if (parsed != null && parsed.hasScheme) return value;
     final base = Uri.parse(apiBaseUrl);
+    if (parsed != null && parsed.hasScheme) {
+      // Some shared hosts return their own HTTP URL behind an HTTPS proxy.
+      // Upgrade same-host media URLs so Android does not reject cleartext.
+      if (parsed.scheme.toLowerCase() == 'http' &&
+          parsed.host.toLowerCase() == base.host.toLowerCase()) {
+        return parsed.replace(scheme: 'https').toString();
+      }
+      return value;
+    }
     return base.resolve(value.startsWith('/') ? value.substring(1) : value).toString();
   }
 
@@ -972,19 +980,28 @@ class RasanayApi {
     if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
       return const <String, String>{};
     }
+    final base = Uri.tryParse(apiBaseUrl);
+    final sameOrigin = base != null &&
+        uri.host.toLowerCase() == base.host.toLowerCase() &&
+        uri.port == base.port;
     try {
-      final cookies = await _cookies.loadForRequest(uri);
+      final cookies = sameOrigin
+          ? await _cookies.loadForRequest(uri)
+          : const <Cookie>[];
       return {
         'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
+        // Keep byte-range requests uncompressed for ExoPlayer/AVPlayer.
         'Accept-Encoding': 'identity',
-        'User-Agent':
-            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-        'Referer': 'https://afghanrasanay.kesug.com/',
-        if (cookies.isNotEmpty)
+        if (sameOrigin && base != null)
+          'Referer': base.replace(path: '/', query: null, fragment: null).toString(),
+        if (sameOrigin && cookies.isNotEmpty)
           'Cookie': cookies.map((cookie) => '${cookie.name}=${cookie.value}').join('; '),
       };
     } catch (_) {
-      return const <String, String>{};
+      return {
+        'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
+        'Accept-Encoding': 'identity',
+      };
     }
   }
 

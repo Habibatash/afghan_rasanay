@@ -180,10 +180,11 @@ function sendMailCode($toEmail, $subject, $bodyText) {
     $user = trim((string)SMTP_USER);
     $pass = (string)SMTP_PASS;
     $from = trim((string)SMTP_FROM);
-    $reply = $from;
+    $reply = defined('SMTP_REPLY_TO') ? trim((string)SMTP_REPLY_TO) : $from;
+    if (!filter_var($reply, FILTER_VALIDATE_EMAIL)) $reply = $from;
     $port = defined('SMTP_PORT') ? (int)SMTP_PORT : 587;
     $secure = defined('SMTP_SECURE') ? strtolower(trim((string)SMTP_SECURE)) : ($port === 465 ? 'ssl' : 'tls');
-    if (!filter_var($from, FILTER_VALIDATE_EMAIL) || !filter_var($reply, FILTER_VALIDATE_EMAIL)) {
+    if (!filter_var($from, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'SMTP_FROM باید یو معتبر او له SMTP سره تصدیق شوی برېښنالیک وي.'];
     }
     if (!in_array($secure, ['ssl','tls'], true) || !in_array($port, [465,587,2525], true)) {
@@ -208,13 +209,19 @@ function sendMailCode($toEmail, $subject, $bodyText) {
         $mail->Encoding = 'base64';
         $mail->isHTML(true);
         $fromName = defined('SMTP_FROM_NAME') && trim((string)SMTP_FROM_NAME) !== '' ? trim((string)SMTP_FROM_NAME) : 'افغان رسنۍ';
-        $mail->setFrom($from, $fromName);
+        $fromName = trim((string)preg_replace('/[\r\n\t]+/', ' ', $fromName));
+        $cleanSubject = trim((string)preg_replace('/[\r\n\t]+/', ' ', (string)$subject));
+        $plainText = str_replace(["\r\n", "\r"], "\n", trim((string)$bodyText));
+        $plainText = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $plainText);
+        $plainText = is_string($plainText) ? $plainText : trim((string)$bodyText);
+        $mail->setFrom($from, $fromName, true);
+        $mail->Sender = $from;
         $mail->addReplyTo($reply, $fromName);
         $mail->addAddress($toEmail);
-        $mail->Subject = $subject;
-        $safe = nl2br(htmlspecialchars($bodyText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        $mail->Subject = $cleanSubject !== '' ? $cleanSubject : 'افغان رسنۍ';
+        $safe = nl2br(htmlspecialchars($plainText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
         $mail->Body = '<!doctype html><html lang="ps" dir="rtl"><body style="margin:0;padding:24px;background:#f7f9f9;font-family:Tahoma,Arial,sans-serif;color:#0f1419"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e1e8ed;border-radius:12px;padding:24px;line-height:1.8"><h2 style="margin:0 0 12px;color:#0b6e4f">افغان رسنۍ</h2><p>' . $safe . '</p><hr style="border:0;border-top:1px solid #eff3f4;margin:18px 0"><small style="color:#536471">دا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.</small></div></body></html>';
-        $mail->AltBody = $bodyText;
+        $mail->AltBody = $plainText . "\n\nافغان رسنۍ\nدا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.";
         if (!$mail->send()) {
             throw new RuntimeException((string)$mail->ErrorInfo);
         }

@@ -1736,6 +1736,12 @@ class _AppShellState extends State<AppShell> {
                         onTap: () { Navigator.pop(context); _openProfileFromDrawer(txt(user['h'])); },
                       ),
                       ListTile(
+                        leading: const Icon(Icons.settings_outlined),
+                        title: const Text('امستنې او محرمیت',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                        onTap: () { Navigator.pop(context); _openSettings(user); },
+                      ),
+                      ListTile(
                         leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
                         title: const Text('تایید / بلوټیک'),
                         onTap: () {
@@ -1767,11 +1773,6 @@ class _AppShellState extends State<AppShell> {
                         leading: const Icon(Icons.groups_outlined),
                         title: const Text('انجمنونه'),
                         onTap: () { Navigator.pop(context); _openCommunities(); },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.settings_outlined),
-                        title: const Text('امستنې'),
-                        onTap: () { Navigator.pop(context); _openSettings(user); },
                       ),
                       ListTile(
                         leading: const Icon(Icons.person_add_alt_1_outlined),
@@ -2710,6 +2711,35 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
+  Future<VideoPlayerController> _createNetworkVideoController(Uri uri) async {
+    final headers = await widget.api?.videoHeaders(uri.toString()) ??
+        const <String, String>{};
+    if (!mounted) throw StateError('ویډیو پلیر تړل شوی دی');
+
+    final attempts = <Map<String, String>>[
+      headers,
+      if (headers.isNotEmpty) const <String, String>{},
+    ];
+    Object? lastError;
+    for (final requestHeaders in attempts) {
+      final candidate = VideoPlayerController.networkUrl(
+        uri,
+        httpHeaders: requestHeaders,
+      );
+      try {
+        await candidate.initialize();
+        if (candidate.value.isInitialized) return candidate;
+        lastError = StateError('ویډیو چمتو نه شوه');
+      } catch (error) {
+        lastError = error;
+      }
+      try {
+        await candidate.dispose();
+      } catch (_) {}
+    }
+    throw StateError('د ویډیو جریان پرانیستل نه شو: $lastError');
+  }
+
   Future<void> _initialize() async {
     final version = ++loadVersion;
     VideoPlayerController? source;
@@ -2723,9 +2753,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
           if (mounted && version == loadVersion) setState(() => failed = true);
           return;
         }
-        final headers = await widget.api?.videoHeaders(uri.toString()) ?? const <String, String>{};
-        if (!mounted || version != loadVersion) return;
-        source = VideoPlayerController.networkUrl(uri, httpHeaders: headers);
+        source = await _createNetworkVideoController(uri);
       }
       if (!mounted || version != loadVersion) {
         await source?.dispose();
@@ -2733,11 +2761,10 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       }
       final player = source!;
       controller = player;
-      await player.initialize();
+      if (!player.value.isInitialized) await player.initialize();
       await player.setVolume(muted ? 0.0 : 1.0);
       if (!mounted || version != loadVersion) return;
-      if (!player.value.isInitialized || player.value.duration <= Duration.zero ||
-          player.value.duration > const Duration(seconds: MAX_VIDEO_SECONDS)) {
+      if (!player.value.isInitialized || player.value.duration <= Duration.zero) {
         controller = null;
         widget.onControllerChanged?.call(null);
         await player.dispose();
@@ -2803,7 +2830,27 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   @override
   Widget build(BuildContext context) {
     final player = controller;
-    if (failed) return const Padding(padding: EdgeInsets.all(14),child:Text('دا ویډیو نه شي پرانیستل کېدای.'));
+    if (failed) {
+      return AspectRatio(
+        aspectRatio: widget.fullScreen ? 9 / 16 : 16 / 9,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('دا ویډیو نه شي پرانیستل کېدای.'),
+              TextButton.icon(
+                onPressed: () {
+                  setState(() => failed = false);
+                  unawaited(_initialize());
+                },
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('بیا هڅه وکړئ'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (player == null || !player.value.isInitialized) {
       return AspectRatio(aspectRatio: widget.fullScreen ? 9/16 : 16/9,
         child: const Center(child:CircularProgressIndicator()));
@@ -10443,6 +10490,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
       error = null;
     });
     try {
+      if (widget.isActive) {
+        try {
+          await widget.api.markNotificationsRead();
+          if (mounted) await widget.onRead();
+        } catch (_) {
+          // Keep the notification list usable if marking read fails temporarily.
+        }
+      }
       final data = await widget.api.notifications(
         cursor: refresh ? null : cursor,
         tab: tab == 'mentions' ? 'mentions' : 'all',
@@ -10455,11 +10510,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
       final values = tab == 'important'
           ? fetchedValues.where((value) => priorityTypes.contains(txt(obj(value)['type']))).toList()
           : fetchedValues;
-      final ids = <String>[];
-      for (final value in values) {
-        ids.addAll(RasanayApi.list(obj(value)['ids']).map((e) => '$e'));
-      }
-      if (widget.isActive && ids.isNotEmpty) await widget.api.markNotificationsRead(ids);
       final readValues = values.map((value) {
         final item = Map<String, dynamic>.from(obj(value));
         item['read'] = widget.isActive || yes(item['read']);
@@ -10475,7 +10525,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
         refreshing = false;
         error = null;
       });
-      if (widget.isActive) await widget.onRead();
     } catch (e) {
       if (mounted) setState(() {
         loading = false;
@@ -13437,9 +13486,11 @@ class _VerificationPageState extends State<VerificationPage> {
           });
         },
       ),
-      const SizedBox(height: 10),
-      const _BankPaymentCard(),
-      const SizedBox(height: 12),
+      if (tier != 'blue') ...[
+        const SizedBox(height: 10),
+        const _BankPaymentCard(),
+        const SizedBox(height: 12),
+      ],
       DropdownButtonFormField<String>(
         value: tier,
         decoration: InputDecoration(labelText: tr('د تایید نښه او بیه')),

@@ -1,5 +1,6 @@
 import 'community_notes.dart';
 import 'parental.dart';
+import 'muted_words.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -33,6 +34,7 @@ import 'firebase_push_service.dart';
 import 'notifications_service.dart';
 import 'gallery_media_saver.dart';
 import 'x_pages.dart';
+import 'settings_extra.dart';
 
 const brand = Color(0xFF2FB886);
 // One client-side limit, kept in sync with api.php.
@@ -372,7 +374,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final senderId = txt(data['sender_id']);
     final postId = txt(data['post_id']);
     if (type == 'call') {
-      checkIncomingCall(context, client);
+      checkIncomingCall(context, widget.api);
       return;
     }
     if (type == 'message' && senderId.isNotEmpty) {
@@ -743,10 +745,30 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      builder: (context, child) => Directionality(
-        textDirection: AppLanguage.direction,
-        child: child ?? const SizedBox.shrink(),
-      ),
+      builder: (context, child) {
+        AccessibilityPrefs.ensureLoaded();
+        return ValueListenableBuilder<double>(
+          valueListenable: AccessibilityPrefs.textScale,
+          builder: (context, textScale, _) => ValueListenableBuilder<bool>(
+            valueListenable: AccessibilityPrefs.reduceMotion,
+            builder: (context, reduceMotion, _) {
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: media.copyWith(
+                  textScaler: textScale == 1.0
+                      ? media.textScaler
+                      : TextScaler.linear(textScale),
+                  disableAnimations: reduceMotion || media.disableAnimations,
+                ),
+                child: Directionality(
+                  textDirection: AppLanguage.direction,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              );
+            },
+          ),
+        );
+      },
       home: loading
           ? const LaunchScreen()
           : api == null
@@ -11077,7 +11099,6 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
-  }
 
   Widget _dmIntro() {
     final handle = txt(widget.user['h']);
@@ -11480,6 +11501,11 @@ class _SettingsPageState extends State<SettingsPage> {
         'ستاسو حساب',
         (_) => [
           _settingsRow(
+            'خاموشې شوې کلمې',
+            Icons.volume_off_outlined,
+            () => open(MutedWordsPage(api: widget.api)),
+          ),
+          _settingsRow(
             'د والدینو کنټرول',
             Icons.family_restroom,
             () => open(ParentalPage(api: widget.api)),
@@ -11527,6 +11553,58 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           
+          _settingsRow(
+            'د حساب ډاټا',
+            Icons.badge_outlined,
+            () {
+              final dob = settings['date_of_birth'];
+              open(AccountDataPage(rows: [
+                MapEntry(
+                  'برېښنالیک',
+                  txt(settings['email'], txt(widget.me['email'])),
+                ),
+                MapEntry(
+                  'تایید شوی',
+                  yes(settings['email_verified'] ?? widget.me['email_verified'])
+                      ? tr('هو')
+                      : tr('نه'),
+                ),
+                MapEntry(
+                  'خوندي پوسټونه',
+                  yes(settings['private_account']) ? tr('هو') : tr('نه'),
+                ),
+                MapEntry(
+                  'د حساب جوړېدو نېټه',
+                  formatCalendarDate(
+                    widget.me['created'] ??
+                        widget.me['created_at'] ??
+                        widget.me['joined_at'],
+                    calendar: AppCalendar.current,
+                  ),
+                ),
+                MapEntry(
+                  'هېواد',
+                  txt(
+                    settings['country'],
+                    txt(widget.me['country'], 'افغانستان'),
+                  ),
+                ),
+                MapEntry(
+                  'ژبه',
+                  AppLanguage.current == 'ps'
+                      ? 'پښتو'
+                      : AppLanguage.current == 'fa'
+                          ? 'دري'
+                          : 'English',
+                ),
+                if (dob != null && txt(dob).isNotEmpty)
+                  MapEntry(
+                    'د زېږون نېټه',
+                    formatCalendarDate(dob, calendar: AppCalendar.current),
+                  ),
+              ]));
+            },
+          ),
           _settingsRow(
             'د ډېټا اېکسپورټ',
             Icons.download_outlined,
@@ -11629,6 +11707,11 @@ class _SettingsPageState extends State<SettingsPage> {
             () => open(BlockListsPage(api: widget.api)),
           ),
           _settingsRow(
+            'خاموشې شوې کلمې',
+            Icons.volume_off_outlined,
+            () => open(MutedWordsPage(api: widget.api)),
+          ),
+          _settingsRow(
             'ستاسو د حساب په اړه',
             Icons.info_outline,
             () => open(AboutAccountPage(
@@ -11639,6 +11722,44 @@ class _SettingsPageState extends State<SettingsPage> {
           const Divider(height: 18),
           _legalTile('د محرمیت تګلاره', 'privacy.html'),
           _legalTile('د کارولو شرایط', 'terms.html'),
+        ],
+      );
+
+  Future<void> _openChat() => openSection(
+        'چټ',
+        (refresh) => [
+          DropdownButtonFormField<String>(
+            value: txt(settings['message_privacy'], 'everyone'),
+            decoration: InputDecoration(labelText: tr('د پیغام غوښتنې')),
+            items: [
+              DropdownMenuItem(value: 'everyone', child: Text(tr('هر څوک'))),
+              DropdownMenuItem(value: 'followers', child: Text(tr('یوازې تعقیبوونکي'))),
+              DropdownMenuItem(value: 'nobody', child: Text(tr('هیڅوک'))),
+            ],
+            onChanged: (value) {
+              setValue('message_privacy', value ?? 'everyone');
+              refresh(() {});
+            },
+          ),
+          const Divider(height: 22),
+          _settingsRow(
+            'د پټ کوډ بدلول',
+            Icons.pin_outlined,
+            () => open(ChangeDmPinPage(
+              api: widget.api,
+              userId: txt(widget.me['id']),
+            )),
+          ),
+          _settingsRow(
+            'ذخیره او ډېټا',
+            Icons.data_usage_outlined,
+            _openDataUsage,
+          ),
+          _settingsRow(
+            'د ذخیرې مدیریت',
+            Icons.sd_storage_outlined,
+            () => open(const StorageManagementPage()),
+          ),
         ],
       );
 
@@ -11820,6 +11941,12 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: const Icon(Icons.cleaning_services_outlined),
             label: Text(tr('د انځورونو حافظه پاکول')),
           ),
+          const Divider(height: 22),
+          _settingsRow(
+            'د ذخیرې مدیریت',
+            Icons.sd_storage_outlined,
+            () => open(const StorageManagementPage()),
+          ),
         ],
       );
 
@@ -11845,6 +11972,16 @@ class _SettingsPageState extends State<SettingsPage> {
           _legalTile('د محرمیت تګلاره', 'privacy.html'),
           _legalTile('د کوکیز تګلاره', 'cookies.html'),
           _legalTile('قانوني معلومات', 'legal.html'),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            leading: const Icon(Icons.code_outlined),
+            title: Text(tr('د خلاص سرچینې جوازونه')),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: 'Afghan Rasanay',
+            ),
+          ),
           const SizedBox(height: 22),
           const Center(
             child: Text(
@@ -11950,6 +12087,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   
                 ],
+                if (visible('لاسرسی وړتیا accessibility text size motion'))
+                  _settingsRow(
+                    'لاسرسی وړتیا',
+                    Icons.accessibility_new_outlined,
+                    () => open(const AccessibilitySettingsPage()),
+                  ),
                 if (visible('بهرني لینکونه links browser'))
                   _settingsRow('بهرني لینکونه', Icons.open_in_browser, () async {
                     final value = await showDialog<bool>(
@@ -11962,7 +12105,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     if (value != null) (await SharedPreferences.getInstance()).setBool('links_in_app', value);
                   }),
                 if (visible('چټ پیغام chat message'))
-                  _settingsRow('چټ', Icons.chat_bubble_outline, _openPrivacy),
+                  _settingsRow('چټ', Icons.chat_bubble_outline, _openChat),
                 if (visible('ژبې languages app language')) ...[
                   _settingsRow(
                     'ژبې',
@@ -11986,6 +12129,21 @@ class _SettingsPageState extends State<SettingsPage> {
                     _openResources,
                   ),
                 ],
+                const SizedBox(height: 14),
+                FutureBuilder<PackageInfo>(
+                  future: PackageInfo.fromPlatform(),
+                  builder: (context, snapshot) => snapshot.hasData
+                      ? Center(
+                          child: Text(
+                            snapshot.data!.version +
+                                '-prod.' +
+                                snapshot.data!.buildNumber,
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(color: Theme.of(context).hintColor),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ],
             ),
           );

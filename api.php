@@ -716,6 +716,10 @@ function notifyAccountSubscribers($accountId, $event, $postId = null, $detail = 
 }
 
 function publishDueScheduledPosts($limit = 20) {
+    $stampFile = sys_get_temp_dir() . '/nawa_sched_tick.txt';
+    $nowSec = time();
+    if (is_file($stampFile) && ($nowSec - (int)@file_get_contents($stampFile)) < 25) return [];
+    @file_put_contents($stampFile, (string)$nowSec, LOCK_EX);
     try {
         $published = [];
         db()->beginTransaction();
@@ -1766,12 +1770,20 @@ function rankForYou($items, $meId) {
     $t = now();
     $score = function ($i) use ($followed, $t) {
         $likes = (int)$i['likes'];
-        $engagement = 1 + ($likes * 2.5) + 2 * (int)$i['rts'] + 1.5 * (int)$i['cm'];
-        $popularBonus = $likes >= 5 ? (1 + min(3.0, log($likes, 2) * 0.4)) : 1.0;
-        $boost = isset($followed[(int)$i['user']['id']]) ? 2 : 1;
+        $cm = (int)$i['cm'];
+        $rts = (int)$i['rts'];
         $hours = max(0, $t - (int)$i['activity_t']) / 3600000;
-        $decayPow = $likes >= 5 ? 1.15 : 1.5;
-        return ($engagement * $popularBonus * $boost) / pow($hours + 2, $decayPow);
+        $tier = (string)($i['user']['verified_tier'] ?? 'none');
+        $tierBoost = $tier === 'gold' ? 1.35 : ($tier === 'gray' ? 1.30 : ($tier === 'blue' || !empty($i['user']['v']) ? 1.25 : 1.0));
+        $boost = (isset($followed[(int)$i['user']['id']]) ? 2.0 : 1.0) * $tierBoost;
+        // High-likes / high-comments posts get priority for up to 24 hours, then return to normal decay
+        if ($hours <= 24.0 && ($likes >= 3 || $cm >= 3)) {
+            $engagement = 1 + ($likes * 3.0) + ($cm * 2.5) + ($rts * 2.0);
+            $popularBonus = 1.0 + min(4.0, log($likes + $cm + 1, 2) * 0.6);
+            return ($engagement * $popularBonus * $boost) / pow($hours + 2, 1.05);
+        }
+        $engagement = 1 + $likes + 2 * $rts + 1.5 * $cm;
+        return ($engagement * $boost) / pow($hours + 2, 1.5);
     };
     usort($items, function ($a, $b) use ($score) { return $score($b) <=> $score($a); });
     return $items;
@@ -3086,6 +3098,10 @@ try {
 
     case 'editPost': {
         $meId=need(); requireCurrentTerms($meId); $b=body(); $pid=filter_var($b['pid'] ?? null,FILTER_VALIDATE_INT);
+        $eu = q('SELECT role,verified,verified_tier,verified_until,badge_expires_at FROM users WHERE id=?',[$meId])->fetch();
+        $eStaff = $eu && in_array((string)($eu['role'] ?? ''), ['admin','moderator'], true);
+        $eTier = $eu ? activeTier($eu['verified_tier'] ?? ((int)$eu['verified'] ? 'blue' : 'none'), $eu['badge_expires_at'] ?? $eu['verified_until'] ?? null) : 'none';
+        if (!$eStaff && $eTier === 'none') fail('د پوسټ سمول یوازې د تایید شوو (آبي، طلایي یا خړه نښه) حسابونو لپاره دي', 403);
         $maxLen = postLimit($meId);
         $text=validText($b['text'] ?? null,1,$maxLen,'پوسټ باید ۱ تر ' . $maxLen . ' توري وي');
         if (!$pid) fail('پوسټ ونه موندل شو',404);
@@ -3793,7 +3809,7 @@ try {
         $calendar = isset($b['calendar']) && is_string($b['calendar']) ? $b['calendar'] : 'gregorian';
         if (!in_array($messagePrivacy, ['everyone', 'followers', 'nobody'], true)) fail('د پیغامونو د محرمیت انتخاب ناسم دی');
         if (!in_array($theme, ['auto', 'light', 'dark'], true)) fail('د بڼې انتخاب ناسم دی');
-        if (!in_array($language, ['ps', 'fa', 'en'], true)) fail('د ژبې انتخاب ناسم دی');
+        if (!in_array($language, ['ps', 'fa', 'en', 'ar', 'ur'], true)) fail('د ژبې انتخاب ناسم دی');
         if (!in_array($calendar, ['shamsi', 'gregorian', 'qamari'], true)) fail('د کلیزې انتخاب ناسم دی');
         $flags = [];
         $notifArr = isset($b['notifications']) && is_array($b['notifications']) ? $b['notifications'] : [];
@@ -3818,7 +3834,7 @@ try {
         foreach ($filterKeys as $key=>$column) $filterValues[$key] = $readBool($filterInput,$key,$currentPrefs[$column] ?? 0);
         $contentLanguages = isset($b['content_languages']) && is_array($b['content_languages']) ? $b['content_languages'] : json_decode((string)($currentPrefs['content_languages'] ?? '["ps","fa","en"]'),true);
         if (!is_array($contentLanguages)) $contentLanguages = ['ps','fa','en'];
-        $contentLanguages = array_values(array_unique(array_intersect(['ps','fa','en'], array_map('strval',$contentLanguages))));
+        $contentLanguages = array_values(array_unique(array_intersect(['ps','fa','en','ar','ur'], array_map('strval',$contentLanguages))));
         if (!$contentLanguages) $contentLanguages = ['ps'];
         $contentLanguagesJson = json_encode($contentLanguages, JSON_UNESCAPED_UNICODE);
         q('UPDATE users SET private_account=?,message_privacy=?,hide_search=?,notif_likes=?,notif_replies=?,notif_follows=?,notif_mentions=?,notif_reposts=?,notif_messages=?,theme=?,language=?,calendar=?,

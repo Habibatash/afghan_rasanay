@@ -591,6 +591,30 @@ var LANGS={
   navHome:"Home",navExplore:"Explore",navNotifs:"Notifications",navMessages:"Messages",navBookmarks:"Bookmarks",navProfile:"Profile",
   navMore:"More",navPost:"Post",navLogin:"Log in",searchPlaceholder:"Search Nawa",
   whatsHappening:"What's happening",whoToFollow:"Who to follow",composePlaceholder:"What's happening?",showMore:"Read more",showLess:"Read less",trending:"Trending"
+ },
+ ar:{
+  appName:"نوا",verifiedLabel:"حساب موثّق",justNow:"الآن",minsAgo:"د",hoursAgo:"س",
+  thousand:"ألف",million:"مليون",newPosts:"منشورات جديدة",forYou:"لك",following:"تتابعهم",
+  repostedYou:"أعدت نشره",repostedBy:"أعاد النشر",replyTo:"رداً على",
+  savedToast:"تم حفظ المنشور",unsavedToast:"تمت إزالة المنشور من المحفوظات",undo:"تراجع",
+  linkCopied:"تم نسخ الرابط",reportThanks:"شكراً لك، سنراجع بلاغك",
+  notifAll:"الكل",notifMentions:"الإشارات",notifEmpty:"لا توجد إشعارات بعد.",notifMentionsEmpty:"لا توجد إشارات بعد.",
+  markAllRead:"تحديد الكل كمقروء",
+  navHome:"الرئيسية",navExplore:"استكشف",navNotifs:"الإشعارات",navMessages:"الرسائل",navBookmarks:"المحفوظات",navProfile:"الملف الشخصي",
+  navMore:"المزيد",navPost:"نشر",navLogin:"تسجيل الدخول",searchPlaceholder:"البحث في نوا",
+  whatsHappening:"ماذا يحدث",whoToFollow:"من تتابع",composePlaceholder:"ماذا يحدث؟",showMore:"اقرأ المزيد",showLess:"عرض أقل",trending:"المتداول"
+ },
+ ur:{
+  appName:"نوا",verifiedLabel:"تصدیق شدہ اکاؤنٹ",justNow:"ابھی",minsAgo:"م",hoursAgo:"گھ",
+  thousand:"ہزار",million:"ملین",newPosts:"نئی پوسٹس",forYou:"آپ کے لیے",following:"فالوونگ",
+  repostedYou:"آپ نے ری پوسٹ کیا",repostedBy:"نے ری پوسٹ کیا",replyTo:"جواب میں",
+  savedToast:"پوسٹ محفوظ ہو گئی",unsavedToast:"پوسٹ محفوظ فہرست سے ہٹا دی گئی",undo:"واپس لیں",
+  linkCopied:"لنک کاپی ہو گیا",reportThanks:"شکریہ، آپ کی رپورٹ کا جائزہ لیا جائے گا",
+  notifAll:"سب",notifMentions:"تذکرے",notifEmpty:"ابھی کوئی اطلاع نہیں ہے۔",notifMentionsEmpty:"ابھی کوئی تذکرہ نہیں ہے۔",
+  markAllRead:"سب کو پڑھا ہوا نشان زد کریں",
+  navHome:"ہوم",navExplore:"تلاش کریں",navNotifs:"اطلاعات",navMessages:"پیغامات",navBookmarks:"محفوظ شدہ",navProfile:"پروفائل",
+  navMore:"مزید",navPost:"پوسٹ",navLogin:"لاگ ان",searchPlaceholder:"نوا میں تلاش کریں",
+  whatsHappening:"کیا ہو رہا ہے",whoToFollow:"کسے فالو کریں",composePlaceholder:"کیا ہو رہا ہے؟",showMore:"مزید پڑھیں",showLess:"کم دکھائیں",trending:"رجحانات"
  }
 };
 function maxPostLen(){return (S.me&&S.me.v)?25000:280}
@@ -1393,12 +1417,12 @@ var q=(S.setQ||'').trim().toLowerCase();
  }else if(sec==='verify'){
   body=premiumHtml(me,verification);titleMap.verify='پریمیم';
  }else if(sec==='appearance'){
-  body='<section class="set-card"><h2>بڼه او ژبه</h2><form data-form="appearance"><div class="set-grid"><div class="set-field"><label for="theme-select">رنګ</label><select id="theme-select" class="set-select" name="theme">'+switchOptions(cfg.theme,[['auto','د وسیلې له مخې'],['light','روښانه'],['dark','تیاره']])+'</select></div><div class="set-field"><label for="language-select">ژبه</label><select id="language-select" class="set-select" name="language">'+switchOptions(cfg.language,[['ps','پښتو'],['fa','دري'],['en','English']])+'</select></div></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="settings"></div></form></section>';
+  body='<section class="set-card"><h2>بڼه او ژبه</h2><form data-form="appearance"><div class="set-grid"><div class="set-field"><label for="theme-select">رنګ</label><select id="theme-select" class="set-select" name="theme">'+switchOptions(cfg.theme,[['auto','د وسیلې له مخې'],['light','روښانه'],['dark','تیاره']])+'</select></div><div class="set-field"><label for="language-select">ژبه</label><select id="language-select" class="set-select" name="language">'+switchOptions(cfg.language,[['ps','پښتو'],['fa','دري'],['ar','العربية'],['ur','اردو'],['en','English']])+'</select></div></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="settings"></div></form></section>';
  }else if(sec==='legal'){
   body='<section class="set-card"><h2>قانوني اسناد او مرسته</h2><nav class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">د محرمیت تګلاره</a><a href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a><a href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a><a href="account-deletion.html" target="_blank" rel="noopener">له وېبپاڼې د حساب حذف غوښتنه</a></nav></section>';
  }else if(sec==='general'){
   body='<section class="set-card"><h2>د تایید نښان</h2>'+verifyHtml+'</section>'+ 
-    '<section class="set-card"><h2>بڼه او ژبه</h2><form data-form="appearance"><div class="set-grid"><div class="set-field"><label for="theme-select">رنګ</label><select id="theme-select" class="set-select" name="theme">'+switchOptions(cfg.theme,[['auto','د وسیلې له مخې'],['light','روښانه'],['dark','تیاره']])+'</select></div><div class="set-field"><label for="language-select">ژبه</label><select id="language-select" class="set-select" name="language">'+switchOptions(cfg.language,[['ps','پښتو'],['fa','دري'],['en','English']])+'</select></div></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="settings"></div></form></section><section class="set-card"><h2>قانوني اسناد او مرسته</h2><nav class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">د محرمیت تګلاره</a><a href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a><a href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a><a href="account-deletion.html" target="_blank" rel="noopener">له وېبپاڼې د حساب حذف غوښتنه</a></nav></section>';
+    '<section class="set-card"><h2>بڼه او ژبه</h2><form data-form="appearance"><div class="set-grid"><div class="set-field"><label for="theme-select">رنګ</label><select id="theme-select" class="set-select" name="theme">'+switchOptions(cfg.theme,[['auto','د وسیلې له مخې'],['light','روښانه'],['dark','تیاره']])+'</select></div><div class="set-field"><label for="language-select">ژبه</label><select id="language-select" class="set-select" name="language">'+switchOptions(cfg.language,[['ps','پښتو'],['fa','دري'],['ar','العربية'],['ur','اردو'],['en','English']])+'</select></div></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="settings"></div></form></section><section class="set-card"><h2>قانوني اسناد او مرسته</h2><nav class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">د محرمیت تګلاره</a><a href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a><a href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a><a href="account-deletion.html" target="_blank" rel="noopener">له وېبپاڼې د حساب حذف غوښتنه</a></nav></section>';
  }
  return hdr('<button class="back-btn" data-act="settings-back" aria-label="شاته">→</button>'+esc(titleMap[sec]||'امستنې'))+'<div class="settings-wrap">'+body+'</div>';
 }

@@ -355,10 +355,8 @@ class _NawaBootstrapState extends State<NawaBootstrap>
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Stack(
-          fit: StackFit.expand,
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
         children: [
           if (_ready) const RasanayApp(),
           if (_showSplash)
@@ -410,8 +408,7 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                 ),
               ),
             ),
-          ],
-        ),
+        ],
       );
 
   @override
@@ -970,7 +967,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       darkTheme: dark,
       themeMode: themeMode,
       locale: Locale(language),
-      supportedLocales: const [Locale('ps'), Locale('fa'), Locale('en')],
+      supportedLocales: const [Locale('ps'), Locale('fa'), Locale('ar'), Locale('ur'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -2576,6 +2573,8 @@ class _AuthPageState extends State<AuthPage> {
                         items: [
                           DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'), style: const TextStyle(fontSize: 13))),
                           DropdownMenuItem(value: 'fa', child: Text(tr('دري'), style: const TextStyle(fontSize: 13))),
+                          const DropdownMenuItem(value: 'ar', child: Text('العربية', style: TextStyle(fontSize: 13))),
+                          const DropdownMenuItem(value: 'ur', child: Text('اردو', style: TextStyle(fontSize: 13))),
                           const DropdownMenuItem(value: 'en', child: Text('English', style: TextStyle(fontSize: 13))),
                         ],
                         onChanged: (value) {
@@ -3614,6 +3613,8 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     if (mounted) setState(() {});
   }
 
+  String _videoQuality = 'auto';
+
   Future<void> _showVideoOptions() async {
     const speeds = <double>[0.5, 1, 1.25, 1.5, 2];
     final action = await showModalBottomSheet<String>(
@@ -3622,87 +3623,132 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       useSafeArea: true,
       showDragHandle: true,
       backgroundColor: const Color(0xFF16181C),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
       builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, updateSheet) => SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              16, 8, 16, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('د ویډیو انتخابونه',
-                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
-              Text(
-                _activePlayer != null && _activePlayer!.value.isInitialized
-                    ? 'کیفیت: ${_activePlayer!.value.size.width.toInt()} × ${_activePlayer!.value.size.height.toInt()}'
-                    : 'د ویډیو کیفیت د وسیلې له پلې کېدو سره سمون لري.',
-                style: const TextStyle(color: Colors.white60, fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              const Text('د پلې کېدو سرعت', style: TextStyle(color: Colors.white70)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 7, children: speeds.map((value) => ChoiceChip(
-                label: Text('${value}x'),
-                selected: speed == value,
-                onSelected: (_) {
-                  updateSheet(() => speed = value);
-                  unawaited(_setVideoSpeed(value));
-                },
-              )).toList()),
-              const Divider(color: Colors.white24, height: 24),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                activeColor: brand,
-                title: const Text('په خپله بلې ویډیو ته تګ',
-                  style: TextStyle(color: Colors.white)),
-                value: autoAdvance,
-                onChanged: (value) {
-                  updateSheet(() => autoAdvance = value);
-                  if (mounted) setState(() => autoAdvance = value);
-                },
-              ),
-              ListTile(
-                dense: true,
-                textColor: Colors.white,
-                iconColor: Colors.white,
-                leading: const Icon(Icons.article_outlined),
-                title: const Text('پوسټ ته تګ'),
-                onTap: () => Navigator.pop(sheetContext, 'post'),
-              ),
-              ListTile(
-                dense: true,
-                textColor: Colors.white,
-                iconColor: Colors.white,
-                leading: const Icon(Icons.download_outlined),
-                title: const Text('بارگیری / د وسیلې له لارې خوندي کول'),
-                onTap: () => Navigator.pop(sheetContext, 'download'),
-              ),
-              ListTile(
-                dense: true,
-                textColor: Colors.white,
-                iconColor: Colors.white,
-                leading: const Icon(Icons.link_outlined),
-                title: const Text('کاپي پیوند ویډیو'),
-                onTap: () => Navigator.pop(sheetContext, 'copy'),
-              ),
-              ListTile(
-                dense: true,
-                textColor: Colors.white,
-                iconColor: Colors.white,
-                leading: const Icon(Icons.share_outlined),
-                title: const Text('هم‌رسانی'),
-                onTap: () => Navigator.pop(sheetContext, 'share'),
-              ),
-              ListTile(
-                dense: true,
-                textColor: Colors.white,
-                iconColor: Colors.white,
-                leading: const Icon(Icons.flag_outlined),
-                title: const Text('راپور ورکول'),
-                onTap: () => Navigator.pop(sheetContext, 'report'),
-              ),
-            ]),
-          ),
-        ),
+        builder: (sheetContext, updateSheet) {
+          final resText = _activePlayer != null && _activePlayer!.value.isInitialized
+              ? '${_activePlayer!.value.size.height.toInt()}p'
+              : '720p';
+          final qualityLabel = _videoQuality == 'auto'
+              ? 'خودکار ($resText)'
+              : _videoQuality;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                16, 4, 16, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF25282D),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Row(
+                    children: speeds.map((value) {
+                      final selected = speed == value;
+                      final label = value == 1 ? '1x' : '${value}x';
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            updateSheet(() => speed = value);
+                            unawaited(_setVideoSpeed(value));
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            decoration: BoxDecoration(
+                              color: selected ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                color: selected ? Colors.black : Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  textColor: Colors.white,
+                  iconColor: Colors.white,
+                  leading: const Icon(Icons.tune_rounded),
+                  title: Text(tr('کیفیت')),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(qualityLabel, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+                    ],
+                  ),
+                  onTap: () {
+                    const opts = ['auto', '720p', '360p'];
+                    final next = opts[(opts.indexOf(_videoQuality) + 1) % opts.length];
+                    updateSheet(() => _videoQuality = next);
+                    if (mounted) setState(() => _videoQuality = next);
+                  },
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  textColor: Colors.white,
+                  iconColor: Colors.white,
+                  leading: const Icon(Icons.play_circle_outline_rounded),
+                  title: Text(tr('په خپله بلې ویډیو ته تګ')),
+                  trailing: Switch.adaptive(
+                    activeColor: brand,
+                    value: autoAdvance,
+                    onChanged: (value) {
+                      updateSheet(() => autoAdvance = value);
+                      if (mounted) setState(() => autoAdvance = value);
+                    },
+                  ),
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  textColor: Colors.white,
+                  iconColor: Colors.white,
+                  leading: const Icon(Icons.article_outlined),
+                  title: Text(tr('پوسټ ته تګ')),
+                  onTap: () => Navigator.pop(sheetContext, 'post'),
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  textColor: Colors.white,
+                  iconColor: Colors.white,
+                  leading: const Icon(Icons.add_rounded),
+                  title: Text(tr('آفلاین ته اضافه کول')),
+                  onTap: () => Navigator.pop(sheetContext, 'download'),
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  textColor: Colors.white,
+                  iconColor: Colors.white,
+                  leading: const Icon(Icons.sentiment_dissatisfied_outlined),
+                  title: Text(tr('زما خوښ نه شو')),
+                  onTap: () => Navigator.pop(sheetContext, 'not_interested'),
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  textColor: Colors.white,
+                  iconColor: Colors.white,
+                  leading: const Icon(Icons.flag_outlined),
+                  title: Text(tr('راپور ورکول')),
+                  onTap: () => Navigator.pop(sheetContext, 'report'),
+                ),
+              ]),
+            ),
+          );
+        },
       ),
     );
     if (!mounted || action == null) return;
@@ -3715,6 +3761,9 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       await _downloadShareVideo();
     } else if (action == 'post') {
       await comment();
+    } else if (action == 'not_interested') {
+      showAppSnackBar(context, 'دا ویډیو به ستاسې په وړاندیزونو کې کمه ښودل شي.');
+      if (mounted && Navigator.canPop(context)) Navigator.pop(context);
     } else if (action == 'report') {
       try {
         await widget.api.report('post', txt(currentPost['id']), 'other', 'د ویډیو راپور');
@@ -7362,14 +7411,32 @@ class _ComposePageState extends State<ComposePage> {
     );
     if (mode == 'photo') {
       if (images.length >= 4 || videoFile != null || audience == 'community') return;
-      final file = await picker.pickImage(source: ImageSource.camera, imageQuality: 90, maxWidth: 1440, maxHeight: 1440);
-      if (file != null) {
-        images.add(await compressImage(file));
-        imageAltTexts.add('');
-        if (mounted) setState(() {});
+      try {
+        final perm = await Permission.camera.request();
+        if (!perm.isGranted) {
+          if (mounted) showAppSnackBar(context, 'د کمرې اجازه ورکړئ تر څو انځور واخیستل شي.');
+          return;
+        }
+        final file = await picker.pickImage(source: ImageSource.camera, imageQuality: 90, maxWidth: 1440, maxHeight: 1440);
+        if (file != null) {
+          images.add(await compressImage(file));
+          imageAltTexts.add('');
+          if (mounted) setState(() {});
+        }
+      } catch (e) {
+        if (mounted) showAppSnackBar(context, 'کمره ونه خلاصه شوه: $e');
       }
     } else if (mode == 'video') {
-      await _pickVideo(source: ImageSource.camera);
+      try {
+        final perms = await [Permission.camera, Permission.microphone].request();
+        if (perms[Permission.camera]?.isGranted != true) {
+          if (mounted) showAppSnackBar(context, 'د ویډیو اخیستلو لپاره د کمرې اجازه ورکړئ.');
+          return;
+        }
+        await _pickVideo(source: ImageSource.camera);
+      } catch (e) {
+        if (mounted) showAppSnackBar(context, 'کمره ونه خلاصه شوه: $e');
+      }
     } else if (mode == 'gallery') {
       await _addImages();
     }
@@ -8642,12 +8709,18 @@ class _PostDetailPageState extends State<PostDetailPage> {
   String? replyParentId;
   String? replyParentHandle;
   String commentSort = 'relevant';
+  List<Map<String, dynamic>> discoverPosts = [];
   String sponsorFollowLabel = 'تعقیب کړئ';
   bool sponsorFollowBusy = false;
   bool sponsorFollowAvailable = false;
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    if (widget.userId.isEmpty || DmPinLockScreen.isUnlockedFor(widget.userId)) {
+      load();
+    }
+  }
 
   Future<void> load() async {
     try {
@@ -8680,6 +8753,17 @@ class _PostDetailPageState extends State<PostDetailPage> {
         loading = false;
         error = null;
       });
+      unawaited(() async {
+        try {
+          final fy = await widget.api.feed(tab: 'fy');
+          final rel = RasanayApi.list(fy['items'])
+              .map(obj)
+              .where((p) => txt(p['id']) != widget.postId && !txt(p['id']).startsWith('ad-'))
+              .take(4)
+              .toList();
+          if (mounted) setState(() => discoverPosts = rel);
+        } catch (_) {}
+      }());
     } catch (e) {
       if (mounted) setState(() { loading = false; error = '$e'; });
     }
@@ -8977,6 +9061,36 @@ class _PostDetailPageState extends State<PostDetailPage> {
                       : const Text('نورې تبصرې'),
                 ),
               ),
+            if (discoverPosts.isNotEmpty) ...[
+              Divider(height: 24, color: _xTimelineDivider(context)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(15, 4, 15, 8),
+                child: Text(
+                  tr('نور وپلټئ'),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                ),
+              ),
+              ...discoverPosts.map((dp) => PostCard(
+                api: widget.api,
+                post: dp,
+                me: widget.me,
+                onLogin: widget.onLogin,
+                onProfile: widget.onProfile,
+                onOpen: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => PostDetailPage(
+                    api: widget.api,
+                    postId: txt(dp['id']),
+                    me: widget.me,
+                    onLogin: widget.onLogin,
+                    onProfile: widget.onProfile,
+                  ),
+                )),
+                onUpdated: (v) => setState(() {
+                  final idx = discoverPosts.indexWhere((x) => txt(x['id']) == txt(v['id']));
+                  if (idx != -1) discoverPosts[idx] = v;
+                }),
+              )),
+            ],
           ]),
         ),
         if (widget.me == null)
@@ -11834,7 +11948,6 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
         ]),
         actions: [
-        ...callActions(context, widget.api, widget.user),
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('راپور ولېږئ')),
         ],
@@ -11944,6 +12057,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         ),
       ]),
       actions: [
+        ...callActions(context, widget.api, widget.user),
         PopupMenuButton<String>(
           tooltip: tr('د خبرو اترو نور انتخابونه'),
           onSelected: _chatAction,
@@ -12979,6 +13093,8 @@ class _SettingsPageState extends State<SettingsPage> {
             items: [
               DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
               DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
+              const DropdownMenuItem(value: 'ar', child: Text('العربية')),
+              const DropdownMenuItem(value: 'ur', child: Text('اردو')),
               DropdownMenuItem(value: 'en', child: const Text('English')),
             ],
             onChanged: (value) {
@@ -14222,6 +14338,12 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
             'د اوږدې منځپانګې خپرول او د ویډیو د خوندي کولو اسانتیاوې.'),
           _perk(Icons.campaign_outlined, 'کم اعلانونه او د ځوابونو لومړیتوب',
             'په فېډ کې د اعلانونو لږه تجربه او د ځوابونو لومړیتوب.'),
+          _perk(Icons.edit_outlined, 'د پوسټ سمول (Edit) او ۲۵,۰۰۰ توري',
+            'د تایید شوو حسابونو لپاره تر ۱ ساعت پورې د پوسټ سمول او اوږدې لیکنې (عادي حساب: ۲۸۰ توري).'),
+          _perk(Icons.workspace_premium_outlined, 'طلایي نښه (سازمانونه او رسنۍ)',
+            'د رسمي ادارو، شرکتونو او رسنیو نښه او د کارکوونکو د اکاونټونو تړل (Affiliate Badges).'),
+          _perk(Icons.account_balance_outlined, 'خړه نښه (دولتي او رسمي ارګانونه)',
+            'د دولتي چارواکو او رسمي بنسټونو ځانګړې پیژندنه او د جعل ضد خوندیتوب.'),
           _perk(Icons.analytics_outlined, 'تحلیلي معلومات او خوندي فولډرونه',
             'د پوسټونو احصایې، خوندي شوي فولډرونه او د پروفایل/اپ تنظیمات.'),
           const SizedBox(height: 14),

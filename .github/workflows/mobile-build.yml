@@ -31,12 +31,99 @@ permissions:
   contents: write
 
 jobs:
+  import_zip:
+    name: Apply uploaded Nawa ZIP
+    runs-on: ubuntu-latest
+    outputs:
+      commit_sha: ${{ steps.apply.outputs.commit_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Validate, extract and commit ZIP contents
+        id: apply
+        shell: bash
+        env:
+          GH_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          zip_file='nawa-github-updates-final (1).zip'
+          if [ ! -s "$zip_file" ]; then
+            echo "Uploaded ZIP not present; using current commit."
+            echo "commit_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          python3 - <<'PY'
+          from pathlib import PurePosixPath
+          import stat, zipfile
+          archive = zipfile.ZipFile('nawa-github-updates-final (1).zip')
+          files = [i for i in archive.infolist() if not i.is_dir()]
+          if not files:
+              raise SystemExit("ZIP archive is empty.")
+          for info in archive.infolist():
+              path = PurePosixPath(info.filename)
+              mode = (info.external_attr >> 16) & 0o170000
+              if path.is_absolute() or '..' in path.parts or '\\' in info.filename:
+                  raise SystemExit("ZIP contains an unsafe path; no files were extracted.")
+              if '.git' in path.parts or mode == stat.S_IFLNK:
+                  raise SystemExit("ZIP contains a Git metadata path or symbolic link; no files were extracted.")
+              lowered = info.filename.lower()
+              sensitive = (
+                  'config.php' in lowered or 'google-services.json' in lowered
+                  or 'service-account' in lowered or lowered.endswith(('.jks', '.keystore', '.p12', '.pem', '.key'))
+                  or '/.env' in '/' + lowered
+              )
+              if sensitive:
+                  raise SystemExit("ZIP contains sensitive configuration/key material; no files were extracted.")
+          print(f"ZIP entries validated: {len(files)} files, {sum(i.file_size for i in files)} uncompressed bytes.")
+          for info in files:
+              print(f"{info.file_size:>10}  {info.filename}")
+          PY
+
+          original_workflow="$RUNNER_TEMP/mobile-build-before-import.yml"
+          git show "${GITHUB_SHA}^:.github/workflows/mobile-build.yml" > "$original_workflow"
+          zip_has_workflow="$(python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('nawa-github-updates-final (1).zip') as z:
+              names = {n.lstrip('./') for n in z.namelist()}
+          print('yes' if '.github/workflows/mobile-build.yml' in names else 'no')
+          PY
+          )"
+
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('nawa-github-updates-final (1).zip') as z:
+              z.extractall('.')
+          PY
+
+          if [ "$zip_has_workflow" != "yes" ]; then
+            mkdir -p .github/workflows
+            cp "$original_workflow" .github/workflows/mobile-build.yml
+          fi
+          rm -f 'nawa-github-updates-final (1).zip' .github/workflows/import-nawa-zip.yml
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Apply uploaded Nawa ZIP updates"
+          fi
+          git push origin "HEAD:$GH_BRANCH"
+          commit_sha="$(git rev-parse HEAD)"
+          echo "commit_sha=$commit_sha" >> "$GITHUB_OUTPUT"
+          echo "Imported source commit: $commit_sha" >> "$GITHUB_STEP_SUMMARY"
   android:
+    needs: import_zip
     name: Android — APK او اختیاري AAB
     runs-on: ubuntu-latest
     steps:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.import_zip.outputs.commit_sha }}
 
       - name: Prepare Nawa logo assets
         shell: bash
@@ -681,10 +768,13 @@ jobs:
           retention-days: 14
 
   ios:
+    needs: import_zip
     name: iPhone — unsigned iOS build
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.import_zip.outputs.commit_sha }}
 
       - name: Prepare Nawa logo assets
         run: |
@@ -778,11 +868,14 @@ jobs:
 
 
   phpmailer:
+    needs: import_zip
     name: PHPMailer PHP 8.4 lint او source package
     runs-on: ubuntu-latest
     steps:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.import_zip.outputs.commit_sha }}
 
       - name: PHP 8.4 نصب
         uses: shivammathur/setup-php@v2
@@ -808,11 +901,14 @@ jobs:
           retention-days: 14
 
   backend-package:
+    needs: import_zip
     name: Backend combined ZIP — PHP, web, PHPMailer او ټول SQL
     runs-on: ubuntu-latest
     steps:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.import_zip.outputs.commit_sha }}
 
       - name: PHP 8.4 نصب
         uses: shivammathur/setup-php@v2

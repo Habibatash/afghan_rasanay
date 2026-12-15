@@ -351,10 +351,21 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                           child: child,
                         ),
                       ),
-                      child: Image.asset(
-                        'assets/images/nawa_logo.png',
-                        width: 248,
-                        height: 248,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF1D9BF0).withOpacity(0.22 + (_pulse.value * 0.16)),
+                              blurRadius: 48,
+                              spreadRadius: 4,
+                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          'assets/images/nawa_logo.png',
+                          width: 248,
+                          height: 248,
                         fit: BoxFit.contain,
                         errorBuilder: (_, __, ___) => const Text(
                           'نوا',
@@ -364,6 +375,7 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                             fontWeight: FontWeight.w800,
                           ),
                         ),
+                      ),
                       ),
                     ),
                   ),
@@ -397,8 +409,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   Map<String, dynamic> updateInfo = {};
   String? startupError;
 
-  @override
+  static const MethodChannel _deepLinkChannel = MethodChannel('afghan_rasanay/deep_links');
   Map<String, String>? _pendingPushOpen;
+  String? _pendingDeepLink;
 
   @override
   void initState() {
@@ -407,6 +420,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     AppLanguage.notifier.addListener(_languageChanged);
     AppCalendar.notifier.addListener(_calendarChanged);
     RasanayNotifications.setNotificationOpenHandler(_handlePushNotificationOpen);
+    unawaited(_initDeepLinks());
     unawaited(VideoAutoplayPolicy.initialize());
     start();
   }
@@ -527,6 +541,45 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _initDeepLinks() async {
+    _deepLinkChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onDeepLink') {
+        final raw = '${call.arguments ?? ''}'.trim();
+        if (raw.isNotEmpty) _handleIncomingDeepLink(raw);
+      }
+    });
+    try {
+      final initial = await _deepLinkChannel.invokeMethod<String>('getInitialLink');
+      if (initial != null && initial.trim().isNotEmpty) {
+        _handleIncomingDeepLink(initial.trim());
+      }
+    } catch (_) {}
+  }
+
+  void _drainPendingDeepLink() {
+    final pending = _pendingDeepLink;
+    if (pending == null || api == null) return;
+    _pendingDeepLink = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _handleIncomingDeepLink(pending);
+    });
+  }
+
+  void _openPostFromPush(String postId) {
+    final client = api;
+    final navigator = RasanayNavigator.navigatorKey.currentState;
+    if (client == null || navigator == null || postId.trim().isEmpty) return;
+    navigator.push(MaterialPageRoute(
+      builder: (_) => PostDetailPage(
+        api: client,
+        postId: postId.trim(),
+        me: me,
+        onLogin: openLogin,
+        onProfile: _openProfileFromPush,
+      ),
+    ));
+  }
+
   void _openProfileFromPush(String handle) {
     final client = api;
     final navigator = RasanayNavigator.navigatorKey.currentState;
@@ -540,6 +593,90 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         onProfile: _openProfileFromPush,
       ),
     ));
+  }
+
+  void _handleIncomingDeepLink(String rawUrl) {
+    final client = api;
+    final navigator = RasanayNavigator.navigatorKey.currentState;
+    if (client == null || navigator == null) {
+      _pendingDeepLink = rawUrl;
+      return;
+    }
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null) return;
+    final host = uri.host.toLowerCase();
+    if (uri.scheme != 'nawa' && host != 'afghanrasanay.kesug.com' && host != 'www.afghanrasanay.kesug.com') {
+      return;
+    }
+    final segments = uri.pathSegments.where((s) => s.trim().isNotEmpty).toList();
+    String postId = txt(uri.queryParameters['p'], txt(uri.queryParameters['post'])).trim();
+    if (postId.isEmpty && uri.fragment.startsWith('post-')) {
+      postId = uri.fragment.substring(5).trim();
+    }
+    if (postId.isEmpty && segments.length >= 3 && segments[1] == 'status') {
+      postId = segments[2].trim();
+    } else if (postId.isEmpty && segments.length >= 2 && (segments[0] == 'post' || segments[0] == 'p')) {
+      postId = segments[1].trim();
+    } else if (postId.isEmpty && uri.scheme == 'nawa' && (host == 'post' || host == 'p') && segments.isNotEmpty) {
+      postId = segments[0].trim();
+    }
+    if (postId.isNotEmpty) {
+      _openPostFromPush(postId);
+      return;
+    }
+
+    String liveId = txt(uri.queryParameters['live'], txt(uri.queryParameters['space'])).trim();
+    if (liveId.isEmpty && segments.length >= 2 && (segments[0] == 'live' || segments[0] == 'space')) {
+      liveId = segments[1].trim();
+    } else if (liveId.isEmpty && uri.scheme == 'nawa' && (host == 'live' || host == 'space') && segments.isNotEmpty) {
+      liveId = segments[0].trim();
+    }
+    if (liveId.isNotEmpty) {
+      final currentUser = me;
+      if (currentUser != null) {
+        navigator.push(MaterialPageRoute(
+          builder: (_) => LiveSessionPage(api: client, sessionId: liveId, me: currentUser),
+        ));
+      } else {
+        unawaited(openLogin());
+      }
+      return;
+    }
+
+    String handle = txt(uri.queryParameters['u'], txt(uri.queryParameters['user'], txt(uri.queryParameters['handle']))).trim();
+    if (handle.isEmpty && segments.isNotEmpty && segments[0].startsWith('@')) {
+      handle = segments[0].substring(1).trim();
+    } else if (handle.isEmpty && segments.length >= 2 && (segments[0] == 'u' || segments[0] == 'user' || segments[0] == 'profile')) {
+      handle = segments[1].trim();
+    } else if (handle.isEmpty && uri.scheme == 'nawa' && host.startsWith('@')) {
+      handle = host.substring(1).trim();
+    } else if (handle.isEmpty && uri.scheme == 'nawa' && (host == 'u' || host == 'user' || host == 'profile') && segments.isNotEmpty) {
+      handle = segments[0].trim();
+    }
+    if (handle.isNotEmpty) {
+      _openProfileFromPush(handle);
+      return;
+    }
+
+    String query = txt(uri.queryParameters['q']).trim();
+    if (query.isEmpty && segments.length >= 2 && segments[0] == 'hashtag') {
+      query = '#${segments[1].trim()}';
+    }
+    if (query.isNotEmpty) {
+      navigator.push(MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(query)),
+          body: ExplorePage(
+            api: client,
+            me: me,
+            onLogin: openLogin,
+            onProfile: _openProfileFromPush,
+            onOpenPost: _openPostFromPush,
+            initialQuery: query,
+          ),
+        ),
+      ));
+    }
   }
 
   Future<void> checkForcedUpdate(RasanayApi client) async {
@@ -607,6 +744,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         startupError = null;
       });
       final signedInId = txt(user?['id'], txt(user?['uid']));
+      _drainPendingDeepLink();
       if (user != null && signedInId.isNotEmpty) {
         await FirebasePushService.bindAccount(client, signedInId);
         _drainPendingPushOpen();
@@ -775,16 +913,16 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFFEFF3F4),
       cardColor: const Color(0xFFFFFFFF),
-      textTheme: GoogleFonts.notoSansArabicTextTheme().copyWith(
-        bodyLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
-        bodyMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
-        bodySmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45),
-        titleLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        titleMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        titleSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        headlineLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        headlineMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
-        headlineSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45),
+      textTheme: GoogleFonts.vazirmatnTextTheme().copyWith(
+        bodyLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
+        bodyMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
+        bodySmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
+        titleLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+        titleMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+        titleSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+        headlineLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+        headlineMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+        headlineSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
       ),
     );
     final dark = ThemeData(
@@ -802,22 +940,23 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFF2F3336),
       cardColor: const Color(0xFF000000),
-      textTheme: GoogleFonts.notoSansArabicTextTheme(
+      textTheme: GoogleFonts.vazirmatnTextTheme(
         ThemeData.dark().textTheme,
       ).copyWith(
-        bodyLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-        bodyMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-        bodySmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
-        titleLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        titleMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        titleSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineLarge: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineMedium: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineSmall: GoogleFonts.notoSansArabic(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        bodyLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+        bodyMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+        bodySmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
+        titleLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        titleMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        titleSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+        headlineSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
       ),
     );
     return MaterialApp(
       navigatorKey: RasanayNavigator.navigatorKey,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(physics: const BouncingScrollPhysics()),
       title: 'نوا',
       debugShowCheckedModeBanner: false,
       theme: light,
@@ -11953,15 +12092,24 @@ class _SettingsPageState extends State<SettingsPage> {
     final controller = TextEditingController();
     final value = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(tr(title)),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          autofocus: true,
-          decoration: InputDecoration(labelText: tr('اوسنی پټنوم')),
-          onSubmitted: (value) => Navigator.pop(dialogContext, value),
-        ),
+      builder: (dialogContext) {
+        var obscure = true;
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            title: Text(tr(title)),
+            content: TextField(
+              controller: controller,
+              obscureText: obscure,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: tr('اوسنی پټنوم'),
+                suffixIcon: IconButton(
+                  icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                  onPressed: () => setDlgState(() => obscure = !obscure),
+                ),
+              ),
+              onSubmitted: (value) => Navigator.pop(dialogContext, value),
+            ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('لغوه'))),
           FilledButton(
@@ -11969,7 +12117,9 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Text(tr('تایید')),
           ),
         ],
-      ),
+          ),
+        );
+      },
     );
     controller.dispose();
     return value;
@@ -12857,6 +13007,7 @@ class AccountDeletePage extends StatefulWidget {
 class _AccountDeletePageState extends State<AccountDeletePage> {
   final password = TextEditingController();
   bool busy = false;
+  bool _hideDeletePw = true;
 
   Future<void> deleteAccount() async {
     if (busy || password.text.isEmpty) return;
@@ -12908,10 +13059,20 @@ class _AccountDeletePageState extends State<AccountDeletePage> {
               style: const TextStyle(height: 1.6),
             ),
             const SizedBox(height: 18),
-            TextField(
-              controller: password,
-              obscureText: true,
-              decoration: InputDecoration(labelText: tr('اوسنی پټنوم')),
+            StatefulBuilder(
+              builder: (ctx, setPwState) {
+                return TextField(
+                  controller: password,
+                  obscureText: _hideDeletePw,
+                  decoration: InputDecoration(
+                    labelText: tr('اوسنی پټنوم'),
+                    suffixIcon: IconButton(
+                      icon: Icon(_hideDeletePw ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                      onPressed: () => setPwState(() => _hideDeletePw = !_hideDeletePw),
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 18),
             FilledButton(

@@ -38,28 +38,28 @@ import 'settings_extra.dart';
 
 const brand = Color(0xFF0088FF);
 final TextTheme _cachedLightTextTheme = GoogleFonts.vazirmatnTextTheme().copyWith(
-  bodyLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
-  bodyMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
-  bodySmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
-  titleLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-  titleMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-  titleSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-  headlineLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-  headlineMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-  headlineSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+  bodyLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45),
+  bodyMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45),
+  bodySmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45),
+  titleLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
+  titleMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
+  titleSmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
+  headlineLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
+  headlineMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
+  headlineSmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
 );
 final TextTheme _cachedDarkTextTheme = GoogleFonts.vazirmatnTextTheme(
   ThemeData.dark().textTheme,
 ).copyWith(
-  bodyLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-  bodyMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-  bodySmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
-  titleLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  titleMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  titleSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  bodyLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+  bodyMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+  bodySmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
+  titleLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  titleMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  titleSmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineSmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
 );
 // One client-side limit, kept in sync with api.php.
 // ignore: constant_identifier_names
@@ -347,8 +347,11 @@ class _NawaBootstrapState extends State<NawaBootstrap>
     )..repeat();
     _intro = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 850),
-    )..forward();
+      duration: const Duration(milliseconds: 950),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _intro.forward();
+    });
     _slideName = Tween<Offset>(
       begin: const Offset(0.95, 0),
       end: Offset.zero,
@@ -364,7 +367,7 @@ class _NawaBootstrapState extends State<NawaBootstrap>
     try { await AfghanRasanayNotificationScheduler.initialize(); } catch (_) {}
     if (!mounted) return;
     setState(() => _ready = true);
-    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    await Future<void>.delayed(const Duration(milliseconds: 1850));
     if (!mounted) return;
     setState(() => _fadeOut = true);
     await Future<void>.delayed(const Duration(milliseconds: 520));
@@ -505,6 +508,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _refreshSpin = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    );
     WidgetsBinding.instance.addObserver(this);
     AppLanguage.notifier.addListener(_languageChanged);
     AppCalendar.notifier.addListener(_calendarChanged);
@@ -2078,54 +2085,12 @@ class _AppShellState extends State<AppShell> {
                     children: [
                       ListTile(
                         leading: const Icon(Icons.person_outline),
-                        title: const Text('پروفایل'),
+                        title: const Text('پروفایل', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                         onTap: () { Navigator.pop(context); _openProfileFromDrawer(txt(user['h'])); },
                       ),
                       ListTile(
-                        leading: const Icon(Icons.settings_outlined),
-                        title: const Text('امستنې او محرمیت',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                        onTap: () { Navigator.pop(context); _openSettings(user); },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.verified_outlined, color: verifiedBlue),
-                        title: const Text('تایید / بلوټیک'),
-                        onTap: () {
-                          Navigator.pop(context);
-                          Navigator.push(context, MaterialPageRoute(
-                            builder: (_) => VerificationHubPage(api: widget.api, user: user),
-                          ));
-                        },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.bookmark_border),
-                        title: const Text('خوندي شوي پوسټونه'),
-                        onTap: () { Navigator.pop(context); _openBookmarks(user); },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.list_alt_outlined),
-                        title: const Text('لېستونه'),
-                        onTap: () { Navigator.pop(context); _openLists(); },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.graphic_eq),
-                        title: const Text('Spaces / ژوندۍ فضاوې'),
-                        onTap: () {
-                          Navigator.pop(context);
-                          _pushDrawerPage(LiveSessionsPage(api: widget.api, me: user));
-                        },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.auto_awesome_outlined),
-                        title: const Text('Creator Studio'),
-                        onTap: () {
-                          Navigator.pop(context);
-                          _pushDrawerPage(SponsoredAdsPage(api: widget.api));
-                        },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.account_balance_wallet_outlined),
-                        title: const Text('Money / پیسې'),
+                        leading: const Icon(Icons.verified_outlined),
+                        title: const Text('تایید / اشتراک', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                         onTap: () {
                           Navigator.pop(context);
                           Navigator.push(context, MaterialPageRoute(
@@ -2135,28 +2100,39 @@ class _AppShellState extends State<AppShell> {
                       ),
                       ListTile(
                         leading: const Icon(Icons.groups_outlined),
-                        title: const Text('انجمنونه'),
+                        title: const Text('ټولنې', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                         onTap: () { Navigator.pop(context); _openCommunities(); },
                       ),
                       ListTile(
-                        leading: const Icon(Icons.person_add_alt_1_outlined),
-                        title: Text(tr('د تعقیب غوښتنې')),
-                        onTap: () { Navigator.pop(context); _openFollowRequests(); },
+                        leading: const Icon(Icons.bookmark_border),
+                        title: const Text('خوندي شوي', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        onTap: () { Navigator.pop(context); _openBookmarks(user); },
                       ),
                       ListTile(
-                        leading: const Icon(Icons.devices_outlined),
-                        title: const Text('فعالې ناستې'),
-                        onTap: () { Navigator.pop(context); _openSessions(); },
+                        leading: const Icon(Icons.list_alt_outlined),
+                        title: const Text('لېستونه', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        onTap: () { Navigator.pop(context); _openLists(); },
                       ),
                       ListTile(
-                        leading: const Icon(Icons.block_outlined),
-                        title: const Text('بلاک او خاموش شوي'),
-                        onTap: () { Navigator.pop(context); _openBlocks(); },
+                        leading: const Icon(Icons.graphic_eq),
+                        title: const Text('د خبرو خونې', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _pushDrawerPage(LiveSessionsPage(api: widget.api, me: user));
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.rocket_launch_outlined),
+                        title: const Text('د پنځوونکو سټوډیو', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _pushDrawerPage(SponsoredAdsPage(api: widget.api));
+                        },
                       ),
                       if (['admin', 'moderator'].contains(txt(user['role'])))
                         ListTile(
                           leading: const Icon(Icons.admin_panel_settings_outlined),
-                          title: const Text('اداري برخه'),
+                          title: const Text('اداري برخه', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                           onTap: () {
                             Navigator.pop(context);
                             Navigator.push(context, MaterialPageRoute(
@@ -2164,50 +2140,46 @@ class _AppShellState extends State<AppShell> {
                             ));
                           },
                         ),
+                      const Divider(height: 18),
+                      ListTile(
+                        leading: const Icon(Icons.settings_outlined),
+                        title: const Text('تنظیمات او محرمیت', style: TextStyle(fontWeight: FontWeight.w600)),
+                        onTap: () { Navigator.pop(context); _openSettings(user); },
+                      ),
                       ListTile(
                         leading: const Icon(Icons.help_outline),
-                        title: const Text('لارښود او د ټولنې اصول'),
+                        title: const Text('د مرستې مرکز', style: TextStyle(fontWeight: FontWeight.w600)),
                         onTap: () async {
                           Navigator.pop(context);
                           await launchUrl(Uri.parse('https://afghanrasanay.kesug.com/community-rules.html'),
                             mode: LaunchMode.externalApplication);
                         },
                       ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.logout_outlined, color: Colors.red),
-                  title: const Text('له حسابه وتل', style: TextStyle(color: Colors.red)),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    await widget.onLogout();
-                  },
-                ),
-                const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 5, 16, 10),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton.filledTonal(
-                        tooltip: tr('د رڼا او تیاره حالت بدلول'),
-                        onPressed: _drawerThemeBusy ? null : _quickToggleDrawerTheme,
-                        icon: _drawerThemeBusy
-                            ? const SizedBox(width: 18, height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2))
-                            : Icon(Theme.of(context).brightness == Brightness.dark
-                                ? Icons.light_mode_outlined
-                                : Icons.dark_mode_outlined),
-                      ),
-                      IconButton.filledTonal(
-                        tooltip: tr('د پروفایل QR کوډ'),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          unawaited(_showProfileQr());
-                        },
-                        icon: const Icon(Icons.qr_code_2_rounded),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton.filledTonal(
+                              tooltip: tr('د رڼا او تیاره حالت بدلول'),
+                              onPressed: _drawerThemeBusy ? null : _quickToggleDrawerTheme,
+                              icon: _drawerThemeBusy
+                                  ? const SizedBox(width: 18, height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2))
+                                  : Icon(Theme.of(context).brightness == Brightness.dark
+                                      ? Icons.light_mode_outlined
+                                      : Icons.dark_mode_outlined),
+                            ),
+                            IconButton.filledTonal(
+                              tooltip: tr('د پروفایل QR کوډ'),
+                              onPressed: () {
+                                Navigator.pop(context);
+                                unawaited(_showProfileQr());
+                              },
+                              icon: const Icon(Icons.qr_code_2_rounded),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -3839,8 +3811,8 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
 
   Future<void> _downloadShareVideo() async {
     final myTier = txt(widget.me?['verified_tier'], 'none').toLowerCase();
-    if (myTier != 'gold') {
-      if (mounted) showAppSnackBar(context, 'د ویډیو ډاونلوډ یوازې د طلايي بلوټیک لرونکو لپاره دی.');
+    if (myTier != 'gold' && myTier != 'gray') {
+      if (mounted) showAppSnackBar(context, 'د ویډیو ډاونلوډ یوازې د طلايي او خړ بلوټیک لرونکو لپاره دی.');
       return;
     }
     final client = HttpClient()
@@ -4284,7 +4256,7 @@ class FeedPage extends StatefulWidget {
   FeedPageState createState() => FeedPageState();
 }
 
-class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
+class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerProviderStateMixin {
   final ScrollController scroll = ScrollController();
   List<Map<String, dynamic>> items = [];
   List<Map<String, dynamic>> followedLiveSessions = [];
@@ -4295,6 +4267,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   List<Map<String, dynamic>> newAuthors = [];
   Timer? poll;
   Timer? liveSpacePoll;
+  late final AnimationController _refreshSpin;
   String? error;
   String get tab => followingTab ? 'fl' : 'fy';
 
@@ -4306,7 +4279,33 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
+  String get _feedCacheKey => 'feed_cache_${txt(widget.me?['id'], 'guest')}_$tab';
+
+  Future<void> _restoreCachedFeed() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_feedCacheKey);
+      if (raw == null || raw.isEmpty || !mounted || items.isNotEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final cached = decoded.map(obj).where((e) => e.isNotEmpty).toList();
+      if (cached.isEmpty || !mounted || items.isNotEmpty) return;
+      setState(() {
+        items = cached;
+        loading = false;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveCachedFeed(List<Map<String, dynamic>> values) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_feedCacheKey, jsonEncode(values.take(25).toList()));
+    } catch (_) {}
+  }
+
   Future<void> _loadAccountFeed() async {
+    unawaited(_restoreCachedFeed());
     await MutedWordsStore.loadFor(widget.api);
     if (mounted) await load(refresh: true);
   }
@@ -4561,6 +4560,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     setState(() {
       loading = items.isEmpty;
       refreshing = refresh && items.isNotEmpty;
+      if (refreshing) _refreshSpin.repeat();
       error = null;
     });
     try {
@@ -4574,6 +4574,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         more = yes(data['has_more']);
         loading = false;
         refreshing = false;
+        _refreshSpin.stop();
         final nowMs = DateTime.now().millisecondsSinceEpoch;
         final maxItemStamp = values.fold<int>(refresh ? 0 : since, (m, p) {
           final stamp = numOf(p['activity_at'] ?? p['t']);
@@ -4581,12 +4582,16 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
         });
         since = (refresh || since == 0) ? (maxItemStamp > nowMs ? maxItemStamp : nowMs) : maxItemStamp;
       });
+      if (refresh || cursor == null || items.length <= values.length) {
+        unawaited(_saveCachedFeed(items));
+      }
       startPolling();
     } catch (e) {
       if (mounted) setState(() {
         loading = false;
         refreshing = false;
-        error = '$e';
+        _refreshSpin.stop();
+        if (items.isEmpty) error = '$e';
       });
     }
   }
@@ -4659,6 +4664,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     if (txt(oldWidget.me?['id']) != txt(widget.me?['id'])) {
       poll?.cancel();
       items.clear(); cursor = null; since = 0; newCount = 0;
+      unawaited(_restoreCachedFeed());
       load(refresh: true);
       unawaited(loadFollowedLiveSessions());
     }
@@ -4679,8 +4685,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
           primary: false,
           controller: scroll,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-          cacheExtent: 450,
+          physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          cacheExtent: 900,
           slivers: [
             SliverAppBar(
               floating: true,
@@ -4713,10 +4719,47 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
               ),
               title: Semantics(
                 label: 'Nawa',
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.asset('assets/icon.png', width: 32, height: 32,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.public_outlined, color: brand)),
+                child: SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (refreshing)
+                        RotationTransition(
+                          turns: _refreshSpin,
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: SweepGradient(
+                                colors: [
+                                  brand.withOpacity(0.0),
+                                  brand.withOpacity(0.95),
+                                  const Color(0xFF38BDF8),
+                                  brand.withOpacity(0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (refreshing)
+                        Container(
+                          width: 35,
+                          height: 35,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _xTimelineBackground(context),
+                          ),
+                        ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.asset('assets/icon.png', width: 30, height: 30,
+                          errorBuilder: (_, __, ___) => const Icon(Icons.public_outlined, color: brand)),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               actions: [
@@ -4735,7 +4778,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                             label: 'ستاسو لپاره', active: !followingTab,
                             onTap: () {
                               if (!followingTab) return;
-                              setState(() { followingTab = false; });
+                              setState(() { followingTab = false; items.clear(); });
+                              unawaited(_restoreCachedFeed());
                               load(refresh: true);
                             },
                           )),
@@ -4743,8 +4787,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                             label: 'تعقیب', active: followingTab,
                             onTap: () {
                               if (followingTab) return;
-                              setState(() { followingTab = true; });
+                              setState(() { followingTab = true; items.clear(); });
                               poll?.cancel();
+                              unawaited(_restoreCachedFeed());
                               load(refresh: true);
                             },
                           )),
@@ -4811,8 +4856,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
               ),
             if (widget.me != null && followedLiveSessions.isNotEmpty)
               SliverToBoxAdapter(child: _followedLiveBanner()),
-            if (refreshing)
-              const SliverToBoxAdapter(child: LinearProgressIndicator(minHeight: 2)),
+
             if (error != null)
               SliverToBoxAdapter(
                 child: Padding(
@@ -4931,6 +4975,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _refreshSpin.dispose();
     WidgetsBinding.instance.removeObserver(this);
     poll?.cancel();
     liveSpacePoll?.cancel();
@@ -5241,6 +5286,7 @@ class _PostCardState extends State<PostCard> {
   late Map<String, dynamic> post;
   bool busy = false;
   bool expandedText = false;
+  static final Map<String, Map<String, dynamic>?> _linkPreviewCache = {};
   String? _previewUrl;
   Map<String, dynamic>? _linkPreview;
 
@@ -5275,6 +5321,10 @@ class _PostCardState extends State<PostCard> {
     final url = firstPostUrl(content);
     if (url == _previewUrl) return;
     _previewUrl = url;
+    if (url != null && _linkPreviewCache.containsKey(url)) {
+      _linkPreview = _linkPreviewCache[url];
+      return;
+    }
     _linkPreview = null;
     if (url != null) unawaited(_fetchLinkPreview(url));
   }
@@ -5282,8 +5332,11 @@ class _PostCardState extends State<PostCard> {
   Future<void> _fetchLinkPreview(String url) async {
     try {
       final value = await widget.api.linkPreview(url);
+      final parsed = yes(value['available']) ? value : null;
+      if (_linkPreviewCache.length > 100) _linkPreviewCache.clear();
+      _linkPreviewCache[url] = parsed;
       if (!mounted || _previewUrl != url) return;
-      setState(() => _linkPreview = yes(value['available']) ? value : null);
+      setState(() => _linkPreview = parsed);
     } catch (_) {
       if (mounted && _previewUrl == url) {
         setState(() => _linkPreview = null);
@@ -5706,7 +5759,7 @@ class _PostCardState extends State<PostCard> {
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -5757,7 +5810,7 @@ class _PostCardState extends State<PostCard> {
                         textDirection: TextDirection.ltr,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: const Color(0xFF71767B),
-                          fontWeight: FontWeight.w400,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -5807,12 +5860,18 @@ class _PostCardState extends State<PostCard> {
             ),
           const SizedBox(height: 7),
           Row(children: [
-            Expanded(child: _PostAction(icon: Icons.mode_comment_outlined, value: post['cm'], onTap: widget.onOpen)),
-            Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), activeColor: const Color(0xFF00BA7C), onTap: showRepostMenu)),
-            Expanded(child: _PostAction(icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
-              value: post['likes'], active: yes(post['liked']), activeColor: const Color(0xFFF91880), onTap: () => react('like'))),
+            Expanded(child: _PostAction(icon: Icons.chat_bubble_outline_rounded, value: post['cm'], onTap: widget.onOpen)),
+            Expanded(child: _PostAction(icon: Icons.repeat_rounded, value: post['rts'], active: yes(post['rted']), activeColor: const Color(0xFF00BA7C), onTap: showRepostMenu)),
             Expanded(child: _PostAction(
-              icon: Icons.bar_chart_outlined,
+              icon: yes(post['liked']) ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              value: post['likes'],
+              active: yes(post['liked']),
+              activeColor: const Color(0xFFF91880),
+              glow: yes(post['liked']),
+              onTap: () => react('like'),
+            )),
+            Expanded(child: _PostAction(
+              icon: Icons.bar_chart_rounded,
               value: post['views'],
               onTap: () {
                 final ownPost = yes(post['mine']) ||
@@ -5820,7 +5879,7 @@ class _PostCardState extends State<PostCard> {
                      txt(user['id']) == txt(widget.me?['id']));
                 if (ownPost) {
                   Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => PostActivityPage(post: Map<String, dynamic>.from(post)),
+                    builder: (_) => PostActivityPage(api: widget.api, post: Map<String, dynamic>.from(post)),
                   ));
                 } else {
                   widget.onOpen();
@@ -5828,10 +5887,10 @@ class _PostCardState extends State<PostCard> {
               },
             )),
             Expanded(child: _PostAction(
-              icon: yes(post['bm']) ? Icons.bookmark : Icons.bookmark_border,
+              icon: yes(post['bm']) ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
               value: null, active: yes(post['bm']), onTap: () => react('bm'),
             )),
-            Expanded(child: _PostAction(icon: Icons.share_outlined, value: null, onTap: sharePost)),
+            Expanded(child: _PostAction(icon: Icons.share_rounded, value: null, onTap: sharePost)),
           ]),
         ]),
       ),
@@ -6048,23 +6107,13 @@ class _PostCardState extends State<PostCard> {
         }
         c.dispose();
       } else if (action == 'quote') {
-        final c = TextEditingController();
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('له خپل نظر سره خپرول'),
-            content: TextField(controller: c, maxLines: 4, maxLength: verifiedPostLimit(widget.me)),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خپرول')),
-            ],
+        await Navigator.push(context, MaterialPageRoute(
+          builder: (_) => ComposePage(
+            api: widget.api,
+            user: widget.me!,
+            initialQuote: Map<String, dynamic>.from(post),
           ),
-        );
-        if (ok == true) {
-          await widget.api.quotePost(txt(post['id']), c.text.trim());
-          if (mounted) showAppSnackBar(context, 'پوسټ خپور شو.');
-        }
-        c.dispose();
+        ));
       }
 
     } catch (e) {
@@ -6241,79 +6290,191 @@ class _LinkifiedPostText extends StatelessWidget {
 
 
 class PostActivityPage extends StatelessWidget {
-  const PostActivityPage({super.key, required this.post});
+  const PostActivityPage({super.key, required this.post, this.api});
   final Map<String, dynamic> post;
+  final RasanayApi? api;
 
-  Widget _metric(BuildContext context, IconData icon, String label, dynamic value) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFF101010) : const Color(0xFFF7F7F7),
-        border: Border.all(color: Theme.of(context).dividerColor),
-        borderRadius: BorderRadius.circular(14),
+  Widget _statCell(BuildContext context, String label, dynamic value) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).hintColor,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.info_outline_rounded, size: 14, color: Theme.of(context).hintColor),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            shortCount(value),
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+          ),
+        ],
       ),
-      child: Row(children: [
-        Icon(icon, color: Theme.of(context).hintColor, size: 20),
-        const SizedBox(width: 10),
-        Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600))),
-        Text(shortCount(value), style: const TextStyle(fontWeight: FontWeight.w800)),
-      ]),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = obj(post['user']);
     final likes = numOf(post['likes']);
     final replies = numOf(post['cm']);
     final reposts = numOf(post['rts']);
     final engagements = likes + replies + reposts;
-    final hasProfileVisits = post.containsKey('profile_visits');
-    final hasRetention = post.containsKey('video_retention') ||
-        post.containsKey('average_watch_seconds') ||
-        post.containsKey('avg_watch_seconds');
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: _xTimelineBackground(context),
       appBar: AppBar(
         backgroundColor: _xTimelineBackground(context),
         surfaceTintColor: Colors.transparent,
-        title: const Text('د پوسټ فعالیت'),
+        title: const Text('د پوسټ فعالیت', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: Column(
         children: [
-          Text(txt(post['text'], 'د پوسټ فعالیت'),
-            maxLines: 4, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 15, height: 1.45)),
-          const SizedBox(height: 18),
-          _metric(context, Icons.visibility_outlined, 'لیدنې / لیدنې', post['views']),
-          const SizedBox(height: 9),
-          _metric(context, Icons.bolt_outlined, 'تعاملونه / تعاملات', engagements),
-          const SizedBox(height: 9),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('د تعاملاتو تفصیل',
-              style: TextStyle(fontWeight: FontWeight.w700)),
-            children: [
-              _metric(context, Icons.favorite_border, 'خوښونې', likes),
-              const SizedBox(height: 7),
-              _metric(context, Icons.mode_comment_outlined, 'ځوابونه', replies),
-              const SizedBox(height: 7),
-              _metric(context, Icons.repeat, 'بیاپوسټونه', reposts),
-            ],
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: _xTimelineDivider(context)),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (api != null) ...[
+                            _Avatar(api: api!, user: user, size: 24),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              '${txt(user['n'])} @${txt(user['h'])} · ${relativeTime(post['t'])}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        txt(post['text'], 'د پوسټ فعالیت'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14, height: 1.4),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: _xTimelineDivider(context)),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Icon(Icons.favorite_border_rounded, size: 20, color: Theme.of(context).hintColor),
+                            const SizedBox(height: 6),
+                            Text(shortCount(likes), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Icon(Icons.repeat_rounded, size: 20, color: Theme.of(context).hintColor),
+                            const SizedBox(height: 6),
+                            Text(shortCount(reposts), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Icon(Icons.chat_bubble_outline_rounded, size: 20, color: Theme.of(context).hintColor),
+                            const SizedBox(height: 6),
+                            Text(shortCount(replies), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('لیدنې', style: TextStyle(fontSize: 14, color: Theme.of(context).hintColor, fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 4),
+                    Icon(Icons.info_outline_rounded, size: 15, color: Theme.of(context).hintColor),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  shortCount(post['views']),
+                  style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    _statCell(context, 'تعاملونه', engagements),
+                    _statCell(context, 'د جزئیاتو خلاصول', post['detail_expands'] ?? 0),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    _statCell(context, 'د پروفایل لیدنې', post['profile_visits'] ?? 0),
+                    _statCell(context, 'د لینک کلیکونه', post['link_clicks'] ?? 0),
+                  ],
+                ),
+              ],
+            ),
           ),
-          if (hasProfileVisits) ...[
-            const SizedBox(height: 9),
-            _metric(context, Icons.person_outline, 'د پروفایل لیدنې', post['profile_visits']),
-          ],
-          if (hasRetention) ...[
-            const SizedBox(height: 9),
-            _metric(context, Icons.play_circle_outline, 'د ویډیو منځنۍ کتنه',
-              post['video_retention'] ?? post['average_watch_seconds'] ?? post['avg_watch_seconds']),
-          ],
-          const SizedBox(height: 12),
-          Text('دا معلومات د همدې پوسټ له موجودو احصایو څخه ښودل کېږي.',
-            style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+          if (api != null)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: dark ? Colors.white : Colors.black,
+                      foregroundColor: dark ? Colors.black : Colors.white,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () async {
+                      final sent = await BoostPostSheet.show(context, api: api!, postId: txt(post['id']));
+                      if (sent == true && context.mounted) {
+                        showAppSnackBar(context, 'غوښتنه د ادارې ارزونې ته واستول شوه.');
+                      }
+                    },
+                    child: const Text('پوسټ پورته کول', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -6323,13 +6484,14 @@ class PostActivityPage extends StatelessWidget {
 class _PostAction extends StatelessWidget {
   const _PostAction({
     required this.icon, required this.value, required this.onTap,
-    this.active = false, this.activeColor,
+    this.active = false, this.activeColor, this.glow = false,
   });
   final IconData icon;
   final dynamic value;
   final VoidCallback onTap;
   final bool active;
   final Color? activeColor;
+  final bool glow;
   String _compactCount() {
     final count = numOf(value);
     if (count >= 1000000) {
@@ -6342,31 +6504,55 @@ class _PostAction extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(18),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 7),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: active ? 1 : 0),
-          duration: const Duration(milliseconds: 450),
-          builder: (_, v, child) => Transform.scale(scale: 1 + 1.8 * v * (1 - v), child: child),
-          child: Icon(icon, size: 18, color: active ? (activeColor ?? brand) : Theme.of(context).hintColor),
-        ),
-        if (numOf(value) > 0)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 3),
-            child: Text(
-              _compactCount(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10),
+  Widget build(BuildContext context) {
+    final color = active ? (activeColor ?? brand) : Theme.of(context).hintColor;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 7),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: active ? 1 : 0),
+            duration: const Duration(milliseconds: 450),
+            builder: (_, v, child) => Transform.scale(
+              scale: 1 + 1.5 * v * (1 - v),
+              child: Container(
+                decoration: glow
+                    ? BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: color.withOpacity(0.45),
+                            blurRadius: 12,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      )
+                    : null,
+                child: child,
+              ),
             ),
+            child: Icon(icon, size: 18, color: color),
           ),
-      ]),
-    ),
-  );
+          if (numOf(value) > 0)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 3),
+              child: Text(
+                _compactCount(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 10,
+                  color: active ? color : null,
+                  fontWeight: active ? FontWeight.w700 : null,
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
 }
 
 class _Avatar extends StatelessWidget {
@@ -6738,10 +6924,11 @@ class _ImageEditorDrawingPainter extends CustomPainter {
 }
 
 class ComposePage extends StatefulWidget {
-  const ComposePage({super.key, required this.api, required this.user, this.initialText = ''});
+  const ComposePage({super.key, required this.api, required this.user, this.initialText = '', this.initialQuote});
   final RasanayApi api;
   final Map<String, dynamic> user;
   final String initialText;
+  final Map<String, dynamic>? initialQuote;
   @override
   State<ComposePage> createState() => _ComposePageState();
 }
@@ -6787,6 +6974,9 @@ class _ComposePageState extends State<ComposePage> {
   void initState() {
     super.initState();
     text.text = widget.initialText;
+    if (widget.initialQuote != null) {
+      quote = Map<String, dynamic>.from(widget.initialQuote!);
+    }
     trackedText = text.text;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scheduleComposerLinkPreview(text.text);
@@ -8911,6 +9101,50 @@ class _ComposePageState extends State<ComposePage> {
                               icon: const Icon(Icons.location_on_outlined, color: verifiedBlue, size: 21),
                             ),
                             IconButton(
+                              tooltip: 'نظرسنجي',
+                              onPressed: busy ? null : () async {
+                                final qCtrl = TextEditingController();
+                                final o1 = TextEditingController();
+                                final o2 = TextEditingController();
+                                final o3 = TextEditingController();
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (dCtx) => AlertDialog(
+                                    title: const Text('نظرسنجي جوړول'),
+                                    content: SingleChildScrollView(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          TextField(controller: qCtrl, decoration: const InputDecoration(labelText: 'پوښتنه')),
+                                          TextField(controller: o1, decoration: const InputDecoration(labelText: 'لومړی انتخاب')),
+                                          TextField(controller: o2, decoration: const InputDecoration(labelText: 'دوهم انتخاب')),
+                                          TextField(controller: o3, decoration: const InputDecoration(labelText: 'درېیم انتخاب (اختیاري)')),
+                                        ],
+                                      ),
+                                    ),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('لغوه')),
+                                      FilledButton(onPressed: () => Navigator.pop(dCtx, true), child: const Text('ورزیاتول')),
+                                    ],
+                                  ),
+                                );
+                                if (ok == true && mounted) {
+                                  final parts = <String>[
+                                    if (qCtrl.text.trim().isNotEmpty) '📊 ${qCtrl.text.trim()}',
+                                    if (o1.text.trim().isNotEmpty) '• ${o1.text.trim()}',
+                                    if (o2.text.trim().isNotEmpty) '• ${o2.text.trim()}',
+                                    if (o3.text.trim().isNotEmpty) '• ${o3.text.trim()}',
+                                  ];
+                                  if (parts.isNotEmpty) {
+                                    final block = parts.join('\n');
+                                    text.text = text.text.trim().isEmpty ? block : '${text.text.trim()}\n\n$block';
+                                    setState(() {});
+                                  }
+                                }
+                              },
+                              icon: const Icon(Icons.poll_outlined, color: verifiedBlue, size: 22),
+                            ),
+                            IconButton(
                               tooltip: 'نقل قول',
                               onPressed: busy ? null : _quotePicker,
                               icon: const Icon(Icons.format_quote_rounded, color: verifiedBlue, size: 21),
@@ -8980,8 +9214,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   void initState() {
     super.initState();
-    final userId = txt(widget.me?['id'], txt(widget.me?['uid']));
-    if (userId.isEmpty || DmPinLockScreen.isUnlockedFor(userId)) {
+    if (widget.userId.isEmpty || DmPinLockScreen.isUnlockedFor(widget.userId)) {
       load();
     }
   }
@@ -11235,6 +11468,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     if (tab == 'replies') {
                       final replyUser = obj(post['user']);
                       final replyTo = obj(post['reply_to']);
+                      final parentPost = obj(post['parent_post']);
+                      final parentUser = obj(parentPost['user']);
+                      final parentPics = RasanayApi.list(parentPost['images']).map((e) => txt(e)).where((e) => e.isNotEmpty).toList();
+                      if (parentPics.isEmpty && txt(parentPost['img']).isNotEmpty) parentPics.add(txt(parentPost['img']));
                       return InkWell(
                         onTap: () => Navigator.push(context, MaterialPageRoute(
                           builder: (_) => PostDetailPage(
@@ -11255,77 +11492,96 @@ class _ProfilePageState extends State<ProfilePage> {
                               width: .5,
                             )),
                           ),
-                          child: Row(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Column(
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _Avatar(api: widget.api, user: replyUser, size: 40),
-                                  Container(
-                                    width: 2,
-                                    height: 48,
-                                    margin: const EdgeInsets.only(top: 5),
-                                    decoration: BoxDecoration(
-                                      color: _xTimelineDivider(context),
-                                      borderRadius: BorderRadius.circular(2),
+                                  Column(
+                                    children: [
+                                      _Avatar(api: widget.api, user: parentUser.isNotEmpty ? parentUser : replyTo, size: 40),
+                                      Container(
+                                        width: 2,
+                                        height: 36,
+                                        margin: const EdgeInsets.only(top: 4),
+                                        decoration: BoxDecoration(
+                                          color: _xTimelineDivider(context),
+                                          borderRadius: BorderRadius.circular(2),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                txt(parentUser['n'], txt(replyTo['name'])),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Flexible(
+                                              child: Text(
+                                                '@${txt(parentUser['h'], txt(replyTo['handle']))}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                textDirection: TextDirection.ltr,
+                                                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12, fontWeight: FontWeight.w600),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                          txt(parentPost['text'], txt(post['post_preview'])),
+                                          style: const TextStyle(height: 1.45, fontSize: 15),
+                                        ),
+                                        if (parentPics.isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 8),
+                                            child: _PhotoGrid(api: widget.api, paths: parentPics.take(4).toList()),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    VerifiedName.fromUser(
-                                      replyUser,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                              const SizedBox(height: 6),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _Avatar(api: widget.api, user: replyUser, size: 40),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        VerifiedName.fromUser(
+                                          replyUser,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                                        ),
+                                        Text(
+                                          '@${txt(replyUser['h'])} · ${relativeTime(post['t'])}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textDirection: TextDirection.ltr,
+                                          style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12, fontWeight: FontWeight.w600),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(txt(post['text']), style: const TextStyle(height: 1.45, fontSize: 15)),
+                                      ],
                                     ),
-                                    Text(
-                                      '@${txt(replyUser['h'])} · ${relativeTime(post['t'])}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textDirection: TextDirection.ltr,
-                                      style: TextStyle(
-                                        color: Theme.of(context).hintColor,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 7),
-                                    Text(txt(post['text']), style: const TextStyle(height: 1.45)),
-                                    const SizedBox(height: 9),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        border: Border.all(color: _xTimelineDivider(context)),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'ځواب یې ورکړ ${txt(replyTo['name'], '@${txt(replyTo['handle'])}')} ته',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: Theme.of(context).hintColor,
-                                              fontSize: 11,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            txt(post['post_preview']),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(height: 1.4, fontSize: 13),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

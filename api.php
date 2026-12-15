@@ -158,10 +158,18 @@ function appBaseUrl() {
     $dir = isset($_SERVER['SCRIPT_NAME']) ? rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') : '';
     return $scheme . '://' . $host . ($dir === '.' ? '' : $dir);
 }
+function optimizeMediaUrl($url) {
+    $url = trim((string)$url);
+    if ($url === '') return '';
+    if (preg_match('#^(https://res\.cloudinary\.com/[^/]+/(?:image|video)/upload/)(?!.*?(?:q_auto|f_auto))(.+)$#i', $url, $m)) {
+        return $m[1] . 'q_auto,f_auto/' . $m[2];
+    }
+    return $url;
+}
 function mediaPublicUrl($path) {
     $path = trim((string)$path);
     if ($path === '') return '';
-    if (preg_match('#^https?://#i', $path)) return $path;
+    if (preg_match('#^https?://#i', $path)) return optimizeMediaUrl($path);
     return rtrim(appBaseUrl(), '/') . '/' . ltrim($path, '/');
 }
 function sendMailCode($toEmail, $subject, $bodyText) {
@@ -309,6 +317,16 @@ function throttleDuplicateContent($type, $uid, $fingerprint, $seconds = 5) {
     }
     q('INSERT INTO throttle (k,t) VALUES (?,?)', [$key, now()]);
 }
+function guardSpammyText($text) {
+    $text = (string)$text;
+    if ($text === '') return;
+    if (preg_match_all('#https?://#i', $text) > 3) {
+        fail('په یوه پیغام کې تر درېیو ډېر لینکونه نه شئ لېږلای');
+    }
+    if (preg_match('/(.)\1{24,}/u', $text)) {
+        fail('ناسمه یا تکراري منځپانګه نه شي خپرېدای');
+    }
+}
 function userJ($r) {
     // Feed, search and comment queries sometimes select only display fields.
     // Load the badge/org metadata once per user/request so every screen uses
@@ -362,7 +380,7 @@ function userJ($r) {
     if ($org !== null && !empty($org['logo_path'])) {
         $logoPath = (string)$org['logo_path'];
         $orgLogo = preg_match('#^https?://#i', $logoPath)
-            ? $logoPath
+            ? optimizeMediaUrl($logoPath)
             : appBaseUrl() . '/' . ltrim($logoPath, '/');
     }
     return [
@@ -372,8 +390,8 @@ function userJ($r) {
         'bio' => isset($r['bio']) ? $r['bio'] : '',
         'c' => 'c' . (1 + ((int) $r['id']) % 5),
         'v' => $tier !== 'none' ? 1 : 0,
-        'avatar' => !empty($r['avatar']) ? $r['avatar'] : null,
-        'cover' => !empty($r['cover']) ? $r['cover'] : null,
+        'avatar' => !empty($r['avatar']) ? optimizeMediaUrl($r['avatar']) : null,
+        'cover' => !empty($r['cover']) ? optimizeMediaUrl($r['cover']) : null,
         'website' => isset($r['website']) ? $r['website'] : '',
         'location' => isset($r['location']) ? $r['location'] : '',
         'created' => isset($r['created']) ? (int)$r['created'] : null,
@@ -388,7 +406,7 @@ function userJ($r) {
         'organization_name' => $org ? (string)$org['name'] : '',
         'organization_logo' => $orgLogo,
         'mini_badge' => $miniBadge,
-        'can_download_video' => ($tier === 'gold'),
+        'can_download_video' => in_array($tier, ['gold', 'gray'], true),
         '_restricted' => isset($r['account_status']) && $r['account_status'] !== 'active',
         '_moderation_reason' => (string)($r['moderation_reason'] ?? ''),
         '_status_until' => isset($r['status_until']) && $r['status_until'] ? (int)$r['status_until'] : null,
@@ -1496,7 +1514,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
                    u.badge_source, u.is_spokesperson, u.role, u.created AS author_created, u.country AS author_country,
               (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS lk,
               (SELECT COUNT(*) FROM reposts WHERE post_id = p.id) AS rt,
-              (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS cm,
+              (SELECT COUNT(*) FROM comments c_cnt JOIN users cu_cnt ON cu_cnt.id = c_cnt.user_id WHERE c_cnt.post_id = p.id AND cu_cnt.deactivated_at IS NULL AND (cu_cnt.account_status = 'active' OR cu_cnt.account_status IS NULL OR cu_cnt.account_status = '')) AS cm,
               (SELECT COUNT(*) FROM posts qp WHERE qp.quote_post_id = p.id) AS qt,
               EXISTS(SELECT 1 FROM likes WHERE post_id = p.id AND user_id = :viewer) AS liked,
               EXISTS(SELECT 1 FROM reposts WHERE post_id = p.id AND user_id = :viewer) AS rted,
@@ -1545,8 +1563,8 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             'badge_source'=>$r['badge_source'],'is_spokesperson'=>$r['is_spokesperson'],
             'role'=>$r['role'],'created'=>$r['author_created'],'country'=>$r['author_country']
         ]);
-        $imgs = $imagesByPost[(int)$r['id']] ?? [];
-        if (!$imgs && !empty($r['img'])) $imgs = [$r['img']];
+        $imgs = array_map('optimizeMediaUrl', $imagesByPost[(int)$r['id']] ?? []);
+        if (!$imgs && !empty($r['img'])) $imgs = [optimizeMediaUrl($r['img'])];
         $taggedUserIds = json_decode((string)($r['tagged_user_ids'] ?? ''), true);
         if (!is_array($taggedUserIds)) $taggedUserIds = [];
         $taggedUserIds = array_values(array_filter(array_map('intval', $taggedUserIds), function($id) { return $id > 0; }));
@@ -1558,7 +1576,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         if (!empty($r['quote_post_id'])) {
             if (!empty($r['quote_author'])) {
                 $quoted = [
-                    'id'=>(string)$r['quote_post_id'], 'text'=>(string)$r['quote_text'], 'img'=>$r['quote_img'],
+                    'id'=>(string)$r['quote_post_id'], 'text'=>(string)$r['quote_text'], 'img'=>!empty($r['quote_img']) ? optimizeMediaUrl($r['quote_img']) : null,
                     'user'=>userJ([
                         'id'=>$r['quote_author'],'handle'=>$r['quote_handle'],'name'=>$r['quote_name'],
                         'bio'=>$r['quote_bio'],'verified'=>$r['quote_verified'],'avatar'=>$r['quote_avatar'],
@@ -1581,7 +1599,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             }
         }
         $res[] = [
-            'id'=>(string)$r['id'], 'user'=>$author, 'text'=>$r['text'], 't'=>(int)$r['created'], 'img'=>$r['img'], 'images'=>$imgs,
+            'id'=>(string)$r['id'], 'user'=>$author, 'text'=>$r['text'], 't'=>(int)$r['created'], 'img'=>!empty($r['img']) ? optimizeMediaUrl($r['img']) : null, 'images'=>$imgs,
             'reply_policy'=>!empty($r['reply_policy']) ? (string)$r['reply_policy'] : null,
             'location_name'=>!empty($r['location_name']) ? (string)$r['location_name'] : null,
             'tagged_user_ids'=>$taggedUserIds,
@@ -1768,15 +1786,60 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
 /* For You: ranks one chronological batch, so cursor paging never skips or repeats posts. */
 function rankForYou($items, $meId) {
     $followed = $meId ? array_flip(q('SELECT followee_id FROM follows WHERE follower_id=?', [$meId])->fetchAll(PDO::FETCH_COLUMN)) : [];
+    $engagedTags = [];
+    $prefLangs = [];
+    if ($meId) {
+        try {
+            $tags = q(
+                'SELECT DISTINCT ph.tag FROM post_hashtags ph
+                 LEFT JOIN likes l ON l.post_id = ph.post_id AND l.user_id = ?
+                 LEFT JOIN comments c ON c.post_id = ph.post_id AND c.user_id = ?
+                 WHERE l.user_id IS NOT NULL OR c.user_id IS NOT NULL
+                 ORDER BY ph.created DESC LIMIT 30',
+                [$meId, $meId]
+            )->fetchAll(PDO::FETCH_COLUMN);
+            if ($tags) $engagedTags = array_flip(array_map('strval', $tags));
+        } catch (Throwable $ignored) {}
+        try {
+            $rawLangs = q('SELECT content_languages FROM users WHERE id=? LIMIT 1', [$meId])->fetchColumn();
+            $decodedLangs = $rawLangs ? json_decode((string)$rawLangs, true) : null;
+            if (is_array($decodedLangs) && count($decodedLangs) > 0 && count($decodedLangs) < 5) {
+                $prefLangs = array_flip(array_map('strval', $decodedLangs));
+            }
+        } catch (Throwable $ignored) {}
+    }
     $t = now();
-    $score = function ($i) use ($followed, $t) {
+    $score = function ($i) use ($followed, $engagedTags, $prefLangs, $t) {
         $likes = (int)$i['likes'];
         $cm = (int)$i['cm'];
         $rts = (int)$i['rts'];
+        $authorId = (int)($i['user']['id'] ?? 0);
+        $isFollowed = isset($followed[$authorId]);
         $hours = max(0, $t - (int)$i['activity_t']) / 3600000;
         $tier = (string)($i['user']['verified_tier'] ?? 'none');
         $tierBoost = $tier === 'gold' ? 1.35 : ($tier === 'gray' ? 1.30 : ($tier === 'blue' || !empty($i['user']['v']) ? 1.25 : 1.0));
-        $boost = (isset($followed[(int)$i['user']['id']]) ? 2.0 : 1.0) * $tierBoost;
+        $boost = ($isFollowed ? 2.0 : 1.0) * $tierBoost;
+        $text = (string)($i['text'] ?? '');
+        if ($engagedTags && $text !== '' && preg_match_all('/(?<![\p{L}\p{N}_])#([\p{L}\p{N}_]{1,60})/u', $text, $mTags)) {
+            foreach ($mTags[1] as $tg) {
+                $tl = function_exists('mb_strtolower') ? mb_strtolower($tg, 'UTF-8') : strtolower($tg);
+                if (isset($engagedTags[$tl])) { $boost *= 1.35; break; }
+            }
+        }
+        if ($prefLangs && $text !== '') {
+            $hasArabicScript = (bool)preg_match('/\p{Arabic}/u', $text);
+            $wantsArabicScript = isset($prefLangs['ps']) || isset($prefLangs['fa']) || isset($prefLangs['ar']) || isset($prefLangs['ur']);
+            $wantsLatin = isset($prefLangs['en']);
+            if (($hasArabicScript && $wantsArabicScript) || (!$hasArabicScript && $wantsLatin && preg_match('/[a-zA-Z]{4,}/', $text))) {
+                $boost *= 1.20;
+            }
+        }
+        if (!$isFollowed && $hours <= 6.0 && ($likes + $cm) >= 1) {
+            $boost *= 1.25;
+        }
+        if (!empty($i['images']) || !empty($i['img']) || !empty($i['video'])) {
+            $boost *= 1.10;
+        }
         // High-likes / high-comments posts get priority for up to 24 hours, then return to normal decay
         if ($hours <= 24.0 && ($likes >= 3 || $cm >= 3)) {
             $engagement = 1 + ($likes * 3.0) + ($cm * 2.5) + ($rts * 2.0);
@@ -2076,7 +2139,10 @@ try {
         $h = ltrim(strtolower(s(isset($b['h']) ? $b['h'] : '')), '@');
         $pw = isset($b['pw']) && is_string($b['pw']) ? $b['pw'] : '';
         throttle('login:' . hash('sha256', ip()), 8, 600);
-        if ($h !== '') throttle('login-account:' . hash('sha256', $h), 8, 900);
+        if ($h !== '') {
+            throttle('login-account:' . hash('sha256', $h), 8, 900);
+            throttle('login-pair:' . hash('sha256', ip() . '|' . $h), 5, 300);
+        }
         $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
         $dummy = '$2y$10$abcdefghijklmnopqrstuuAbcdefghijklmnopqrstuvwxyz01234';
         $ok = password_verify($pw, $r ? $r['pass_hash'] : $dummy);
@@ -2389,6 +2455,7 @@ try {
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
         $page = feedUnionPage($meId, $tab, null, 50);
+        if ($tab === 'fy') $page['items'] = rankForYou($page['items'], $meId);
         out($page['items']);
     }
 
@@ -3057,6 +3124,7 @@ try {
             : null;
         $maxLen = postLimit($meId);
         if (len($text)>$maxLen || ($text==='' && count($images)===0)) fail('پوسټ باید متن یا لږ تر لږه یو انځور ولري؛ متن تر ' . $maxLen . ' تورو وي');
+        guardSpammyText($text);
         throttle('post:' . $meId, 30, 600);
         if (count($images) > 4) fail('په یوه پوسټ کې تر څلورو ډېر انځورونه نه شي ورزیاتېدای');
         $imageFingerprints = [];
@@ -3113,6 +3181,7 @@ try {
         if (!$eStaff && $eTier === 'none') fail('د پوسټ سمول یوازې د تایید شوو (آبي، طلایي یا خړه نښه) حسابونو لپاره دي', 403);
         $maxLen = postLimit($meId);
         $text=validText($b['text'] ?? null,1,$maxLen,'پوسټ باید ۱ تر ' . $maxLen . ' توري وي');
+        guardSpammyText($text);
         if (!$pid) fail('پوسټ ونه موندل شو',404);
         $row=q('SELECT user_id,created FROM posts WHERE id=?',[$pid])->fetch();
         if (!$row) fail('پوسټ ونه موندل شو',404);
@@ -3237,7 +3306,7 @@ try {
         $meId = me();
         $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
         $tab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'posts';
-        if (!in_array($tab, ['posts', 'replies', 'media', 'likes'], true)) fail('د پروفایل برخه ناسمه ده');
+        if (!in_array($tab, ['posts', 'replies', 'reposts', 'media', 'likes'], true)) fail('د پروفایل برخه ناسمه ده');
         $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
         if (!$r) fail('دا حساب شتون نه لري یا غیرفعال شوی دی.', 404);
         $id = (int) $r['id'];
@@ -3251,25 +3320,42 @@ try {
             if ($id !== $meId) fail('خوښ شوي پوسټونه یوازې د حساب مالک ته ښکاري', 403);
             out(['items' => posts('p.id IN (SELECT post_id FROM likes WHERE user_id = :lu)', ['lu' => $id], 50)]);
         }
+        if ($tab === 'reposts') {
+            out(['items' => posts('p.id IN (SELECT post_id FROM reposts WHERE user_id = :ru)', ['ru' => $id], 50)]);
+        }
         if ($tab === 'media') {
-            out(['items' => posts('(p.user_id = :uid AND (p.img IS NOT NULL OR EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)))', ['uid' => $id], 50)]);
+            out(['items' => posts('(p.user_id = :uid AND (p.img IS NOT NULL OR p.video_path IS NOT NULL OR EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)))', ['uid' => $id], 50)]);
         }
         if ($tab === 'replies') {
-            $rows = q('SELECT c.id, c.post_id, c.text, c.created, c.edited, p.text AS post_text, pu.handle AS reply_to_handle, pu.name AS reply_to_name
+            $rows = q("SELECT c.id, c.post_id, c.text, c.created, c.edited, p.text AS post_text, pu.handle AS reply_to_handle, pu.name AS reply_to_name
                        FROM comments c
                        JOIN posts p ON p.id = c.post_id
                        JOIN users pu ON pu.id = p.user_id
                        WHERE c.user_id = ?
+                         AND pu.deactivated_at IS NULL
+                         AND (pu.account_status = 'active' OR pu.account_status IS NULL OR pu.account_status = '')
                          AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id = ? AND b.blocked_id = pu.id) OR (b.blocker_id = pu.id AND b.blocked_id = ?))
-                       ORDER BY c.created DESC, c.id DESC LIMIT 50', [$id, $meId, $meId])->fetchAll();
+                       ORDER BY c.created DESC, c.id DESC LIMIT 50", [$id, $meId, $meId])->fetchAll();
+            $parentById = [];
+            if ($rows) {
+                $pids = array_values(array_unique(array_map(function($row){ return (int)$row['post_id']; }, $rows)));
+                $pNamed = []; $pArgs = [];
+                foreach ($pids as $idx => $pv) { $k = 'pp_' . $idx; $pNamed[] = ':' . $k; $pArgs[$k] = $pv; }
+                foreach (posts('p.id IN (' . implode(',', $pNamed) . ')', $pArgs, count($pids)) as $pp) {
+                    $parentById[(int)$pp['id']] = $pp;
+                }
+            }
             $uObj = userJ($r);
             $items = [];
             foreach ($rows as $row) {
+                $pid = (int)$row['post_id'];
+                if (!isset($parentById[$pid])) continue;
                 $items[] = [
                     'id' => (string)$row['id'], 'post_id' => (string)$row['post_id'],
                     'text' => $row['text'], 't' => (int)$row['created'], 'edited' => !empty($row['edited']),
                     'user' => $uObj, 'reply_to' => ['handle' => $row['reply_to_handle'], 'name' => $row['reply_to_name']],
                     'post_preview' => mb_substr((string)$row['post_text'], 0, 120, 'UTF-8'),
+                    'parent_post' => $parentById[$pid],
                 ];
             }
             out(['items' => $items]);
@@ -3335,8 +3421,8 @@ try {
         if ($qs === '' || len($qs) > 60) out(['users' => [], 'posts' => []]);
         $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $qs) . '%';
         $users = [];
-        foreach (q('SELECT * FROM users u WHERE (hide_search = 0 OR id = ?) AND (name LIKE ? OR handle LIKE ?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY id LIMIT 10', [$meId, $like, $like, $meId, $meId])->fetchAll() as $r) $users[] = userJ($r);
-        $postRows=posts('p.text LIKE :lk AND (u.hide_search = 0 OR u.id = :searcher)', ['lk' => $like, 'searcher' => $meId], 30);
+        foreach (q('SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (hide_search = 0 OR id = ?) AND (name LIKE ? OR handle LIKE ?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id) ORDER BY id LIMIT 10', [$meId, $like, $like, $meId, $meId, $meId])->fetchAll() as $r) $users[] = userJ($r);
+        $postRows=posts('p.text LIKE :lk AND (u.hide_search = 0 OR u.id = :searcher)', ['lk' => $like, 'searcher' => $meId], 30, true);
         $tags=q('SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ? GROUP BY tag ORDER BY uses DESC LIMIT 20',[$qs.'%'])->fetchAll();
         out(['users'=>$users,'posts'=>$postRows,'hashtags'=>array_map(function($r){return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']];},$tags)]);
     }
@@ -3349,14 +3435,14 @@ try {
         if ($term==='' || len($term)>60 || !in_array($type,['people','posts','hashtags'],true) || $cursor===false || ($type==='hashtags' && len($cursor)>80)) fail('د لټون معلومات ناسم دي');
         if ($type==='people') {
             $like = '%' . addcslashes($term, '\\%_') . '%';
-            $sql='SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ? OR (u.discoverable_by_email=1 AND u.email=?) OR (u.discoverable_by_phone=1 AND u.phone_number=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';
-            $args=[$meId,$like,$like,$term,$term,$meId,$meId]; if($cursor){$sql.=' AND u.id<?';$args[]=$cursor;} $rows=q($sql.' ORDER BY u.id DESC LIMIT 21',$args)->fetchAll();
+            $sql='SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ? OR (u.discoverable_by_email=1 AND u.email=?) OR (u.discoverable_by_phone=1 AND u.phone_number=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id)';
+            $args=[$meId,$like,$like,$term,$term,$meId,$meId,$meId]; if($cursor){$sql.=' AND u.id<?';$args[]=$cursor;} $rows=q($sql.' ORDER BY u.id DESC LIMIT 21',$args)->fetchAll();
             $more=count($rows)>20;if($more)array_pop($rows);$items=array_map('userJ',$rows);$next=$rows?(int)end($rows)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
         }
         if ($type==='hashtags') {
             $tag=ltrim($term,'#');$like=$tag.'%';$sql='SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ?';$args=[$like];if($cursor!==''){$sql.=' AND tag>?';$args[]=$cursor;}$rows=q($sql.' GROUP BY tag ORDER BY tag ASC LIMIT 21',$args)->fetchAll();$more=count($rows)>20;if($more)array_pop($rows);$items=array_map(function($r){return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']];},$rows);$next=$rows?(string)end($rows)['tag']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
         }
-        $like = '%' . addcslashes($term, '\\%_') . '%';$where='p.text LIKE :lk AND (u.hide_search=0 OR u.id=:searcher)';$args=['lk'=>$like,'searcher'=>$meId];if($cursor){$where.=' AND p.id<:cursor';$args['cursor']=$cursor;}$items=posts($where,$args,21);$more=count($items)>20;if($more)array_pop($items);$next=$items?(int)end($items)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
+        $like = '%' . addcslashes($term, '\\%_') . '%';$where='p.text LIKE :lk AND (u.hide_search=0 OR u.id=:searcher)';$args=['lk'=>$like,'searcher'=>$meId];if($cursor){$where.=' AND p.id<:cursor';$args['cursor']=$cursor;}$items=posts($where,$args,21,true);$more=count($items)>20;if($more)array_pop($items);$next=$items?(int)end($items)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
     }
 
     case 'relevanceFeedback': {
@@ -3652,7 +3738,7 @@ try {
 
     case 'commentsPage': {
         $meId=me();$pid=filter_var($_GET['pid']??null,FILTER_VALIDATE_INT);$rawCur=isset($_GET['cursor'])?trim((string)$_GET['cursor']):'';$cursor=$rawCur!==''?filter_var($rawCur,FILTER_VALIDATE_INT):null;$p=$pid?postOne($pid):null;if(!$p)fail('پوسټ ونه موندل شو',404);if($cursor===false)fail('د پاڼې نښه ناسمه ده');
-        $sql='SELECT c.id,c.parent_id,c.text,c.created,c.edited,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';$args=[$pid,$meId,$meId];if($cursor){$sql.=' AND c.id<?';$args[]=$cursor;}$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();$more=count($rows)>20;if($more)array_pop($rows);$items=[];foreach($rows as $r){$items[]=['id'=>(string)$r['id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'text'=>$r['text'],'t'=>(int)$r['created'],'edited'=>!empty($r['edited']),'mine'=>(int)$r['uid']===$meId,'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}usort($items,function($x,$y){$r=function($i){$u=$i['user'];return (($u['verified_tier']??'none')!=='none'||!empty($u['v']))?1:0;};return $r($y)<=>$r($x);});out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
+        $sql='SELECT c.id,c.parent_id,c.text,c.created,c.edited,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';$args=[$pid,$meId,$meId];if($cursor){$sql.=' AND c.id<?';$args[]=$cursor;}$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();$more=count($rows)>20;if($more)array_pop($rows);$items=[];foreach($rows as $r){$items[]=['id'=>(string)$r['id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'text'=>$r['text'],'t'=>(int)$r['created'],'edited'=>!empty($r['edited']),'mine'=>(int)$r['uid']===$meId,'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}usort($items,function($x,$y){$r=function($i){$u=$i['user'];return (($u['verified_tier']??'none')!=='none'||!empty($u['v']))?1:0;};return $r($y)<=>$r($x);});out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
     }
 
     case 'deleteComment': {
@@ -3673,7 +3759,7 @@ try {
         $replies = [];
         foreach (q('SELECT c.id AS comment_id,c.parent_id,c.text,c.created,c.edited,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
                     FROM comments c JOIN users u ON u.id = c.user_id
-                    WHERE c.post_id = ? AND u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21', [(int) $p['id'], $meId, $meId])->fetchAll() as $r) {
+                    WHERE c.post_id = ? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21', [(int) $p['id'], $meId, $meId])->fetchAll() as $r) {
             $replies[] = ['id'=>(string)$r['comment_id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'edited'=>!empty($r['edited']),'mine'=>(int)$r['id']===$meId,'user'=>userJ($r),'text'=>$r['text'],'t'=>(int)$r['created']];
         }
         $hasMore=count($replies)>20;if($hasMore)array_pop($replies);$next=$replies?(int)end($replies)['id']:null;
@@ -3698,6 +3784,7 @@ try {
             if (!$parentOwner) fail('د ځواب اصلي تبصره ونه موندل شوه',404);
             if (isBlockedPair($meId,(int)$parentOwner)) fail('د دې کارن تبصرې ته ځواب نه شئ ورکولای',403);
         }
+        guardSpammyText($text);
         throttle('comment:' . $meId, 30, 600);
         throttleDuplicateContent('comment', $meId, (string)$pid . "\0" . $text, 5);
         q('INSERT INTO comments (post_id,parent_id,user_id,text,created) VALUES (?,?,?,?,?)', [$pid,$parent,$meId,$text,now()]);

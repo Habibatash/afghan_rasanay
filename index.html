@@ -1057,7 +1057,7 @@ function saveWebMutedWords(raw){
  var key=webMutedWordsKey();
  if(!key)throw new Error('لومړی خپل حساب ته ننوځئ.');
  var values=[],seen={};
- String(raw||'').split(/[\\n,،]+/).forEach(function(part){
+ String(raw||'').split(/[\n,،]+/).forEach(function(part){
   var word=part.trim().toLowerCase();
   if(!word||seen[word])return;
   if(word.length>60)throw new Error('هره کلمه یا جمله باید تر ۶۰ تورو کمه وي.');

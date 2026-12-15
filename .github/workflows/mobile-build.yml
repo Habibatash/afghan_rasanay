@@ -11,6 +11,8 @@ on:
       - "scripts/**"
       - "api.php"
       - "index.html"
+      - "sw.js"
+      - "offline.html"
       - "backend/schema.sql"
       - "backend/vendor/PHPMailer/**"
       - "database_migrations/**"
@@ -132,6 +134,9 @@ jobs:
         with:
           php-version: "8.3"
           coverage: none
+
+      - name: Validate PWA service worker JavaScript
+        run: node --check sw.js
 
       - name: Validate API PHP syntax
         run: php -l api.php

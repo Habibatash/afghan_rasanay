@@ -1289,7 +1289,7 @@ function moderateUserText($userId, $text, $allowLinks = true) {
         }
     }
     // 2. Spam / malicious / adult link filter
-    if (preg_match_all('/(?:https?:\/\/|www\.)[^\s<>"']+/iu', $t, $matches)) {
+    if (preg_match_all('/(?:https?:\/\/|www\.)[^\s<>"\']+/iu', $t, $matches)) {
         $urls = $matches[0];
         $blockedDomains = [
             'pornhub.','xvideos.','xnxx.','redtube.','youporn.','onlyfans.','xhamster.',

@@ -12,6 +12,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
 
 class DmPinLockScreen extends StatefulWidget {
+  static final Set<String> _unlockedUsers = <String>{};
+
+  static bool isUnlockedFor(String userId) =>
+      userId.isNotEmpty && _unlockedUsers.contains(userId);
+
+  static void markUnlocked(String userId) {
+    if (userId.isNotEmpty) _unlockedUsers.add(userId);
+  }
+
+  static void clearUnlocked([String? userId]) {
+    if (userId == null) {
+      _unlockedUsers.clear();
+    } else {
+      _unlockedUsers.remove(userId);
+    }
+  }
+
   const DmPinLockScreen({
     super.key,
     required this.api,
@@ -116,6 +133,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
         try {
           await widget.api.setDmPinHash(hash);
         } catch (_) {}
+        DmPinLockScreen.markUnlocked(widget.userId);
         if (!mounted) return;
         widget.onUnlocked();
       } catch (error) {
@@ -140,7 +158,138 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
       });
       return;
     }
+    DmPinLockScreen.markUnlocked(widget.userId);
     if (mounted) widget.onUnlocked();
+  }
+
+  Future<void> _forgotPin() async {
+    final codeCtrl = TextEditingController();
+    final newPinCtrl = TextEditingController();
+    bool sending = true;
+    String? info;
+    String? dialogError;
+    try {
+      final res = await widget.api.sendDmPinResetCode();
+      final hint = res['email_hint']?.toString() ?? '';
+      info = hint.isNotEmpty
+          ? 'ستاسې برېښنالیک ($hint) ته ۶ عددي کوډ ولېږل شو.'
+          : 'ستاسې برېښنالیک ته ۶ عددي کوډ ولېږل شو.';
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+      return;
+    }
+    sending = false;
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Text('د پټ کوډ بیا رغونه'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (info != null)
+                  Text(info, style: const TextStyle(fontSize: 13)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: codeCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: '۶ عددي کوډ',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: newPinCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'نوی ۴ عددي پټ کوډ',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (dialogError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      dialogError!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(ctx, false),
+              child: const Text('لغوه'),
+            ),
+            FilledButton(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final c = codeCtrl.text.trim();
+                      final p = newPinCtrl.text.trim();
+                      if (!RegExp(r'^\d{6}$').hasMatch(c)) {
+                        setDialog(() => dialogError = '۶ عددي کوډ سم ولیکئ.');
+                        return;
+                      }
+                      if (!RegExp(r'^\d{4}$').hasMatch(p)) {
+                        setDialog(() => dialogError = 'نوی پټ کوډ باید ۴ شمېرې وي.');
+                        return;
+                      }
+                      setDialog(() {
+                        sending = true;
+                        dialogError = null;
+                      });
+                      try {
+                        final random = math.Random.secure();
+                        final salt = List.generate(
+                          16,
+                          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+                        ).join();
+                        final hash = _hashPin(p, salt);
+                        await widget.api.resetDmPinWithCode(c, hash);
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setString(_storageKey, hash);
+                        _hash = hash;
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      } catch (e) {
+                        setDialog(() {
+                          sending = false;
+                          dialogError = '$e';
+                        });
+                      }
+                    },
+              child: sending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('تایید'),
+            ),
+          ],
+        ),
+      ),
+    );
+    codeCtrl.dispose();
+    newPinCtrl.dispose();
+    if (ok == true && mounted) {
+      DmPinLockScreen.markUnlocked(widget.userId);
+      widget.onUnlocked();
+    }
   }
 
   void _addDigit(String digit) {
@@ -299,7 +448,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
                     child: FilledButton(
                       onPressed: _digits.length == 4 ? _submit : null,
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF1D9BF0),
+                        backgroundColor: const Color(0xFF0088FF),
                         foregroundColor: Colors.white,
                         shape: const StadiumBorder(),
                         padding: const EdgeInsets.symmetric(vertical: 13),
@@ -307,6 +456,16 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
                       child: const Text('دوام'),
                     ),
                   ),
+                  if (!setup) ...[
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: _forgotPin,
+                      child: const Text(
+                        'پټ کوډ مو هېر شوی؟',
+                        style: TextStyle(color: Color(0xFF0088FF)),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -24,6 +24,8 @@ if (is_file($phpMailerPath . 'Exception.php') && is_file($phpMailerPath . 'PHPMa
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header("Content-Security-Policy: default-src 'self' https: data: blob:; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:;");
 header('Cache-Control: no-store, private');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 ini_set('display_errors', '0');
@@ -270,7 +272,7 @@ function destroySession() {
     }
     session_destroy();
 }
-function need() {
+function need($allowRestricted = false) {
     $uid = me();
     if (!$uid) fail('لومړی ننوځئ', 401);
     $account = q('SELECT account_status, status_until, moderation_reason, deactivated_at FROM users WHERE id = ?', [$uid])->fetch();
@@ -279,8 +281,10 @@ function need() {
         destroySession();
         fail('دا حساب غیرفعال شوی دی؛ د بېرته فعالولو لپاره له ملاتړ سره اړیکه ونیسئ.', 403);
     }
-    $statusError = moderationLoginError(array_merge($account, ['id'=>$uid]));
-    if ($statusError !== '') { destroySession(); fail($statusError, 403); }
+    if (!$allowRestricted) {
+        $statusError = moderationLoginError(array_merge($account, ['id'=>$uid]));
+        if ($statusError !== '') { fail($statusError, 403); }
+    }
     $ok = q('SELECT id FROM user_sessions WHERE user_id = ? AND session_hash = ? LIMIT 1', [$uid, sessionHash()])->fetchColumn();
     if (!$ok) {
         destroySession();
@@ -1202,6 +1206,152 @@ function deleteUserAccountFully($uid, $reviewerId = null) {
     foreach ($postVideos as $file) deleteStoredVideo($file);
     return true;
 }
+
+function ensureModerationTables() {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        q("CREATE TABLE IF NOT EXISTS ip_blacklist (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            ip_hash VARCHAR(64) NOT NULL UNIQUE,
+            ip_raw VARCHAR(64) NOT NULL DEFAULT '',
+            reason VARCHAR(255) NOT NULL DEFAULT '',
+            user_id INT NULL,
+            created BIGINT NOT NULL
+        )");
+        q("CREATE TABLE IF NOT EXISTS moderation_strikes (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            category VARCHAR(40) NOT NULL,
+            detail VARCHAR(255) NOT NULL DEFAULT '',
+            created BIGINT NOT NULL,
+            INDEX idx_user_cat (user_id, category)
+        )");
+    } catch (Throwable $e) {}
+}
+function isIpBlacklisted($ipAddr = null) {
+    ensureModerationTables();
+    $ipAddr = $ipAddr ?? ip();
+    if ($ipAddr === '' || $ipAddr === '0.0.0.0') return false;
+    try {
+        $h = hash('sha256', $ipAddr);
+        return (bool) q('SELECT 1 FROM ip_blacklist WHERE ip_hash=? LIMIT 1', [$h])->fetchColumn();
+    } catch (Throwable $e) { return false; }
+}
+function requireIpNotBlacklisted() {
+    if (isIpBlacklisted()) {
+        fail('ستاسې IP پته د پرله‌پسې سرغړونو له امله بنده شوې ده؛ نوی حساب یا فعالیت نه شئ کولای.', 403);
+    }
+}
+function blacklistIp($ipAddr, $userId = null, $reason = 'د ۳ ځله سرغړونې له امله اتومات بندیز') {
+    ensureModerationTables();
+    $ipAddr = trim((string)$ipAddr);
+    if ($ipAddr === '' || $ipAddr === '0.0.0.0') return;
+    try {
+        $h = hash('sha256', $ipAddr);
+        q('INSERT IGNORE INTO ip_blacklist (ip_hash, ip_raw, reason, user_id, created) VALUES (?, ?, ?, ?, ?)',
+          [$h, substr($ipAddr, 0, 64), substr($reason, 0, 250), $userId ? (int)$userId : null, now()]);
+    } catch (Throwable $e) {}
+}
+function recordModerationStrike($userId, $category, $detail = '') {
+    ensureModerationTables();
+    $userId = (int)$userId;
+    if ($userId <= 0) return false;
+    $cat = substr(preg_replace('/[^a-z0-9_]/', '', strtolower((string)$category)), 0, 40) ?: 'other';
+    try {
+        q('INSERT INTO moderation_strikes (user_id, category, detail, created) VALUES (?, ?, ?, ?)',
+          [$userId, $cat, substr((string)$detail, 0, 250), now()]);
+        $count = (int) q('SELECT COUNT(*) FROM moderation_strikes WHERE user_id=? AND category=?', [$userId, $cat])->fetchColumn();
+        if ($count >= 3) {
+            $reason = 'د ورته سرغړونې (' . $cat . ') د ۳ ځله تکرار له امله حساب او IP دایمي بند شول.';
+            q("UPDATE users SET account_status='banned', status_until=NULL, moderation_reason=? WHERE id=? AND role='user'", [$reason, $userId]);
+            q('DELETE FROM user_sessions WHERE user_id=?', [$userId]);
+            blacklistIp(ip(), $userId, $reason);
+            return true;
+        }
+    } catch (Throwable $e) {}
+    return false;
+}
+function moderateUserText($userId, $text, $allowLinks = true) {
+    $t = mb_strtolower(trim((string)$text), 'UTF-8');
+    if ($t === '') return;
+    // 1. Profanity / NSFW keyword filter (Pashto, Dari, English)
+    $badWords = [
+        'کوس','کون','غین','کیر','جنده','فاحشه','قحبه','خره','لواطت','زنا','سکس','پورن',
+        'fuck','fucking','bitch','whore','slut','porn','porno','xxx','nude','nudes','sexvideo','blowjob','dick','pussy','asshole'
+    ];
+    foreach ($badWords as $w) {
+        if (preg_match('/(^|[\s\p{P}])' . preg_quote($w, '/') . '($|[\s\p{P}])/u', $t)) {
+            $banned = recordModerationStrike($userId, 'profanity', 'ناوړه یا فحش کلمه: ' . $w);
+            if ($banned) fail('ستاسې حساب او IP پته د ۳ ځله فحش/ناوړه کلمو د کارولو له امله دایمي بند شول.', 403);
+            fail('ستاسې لیکنه نامناسبې یا فحش کلمې لري او خپرول یې اجازه نه لري.', 422);
+        }
+    }
+    // 2. Spam / malicious / adult link filter
+    if (preg_match_all('/(?:https?:\/\/|www\.)[^\s<>"']+/iu', $t, $matches)) {
+        $urls = $matches[0];
+        $blockedDomains = [
+            'pornhub.','xvideos.','xnxx.','redtube.','youporn.','onlyfans.','xhamster.',
+            'grabify.','iplogger.','blasze.','bit.ly/','tinyurl.com/','cutt.ly/','shorturl.at/'
+        ];
+        foreach ($urls as $u) {
+            foreach ($blockedDomains as $dom) {
+                if (strpos($u, $dom) !== false) {
+                    $banned = recordModerationStrike($userId, 'spam', 'خطرناک یا سپم لینک: ' . $dom);
+                    if ($banned) fail('ستاسې حساب او IP پته د ۳ ځله سپم/خطرناک لینک خپرولو له امله بند شول.', 403);
+                    fail('دا ډول بهرني یا لنډ شوي/خطرناک لینکونه اجازه نه لري.', 422);
+                }
+            }
+        }
+        if ($allowLinks) {
+            $uInfo = q('SELECT created, email_verified, role FROM users WHERE id=? LIMIT 1', [(int)$userId])->fetch();
+            if ($uInfo && $uInfo['role'] === 'user') {
+                $ageMs = now() - (int)$uInfo['created'];
+                if ((int)$uInfo['email_verified'] !== 1 || $ageMs < 86400000) {
+                    fail('د بهرني لینک خپرولو لپاره باید ستاسې برېښنالیک تایید شوی وي او حساب مو لږ تر لږه ۲۴ ساعته پخوانی وي.', 403);
+                }
+            }
+            // Repeated identical link spam check
+            $linkHash = hash('sha256', $urls[0]);
+            $n = (int) q('SELECT COUNT(*) FROM throttle WHERE k=? AND t>?', ['link-spam:'.$userId.':'.$linkHash, now() - 600000])->fetchColumn();
+            if ($n >= 2) {
+                $banned = recordModerationStrike($userId, 'spam', 'تکراري سپم لینک');
+                if ($banned) fail('ستاسې حساب او IP پته د ۳ ځله تکراري سپم له امله بند شول.', 403);
+                fail('تاسې همدا لینک په لنډ وخت کې څو ځله خپور کړی دی؛ سپم اجازه نه لري.', 429);
+            }
+            q('INSERT INTO throttle (k, t) VALUES (?, ?)', ['link-spam:'.$userId.':'.$linkHash, now()]);
+        }
+    }
+}
+function checkMediaNsfw($tmpPath, $mime) {
+    if (!defined('SIGHTENGINE_USER') || !defined('SIGHTENGINE_SECRET') || SIGHTENGINE_USER === '' || SIGHTENGINE_SECRET === '') {
+        return; // External NSFW API keys not configured yet
+    }
+    if (!function_exists('curl_init') || !is_file($tmpPath)) return;
+    $ch = curl_init('https://api.sightengine.com/1.0/check.json');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 12,
+        CURLOPT_POSTFIELDS => [
+            'models' => 'nudity-2.0,wad',
+            'api_user' => SIGHTENGINE_USER,
+            'api_secret' => SIGHTENGINE_SECRET,
+            'media' => new CURLFile($tmpPath, $mime, basename($tmpPath)),
+        ],
+    ]);
+    $raw = curl_exec($ch);
+    curl_close($ch);
+    $res = is_string($raw) ? json_decode($raw, true) : null;
+    if (is_array($res) && !empty($res['nudity'])) {
+        $sexual = (float)($res['nudity']['sexual_activity'] ?? 0) + (float)($res['nudity']['sexual_display'] ?? 0);
+        if ($sexual >= 0.45) {
+            fail('دا انځور د فحشا یا نامناسبې منځپانګې له امله رد شو.', 422);
+        }
+    }
+}
+
 function reportTargetExists($type, $id, $reporter) {
     if ($type==='post') { $r=q('SELECT p.user_id,u.private_account FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=?',[$id])->fetch(); return $r && (int)$r['user_id'] !== (int)$reporter && !isBlockedPair($reporter,(int)$r['user_id']) && (!(int)$r['private_account'] || (bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$reporter,(int)$r['user_id']])->fetchColumn()); }
     if ($type==='comment') { $r=q('SELECT c.user_id,p.user_id AS owner,u.private_account FROM comments c JOIN posts p ON p.id=c.post_id JOIN users u ON u.id=p.user_id WHERE c.id=?',[$id])->fetch(); return $r && (int)$r['user_id'] !== (int)$reporter && !isBlockedPair($reporter,(int)$r['user_id']) && !isBlockedPair($reporter,(int)$r['owner']) && (!(int)$r['private_account'] || (bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$reporter,(int)$r['owner']])->fetchColumn()); }
@@ -1240,7 +1390,7 @@ function reportPreview($type, $id, $impersonatedUserId = 0) {
         : ($profile['url'] ?? ''));
     $result = [
         'id'=>(string)$id,
-        'text'=>$r ? substr($text,0,1200) : 'موخه منځپانګه ړنګه شوې ده',
+        'text'=>$r ? mb_substr($text,0,4000,'UTF-8') : 'موخه منځپانګه ړنګه شوې ده',
         'name'=>$r['name'] ?? '',
         'handle'=>$r['handle'] ?? '',
         'user_id'=>$reportedUserId ? (string)$reportedUserId : null,
@@ -1352,6 +1502,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
               AND (qu.private_account = 0 OR qu.id = :viewer_quote_private OR EXISTS(SELECT 1 FROM follows qf WHERE qf.follower_id = :viewer_quote_follow AND qf.followee_id = qu.id))
               AND NOT EXISTS(SELECT 1 FROM user_blocks qbl WHERE (qbl.blocker_id = :viewer_quote_block_a AND qbl.blocked_id = qu.id) OR (qbl.blocker_id = qu.id AND qbl.blocked_id = :viewer_quote_block_b))
             WHERE ($where)
+              AND (SELECT COUNT(DISTINCT r_hide.reporter_id) FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open') < 3
               AND u.deactivated_at IS NULL
               AND (u.private_account = 0 OR u.id = :viewer_private OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :viewer_follow AND vf.followee_id = u.id))
               AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :viewer_block_a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :viewer_block_b))
@@ -1646,7 +1797,7 @@ $POSTS = [
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction',
     'submitAppeal','adminAppealAction','submitSponsoredAd','boostPost','adminSponsoredAction',
     'markNotifsRead','createStory','deleteStory','editPost','quotePost','pinPost','deleteComment','deleteMessage',
-    'setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash',
+    'setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash','sendDmPinResetCode','resetDmPinWithCode',
     'acceptTerms','publicDeletionRequest','set2fa','folderCreate','folderSet','adminDeletionAction',
     'sendEmailCode','verifyEmailCode','forgotPassword','resetPassword','uploadVideo','adminAppUpdateSave','savePushToken','removePushToken'
 ];
@@ -1841,6 +1992,7 @@ try {
         out($user);
 
     case 'sendSignupCode': {
+        requireIpNotBlacklisted();
         $b = body();
         $n = validText(isset($b['n']) ? $b['n'] : null, 2, 40, 'نوم باید ۲ تر ۴۰ توري وي');
         $h = ltrim(strtolower(s(isset($b['h']) ? $b['h'] : '')), '@');
@@ -1901,6 +2053,7 @@ try {
     }
 
     case 'login': {
+        requireIpNotBlacklisted();
         $b = body();
         $h = ltrim(strtolower(s(isset($b['h']) ? $b['h'] : '')), '@');
         $pw = isset($b['pw']) && is_string($b['pw']) ? $b['pw'] : '';
@@ -1989,7 +2142,7 @@ try {
     }
 
     case 'getDmPinHash': {
-        $meId = need();
+        $meId = need(true);
         $hash = q('SELECT dm_pin_hash FROM users WHERE id=? LIMIT 1',[$meId])->fetchColumn();
         out(['dm_pin_hash'=>is_string($hash) ? $hash : null]);
     }
@@ -2004,9 +2157,45 @@ try {
         out(['saved'=>true]);
     }
 
+    case 'sendDmPinResetCode': {
+        $meId = need(true);
+        throttle('dm-pin-reset:' . $meId, 5, 900);
+        $u = q('SELECT email FROM users WHERE id=? LIMIT 1', [$meId])->fetch();
+        $email = trim((string)($u['email'] ?? ''));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            fail('ستاسې حساب برېښنالیک نه لري؛ لومړی په امستنو کې برېښنالیک ثبت کړئ.');
+        }
+        $code = (string) random_int(100000, 999999);
+        q('UPDATE users SET reset_code=?, reset_expires=? WHERE id=?', [password_hash($code, PASSWORD_DEFAULT), now() + 900000, $meId]);
+        $mailResult = sendMailCode($email, 'نوا — د پیغامونو د پټ کوډ بدلولو کوډ', "ستاسې د پیغامونو د پټ کوډ بدلولو ۶ عددي کوډ: " . $code . "\nدا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
+        if (empty($mailResult['ok'])) {
+            q('UPDATE users SET reset_code=NULL, reset_expires=NULL WHERE id=?', [$meId]);
+            requireMailSent($mailResult);
+        }
+        $parts = explode('@', $email, 2);
+        $hint = (strlen($parts[0]) > 2 ? substr($parts[0], 0, 2) . '***' : '***') . '@' . ($parts[1] ?? '');
+        out(['sent' => true, 'email_hint' => $hint]);
+    }
+
+    case 'resetDmPinWithCode': {
+        $meId = need(true); $b = body();
+        throttle('dm-pin-verify:' . $meId, 10, 900);
+        $code = s($b['code'] ?? '');
+        $hash = isset($b['dm_pin_hash']) && is_string($b['dm_pin_hash']) ? trim($b['dm_pin_hash']) : '';
+        if (!preg_match('/^\d{6}$/', $code)) fail('۶ عددي کوډ سم ولیکئ');
+        if (!preg_match('/^v1:[a-f0-9]{32}:[a-f0-9]{64}$/D', $hash)) fail('د PIN خوندي بڼه ناسمه ده');
+        $u = q('SELECT reset_code, reset_expires FROM users WHERE id=? LIMIT 1', [$meId])->fetch();
+        if (!$u || empty($u['reset_code']) || (int)$u['reset_expires'] < now() || !password_verify($code, $u['reset_code'])) {
+            fail('کوډ ناسم دی یا وخت یې پای ته رسېدلی دی', 400);
+        }
+        q('UPDATE users SET dm_pin_hash=?, reset_code=NULL, reset_expires=NULL WHERE id=?', [$hash, $meId]);
+        out(['reset' => true]);
+    }
+
     case 'schedulePost': {
         $meId = need(); $b = body(); requireCurrentTerms($meId);
         $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
+        moderateUserText($meId, $text, true);
         $images = isset($b['images']) && is_array($b['images']) ? $b['images'] : [];
         $replyPolicy = isset($b['reply_policy']) && is_string($b['reply_policy']) ? trim($b['reply_policy']) : null;
         $locationName = isset($b['location_name']) && is_string($b['location_name']) ? trim($b['location_name']) : null;
@@ -2086,8 +2275,10 @@ try {
         $extension=strtolower(pathinfo((string)($file['name'] ?? ''),PATHINFO_EXTENSION));
         if (!is_uploaded_file($tmp) || $size<1 || $size>8*1024*1024) fail('د غږ فایل ناسم یا له ۸ MB لوی دی',413);
         $mimeMap=[
-            'm4a'=>['audio/mp4','audio/x-m4a','application/octet-stream'],
-            'aac'=>['audio/aac','audio/mp4','application/octet-stream'],
+            'm4a'=>['audio/mp4','audio/x-m4a','video/mp4','audio/mp4a-latm','audio/3gpp','video/3gpp','application/octet-stream'],
+            'aac'=>['audio/aac','audio/x-aac','audio/x-hx-aac-adts','audio/mp4','audio/mp4a-latm','application/octet-stream'],
+            'mp4'=>['audio/mp4','video/mp4','audio/x-m4a','application/octet-stream'],
+            '3gp'=>['audio/3gpp','video/3gpp','audio/mp4','application/octet-stream'],
             'mp3'=>['audio/mpeg','audio/mp3','application/octet-stream'],
             'ogg'=>['audio/ogg','application/ogg'],
             'wav'=>['audio/wav','audio/x-wav','audio/wave'],
@@ -2106,7 +2297,7 @@ try {
     }
 
     case 'reels': {
-        $meId = need();
+        $meId = need(true);
         $items = posts('p.video_path IS NOT NULL', [], 40, true, false);
         out(['items'=>$items, 'max_video_seconds'=>MAX_VIDEO_SECONDS]);
     }
@@ -2183,7 +2374,7 @@ try {
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
         $page = feedUnionPage($meId, $tab, $cursor === '' ? null : $cursor, $tab === 'fy' ? 60 : 20);
         if ($tab === 'fy') $page['items'] = rankForYou($page['items'], $meId);
-        if (($cursor === null || $cursor === '') && (!$meId || postLimit($meId) <= 280 || mt_rand(0, 1))) {
+        if ($cursor === null || $cursor === '') {
             $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? ORDER BY a.created DESC LIMIT 1",[now(),now()])->fetchAll();
             foreach ($ads as $ad) {
                 db()->beginTransaction();
@@ -2206,7 +2397,7 @@ try {
 
     case 'feed_new': {
         publishDueScheduledPosts();
-        $meId = need();
+        $meId = need(true);
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         $since = isset($_GET['since']) ? filter_var($_GET['since'], FILTER_VALIDATE_INT) : 0;
         if ($since === false || $since < 0) fail('د وخت نښه ناسمه ده');
@@ -2773,6 +2964,7 @@ try {
     }
 
     case 'post': {
+        requireIpNotBlacklisted();
         $meId = need(); $b = body();
         requireCurrentTerms($meId);
         $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
@@ -3184,7 +3376,7 @@ try {
 
     case 'notifs':
     case 'notifsPage': {
-        $meId = need();
+        $meId = need(true);
         $isPage = ($route === 'notifsPage');
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'mentions' ? 'mentions' : 'all';
         $rawCur = isset($_GET['cursor']) ? trim((string)$_GET['cursor']) : ''; $cursor = $rawCur !== '' ? filter_var($rawCur, FILTER_VALIDATE_INT) : null;
@@ -3282,7 +3474,7 @@ try {
     }
 
     case 'notificationPoll': {
-        $meId = need();
+        $meId = need(true);
         $afterNotification = filter_var($_GET['after_notification_id'] ?? 0, FILTER_VALIDATE_INT);
         $afterMessage = filter_var($_GET['after_message_id'] ?? 0, FILTER_VALIDATE_INT);
         if ($afterNotification === false || $afterMessage === false || $afterNotification < 0 || $afterMessage < 0) fail('د خبرتیا د پاڼې نښه ناسمه ده');
@@ -3431,6 +3623,7 @@ try {
     }
 
     case 'comment': {
+        requireIpNotBlacklisted();
         $meId = need(); $b = body();
         requireCurrentTerms($meId);
         $pid = filter_var(isset($b['pid']) ? $b['pid'] : null, FILTER_VALIDATE_INT);
@@ -3833,7 +4026,7 @@ try {
         $id=filter_var($b['target_id'] ?? null,FILTER_VALIDATE_INT);
         $reason=isset($b['reason']) && is_string($b['reason']) ? $b['reason'] : '';
         $note=isset($b['note']) && is_string($b['note']) ? trim($b['note']) : '';
-        if (!in_array($type,['post','comment','account','message'],true) || !$id || !in_array($reason,['spam','harassment','hate','violence','fake_account','other','child_safety'],true) || len($note)>500) fail('د راپور معلومات ناسم دي');
+        if (!in_array($type,['post','comment','account','message'],true) || !$id || !in_array($reason,['spam','profanity','nsfw','harassment','hate','violence','fake_account','other','child_safety'],true) || len($note)>500) fail('د راپور معلومات ناسم دي');
         if ($type==='account' && (int)$id===$meId) fail('تاسې پر خپل حساب راپور نه شئ لېږلی',400);
         if ($type==='post' && (int)q('SELECT user_id FROM posts WHERE id=?',[(int)$id])->fetchColumn()===$meId) fail('تاسې پر خپل پوسټ راپور نه شئ لېږلی',400);
         if ($type==='comment' && (int)q('SELECT user_id FROM comments WHERE id=?',[(int)$id])->fetchColumn()===$meId) fail('تاسې پر خپلې تبصرې راپور نه شئ لېږلی',400);
@@ -3914,11 +4107,23 @@ try {
     case 'submitAppeal': {
         $meId = needAppealAccess(); $b = body();
         throttle('appeal:'.$meId,3,86400);
-        $text = validText($b['text'] ?? null,20,5000,'د بیاکتنې وضاحت باید ۲۰ تر ۵۰۰۰ توري وي');
+        $reason = validText($b['text'] ?? null,20,4000,'د بیاکتنې وضاحت باید ۲۰ تر ۴۰۰۰ توري وي');
+        $username = ltrim(strtolower(s($b['username'] ?? '')), '@');
+        $email = strtolower(trim((string)($b['email'] ?? '')));
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('برېښنالیک ناسم دی');
+        $idFile = null;
+        if (!empty($b['id_image']) && is_string($b['id_image'])) {
+            $idFile = savePrivateImage($b['id_image'], 'appeal_id');
+        }
         $current = q('SELECT account_status FROM users WHERE id=?',[$meId])->fetchColumn();
-        if ($current === 'active') fail('ستاسې حساب محدود نه دی؛ د بیاکتنې غوښتنه اړینه نه ده',409);
-        if (q("SELECT 1 FROM account_appeals WHERE user_id=? AND status='pending' LIMIT 1",[$meId])->fetchColumn()) fail('ستاسې د بیاکتنې یوه غوښتنه لا تر ارزونې لاندې ده',409);
-        q("INSERT INTO account_appeals (user_id,text,status,staff_note,reviewer_id,created,updated) VALUES (?, ?, 'pending', '', NULL, ?, ?)",[$meId,$text,now(),now()]);
+        if ($current === 'active') { if ($idFile) deletePrivateImage($idFile); fail('ستاسې حساب محدود نه دی؛ د بیاکتنې غوښتنه اړینه نه ده',409); }
+        if (q("SELECT 1 FROM account_appeals WHERE user_id=? AND status='pending' LIMIT 1",[$meId])->fetchColumn()) { if ($idFile) deletePrivateImage($idFile); fail('ستاسې د بیاکتنې یوه غوښتنه لا تر ارزونې لاندې ده',409); }
+        $meta = [];
+        if ($username !== '') $meta[] = 'کارن نوم: @'.$username;
+        if ($email !== '') $meta[] = 'برېښنالیک: '.$email;
+        if ($idFile) $meta[] = 'پېژندپاڼه: '.$idFile;
+        $fullText = $meta ? (implode("\n", $meta)."\n\n".$reason) : $reason;
+        q("INSERT INTO account_appeals (user_id,text,status,staff_note,reviewer_id,created,updated) VALUES (?, ?, 'pending', '', NULL, ?, ?)",[$meId,$fullText,now(),now()]);
         audit($meId,'appeal_submitted','account',$meId,'د حساب بیاکتنې غوښتنه ثبت شوه');
         out(['submitted'=>true]);
     }
@@ -4108,6 +4313,9 @@ try {
         $auditDetail=$reason; if ($action==='suspend') $auditDetail=trim($auditDetail.'؛ د ځنډ ورځې: '.(int)$days);
         audit($staff['id'],'report_'.$action,$type,$target,$auditDetail);
         db()->commit();
+        if (($action==='delete' || $action==='warn') && $targetUser) {
+            recordModerationStrike($targetUser, (string)$r['reason'], 'اداري تایید شوی راپور #' . $rid);
+        }
         foreach(array_unique($imagesToDelete) as $imagePath) deleteStoredImage($imagePath);
         out(['saved'=>true,'status'=>$status]);
     }

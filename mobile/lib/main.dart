@@ -36,7 +36,31 @@ import 'gallery_media_saver.dart';
 import 'x_pages.dart';
 import 'settings_extra.dart';
 
-const brand = Color(0xFF2FB886);
+const brand = Color(0xFF0088FF);
+final TextTheme _cachedLightTextTheme = GoogleFonts.vazirmatnTextTheme().copyWith(
+  bodyLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
+  bodyMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
+  bodySmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
+  titleLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+  titleMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+  titleSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+  headlineLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+  headlineMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+  headlineSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
+);
+final TextTheme _cachedDarkTextTheme = GoogleFonts.vazirmatnTextTheme(
+  ThemeData.dark().textTheme,
+).copyWith(
+  bodyLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+  bodyMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+  bodySmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
+  titleLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  titleMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  titleSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+);
 // One client-side limit, kept in sync with api.php.
 // ignore: constant_identifier_names
 const int MAX_VIDEO_SECONDS = 60;
@@ -195,6 +219,8 @@ String reportReasonLabel(dynamic value) {
     'hate': 'کرکه',
     'violence': 'تاوتریخوالی',
     'fake_account': 'جعلي حساب',
+    'profanity': 'بدې کلمې',
+    'nsfw': 'فحشا / نامناسب انځور',
     'child_safety': 'د ماشومانو خوندیتوب',
     'other': 'نور',
   };
@@ -329,10 +355,8 @@ class _NawaBootstrapState extends State<NawaBootstrap>
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Stack(
-          fit: StackFit.expand,
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
         children: [
           if (_ready) const RasanayApp(),
           if (_showSplash)
@@ -384,8 +408,7 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                 ),
               ),
             ),
-          ],
-        ),
+        ],
       );
 
   @override
@@ -906,7 +929,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final light = ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B6E4F)),
+      colorScheme: ColorScheme.fromSeed(seedColor: brand),
       scaffoldBackgroundColor: Colors.white,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.white,
@@ -916,17 +939,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFFEFF3F4),
       cardColor: const Color(0xFFFFFFFF),
-      textTheme: GoogleFonts.vazirmatnTextTheme().copyWith(
-        bodyLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
-        bodyMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
-        bodySmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45),
-        titleLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-        titleMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-        titleSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-        headlineLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-        headlineMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-        headlineSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45),
-      ),
+      textTheme: _cachedLightTextTheme,
     );
     final dark = ThemeData(
       useMaterial3: true,
@@ -943,24 +956,12 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
       dividerColor: const Color(0xFF2F3336),
       cardColor: const Color(0xFF000000),
-      textTheme: GoogleFonts.vazirmatnTextTheme(
-        ThemeData.dark().textTheme,
-      ).copyWith(
-        bodyLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-        bodyMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-        bodySmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
-        titleLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        titleMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        titleSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineLarge: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineMedium: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-        headlineSmall: GoogleFonts.vazirmatn(fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-      ),
+      textTheme: _cachedDarkTextTheme,
     );
     return MaterialApp(
       navigatorKey: RasanayNavigator.navigatorKey,
       scrollBehavior: const MaterialScrollBehavior().copyWith(physics: const BouncingScrollPhysics()),
-      title: 'نوا',
+      title: 'Nawa',
       debugShowCheckedModeBanner: false,
       theme: light,
       darkTheme: dark,
@@ -1011,9 +1012,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
                       api: api!,
                       onAuthenticated: (result) { acceptAccount(result); },
                     )
-                  : yes(me!['_restricted'])
-                      ? AppealPage(api: api!, user: me!, onExit: () => setState(() => me = null), onAccountRestored: (user) => setState(() => me = user))
-                      : AppShell(
+                  : AppShell(
                       api: api!,
                       me: me,
                       language: language,
@@ -1049,14 +1048,40 @@ class AppealPage extends StatefulWidget {
 }
 
 class _AppealPageState extends State<AppealPage> {
+  final username = TextEditingController();
+  final email = TextEditingController();
   final text = TextEditingController();
   Map<String, dynamic> state = {};
+  String? idImageData;
+  String? idFileName;
   bool loading = true;
   bool sending = false;
   String? error;
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    username.text = txt(widget.user['h']);
+    email.text = txt(widget.user['email']);
+    load();
+  }
+
+  Future<void> _pickIdCard() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1600,
+    );
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    final ext = picked.path.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';
+    if (mounted) {
+      setState(() {
+        idImageData = 'data:image/$ext;base64,${base64Encode(bytes)}';
+        idFileName = picked.name;
+      });
+    }
+  }
 
   Future<void> load() async {
     try {
@@ -1073,14 +1098,25 @@ class _AppealPageState extends State<AppealPage> {
   }
 
   Future<void> submit() async {
+    if (username.text.trim().isEmpty) {
+      setState(() => error = 'مهرباني وکړئ خپل کارن نوم ولیکئ.');
+      return;
+    }
     if (text.text.trim().length < 20) {
       setState(() => error = 'وضاحت باید لږ تر لږه ۲۰ توري ولري.');
       return;
     }
     setState(() { sending = true; error = null; });
     try {
-      await widget.api.submitAppeal(text.text.trim());
+      await widget.api.submitAppeal(
+        text.text.trim(),
+        username: username.text.trim(),
+        email: email.text.trim(),
+        idImage: idImageData,
+      );
       text.clear();
+      idImageData = null;
+      idFileName = null;
       await load();
     } catch (e) {
       if (mounted) setState(() => error = '$e');
@@ -1125,7 +1161,7 @@ class _AppealPageState extends State<AppealPage> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(tr('د بیا غوښتنې حالت: ') + verificationStatusLabel(appeal['status'])),
                       const SizedBox(height: 8),
-                      Text(txt(appeal['appeal_text'])),
+                      Text(txt(appeal['text'], txt(appeal['appeal_text']))),
                       if (txt(appeal['staff_note']).isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Text(tr('د ادارې ځواب: ') + txt(appeal['staff_note'])),
@@ -1136,6 +1172,36 @@ class _AppealPageState extends State<AppealPage> {
               ],
               if (!pending) ...[
                 const SizedBox(height: 12),
+                TextField(
+                  controller: username,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: tr('کارن نوم (Username)'),
+                    prefixText: '@',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: email,
+                  textDirection: TextDirection.ltr,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: tr('برېښنالیک (Email)'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: sending ? null : _pickIdCard,
+                  icon: const Icon(Icons.badge_outlined),
+                  label: Text(
+                    idFileName != null
+                        ? tr('پېژندپاڼه غوره شوه: ') + idFileName!
+                        : tr('د پېژندپاڼې انځور پورته کړئ (اختیاري)'),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: text,
                   minLines: 5,
@@ -1166,7 +1232,7 @@ class _AppealPageState extends State<AppealPage> {
   }
 
   @override
-  void dispose() { text.dispose(); super.dispose(); }
+  void dispose() { username.dispose(); email.dispose(); text.dispose(); super.dispose(); }
 }
 
 class ForceUpdatePage extends StatelessWidget {
@@ -1734,6 +1800,7 @@ class _AppShellState extends State<AppShell> {
       ),
       ChatsPage(
         api: widget.api,
+        userId: txt(user['id']),
         onProfile: openProfile,
         onRead: refreshBadges,
       ),
@@ -2112,10 +2179,18 @@ class _AppShellState extends State<AppShell> {
           selectedIndex: safeIndex,
           onDestinationSelected: (value) {
             if (value == 0) {
-              if (index != 0) setState(() => index = 0);
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) unawaited(feedKey.currentState?.scrollToTop());
-              });
+              if (index != 0) {
+                setState(() => index = 0);
+                return;
+              }
+              final feed = feedKey.currentState;
+              if (feed != null) {
+                if (feed.isAtTop) {
+                  unawaited(feed.reload());
+                } else {
+                  unawaited(feed.scrollToTop());
+                }
+              }
               return;
             }
             if (value == 3) {
@@ -2390,34 +2465,47 @@ class _AuthPageState extends State<AuthPage> {
     TextInputType? keyboard,
     Widget? suffix,
   }) {
-    return TextField(
-      controller: controller,
-      textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
-      keyboardType: keyboard,
-      obscureText: obscure,
-      autocorrect: !ltr && !obscure,
-      enableSuggestions: !obscure,
-      textInputAction: TextInputAction.next,
-      style: const TextStyle(fontSize: 19),
-      decoration: InputDecoration(
-        hintText: tr(label),
-                suffixIcon: suffix,
-        filled: true,
-        fillColor: Theme.of(context).brightness == Brightness.dark
-            ? Theme.of(context).cardColor
-            : Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(17),
-          borderSide: BorderSide(color: Theme.of(context).dividerColor),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(17),
-          borderSide: BorderSide(color: Theme.of(context).dividerColor),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(17),
-          borderSide: const BorderSide(color: brand, width: 1.7),
+    bool hidden = obscure;
+    return StatefulBuilder(
+      builder: (context, setFieldState) => TextField(
+        controller: controller,
+        textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+        keyboardType: keyboard,
+        obscureText: hidden,
+        autocorrect: !ltr && !obscure,
+        enableSuggestions: !obscure,
+        textInputAction: TextInputAction.next,
+        style: const TextStyle(fontSize: 19),
+        decoration: InputDecoration(
+          hintText: tr(label),
+          suffixIcon: obscure
+              ? IconButton(
+                  tooltip: tr(hidden ? 'پټنوم ښودل' : 'پټنوم پټول'),
+                  icon: Icon(
+                    hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  onPressed: () => setFieldState(() => hidden = !hidden),
+                )
+              : suffix,
+          filled: true,
+          fillColor: Theme.of(context).brightness == Brightness.dark
+              ? Theme.of(context).cardColor
+              : Colors.white,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(17),
+            borderSide: BorderSide(color: Theme.of(context).dividerColor),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(17),
+            borderSide: BorderSide(color: Theme.of(context).dividerColor),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(17),
+            borderSide: const BorderSide(color: brand, width: 1.7),
+          ),
         ),
       ),
     );
@@ -2459,16 +2547,44 @@ class _AuthPageState extends State<AuthPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: _BrandLogo(size: 76),
+                  const Center(child: _BrandLogo(size: 72)),
+                  const SizedBox(height: 10),
+                  Center(
+                    child: SizedBox(
+                      width: 148,
+                      child: DropdownButtonFormField<String>(
+                        value: AppLanguage.current,
+                        isDense: true,
+                        decoration: InputDecoration(
+                          labelText: tr('ژبه'),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        items: [
+                          DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'), style: const TextStyle(fontSize: 13))),
+                          DropdownMenuItem(value: 'fa', child: Text(tr('دري'), style: const TextStyle(fontSize: 13))),
+                          const DropdownMenuItem(value: 'en', child: Text('English', style: TextStyle(fontSize: 13))),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          AppLanguage.set(value, userInitiated: true);
+                          setState(() {});
+                        },
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 16),
                   Text(
                     title,
                     textAlign: TextAlign.start,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontSize: 29,
+                      fontSize: 28,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0,
                       color: Theme.of(context).colorScheme.onSurface,
@@ -2481,24 +2597,6 @@ class _AuthPageState extends State<AuthPage> {
                       color: Theme.of(context).hintColor,
                       height: 1.7,
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    value: AppLanguage.current,
-                    decoration: InputDecoration(
-                      labelText: tr('ژبه'),
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
-                      DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'))),
-                      DropdownMenuItem(value: 'fa', child: Text(tr('دري'))),
-                      DropdownMenuItem(value: 'en', child: Text('English')),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      AppLanguage.set(value, userInitiated: true);
-                      setState(() {});
-                    },
                   ),
                   const SizedBox(height: 12),
                   if (signupMode && !codeSent) ...[
@@ -2618,7 +2716,7 @@ class _AuthPageState extends State<AuthPage> {
                       style: FilledButton.styleFrom(
                         backgroundColor: Theme.of(context).brightness == Brightness.dark
                             ? brand
-                            : const Color(0xFF0B6E4F),
+                            : brand,
                         foregroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(60),
                         shape: const StadiumBorder(),
@@ -2966,6 +3064,17 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       try {
         await candidate.dispose();
       } catch (_) {}
+    }
+    if (widget.api != null) {
+      try {
+        final cached = await widget.api!.downloadVideoToCache(uri.toString());
+        final fileCtrl = VideoPlayerController.file(cached);
+        await fileCtrl.initialize();
+        if (fileCtrl.value.isInitialized) return fileCtrl;
+        await fileCtrl.dispose();
+      } catch (error) {
+        lastError = error;
+      }
     }
     throw StateError('د ویډیو جریان پرانیستل نه شو: $lastError');
   }
@@ -4056,6 +4165,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
 
   Future<void> reload() => load(refresh: true);
 
+  bool get isAtTop => !scroll.hasClients || scroll.offset <= 2.0;
+
   Future<void> scrollToTop() async {
     if (!mounted || !scroll.hasClients) return;
     try {
@@ -4466,6 +4577,63 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                       ),
                     ),
             ),
+            if (yes(widget.me?['_restricted']))
+              SliverToBoxAdapter(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.errorContainer.withOpacity(.55),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.error.withOpacity(.35),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.lock_person_outlined,
+                              color: Theme.of(context).colorScheme.error),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              tr('ستاسې حساب لنډمهاله ځنډول شوی دی'),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        tr('تاسې کولی شئ پوسټونه وګورئ، خو پوسټ کول، خوښول، تبصره او پیغام لېږل محدود دي.'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: FilledButton.tonal(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => AppealPage(
+                                  api: widget.api,
+                                  user: widget.me!,
+                                  onExit: () {},
+                                  onAccountRestored: (_) => load(refresh: true),
+                                ),
+                              ),
+                            );
+                          },
+                          child: Text(tr('د بیاکتنې غوښتنه')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (widget.me != null && followedLiveSessions.isNotEmpty)
               SliverToBoxAdapter(child: _followedLiveBanner()),
             if (refreshing)
@@ -4815,14 +4983,36 @@ Future<void> _openTranslation(String value) async {
 
 Future<String?> _askText(BuildContext context, String title, {bool secret = false}) {
   final input = TextEditingController();
-  return showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-    title: Text(title, style: const TextStyle(fontSize: 16)),
-    content: TextField(controller: input, obscureText: secret, autofocus: true),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
-      FilledButton(onPressed: () => Navigator.pop(ctx, input.text.trim()), child: Text(tr('تایید'))),
-    ],
-  ));
+  bool hidden = secret;
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialog) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 16)),
+        content: TextField(
+          controller: input,
+          obscureText: hidden,
+          autofocus: true,
+          decoration: secret
+              ? InputDecoration(
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      hidden
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () => setDialog(() => hidden = !hidden),
+                  ),
+                )
+              : null,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, input.text.trim()), child: Text(tr('تایید'))),
+        ],
+      ),
+    ),
+  );
 }
 
 class _FeedTab extends StatelessWidget {
@@ -5724,7 +5914,9 @@ class _PostCardState extends State<PostCard> {
       'violence': 'تاوتریخوالی',
       'fake_account': 'جعلي حساب',
       'other': 'نور',
-      'child_safety': 'د ماشومانو خوندیتوب',
+      'profanity': 'بدې کلمې',
+    'nsfw': 'فحشا / نامناسب انځور',
+    'child_safety': 'د ماشومانو خوندیتوب',
     };
     var reason = 'spam';
     final note = TextEditingController();
@@ -8478,7 +8670,9 @@ class _PostDetailPageState extends State<PostDetailPage> {
       'harassment': 'ځورونه',
       'hate': 'کرکه',
       'violence': 'تاوتریخوالی',
-      'child_safety': 'د ماشومانو خوندیتوب',
+      'profanity': 'بدې کلمې',
+    'nsfw': 'فحشا / نامناسب انځور',
+    'child_safety': 'د ماشومانو خوندیتوب',
       'other': 'نور',
     };
     var reason = 'other';
@@ -9391,7 +9585,9 @@ class _ProfilePageState extends State<ProfilePage> {
       'hate': 'کرکه',
       'violence': 'تاوتریخوالی',
       'fake_account': 'جعلي حساب',
-      'child_safety': 'د ماشومانو خوندیتوب',
+      'profanity': 'بدې کلمې',
+    'nsfw': 'فحشا / نامناسب انځور',
+    'child_safety': 'د ماشومانو خوندیتوب',
       'other': 'نور',
     };
     var reason = 'spam';
@@ -11295,10 +11491,12 @@ class ChatsPage extends StatefulWidget {
   const ChatsPage({
     super.key,
     required this.api,
+    required this.userId,
     required this.onProfile,
     required this.onRead,
   });
   final RasanayApi api;
+  final String userId;
   final ValueChanged<String> onProfile;
   final Future<void> Function() onRead;
   @override
@@ -11320,6 +11518,17 @@ class _ChatsPageState extends State<ChatsPage> {
   }
   @override
   Widget build(BuildContext context) {
+    if (widget.userId.isNotEmpty && !DmPinLockScreen.isUnlockedFor(widget.userId)) {
+      return DmPinLockScreen(
+        api: widget.api,
+        userId: widget.userId,
+        onUnlocked: () {
+          if (!mounted) return;
+          setState(() {});
+          load();
+        },
+      );
+    }
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error != null) return _ErrorPanel(message: error!, retry: load);
     if (chats.isEmpty) return const _EmptyPanel('تر اوسه پیغامونه نشته.');
@@ -11403,7 +11612,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   List<dynamic> messages = [];
   bool sending = false;
   bool readBadgeSynced = false;
-  bool _pinUnlocked = false;
+  bool _pinUnlocked = true;
   bool _loadedOnce = false;
   String? error;
 
@@ -11455,7 +11664,9 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       'harassment': 'ځورونه',
       'hate': 'کرکه',
       'violence': 'تاوتریخوالی',
-      'child_safety': 'د ماشومانو خوندیتوب',
+      'profanity': 'بدې کلمې',
+    'nsfw': 'فحشا / نامناسب انځور',
+    'child_safety': 'د ماشومانو خوندیتوب',
       'other': 'نور',
     };
     var reason = 'other';
@@ -14579,6 +14790,8 @@ class AdminPage extends StatefulWidget {
 
 class _AdminPageState extends State<AdminPage> {
   String tab = 'reports';
+  String reportSection = 'posts';
+  String reportCategory = 'all';
   bool loading = true;
   bool refreshing = false;
   String? error;
@@ -15132,122 +15345,251 @@ class _AdminPageState extends State<AdminPage> {
       );
     }
     if (tab == 'reports') {
-      if (reports.isEmpty) return const _EmptyPanel('اوس پرانیستی راپور نشته.');
-      return ListView.builder(
-        itemCount: reports.length,
-        itemBuilder: (context, index) {
-          final item = obj(reports[index]);
-          final target = obj(item['target']);
-          final targetType = txt(item['target_type']);
-          final reportedPostUrl = targetType == 'post' || targetType == 'comment'
-              ? txt(target['target_url'])
-              : '';
-          final reportedProfile = obj(
-            item['reported_profile'] ?? target['profile'],
-          );
-          final reportedProfileUrl = txt(
-            target['profile_url'],
-            txt(reportedProfile['url']),
-          );
-          final impersonatedUser = obj(
-            item['impersonated_user'] ?? target['impersonated_user'],
-          );
-          final impersonatedUrl = txt(impersonatedUser['url']);
-          final reporterValue = item['reporter'] ??
-              item['reported_by'] ??
-              item['reporter_user'] ??
-              item['user'] ??
-              item['actor'];
-          final reporter = obj(reporterValue);
-          final reporterName = txt(
-            item['reporter_name'],
-            txt(reporter['n'], txt(reporter['name'], txt(reporterValue))),
-          );
-          final reporterHandle = txt(
-            item['reporter_handle'],
-            txt(reporter['h'], txt(reporter['handle'])),
-          );
-          const targetTypes = <String, String>{
-            'post': 'پوسټ',
-            'account': 'حساب',
-            'comment': 'تبصره',
-            'message': 'پیغام',
-          };
-          return Card(
-            margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(
-                  tr('راپور: ') +
-                      tr(targetTypes[txt(item['target_type'])] ?? txt(item['target_type'])) +
-                      ' • ' + reportReasonLabel(item['reason']),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+      final postReports = reports.where((r) {
+        final t = txt(obj(r)['target_type']);
+        return t == 'post' || t == 'comment' || t == 'message';
+      }).toList();
+      final profileReports = reports.where((r) => txt(obj(r)['target_type']) == 'account').toList();
+
+      bool matchesCategory(dynamic raw) {
+        if (reportSection != 'posts' || reportCategory == 'all') return true;
+        final reason = txt(obj(raw)['reason']);
+        if (reportCategory == 'profanity_nsfw') {
+          return reason == 'profanity' || reason == 'nsfw' || reason == 'child_safety';
+        }
+        if (reportCategory == 'spam') return reason == 'spam';
+        if (reportCategory == 'hate_violence') {
+          return reason == 'hate' || reason == 'violence' || reason == 'harassment';
+        }
+        return reason != 'profanity' && reason != 'nsfw' && reason != 'child_safety' &&
+            reason != 'spam' && reason != 'hate' && reason != 'violence' && reason != 'harassment';
+      }
+
+      final filtered = (reportSection == 'posts' ? postReports : profileReports)
+          .where(matchesCategory)
+          .toList();
+
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'posts',
+                  label: Text('${tr('د پوسټونو راپورونه')} (${postReports.length})'),
+                  icon: const Icon(Icons.article_outlined, size: 18),
                 ),
-                if (reporterName.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      tr('راپور ورکوونکی: ') + reporterName +
-                          (reporterHandle.isNotEmpty ? ' (@$reporterHandle)' : ''),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                const SizedBox(height: 5),
-                Text(txt(target['text'], txt(target['name'], 'منځپانګه'))),
-                if (reportedPostUrl.isNotEmpty ||
-                    reportedProfileUrl.isNotEmpty ||
-                    impersonatedUrl.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: Wrap(
-                      spacing: 5,
-                      runSpacing: 2,
-                      children: [
-                        if (reportedPostUrl.isNotEmpty)
-                          TextButton.icon(
-                            onPressed: () => _openReportUrl(reportedPostUrl),
-                            icon: const Icon(Icons.article_outlined, size: 17),
-                            label: const Text('راپور شوی پوسټ'),
-                          ),
-                        if (reportedProfileUrl.isNotEmpty)
-                          TextButton.icon(
-                            onPressed: () => _openReportUrl(reportedProfileUrl),
-                            icon: const Icon(Icons.person_outline, size: 17),
-                            label: Text(
-                              'راپور شوی پروفایل' +
-                                  (txt(reportedProfile['handle']).isNotEmpty
-                                      ? ' @${txt(reportedProfile['handle'])}'
-                                      : ''),
-                            ),
-                          ),
-                        if (impersonatedUrl.isNotEmpty)
-                          TextButton.icon(
-                            onPressed: () => _openReportUrl(impersonatedUrl),
-                            icon: const Icon(Icons.person_search_outlined, size: 17),
-                            label: Text(
-                              'ځان‌ښودل شوی اصلي حساب' +
-                                  (txt(impersonatedUser['handle']).isNotEmpty
-                                      ? ' @${txt(impersonatedUser['handle'])}'
-                                      : ''),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                if (txt(item['note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['note'])),
-                Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
-                Wrap(spacing: 5, children: [
-                  TextButton(onPressed: () => _reportAction(item, 'dismiss'), child: const Text('ردول')),
-                  TextButton(onPressed: () => _reportAction(item, 'warn'), child: const Text('خبرتیا')),
-                  TextButton(onPressed: () => _reportAction(item, 'delete'), child: const Text('منځپانګه حذف')),
-                  TextButton(onPressed: () => _reportAction(item, 'suspend'), child: const Text('ځنډول')),
-                  TextButton(onPressed: () => _reportAction(item, 'ban'), child: const Text('بندول')),
-                ]),
-              ]),
+                ButtonSegment(
+                  value: 'profiles',
+                  label: Text('${tr('د پروفایلونو راپورونه')} (${profileReports.length})'),
+                  icon: const Icon(Icons.person_outline, size: 18),
+                ),
+              ],
+              selected: {reportSection},
+              onSelectionChanged: (s) => setState(() => reportSection = s.first),
             ),
-          );
-        },
+          ),
+          if (reportSection == 'posts')
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  for (final cat in const [
+                    ['all', 'ټول'],
+                    ['profanity_nsfw', 'بدې کلمې / فحشا'],
+                    ['spam', 'سپم لېنکونه'],
+                    ['hate_violence', 'کرکه / تاوتریخوالی'],
+                    ['other', 'نور'],
+                  ])
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: ChoiceChip(
+                        label: Text(tr(cat[1])),
+                        selected: reportCategory == cat[0],
+                        onSelected: (_) => setState(() => reportCategory = cat[0]),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: filtered.isEmpty
+                ? const _EmptyPanel('په دې برخه کې پرانیستی راپور نشته.')
+                : ListView.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final item = obj(filtered[index]);
+                      final target = obj(item['target']);
+                      final targetType = txt(item['target_type']);
+                      final reportedPostUrl = targetType == 'post' || targetType == 'comment'
+                          ? txt(target['target_url'])
+                          : '';
+                      final reportedProfile = obj(
+                        item['reported_profile'] ?? target['profile'],
+                      );
+                      final reportedProfileUrl = txt(
+                        target['profile_url'],
+                        txt(reportedProfile['url']),
+                      );
+                      final impersonatedUser = obj(
+                        item['impersonated_user'] ?? target['impersonated_user'],
+                      );
+                      final impersonatedUrl = txt(impersonatedUser['url']);
+                      final reporterValue = item['reporter'] ??
+                          item['reported_by'] ??
+                          item['reporter_user'] ??
+                          item['user'] ??
+                          item['actor'];
+                      final reporter = obj(reporterValue);
+                      final reporterName = txt(
+                        item['reporter_name'],
+                        txt(reporter['n'], txt(reporter['name'], txt(reporterValue))),
+                      );
+                      final reporterHandle = txt(
+                        item['reporter_handle'],
+                        txt(reporter['h'], txt(reporter['handle'])),
+                      );
+                      final targetImage = txt(target['image']);
+                      final targetVideo = txt(target['video']);
+                      const targetTypes = <String, String>{
+                        'post': 'پوسټ',
+                        'account': 'حساب',
+                        'comment': 'تبصره',
+                        'message': 'پیغام',
+                      };
+                      return Card(
+                        margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tr('راپور: ') +
+                                    tr(targetTypes[targetType] ?? targetType) +
+                                    ' • ' + reportReasonLabel(item['reason']),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              if (reporterName.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    tr('راپور ورکوونکی: ') + reporterName +
+                                        (reporterHandle.isNotEmpty ? ' (@$reporterHandle)' : ''),
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ),
+                              const SizedBox(height: 8),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.45),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Theme.of(context).dividerColor),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (txt(target['name']).isNotEmpty || txt(target['handle']).isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 4),
+                                        child: Text(
+                                          '${txt(target['name'])} (@${txt(target['handle'])})',
+                                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                        ),
+                                      ),
+                                    Text(txt(target['text'], txt(target['name'], 'منځپانګه'))),
+                                    if (targetImage.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Image.network(
+                                          widget.api.imageUrl(targetImage),
+                                          height: 160,
+                                          width: double.infinity,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                                        ),
+                                      ),
+                                    ],
+                                    if (targetVideo.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.videocam_outlined, size: 18),
+                                            const SizedBox(width: 4),
+                                            Text(tr('پوسټ ویډیو لري')),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (reportedPostUrl.isNotEmpty ||
+                                  reportedProfileUrl.isNotEmpty ||
+                                  impersonatedUrl.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: Wrap(
+                                    spacing: 5,
+                                    runSpacing: 2,
+                                    children: [
+                                      if (reportedPostUrl.isNotEmpty)
+                                        TextButton.icon(
+                                          onPressed: () => _openReportUrl(reportedPostUrl),
+                                          icon: const Icon(Icons.article_outlined, size: 17),
+                                          label: const Text('راپور شوی پوسټ'),
+                                        ),
+                                      if (reportedProfileUrl.isNotEmpty)
+                                        TextButton.icon(
+                                          onPressed: () => _openReportUrl(reportedProfileUrl),
+                                          icon: const Icon(Icons.person_outline, size: 17),
+                                          label: Text(
+                                            'راپور شوی پروفایل' +
+                                                (txt(reportedProfile['handle']).isNotEmpty
+                                                    ? ' @${txt(reportedProfile['handle'])}'
+                                                    : ''),
+                                          ),
+                                        ),
+                                      if (impersonatedUrl.isNotEmpty)
+                                        TextButton.icon(
+                                          onPressed: () => _openReportUrl(impersonatedUrl),
+                                          icon: const Icon(Icons.person_search_outlined, size: 17),
+                                          label: Text(
+                                            'ځان‌ښودل شوی اصلي حساب' +
+                                                (txt(impersonatedUser['handle']).isNotEmpty
+                                                    ? ' @${txt(impersonatedUser['handle'])}'
+                                                    : ''),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              if (txt(item['note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['note'])),
+                              Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
+                              Wrap(spacing: 5, children: [
+                                TextButton(onPressed: () => _reportAction(item, 'dismiss'), child: const Text('ردول')),
+                                TextButton(onPressed: () => _reportAction(item, 'warn'), child: const Text('خبرتیا')),
+                                if (targetType != 'account')
+                                  TextButton(
+                                    onPressed: () => _reportAction(item, 'delete'),
+                                    child: Text(targetType == 'post' ? 'یوازې پوسټ لرې کول' : 'منځپانګه حذف'),
+                                  ),
+                                TextButton(onPressed: () => _reportAction(item, 'suspend'), child: const Text('ځنډول')),
+                                TextButton(onPressed: () => _reportAction(item, 'ban'), child: const Text('بندول')),
+                              ]),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
       );
     }
     if (tab == 'users') {

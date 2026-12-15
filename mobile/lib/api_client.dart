@@ -13,6 +13,9 @@ const apiBaseUrl = String.fromEnvironment(
 );
 
 class RasanayApi {
+  static const String userAgent =
+      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
   RasanayApi._(this._dio, this._cookies, this.accountKey);
 
   final Dio _dio;
@@ -39,8 +42,7 @@ class RasanayApi {
       headers: const {
         'Accept': 'application/json',
         'X-Requested-With': 'fetch',
-        'User-Agent':
-            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+        'User-Agent': userAgent,
       },
       responseType: ResponseType.plain,
     ));
@@ -618,6 +620,13 @@ class RasanayApi {
     await send('setDmPinHash', {'dm_pin_hash': hash});
   }
 
+  Future<Map<String, dynamic>> sendDmPinResetCode() async =>
+      map(await send('sendDmPinResetCode'));
+
+  Future<void> resetDmPinWithCode(String code, String hash) async {
+    await send('resetDmPinWithCode', {'code': code, 'dm_pin_hash': hash});
+  }
+
   Future<Map<String, dynamic>> uploadDmAudio(
     String filePath,
     int durationSeconds,
@@ -798,8 +807,19 @@ class RasanayApi {
 
   Future<Map<String, dynamic>> myAppeal() async => map(await get('myAppeal'));
 
-  Future<void> submitAppeal(String text) async {
-    await send('submitAppeal', {'text': text});
+  Future<void> submitAppeal(
+    String text, {
+    String? username,
+    String? email,
+    String? idImage,
+  }) async {
+    await send('submitAppeal', {
+      'text': text,
+      if (username != null && username.trim().isNotEmpty)
+        'username': username.trim(),
+      if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+      if (idImage != null && idImage.isNotEmpty) 'id_image': idImage,
+    });
   }
 
   Future<void> requestVerification(
@@ -1005,6 +1025,7 @@ class RasanayApi {
           ? await _cookies.loadForRequest(uri)
           : const <Cookie>[];
       return {
+        'User-Agent': userAgent,
         'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
         // Keep byte-range requests uncompressed for ExoPlayer/AVPlayer.
         'Accept-Encoding': 'identity',
@@ -1015,10 +1036,41 @@ class RasanayApi {
       };
     } catch (_) {
       return {
+        'User-Agent': userAgent,
         'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
         'Accept-Encoding': 'identity',
       };
     }
+  }
+
+  Future<File> downloadVideoToCache(String url) async {
+    final uri = Uri.parse(url);
+    final dir = await getTemporaryDirectory();
+    final cacheDir = Directory('${dir.path}/nawa_video_cache');
+    await cacheDir.create(recursive: true);
+    final key = uri.toString().hashCode.toUnsigned(32).toRadixString(16);
+    final ext = uri.path.toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
+    final file = File('${cacheDir.path}/vid_$key.$ext');
+    if (await file.exists() && await file.length() > 1024) {
+      return file;
+    }
+    final response = await _dio.getUri<List<int>>(
+      uri,
+      options: Options(
+        responseType: ResponseType.bytes,
+        receiveTimeout: const Duration(seconds: 60),
+        headers: {
+          'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
+          'Accept-Encoding': 'identity',
+        },
+      ),
+    );
+    final bytes = response.data;
+    if (bytes == null || bytes.length < 256) {
+      throw const ApiException('د ویډیو فایل خالي یا ناسم دی.');
+    }
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
   }
 
   void close() => _dio.close(force: true);

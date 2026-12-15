@@ -390,6 +390,132 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
     return 'د تایید لپاره همدا کوډ بیا ولیکئ.';
   }
 
+  Future<void> _forgotPin() async {
+    final codeCtrl = TextEditingController();
+    final newPinCtrl = TextEditingController();
+    bool sending = false;
+    String? info;
+    String? dialogError;
+    try {
+      final res = await widget.api.sendDmPinResetCode();
+      final hint = res['email_hint']?.toString() ?? '';
+      info = hint.isNotEmpty
+          ? 'ستاسې برېښنالیک ($hint) ته ۶ عددي کوډ ولېږل شو.'
+          : 'ستاسې برېښنالیک ته ۶ عددي کوډ ولېږل شو.';
+    } catch (e) {
+      if (!mounted) return;
+      app.showAppSnackBar(context, '$e');
+      return;
+    }
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const app.Text('د پټ کوډ بیا رغونه'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (info != null)
+                  app.Text(info, style: const TextStyle(fontSize: 13)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: codeCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: '۶ عددي کوډ',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: newPinCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'نوی ۴ عددي پټ کوډ',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (dialogError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: app.Text(
+                      dialogError!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(ctx, false),
+              child: const app.Text('لغوه'),
+            ),
+            FilledButton(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final c = codeCtrl.text.trim();
+                      final p = newPinCtrl.text.trim();
+                      if (!RegExp(r'^\d{6}$').hasMatch(c)) {
+                        setDialog(() => dialogError = '۶ عددي کوډ سم ولیکئ.');
+                        return;
+                      }
+                      if (!RegExp(r'^\d{4}$').hasMatch(p)) {
+                        setDialog(() => dialogError = 'نوی پټ کوډ باید ۴ شمېرې وي.');
+                        return;
+                      }
+                      setDialog(() {
+                        sending = true;
+                        dialogError = null;
+                      });
+                      try {
+                        final random = math.Random.secure();
+                        final salt = List.generate(
+                          16,
+                          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+                        ).join();
+                        final hash = _hashPin(p, salt);
+                        await widget.api.resetDmPinWithCode(c, hash);
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setString(_storageKey, hash);
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      } catch (e) {
+                        setDialog(() {
+                          sending = false;
+                          dialogError = '$e';
+                        });
+                      }
+                    },
+              child: sending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const app.Text('تایید'),
+            ),
+          ],
+        ),
+      ),
+    );
+    codeCtrl.dispose();
+    newPinCtrl.dispose();
+    if (ok == true && mounted) {
+      app.showAppSnackBar(context, 'پټ کوډ مو په بریالیتوب بدل شو.');
+      Navigator.pop(context, true);
+    }
+  }
+
   void _press(String digit) {
     if (_digits.length >= 4) return;
     setState(() {
@@ -488,10 +614,19 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
       appBar: AppBar(title: const app.Text('د پټ کوډ بدلول')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Column(
-                children: [
+          : SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: (constraints.maxHeight - 40).clamp(0.0, double.infinity),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          children: [
                   app.Text(
                     _title,
                     style: const TextStyle(
@@ -535,8 +670,12 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
                             ),
                     ),
                   ),
-                  const Spacer(),
-                  Directionality(
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Column(
+                          children: [
+                            Directionality(
                     textDirection: TextDirection.ltr,
                     child: Column(
                       children: [
@@ -559,9 +698,20 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
                           ],
                         ),
                       ],
+                            ),
+                            if (_step == 0) ...[
+                              const SizedBox(height: 4),
+                              TextButton(
+                                onPressed: _forgotPin,
+                                child: const app.Text('پټ کوډ مو هېر شوی؟'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
     );

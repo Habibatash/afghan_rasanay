@@ -947,6 +947,7 @@ jobs:
           rm -rf "$package"
           mkdir -p "$package/backend/vendor" "$package/database_migrations" "$package/uploads"
           cp api.php index.html "$package/"
+          cp manifest.webmanifest sw.js offline.html "$package/"
           if [ -d assets ]; then cp -R assets "$package/"; fi
           if [ -f favicon.ico ]; then cp favicon.ico "$package/"; fi
           cp backend/schema.sql "$package/backend/"

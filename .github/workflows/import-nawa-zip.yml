@@ -1,0 +1,42 @@
+name: Temporary Nawa ZIP inspection
+
+on:
+  push:
+    branches: [fix/focused-mobile-items]
+    paths:
+      - ".github/workflows/import-nawa-zip.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ZIP and inspect its entries
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip_file='nawa-github-updates-final (1).zip'
+          test -s "$zip_file"
+          unzip -tq "$zip_file"
+          python3 - <<'PY'
+          from pathlib import PurePosixPath
+          import zipfile
+          z = zipfile.ZipFile('nawa-github-updates-final (1).zip')
+          infos = [i for i in z.infolist() if not i.is_dir()]
+          print(f"FILES={len(infos)}")
+          print(f"UNCOMPRESSED_BYTES={sum(i.file_size for i in infos)}")
+          for i in infos:
+              p = PurePosixPath(i.filename)
+              print(f"{i.file_size:>10}  {i.filename}")
+              if p.is_absolute() or '..' in p.parts or '\\' in i.filename:
+                  raise SystemExit(f"UNSAFE ZIP PATH: {i.filename}")
+          forbidden = ('config.php', 'google-services.json', 'service-account', '.jks', '.keystore', '.p12', '.pem', '.key')
+          bad = [i.filename for i in infos if any(x in i.filename.lower() for x in forbidden)]
+          if bad:
+              print("SENSITIVE_PATHS_FOUND:")
+              for name in bad: print(name)
+              raise SystemExit("STOP: ZIP contains sensitive configuration/key paths.")
+          PY

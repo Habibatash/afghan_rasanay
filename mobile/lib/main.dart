@@ -374,7 +374,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final senderId = txt(data['sender_id']);
     final postId = txt(data['post_id']);
     if (type == 'call') {
-      checkIncomingCall(context, widget.api);
+      checkIncomingCall(context, client);
       return;
     }
     if (type == 'message' && senderId.isNotEmpty) {
@@ -3738,12 +3738,26 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   String? error;
   String get tab => followingTab ? 'fl' : 'fy';
 
+  List<Map<String, dynamic>> get visibleItems => items
+      .where((post) => !MutedWordsStore.mutesPost(post))
+      .toList();
+
+  void _mutedWordsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadAccountFeed() async {
+    await MutedWordsStore.loadFor(widget.api);
+    if (mounted) await load(refresh: true);
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     scroll.addListener(_scrollListen);
-    load(refresh: true);
+    MutedWordsStore.words.addListener(_mutedWordsChanged);
+    unawaited(_loadAccountFeed());
     unawaited(loadFollowedLiveSessions());
     _startLiveSpacePolling();
   }
@@ -4076,6 +4090,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant FeedPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.api.accountKey != widget.api.accountKey) {
+      unawaited(_loadAccountFeed());
+    }
     if (txt(oldWidget.me?['id']) != txt(widget.me?['id'])) {
       poll?.cancel();
       items.clear(); cursor = null; since = 0; newCount = 0;
@@ -4187,20 +4204,22 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                   ]),
                 ),
               ),
-            if (items.isEmpty)
+            if (visibleItems.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: loading
                     ? const Center(child: CircularProgressIndicator())
                     : error != null
                         ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
-                        : const _EmptyPanel('لا تر اوسه پوسټ نشته.'),
+                        : items.isNotEmpty
+                            ? const _EmptyPanel('د خاموشو کلمو له امله پوسټونه پټ شوي دي.')
+                            : const _EmptyPanel('لا تر اوسه پوسټ نشته.'),
               )
             else
               SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, i) {
-                    final post = items[i];
+                    final post = visibleItems[i];
                     return RepaintBoundary(
                       child: PostCard(
                         key: ValueKey(txt(post['id'])),
@@ -4208,7 +4227,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                         onLogin: widget.onLogin, onProfile: widget.onProfile,
                         onOpen: () => widget.onOpenPost(txt(post['id'])),
                         onOpenVideo: () {
-                          final videos = items.where((p) => txt(p['video'], txt(p['video_path'])).isNotEmpty).toList();
+                          final videos = visibleItems.where((p) => txt(p['video'], txt(p['video_path'])).isNotEmpty).toList();
                           final start = videos.indexWhere((p) => txt(p['id']) == txt(post['id']));
                           if (start >= 0) Navigator.push(context, MaterialPageRoute(
                             builder: (_) => VideoSwipePlayerPage(api: widget.api, posts: videos, startIndex: start,
@@ -4218,17 +4237,20 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                         onUpdated: (value) {
                           if (!mounted) return;
                           setState(() {
+                            final originalIndex = items.indexWhere(
+                              (item) => txt(item['id']) == txt(post['id']),
+                            );
                             if (yes(value['_deleted'])) {
-                              if (i < items.length) items.removeAt(i);
-                            } else if (i < items.length) {
-                              items[i] = value;
+                              if (originalIndex >= 0) items.removeAt(originalIndex);
+                            } else if (originalIndex >= 0) {
+                              items[originalIndex] = value;
                             }
                           });
                         },
                       ),
                     );
                   },
-                  childCount: items.length,
+                  childCount: visibleItems.length,
                 ),
               ),
             if (more)
@@ -4293,6 +4315,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
     poll?.cancel();
     liveSpacePoll?.cancel();
     scroll.removeListener(_scrollListen);
+    MutedWordsStore.words.removeListener(_mutedWordsChanged);
     scroll.dispose();
     super.dispose();
   }
@@ -11099,6 +11122,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
     ]),
   );
+  }
 
   Widget _dmIntro() {
     final handle = txt(widget.user['h']);

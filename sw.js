@@ -27,7 +27,7 @@ self.addEventListener('install', event => {
         // A single optional asset must not prevent installation.
       }
     }));
-    await self.skipWaiting();
+    // Let the page's existing update banner ask before activating a new version.
   })());
 });
 

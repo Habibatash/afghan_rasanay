@@ -1926,7 +1926,10 @@ function requireSecondStep($u, $code) {
 /* ---------- HTTP guards ---------- */
 $route = isset($_GET['r']) ? (string) $_GET['r'] : '';
 $POSTS = [
-    'passkeyRegisterOptions','passkeyRegisterVerify','passkeyLoginOptions','passkeyLoginVerify','passkeyDelete','parentalInvite','parentalAccept','parentalUpdate','parentalUnlink','parentalPing','noteCreate','noteVote','sendSignupCode','signup','login','logout','post','react','follow','comment','del','update','send',
+    'passkeyRegisterOptions','passkeyRegisterVerify','passkeyLoginOptions','passkeyLoginVerify','passkeyDelete','parentalInvite','parentalAccept','parentalUpdate','parentalUnlink','parentalPing','noteCreate','noteVote',
+    'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
+    'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove','createCommunity','joinCommunity','leaveCommunity','communityPost','markMessagesRead','accountData','deactivateAccount','relevanceFeedback','dmCall',
+    'sendSignupCode','signup','login','logout','post','react','follow','comment','del','update','send',
     'saveSettings','updateAccount','changePassword','deleteAccount','reviewFollow',
     'revokeSession','logoutAll','blockUser','unblockUser','muteUser','unmuteUser','report',
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction',

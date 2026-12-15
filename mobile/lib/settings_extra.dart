@@ -699,6 +699,7 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
                         ),
                       ],
                             ),
+                            ),
                             if (_step == 0) ...[
                               const SizedBox(height: 4),
                               TextButton(

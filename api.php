@@ -23,9 +23,10 @@ if (is_file($phpMailerPath . 'Exception.php') && is_file($phpMailerPath . 'PHPMa
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
+header('X-Frame-Options: DENY');
+header('Cross-Origin-Resource-Policy: same-origin');
 header('Referrer-Policy: strict-origin-when-cross-origin');
-header("Content-Security-Policy: default-src 'self' https: data: blob:; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:;");
+header("Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none';");
 header('Cache-Control: no-store, private');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 ini_set('display_errors', '0');
@@ -1788,6 +1789,8 @@ function rankForYou($items, $meId) {
     $followed = $meId ? array_flip(q('SELECT followee_id FROM follows WHERE follower_id=?', [$meId])->fetchAll(PDO::FETCH_COLUMN)) : [];
     $engagedTags = [];
     $prefLangs = [];
+    $feedbackByPost = [];
+    $feedbackTags = [];
     if ($meId) {
         try {
             $tags = q(
@@ -1807,9 +1810,43 @@ function rankForYou($items, $meId) {
                 $prefLangs = array_flip(array_map('strval', $decodedLangs));
             }
         } catch (Throwable $ignored) {}
+        // Explicit "relevant / not relevant" feedback informs future For You ranking.
+        // Learn only from the latest 100 rated posts to keep request cost predictable.
+        try {
+            $feedbackRows = q(
+                'SELECT recent.post_id, recent.relevant, ph.tag
+                 FROM (
+                    SELECT post_id, relevant, created
+                    FROM post_relevance_feedback
+                    WHERE user_id = ?
+                    ORDER BY created DESC
+                    LIMIT 100
+                 ) recent
+                 LEFT JOIN post_hashtags ph ON ph.post_id = recent.post_id
+                 ORDER BY recent.created DESC',
+                [$meId]
+            )->fetchAll();
+            foreach ($feedbackRows as $feedback) {
+                $feedbackPostId = (int)$feedback['post_id'];
+                $feedbackByPost[$feedbackPostId] = (int)$feedback['relevant'];
+                $feedbackTag = trim((string)($feedback['tag'] ?? ''));
+                if ($feedbackTag === '') continue;
+                $feedbackTag = function_exists('mb_strtolower')
+                    ? mb_strtolower($feedbackTag, 'UTF-8')
+                    : strtolower($feedbackTag);
+                if (!isset($feedbackTags[$feedbackTag])) {
+                    $feedbackTags[$feedbackTag] = ['positive' => 0, 'negative' => 0];
+                }
+                if ((int)$feedback['relevant'] === 1) {
+                    $feedbackTags[$feedbackTag]['positive']++;
+                } else {
+                    $feedbackTags[$feedbackTag]['negative']++;
+                }
+            }
+        } catch (Throwable $ignored) {}
     }
     $t = now();
-    $score = function ($i) use ($followed, $engagedTags, $prefLangs, $t) {
+    $score = function ($i) use ($followed, $engagedTags, $prefLangs, $feedbackByPost, $feedbackTags, $t) {
         $likes = (int)$i['likes'];
         $cm = (int)$i['cm'];
         $rts = (int)$i['rts'];
@@ -1820,6 +1857,23 @@ function rankForYou($items, $meId) {
         $tierBoost = $tier === 'gold' ? 1.35 : ($tier === 'gray' ? 1.30 : ($tier === 'blue' || !empty($i['user']['v']) ? 1.25 : 1.0));
         $boost = ($isFollowed ? 2.0 : 1.0) * $tierBoost;
         $text = (string)($i['text'] ?? '');
+        $postId = (int)($i['id'] ?? 0);
+        if (array_key_exists($postId, $feedbackByPost)) {
+            // A direct negative vote strongly lowers that post; positive feedback gives a modest lift.
+            $boost *= $feedbackByPost[$postId] === 1 ? 1.15 : 0.42;
+        }
+        if ($feedbackTags && $text !== '' && preg_match_all('/(?<![\\p{L}\\p{N}_])#([\\p{L}\\p{N}_]{1,60})/u', $text, $feedbackMatches)) {
+            $tagAdjustment = 0.0;
+            foreach (array_unique($feedbackMatches[1]) as $feedbackHashtag) {
+                $feedbackHashtag = function_exists('mb_strtolower')
+                    ? mb_strtolower($feedbackHashtag, 'UTF-8')
+                    : strtolower($feedbackHashtag);
+                if (!isset($feedbackTags[$feedbackHashtag])) continue;
+                $tagAdjustment += min(3, $feedbackTags[$feedbackHashtag]['positive']) * 0.055;
+                $tagAdjustment -= min(3, $feedbackTags[$feedbackHashtag]['negative']) * 0.11;
+            }
+            $boost *= max(0.65, min(1.25, 1.0 + $tagAdjustment));
+        }
         if ($engagedTags && $text !== '' && preg_match_all('/(?<![\p{L}\p{N}_])#([\p{L}\p{N}_]{1,60})/u', $text, $mTags)) {
             foreach ($mTags[1] as $tg) {
                 $tl = function_exists('mb_strtolower') ? mb_strtolower($tg, 'UTF-8') : strtolower($tg);

@@ -385,11 +385,11 @@ jobs:
           set -euo pipefail
           mkdir -p ../mobile/android/app/src/main/res ../mobile/android/app/src/main
           mkdir -p ../mobile/ios/Runner/Assets.xcassets ../mobile/ios/Runner
-          for icon_dir in android/app/src/main/res/mipmap-*; do
-            [ -d "$icon_dir" ] || continue
-            target="../mobile/android/app/src/main/res/$(basename "$icon_dir")"
+          for resource_dir in android/app/src/main/res/mipmap-* android/app/src/main/res/drawable* android/app/src/main/res/values*; do
+            [ -d "$resource_dir" ] || continue
+            target="../mobile/android/app/src/main/res/$(basename "$resource_dir")"
             mkdir -p "$target"
-            cp -R "$icon_dir/." "$target/"
+            cp -R "$resource_dir/." "$target/"
           done
           cp android/app/src/main/AndroidManifest.xml ../mobile/android/app/src/main/AndroidManifest.xml
           if [ -d ios/Runner/Assets.xcassets/AppIcon.appiconset ]; then

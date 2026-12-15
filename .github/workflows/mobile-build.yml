@@ -29,7 +29,6 @@ concurrency:
 
 permissions:
   contents: write
-  workflows: write
 
 jobs:
   import_zip:
@@ -54,6 +53,7 @@ jobs:
           if [ ! -s "$zip_file" ]; then
             echo "Uploaded ZIP not present; using current commit."
             echo "commit_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "imported=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -84,38 +84,31 @@ jobs:
               print(f"{info.file_size:>10}  {info.filename}")
           PY
 
-          original_workflow="$RUNNER_TEMP/mobile-build-before-import.yml"
-          git show "${GITHUB_SHA}^:.github/workflows/mobile-build.yml" > "$original_workflow"
-          zip_has_workflow="$(python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile('nawa-github-updates-final (1).zip') as z:
-              names = {n.lstrip('./') for n in z.namelist()}
-          print('yes' if '.github/workflows/mobile-build.yml' in names else 'no')
-          PY
-          )"
-
-          python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile('nawa-github-updates-final (1).zip') as z:
-              z.extractall('.')
-          PY
-
-          if [ "$zip_has_workflow" != "yes" ]; then
-            mkdir -p .github/workflows
-            cp "$original_workflow" .github/workflows/mobile-build.yml
-          fi
-          rm -f 'nawa-github-updates-final (1).zip' .github/workflows/import-nawa-zip.yml
+          mkdir -p "$RUNNER_TEMP/nawa-workflow-artifact"
+          cp .github/workflows/mobile-build.yml "$RUNNER_TEMP/nawa-workflow-artifact/mobile-build.yml"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add -- api.php index.html mobile/lib/api_client.dart mobile/lib/app_utils.dart mobile/lib/dm_features.dart mobile/lib/main.dart
+          git rm -- "$zip_file"
           if ! git diff --cached --quiet; then
-            git commit -m "Apply uploaded Nawa ZIP updates"
+            git commit -m "Apply uploaded Nawa ZIP source files"
           fi
           git push origin "HEAD:$GH_BRANCH"
           commit_sha="$(git rev-parse HEAD)"
           echo "commit_sha=$commit_sha" >> "$GITHUB_OUTPUT"
+          echo "imported=true" >> "$GITHUB_OUTPUT"
           echo "Imported source commit: $commit_sha" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save uploaded workflow file for final application
+        if: steps.apply.outputs.imported == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nawa-uploaded-mobile-build-workflow
+          path: ${{ runner.temp }}/nawa-workflow-artifact/mobile-build.yml
+          if-no-files-found: error
+          retention-days: 3
+
   android:
     needs: import_zip
     name: Android — APK او اختیاري AAB

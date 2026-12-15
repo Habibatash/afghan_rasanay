@@ -38,28 +38,28 @@ import 'settings_extra.dart';
 
 const brand = Color(0xFF0088FF);
 final TextTheme _cachedLightTextTheme = GoogleFonts.vazirmatnTextTheme().copyWith(
-  bodyLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45),
-  bodyMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45),
-  bodySmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45),
-  titleLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
-  titleMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
-  titleSmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
-  headlineLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
-  headlineMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
-  headlineSmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45),
+  bodyLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
+  bodyMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
+  bodySmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
+  titleLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  titleMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  titleSmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  headlineLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  headlineMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  headlineSmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
 );
 final TextTheme _cachedDarkTextTheme = GoogleFonts.vazirmatnTextTheme(
   ThemeData.dark().textTheme,
 ).copyWith(
-  bodyLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-  bodyMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-  bodySmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
-  titleLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  titleMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  titleSmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineLarge: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineMedium: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineSmall: GoogleFonts.vazirmatn(fontFamilyFallback: const ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif'], fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  bodyLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+  bodyMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+  bodySmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
+  titleLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  titleMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  titleSmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineSmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
 );
 // One client-side limit, kept in sync with api.php.
 // ignore: constant_identifier_names
@@ -508,10 +508,6 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    _refreshSpin = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 950),
-    );
     WidgetsBinding.instance.addObserver(this);
     AppLanguage.notifier.addListener(_languageChanged);
     AppCalendar.notifier.addListener(_calendarChanged);
@@ -4313,6 +4309,10 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   @override
   void initState() {
     super.initState();
+    _refreshSpin = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    );
     WidgetsBinding.instance.addObserver(this);
     scroll.addListener(_scrollListen);
     MutedWordsStore.words.addListener(_mutedWordsChanged);
@@ -9214,7 +9214,8 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.userId.isEmpty || DmPinLockScreen.isUnlockedFor(widget.userId)) {
+    final userId = txt(widget.me?['id'], txt(widget.me?['uid']));
+    if (userId.isEmpty || DmPinLockScreen.isUnlockedFor(userId)) {
       load();
     }
   }

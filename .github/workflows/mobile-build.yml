@@ -42,7 +42,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Use a virtual environment: macOS 26 enforces PEP 668 (externally managed Python).
           python3 -m venv .venv-nawa
           .venv-nawa/bin/python -m pip install --quiet Pillow
           .venv-nawa/bin/python scripts/prepare_nawa_assets.py
@@ -178,7 +177,26 @@ jobs:
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           m = manifest.read_text()
-          m = re.sub(r'android:label="[^"]+"', 'android:label="نوا"', m, count=1)
+          m = re.sub(r'android:label="[^"]+"', 'android:label="Nawa"', m)
+          app_link_filters = """            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="afghanrasanay.kesug.com"/>
+                <data android:scheme="http" android:host="afghanrasanay.kesug.com"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="nawa"/>
+            </intent-filter>"""
+          if 'afghanrasanay.kesug.com' not in m:
+              m = m.replace(
+                  '<category android:name="android.intent.category.LAUNCHER"/>\n            </intent-filter>',
+                  '<category android:name="android.intent.category.LAUNCHER"/>\n            </intent-filter>\n' + app_link_filters,
+                  1,
+              )
           for permission in [
               "android.permission.INTERNET",
               "android.permission.CAMERA",
@@ -259,8 +277,10 @@ jobs:
           package com.afghanrasanay.app
 
           import android.content.ContentValues
+          import android.content.Intent
           import android.net.Uri
           import android.os.Build
+          import android.os.Bundle
           import android.os.Environment
           import android.provider.MediaStore
           import io.flutter.embedding.android.FlutterActivity
@@ -270,8 +290,38 @@ jobs:
           import java.io.IOException
 
           class MainActivity : FlutterActivity() {
+              private var initialDeepLink: String? = null
+              private var deepLinkChannel: MethodChannel? = null
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  initialDeepLink = intent?.dataString
+              }
+
+              override fun onNewIntent(intent: Intent) {
+                  super.onNewIntent(intent)
+                  setIntent(intent)
+                  val link = intent.dataString
+                  if (!link.isNullOrBlank()) {
+                      initialDeepLink = link
+                      deepLinkChannel?.invokeMethod("onDeepLink", link)
+                  }
+              }
+
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
+                  deepLinkChannel = MethodChannel(
+                      flutterEngine.dartExecutor.binaryMessenger,
+                      "afghan_rasanay/deep_links"
+                  )
+                  deepLinkChannel?.setMethodCallHandler { call, result ->
+                      if (call.method == "getInitialLink") {
+                          result.success(initialDeepLink)
+                          initialDeepLink = null
+                      } else {
+                          result.notImplemented()
+                      }
+                  }
                   MethodChannel(
                       flutterEngine.dartExecutor.binaryMessenger,
                       "afghan_rasanay/gallery_media"
@@ -339,7 +389,7 @@ jobs:
 
           plist = Path("ios/Runner/Info.plist")
           data = plistlib.loads(plist.read_bytes())
-          data["CFBundleDisplayName"] = "نوا"
+          data["CFBundleDisplayName"] = "Nawa"
           data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
           data["NSCameraUsageDescription"] = "د پوسټ او ژوندۍ ویډیو لپاره د کمرې اجازه."
           data["NSMicrophoneUsageDescription"] = "د ژوندۍ غږیزې ناستې او ویډیو لپاره د مایکروفون اجازه."
@@ -532,6 +582,16 @@ jobs:
           test -n "$fingerprint"
           echo "APK signing certificate SHA-256: $fingerprint"
           echo "**APK signing certificate SHA-256:** `$fingerprint`" >> "$GITHUB_STEP_SUMMARY"
+          cat > "$RUNNER_TEMP/assetlinks.json" <<ASSETLINKS
+          [{
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {
+              "namespace": "android_app",
+              "package_name": "com.afghanrasanay.app",
+              "sha256_cert_fingerprints": ["$fingerprint"]
+            }
+          }]
+          ASSETLINKS
 
       - name: د Android APK د Artifact په توګه ساتل
         uses: actions/upload-artifact@v4
@@ -628,7 +688,6 @@ jobs:
 
       - name: Prepare Nawa logo assets
         run: |
-          # Use a virtual environment: macOS 26 enforces PEP 668 (externally managed Python).
           python3 -m venv .venv-nawa
           .venv-nawa/bin/python -m pip install --quiet Pillow
           .venv-nawa/bin/python scripts/prepare_nawa_assets.py
@@ -657,7 +716,7 @@ jobs:
           import re, plistlib
           plist = Path("ios/Runner/Info.plist")
           data = plistlib.loads(plist.read_bytes())
-          data["CFBundleDisplayName"] = "نوا"
+          data["CFBundleDisplayName"] = "Nawa"
           data["NSPhotoLibraryUsageDescription"] = "د پوسټ او پروفایل لپاره د انځور ټاکلو اجازه."
           data["NSCameraUsageDescription"] = "د پوسټ او ژوندۍ ویډیو لپاره د کمرې اجازه."
           data["NSMicrophoneUsageDescription"] = "د ژوندۍ غږیزې ناستې او ویډیو لپاره د مایکروفون اجازه."
@@ -793,6 +852,8 @@ jobs:
           rm -rf "$package"
           mkdir -p "$package/backend/vendor" "$package/database_migrations" "$package/uploads"
           cp api.php index.html "$package/"
+          if [ -d assets ]; then cp -R assets "$package/"; fi
+          if [ -f favicon.ico ]; then cp favicon.ico "$package/"; fi
           cp backend/schema.sql "$package/backend/"
           cp -R backend/vendor/PHPMailer "$package/backend/vendor/PHPMailer"
           cp database_migrations/*.sql "$package/database_migrations/"
@@ -834,5 +895,3 @@ jobs:
           path: dist/afghan-rasanay-backend-combined.zip
           if-no-files-found: error
           retention-days: 30
-
-# Nawa v3 source refresh build requested on 2026-12-15.

@@ -517,7 +517,7 @@ var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){r
 var D="۰۱۲۳۴۵۶۷۸۹";
 var fa=function(n){return String(n).replace(/\d/g,function(d){return D[d]})};
 var i18n={
- appName:"نوا",
+ appName:"Nawa",
  verifiedLabel:"تایید شوی حساب",
  justNow:"همدا اوس",
  minsAgo:"د",
@@ -557,7 +557,7 @@ var i18n={
 };
 var LANGS={
  ps:{
-  appName:"نوا",verifiedLabel:"تایید شوی حساب",justNow:"همدا اوس",minsAgo:"د",hoursAgo:"س",
+  appName:"Nawa",verifiedLabel:"تایید شوی حساب",justNow:"همدا اوس",minsAgo:"د",hoursAgo:"س",
   thousand:"زره",million:"میلیونه",newPosts:"نوي پوسټونه",forYou:"ستاسو لپاره",following:"تعقیب",
   repostedYou:"تاسو بیا پوسټ کړ",repostedBy:"بیا پوسټ کړ",replyTo:"په ځواب کې",
   savedToast:"پوسټ خوندي شو",unsavedToast:"پوسټ له خوندي شویو لرې شو",undo:"بېرته اخیستل",
@@ -569,7 +569,7 @@ var LANGS={
   whatsHappening:"څه روان دي",whoToFollow:"څوک تعقیب کړئ",composePlaceholder:"څه خبره لرئ؟",showMore:"نور ولولئ",showLess:"لږ ولولئ",trending:"موضوع داغ / ټرېنډ"
  },
  fa:{
-  appName:"نوا",verifiedLabel:"حساب تاییدشده",justNow:"هم‌اکنون",minsAgo:"دقیقه",hoursAgo:"ساعت",
+  appName:"Nawa",verifiedLabel:"حساب تاییدشده",justNow:"هم‌اکنون",minsAgo:"دقیقه",hoursAgo:"ساعت",
   thousand:"هزار",million:"میلیون",newPosts:"پست‌های جدید",forYou:"برای شما",following:"دنبال‌شدگان",
   repostedYou:"شما بازنشر کردید",repostedBy:"بازنشر کرد",replyTo:"در پاسخ به",
   savedToast:"پست ذخیره شد",unsavedToast:"پست از ذخیره‌شده‌ها حذف شد",undo:"بازگردانی",
@@ -593,7 +593,7 @@ var LANGS={
   whatsHappening:"What's happening",whoToFollow:"Who to follow",composePlaceholder:"What's happening?",showMore:"Read more",showLess:"Read less",trending:"Trending"
  },
  ar:{
-  appName:"نوا",verifiedLabel:"حساب موثّق",justNow:"الآن",minsAgo:"د",hoursAgo:"س",
+  appName:"Nawa",verifiedLabel:"حساب موثّق",justNow:"الآن",minsAgo:"د",hoursAgo:"س",
   thousand:"ألف",million:"مليون",newPosts:"منشورات جديدة",forYou:"لك",following:"تتابعهم",
   repostedYou:"أعدت نشره",repostedBy:"أعاد النشر",replyTo:"رداً على",
   savedToast:"تم حفظ المنشور",unsavedToast:"تمت إزالة المنشور من المحفوظات",undo:"تراجع",
@@ -605,7 +605,7 @@ var LANGS={
   whatsHappening:"ماذا يحدث",whoToFollow:"من تتابع",composePlaceholder:"ماذا يحدث؟",showMore:"اقرأ المزيد",showLess:"عرض أقل",trending:"المتداول"
  },
  ur:{
-  appName:"نوا",verifiedLabel:"تصدیق شدہ اکاؤنٹ",justNow:"ابھی",minsAgo:"م",hoursAgo:"گھ",
+  appName:"Nawa",verifiedLabel:"تصدیق شدہ اکاؤنٹ",justNow:"ابھی",minsAgo:"م",hoursAgo:"گھ",
   thousand:"ہزار",million:"ملین",newPosts:"نئی پوسٹس",forYou:"آپ کے لیے",following:"فالوونگ",
   repostedYou:"آپ نے ری پوسٹ کیا",repostedBy:"نے ری پوسٹ کیا",replyTo:"جواب میں",
   savedToast:"پوسٹ محفوظ ہو گئی",unsavedToast:"پوسٹ محفوظ فہرست سے ہٹا دی گئی",undo:"واپس لیں",
@@ -1040,7 +1040,7 @@ function postH(p){
  S.postsById[p.id]=p;
  var u=p.user,imgs=p.images&&p.images.length?p.images:(p.img?[p.img]:[]);
  var gallery=imgs.length?'<div class="post-gallery n'+Math.min(imgs.length,4)+'">'+imgs.map(function(src,i){return '<button class="gallery-item" data-act="image" data-src="'+esc(src)+'" aria-label="د پوسټ انځور '+fa(i+1)+'"><img src="'+esc(src)+'" alt="د پوسټ انځور '+fa(i+1)+'" loading="lazy"></button>'}).join('')+'</div>':'';
- var video=p.video?'<video class="post-video" controls playsinline preload="metadata" src="'+esc(p.video)+'"'+(p.video_duration?' aria-label="ویډیو، '+fa(p.video_duration)+' ثانیې"':'')+'></video>':'';
+ var canDlVideo=!!(S.me&&S.me.verified_tier==='gold');var video=p.video?'<video class="post-video" controls '+(canDlVideo?'':'controlsList="nodownload" oncontextmenu="return false;" ')+'playsinline preload="metadata" src="'+esc(p.video)+'"'+(p.video_duration?' aria-label="ویډیو، '+fa(p.video_duration)+' ثانیې"':'')+'></video>':'';
  var quoted=p.quote?'<div class="quoted" data-act="open" data-id="'+esc(p.quote.id)+'"><div class="who"><b>'+esc(p.quote.user.n)+'</b>'+ver(p.quote.user)+' <small>'+bidiHandle(p.quote.user.h)+'</small></div><p>'+richText(p.quote.text||'')+'</p>'+(p.quote.img?'<img src="'+esc(p.quote.img)+'" alt="د اقتباس انځور" loading="lazy">':'')+'</div>':'';
  var rtHead=p.sponsored?'<div class="post-rt-head"><span>سپانسر</span></div>':p.reposted_by?'<div class="post-rt-head">'+ic('rt')+'<span>'+(S.me&&p.reposted_by.id===S.me.id?i18n.repostedYou:esc(p.reposted_by.n)+' '+i18n.repostedBy)+'</span></div>':'';
  var acts=btn('cm','msg',p.cm,false,'تبصره')+
@@ -2239,7 +2239,7 @@ document.addEventListener('change',async function(e){
  if(e.target.id==='vf'||e.target.id==='modal-vf'){
    var isMv=e.target.id==='modal-vf',vPrevSel=isMv?'#modal-video-prev':'#video-prev',vGoSel=isMv?'#modal-go':'#go',vPicSel=isMv?'#modal-prev':'#prev';
    var vf=e.target.files&&e.target.files[0];if(!vf)return;S.videoFile=null;
-   if(vf.size>50*1024*1024){showToast('ویډیو باید تر ۵۰ مېګابایټ کوچنۍ وي.');e.target.value='';return}
+   var vTier=String((S.me&&S.me.verified_tier)||'none').toLowerCase();var vMaxBytes=(vTier==='gold'||vTier==='gray')?Infinity:(vTier==='blue'?100*1024*1024:50*1024*1024);if(vf.size>vMaxBytes){showToast(vTier==='blue'?'د شنه بلوټیک لپاره ویډیو باید تر ۱۰۰ مېګابایټ کوچنۍ وي.':'ویډیو باید تر ۵۰ مېګابایټ کوچنۍ وي.');e.target.value='';return}
    if(!/\.(mp4|mov)$/i.test(vf.name)||!(vf.type==='video/mp4'||vf.type==='video/quicktime'||vf.type==='application/octet-stream')){showToast('یوازې MP4 او MOV ویډیوګانې منل کېږي.');e.target.value='';return}
    var probe=document.createElement('video');probe.preload='metadata';
    probe.onloadedmetadata=function(){
@@ -2394,7 +2394,7 @@ if(!f.querySelector('.draft-ask'))f.insertAdjacentHTML('beforeend','<div class="
 var send=api.post;api.post=async function(){var r=await send.apply(this,arguments);if(box())set('');return r};
 })()</script>
 <script>(function(){
-new MutationObserver(function(){var f=document.querySelector('form[data-form="compose-modal"]');if(!f||f.querySelector('[name="reply_policy"]'))return;var t=f.querySelector('#modal-t');t.insertAdjacentHTML('afterend','<label class="reply-who">څوک ځواب ورکړي؟ <select class="set-select" name="reply_policy"><option value="everyone">هر څوک</option><option value="following">هغه چې زه یې تعقیبوم</option><option value="verified">تایید شوي حسابونه</option><option value="mentioned">یوازې یاد شوي کسان</option></select></label>')}).observe(document.body,{childList:true,subtree:true});
+new MutationObserver(function(){var f=document.querySelector('form[data-form="compose-modal"]');if(!f||f.querySelector('[name="reply_policy"]'))return;var row=f.querySelector('.row');if(row)row.insertAdjacentHTML('beforebegin','<label class="reply-who">څوک ځواب ورکړي؟ <select class="set-select" name="reply_policy"><option value="everyone">هر څوک</option><option value="following">هغه چې زه یې تعقیبوم</option><option value="verified">تایید شوي حسابونه</option><option value="mentioned">یوازې یاد شوي کسان</option></select></label>')}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener('click',function(e){var b=e.target.closest('[data-act="like"]');if(!b||b.classList.contains('on'))return;var i=b.querySelector('svg');if(i&&i.animate)i.animate([{transform:'scale(.6)'},{transform:'scale(1.45)',filter:'drop-shadow(0 0 6px #F91880)'},{transform:'scale(1)'}],{duration:450,easing:'ease-out'})},true);
 document.addEventListener('click',function(e){var b=e.target.closest('[data-act="topic-tab"]');if(!b)return;S.q=b.dataset.q;S.searchTab='posts';render()});
 })()</script>

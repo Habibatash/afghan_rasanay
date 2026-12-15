@@ -324,8 +324,12 @@ class NawaBootstrap extends StatefulWidget {
 }
 
 class _NawaBootstrapState extends State<NawaBootstrap>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _pulse;
+  late final AnimationController _orbit;
+  late final AnimationController _intro;
+  late final Animation<Offset> _slideName;
+  late final Animation<double> _fadeName;
   bool _ready = false;
   bool _fadeOut = false;
   bool _showSplash = true;
@@ -335,8 +339,21 @@ class _NawaBootstrapState extends State<NawaBootstrap>
     super.initState();
     _pulse = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
+    _orbit = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..repeat();
+    _intro = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    )..forward();
+    _slideName = Tween<Offset>(
+      begin: const Offset(0.95, 0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _intro, curve: Curves.easeOutCubic));
+    _fadeName = CurvedAnimation(parent: _intro, curve: Curves.easeIn);
     unawaited(_initializeServices());
   }
 
@@ -347,7 +364,7 @@ class _NawaBootstrapState extends State<NawaBootstrap>
     try { await AfghanRasanayNotificationScheduler.initialize(); } catch (_) {}
     if (!mounted) return;
     setState(() => _ready = true);
-    await Future<void>.delayed(const Duration(milliseconds: 650));
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
     if (!mounted) return;
     setState(() => _fadeOut = true);
     await Future<void>.delayed(const Duration(milliseconds: 520));
@@ -368,41 +385,85 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                 child: ColoredBox(
                   color: const Color(0xFF000000),
                   child: Center(
-                    child: AnimatedBuilder(
-                      animation: _pulse,
-                      builder: (context, child) => Opacity(
-                        opacity: .82 + (_pulse.value * .18),
-                        child: Transform.scale(
-                          scale: .965 + (_pulse.value * .035),
-                          child: child,
-                        ),
-                      ),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF1D9BF0).withOpacity(0.22 + (_pulse.value * 0.16)),
-                              blurRadius: 48,
-                              spreadRadius: 4,
-                            ),
-                          ],
-                        ),
-                        child: Image.asset(
-                          'assets/images/nawa_logo.png',
-                          width: 248,
-                          height: 248,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Text(
-                          'نوا',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 40,
-                            fontWeight: FontWeight.w800,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 190,
+                          height: 190,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              RotationTransition(
+                                turns: _orbit,
+                                child: Container(
+                                  width: 186,
+                                  height: 186,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: SweepGradient(
+                                      colors: [
+                                        const Color(0xFF1D9BF0).withOpacity(0.0),
+                                        const Color(0xFF1D9BF0).withOpacity(0.85),
+                                        const Color(0xFF38BDF8).withOpacity(0.95),
+                                        const Color(0xFF1D9BF0).withOpacity(0.0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                width: 176,
+                                height: 176,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Color(0xFF000000),
+                                ),
+                              ),
+                              AnimatedBuilder(
+                                animation: _pulse,
+                                builder: (context, child) => Transform.scale(
+                                  scale: .94 + (_pulse.value * .06),
+                                  child: child,
+                                ),
+                                child: ClipOval(
+                                  child: Image.asset(
+                                    'assets/images/nawa_logo.png',
+                                    width: 148,
+                                    height: 148,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) => const Text(
+                                      'N',
+                                      style: TextStyle(
+                                        color: Color(0xFF1D9BF0),
+                                        fontSize: 64,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      ),
+                        const SizedBox(height: 20),
+                        SlideTransition(
+                          position: _slideName,
+                          child: FadeTransition(
+                            opacity: _fadeName,
+                            child: const Text(
+                              'Nawa',
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 34,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 2.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -414,6 +475,8 @@ class _NawaBootstrapState extends State<NawaBootstrap>
   @override
   void dispose() {
     _pulse.dispose();
+    _orbit.dispose();
+    _intro.dispose();
     super.dispose();
   }
 }
@@ -1322,7 +1385,7 @@ class StartupError extends StatelessWidget {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.cloud_off_outlined, color: Colors.white70, size: 48),
         const SizedBox(height: 14),
-        const Text('نوا', style: TextStyle(color: Colors.white, fontSize: 24)),
+        const Text('Nawa', style: TextStyle(color: Colors.white, fontSize: 24)),
         const SizedBox(height: 8),
         Text(message, textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70)),
@@ -3775,6 +3838,11 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   }
 
   Future<void> _downloadShareVideo() async {
+    final myTier = txt(widget.me?['verified_tier'], 'none').toLowerCase();
+    if (myTier != 'gold') {
+      if (mounted) showAppSnackBar(context, 'د ویډیو ډاونلوډ یوازې د طلايي بلوټیک لرونکو لپاره دی.');
+      return;
+    }
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     File? temporaryFile;
@@ -4644,7 +4712,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                 ),
               ),
               title: Semantics(
-                label: tr('نوا'),
+                label: 'Nawa',
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: Image.asset('assets/icon.png', width: 32, height: 32,
@@ -6987,52 +7055,181 @@ class _ComposePageState extends State<ComposePage> {
     if (draftsBusy) return;
     setState(() => draftsBusy = true);
     final drafts = await _readDrafts();
+    List<dynamic> scheduled = [];
+    try {
+      scheduled = await widget.api.scheduledPosts();
+    } catch (_) {}
     if (!mounted) return;
     setState(() => draftsBusy = false);
-    if (drafts.isEmpty) {
-      showAppSnackBar(context, 'تر اوسه پېش‌لیک نشته.');
+    if (drafts.isEmpty && scheduled.isEmpty) {
+      showAppSnackBar(context, 'تر اوسه پېش‌لیک یا مهال‌وېش شوی پوسټ نشته.');
       return;
     }
+    var editMode = false;
+    final selectedIndexes = <int>{};
     final selected = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      useSafeArea: true,
       backgroundColor: _xTimelineBackground(context),
-      builder: (sheetContext) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height * .65,
-          child: Column(children: [
-            const Padding(
-              padding: EdgeInsets.all(14),
-              child: Text('پېش‌لیکونه', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      builder: (sheetContext) => DefaultTabController(
+        length: 2,
+        child: StatefulBuilder(
+          builder: (sheetContext, refreshSheet) => SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(sheetContext).height * .85,
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        onPressed: () => Navigator.pop(sheetContext),
+                      ),
+                      const Text('پېش‌لیکونه', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                      const Spacer(),
+                      if (!editMode && drafts.isNotEmpty)
+                        TextButton(
+                          onPressed: () => refreshSheet(() {
+                            editMode = true;
+                            selectedIndexes.clear();
+                          }),
+                          child: const Text('سمون', style: TextStyle(color: verifiedBlue, fontWeight: FontWeight.w700)),
+                        )
+                      else if (editMode) ...[
+                        TextButton(
+                          onPressed: () => refreshSheet(() {
+                            if (selectedIndexes.length == drafts.length) {
+                              selectedIndexes.clear();
+                            } else {
+                              selectedIndexes.addAll(List.generate(drafts.length, (i) => i));
+                            }
+                          }),
+                          child: const Text('ټول ټاکل', style: TextStyle(color: verifiedBlue)),
+                        ),
+                        if (selectedIndexes.isNotEmpty)
+                          TextButton(
+                            onPressed: () async {
+                              final sorted = selectedIndexes.toList()..sort((a, b) => b.compareTo(a));
+                              for (final idx in sorted) {
+                                if (idx >= 0 && idx < drafts.length) drafts.removeAt(idx);
+                              }
+                              await _writeDrafts(drafts);
+                              refreshSheet(() {
+                                selectedIndexes.clear();
+                                editMode = false;
+                              });
+                            },
+                            child: const Text('حذفول', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w700)),
+                          ),
+                        TextButton(
+                          onPressed: () => refreshSheet(() {
+                            editMode = false;
+                            selectedIndexes.clear();
+                          }),
+                          child: const Text('لغوه'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const TabBar(
+                  tabs: [
+                    Tab(text: 'خوندي شوي'),
+                    Tab(text: 'مهال‌وېش شوي'),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      drafts.isEmpty
+                          ? const _EmptyPanel('تر اوسه پېش‌لیک نشته.')
+                          : ListView.separated(
+                              itemCount: drafts.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1),
+                              itemBuilder: (context, index) {
+                                final draft = drafts[index];
+                                final checked = selectedIndexes.contains(index);
+                                return ListTile(
+                                  leading: editMode
+                                      ? Checkbox(
+                                          value: checked,
+                                          onChanged: (v) => refreshSheet(() {
+                                            if (v == true) {
+                                              selectedIndexes.add(index);
+                                            } else {
+                                              selectedIndexes.remove(index);
+                                            }
+                                          }),
+                                        )
+                                      : const Icon(Icons.description_outlined),
+                                  title: Text(txt(draft['text'], 'بې‌متنه پېش‌لیک'),
+                                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                                  subtitle: Text(txt(draft['saved_at'])),
+                                  trailing: editMode
+                                      ? null
+                                      : IconButton(
+                                          tooltip: 'حذفول',
+                                          icon: const Icon(Icons.delete_outline),
+                                          onPressed: () async {
+                                            drafts.removeAt(index);
+                                            await _writeDrafts(drafts);
+                                            refreshSheet(() {});
+                                          },
+                                        ),
+                                  onTap: () {
+                                    if (editMode) {
+                                      refreshSheet(() {
+                                        if (checked) {
+                                          selectedIndexes.remove(index);
+                                        } else {
+                                          selectedIndexes.add(index);
+                                        }
+                                      });
+                                    } else {
+                                      Navigator.pop(sheetContext, draft);
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                      scheduled.isEmpty
+                          ? const _EmptyPanel('اوس مهال مهال‌وېش شوی پوسټ نشته.')
+                          : ListView.separated(
+                              itemCount: scheduled.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1),
+                              itemBuilder: (context, index) {
+                                final item = obj(scheduled[index]);
+                                final date = DateTime.fromMillisecondsSinceEpoch(numOf(item['scheduled_at']));
+                                return ListTile(
+                                  leading: const Icon(Icons.schedule_outlined),
+                                  title: Text(txt(item['text'], 'د انځور پوسټ'),
+                                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                                  subtitle: Text(_scheduledDateLabel(date)),
+                                  trailing: IconButton(
+                                    tooltip: 'مهال‌وېش ړنګول',
+                                    icon: const Icon(Icons.delete_outline_rounded),
+                                    onPressed: () async {
+                                      try {
+                                        await widget.api.deleteScheduledPost(txt(item['id']));
+                                        scheduled.removeAt(index);
+                                        refreshSheet(() {});
+                                        if (mounted) showAppSnackBar(context, 'مهال‌وېش حذف شو.');
+                                      } catch (error) {
+                                        if (mounted) showAppSnackBar(context, '$error');
+                                      }
+                                    },
+                                  ),
+                                );
+                              },
+                            ),
+                    ],
+                  ),
+                ),
+              ]),
             ),
-            Expanded(
-              child: ListView.separated(
-                itemCount: drafts.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final draft = drafts[index];
-                  return ListTile(
-                    leading: const Icon(Icons.description_outlined),
-                    title: Text(txt(draft['text'], 'بې‌متنه پېش‌لیک'),
-                      maxLines: 2, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(txt(draft['saved_at'])),
-                    trailing: IconButton(
-                      tooltip: 'حذفول',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () async {
-                        drafts.removeAt(index);
-                        await _writeDrafts(drafts);
-                        if (sheetContext.mounted) Navigator.pop(sheetContext);
-                        if (mounted) _openDrafts();
-                      },
-                    ),
-                    onTap: () => Navigator.pop(sheetContext, draft),
-                  );
-                },
-              ),
-            ),
-          ]),
+          ),
         ),
       ),
     );
@@ -7368,19 +7565,32 @@ class _ComposePageState extends State<ComposePage> {
       return;
     }
     try {
-      final picked = await picker.pickVideo(source: source, maxDuration: Duration(seconds: characterLimit > 280 ? 600 : MAX_VIDEO_SECONDS));
+      final userTier = txt(widget.user['verified_tier'], 'none').toLowerCase();
+      final isUnlimitedVideo = userTier == 'gold' || userTier == 'gray';
+      final maxVideoBytes = isUnlimitedVideo ? null : (userTier == 'blue' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
+      final maxVideoSecs = isUnlimitedVideo ? null : (userTier == 'blue' ? 300 : MAX_VIDEO_SECONDS);
+      final picked = await picker.pickVideo(
+        source: source,
+        maxDuration: maxVideoSecs == null ? null : Duration(seconds: maxVideoSecs),
+      );
       if (picked == null) return;
       final lower = picked.path.toLowerCase();
       if (!lower.endsWith('.mp4') && !lower.endsWith('.mov')) throw ApiException('یوازې MP4 او MOV ویډیوګانې منل کېږي.');
       final file = File(picked.path);
       final length = await file.length();
-      if (length < 1 || length > 50 * 1024 * 1024) throw ApiException('ویډیو باید تر ۵۰ مېګابایټ کوچنۍ وي.');
+      if (length < 1 || (maxVideoBytes != null && length > maxVideoBytes)) {
+        throw ApiException(userTier == 'blue'
+            ? 'د شنه بلوټیک لپاره ویډیو باید تر ۱۰۰ مېګابایټ کوچنۍ وي.'
+            : 'ویډیو باید تر ۵۰ مېګابایټ کوچنۍ وي.');
+      }
       final probe = VideoPlayerController.file(file);
       await probe.initialize();
       final duration = probe.value.duration;
       await probe.dispose();
-      if (duration <= Duration.zero || duration > Duration(seconds: characterLimit > 280 ? 600 : MAX_VIDEO_SECONDS)) {
-        throw ApiException('د ویډیو اعظمي موده ۶۰ ثانیې ده.');
+      if (duration <= Duration.zero || (maxVideoSecs != null && duration > Duration(seconds: maxVideoSecs))) {
+        throw ApiException(userTier == 'blue'
+            ? 'د شنه بلوټیک لپاره د ویډیو اعظمي موده ۵ دقیقې ده.'
+            : 'د ویډیو اعظمي موده ۶۰ ثانیې ده.');
       }
       if (mounted) setState(() {
         videoFile = picked;
@@ -8442,34 +8652,7 @@ class _ComposePageState extends State<ComposePage> {
                             ),
                           ),
                         ),
-                        InkWell(
-                          onTap: busy ? null : _pickReplyPolicy,
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: Theme.of(context).dividerColor),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.public_outlined, size: 14, color: verifiedBlue),
-                                const SizedBox(width: 4),
-                                Text(
-                                  replyPolicy == 'everyone'
-                                      ? 'هر څوک ځواب ورکولی شي'
-                                      : replyPolicy == 'following'
-                                          ? 'تعقیب شوي حسابونه'
-                                          : replyPolicy == 'verified'
-                                              ? 'تایید شوي حسابونه'
-                                              : 'یاد شوي حسابونه',
-                                  style: const TextStyle(color: verifiedBlue, fontSize: 12, fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -8621,50 +8804,130 @@ class _ComposePageState extends State<ComposePage> {
             color: _xTimelineBackground(context),
             border: Border(top: BorderSide(color: _xTimelineDivider(context), width: .6)),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              IconButton(
-                tooltip: tr('انځورونه زیاتول'),
-                onPressed: busy || images.length >= 4 || videoFile != null ||
-                    audience == 'community' || quote != null ? null : _addImages,
-                icon: const Icon(Icons.image_outlined, color: verifiedBlue, size: 22),
+              InkWell(
+                onTap: busy ? null : _pickReplyPolicy,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.public_outlined, size: 16, color: verifiedBlue),
+                      const SizedBox(width: 6),
+                      Text(
+                        replyPolicy == 'everyone'
+                            ? 'هر څوک ځواب ورکولی شي'
+                            : replyPolicy == 'following'
+                                ? 'تعقیب شوي حسابونه'
+                                : replyPolicy == 'verified'
+                                    ? 'تایید شوي حسابونه'
+                                    : 'یاد شوي حسابونه',
+                        style: const TextStyle(color: verifiedBlue, fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              IconButton(
-                tooltip: 'ویډیو',
-                onPressed: busy || images.isNotEmpty || videoFile != null ||
-                    threadParts.isNotEmpty || quote != null || audience == 'community'
-                    ? null : () => _pickVideo(source: ImageSource.gallery),
-                icon: const Icon(Icons.video_library_outlined, color: verifiedBlue, size: 22),
-              ),
-              IconButton(
-                tooltip: 'کمره',
-                onPressed: busy || images.length >= 4 || audience == 'community' || quote != null
-                    ? null : _cameraMenu,
-                icon: const Icon(Icons.camera_alt_outlined, color: verifiedBlue, size: 22),
-              ),
-              IconButton(
-                tooltip: 'مهال‌وېش',
-                onPressed: busy ? null : _pickScheduledTime,
-                icon: const Icon(Icons.schedule_outlined, color: verifiedBlue, size: 21),
-              ),
-              IconButton(
-                tooltip: 'ځای',
-                onPressed: busy ? null : _setLocation,
-                icon: const Icon(Icons.location_on_outlined, color: verifiedBlue, size: 21),
-              ),
-              IconButton(
-                tooltip: 'نقل قول',
-                onPressed: busy ? null : _quotePicker,
-                icon: const Icon(Icons.format_quote_rounded, color: verifiedBlue, size: 21),
-              ),
-              const Spacer(),
-              _counterRing(),
-              IconButton(
-                tooltip: 'د لړۍ بله برخه زیاتول',
-                onPressed: busy || audience == 'community' || quote != null || videoFile != null
-                    ? null : () => setState(() => threadParts.add(TextEditingController())),
-                icon: const Icon(Icons.add_circle_outline_rounded, color: verifiedBlue, size: 22),
+              Divider(height: 1, color: _xTimelineDivider(context)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: tr('انځورونه زیاتول'),
+                              onPressed: busy || images.length >= 4 || videoFile != null ||
+                                  audience == 'community' || quote != null ? null : _addImages,
+                              icon: const Icon(Icons.image_outlined, color: verifiedBlue, size: 22),
+                            ),
+                            IconButton(
+                              tooltip: 'ویډیو',
+                              onPressed: busy || images.isNotEmpty || videoFile != null ||
+                                  threadParts.isNotEmpty || quote != null || audience == 'community'
+                                  ? null : () => _pickVideo(source: ImageSource.gallery),
+                              icon: const Icon(Icons.video_library_outlined, color: verifiedBlue, size: 22),
+                            ),
+                            IconButton(
+                              tooltip: 'کمره',
+                              onPressed: busy || images.length >= 4 || audience == 'community' || quote != null
+                                  ? null : _cameraMenu,
+                              icon: const Icon(Icons.camera_alt_outlined, color: verifiedBlue, size: 22),
+                            ),
+                            IconButton(
+                              tooltip: 'Live',
+                              onPressed: busy ? null : () async {
+                                final pick = await showModalBottomSheet<String>(
+                                  context: context,
+                                  showDragHandle: true,
+                                  backgroundColor: _xTimelineBackground(context),
+                                  builder: (ctx) => SafeArea(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const ListTile(
+                                          title: Text('Live', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                                        ),
+                                        ListTile(
+                                          leading: const Icon(Icons.spatial_audio_off_outlined),
+                                          title: const Text('د خبرو خونه پیلول (Space)'),
+                                          onTap: () => Navigator.pop(ctx, 'space'),
+                                        ),
+                                        ListTile(
+                                          leading: const Icon(Icons.videocam_outlined),
+                                          title: const Text('ژوندۍ خپرونه پیلول'),
+                                          onTap: () => Navigator.pop(ctx, 'live'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                                if (!mounted || pick == null) return;
+                                if (pick == 'space') {
+                                  await Navigator.push(context, MaterialPageRoute(
+                                    builder: (_) => CreateSpacePage(api: widget.api, user: widget.user),
+                                  ));
+                                } else if (pick == 'live') {
+                                  await Navigator.push(context, MaterialPageRoute(
+                                    builder: (_) => LiveSessionsPage(api: widget.api, me: widget.user),
+                                  ));
+                                }
+                              },
+                              icon: const Icon(Icons.live_tv_outlined, color: verifiedBlue, size: 22),
+                            ),
+                            IconButton(
+                              tooltip: 'مهال‌وېش',
+                              onPressed: busy ? null : _pickScheduledTime,
+                              icon: const Icon(Icons.calendar_today_outlined, color: verifiedBlue, size: 20),
+                            ),
+                            IconButton(
+                              tooltip: 'ځای',
+                              onPressed: busy ? null : _setLocation,
+                              icon: const Icon(Icons.location_on_outlined, color: verifiedBlue, size: 21),
+                            ),
+                            IconButton(
+                              tooltip: 'نقل قول',
+                              onPressed: busy ? null : _quotePicker,
+                              icon: const Icon(Icons.format_quote_rounded, color: verifiedBlue, size: 21),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    _counterRing(),
+                    IconButton(
+                      tooltip: 'د لړۍ بله برخه زیاتول',
+                      onPressed: busy || audience == 'community' || quote != null || videoFile != null
+                          ? null : () => setState(() => threadParts.add(TextEditingController())),
+                      icon: const Icon(Icons.add_circle_outline_rounded, color: verifiedBlue, size: 22),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -8717,8 +8980,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   void initState() {
     super.initState();
-    final userId = txt(widget.me?['id'], txt(widget.me?['uid']));
-    if (userId.isEmpty || DmPinLockScreen.isUnlockedFor(userId)) {
+    if (widget.userId.isEmpty || DmPinLockScreen.isUnlockedFor(widget.userId)) {
       load();
     }
   }
@@ -10511,10 +10773,40 @@ class _ProfilePageState extends State<ProfilePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 12),
-                  VerifiedName.fromUser(
-                    user,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: VerifiedName.fromUser(
+                          user,
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 21),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (own && !yes(user['v']) && txt(user['verified_tier'], 'none') == 'none') ...[
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () => Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => VerificationPage(api: widget.api),
+                          )),
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: Theme.of(context).dividerColor),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.verified_rounded, size: 15, color: verifiedBlue),
+                                SizedBox(width: 4),
+                                Text('تایید شئ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 1),
                   Align(
@@ -10737,14 +11029,24 @@ class _ProfilePageState extends State<ProfilePage> {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: tabs.entries.map((entry) => InkWell(
+                      children: tabs.entries.map((entry) {
+                        final iconData = entry.key == 'posts'
+                            ? Icons.article_outlined
+                            : entry.key == 'replies'
+                                ? Icons.chat_bubble_outline_rounded
+                                : entry.key == 'reposts'
+                                    ? Icons.repeat_rounded
+                                    : entry.key == 'media'
+                                        ? Icons.play_circle_outline_rounded
+                                        : Icons.favorite_border_rounded;
+                        return InkWell(
                         onTap: () async {
                           if (tab == entry.key) return;
                           setState(() { tab = entry.key; loading = true; });
                           await load();
                         },
                         child: SizedBox(
-                          width: entry.key == 'media' ? 138 : 108,
+                          width: entry.key == 'media' ? 154 : 116,
                           height: 52,
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.end,
@@ -10753,17 +11055,32 @@ class _ProfilePageState extends State<ProfilePage> {
                                 child: Center(
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(horizontal: 5),
-                                    child: Text(
-                                      entry.value,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      softWrap: false,
-                                      style: TextStyle(
-                                        color: tab == entry.key
-                                            ? Theme.of(context).colorScheme.onSurface
-                                            : Theme.of(context).hintColor,
-                                        fontWeight: tab == entry.key ? FontWeight.w800 : FontWeight.normal,
-                                      ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          iconData,
+                                          size: 16,
+                                          color: tab == entry.key
+                                              ? verifiedBlue
+                                              : Theme.of(context).hintColor,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            entry.value,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            softWrap: false,
+                                            style: TextStyle(
+                                              color: tab == entry.key
+                                                  ? Theme.of(context).colorScheme.onSurface
+                                                  : Theme.of(context).hintColor,
+                                              fontWeight: tab == entry.key ? FontWeight.w800 : FontWeight.normal,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -10778,7 +11095,8 @@ class _ProfilePageState extends State<ProfilePage> {
                             ],
                           ),
                         ),
-                      )).toList(),
+                      );
+                      }).toList(),
                     ),
                   ),
                 ),
@@ -12703,6 +13021,38 @@ class _SettingsPageState extends State<SettingsPage> {
             () => open(MutedWordsPage(api: widget.api)),
           ),
           _settingsRow(
+            'د غلي شویو خبرتیاوو فلټر',
+            Icons.notifications_off_outlined,
+            () => openSection(
+              'غلي شوې خبرتیاوې',
+              (refresh) {
+                final nf = obj(settings['notification_filters']);
+                Widget nfSwitch(String key, String label) => SwitchListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      title: Text(label),
+                      value: yes(nf[key]),
+                      onChanged: (v) {
+                        nf[key] = v;
+                        settings['notification_filters'] = nf;
+                        refresh(() {});
+                      },
+                    );
+                return [
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text('د هغو کسانو خبرتیاوې بندول چې:', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  nfSwitch('unfollowed', 'تاسو یې نه تعقیبوئ'),
+                  nfSwitch('not_following_back', 'تاسو نه تعقیبوي'),
+                  nfSwitch('new_accounts', 'نوی حساب لري'),
+                  nfSwitch('default_avatar', 'اصلي/تش پروفایل عکس لري'),
+                  nfSwitch('unconfirmed_email', 'ایمیل یې نه دی تایید کړی'),
+                  nfSwitch('unconfirmed_phone', 'شمېره یې نه ده تایید کړې'),
+                ];
+              },
+            ),
+          ),
+          _settingsRow(
             'د والدینو کنټرول',
             Icons.family_restroom,
             () => open(ParentalPage(api: widget.api)),
@@ -12750,6 +13100,108 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           
+          _settingsRow(
+            'هېواد (Country)',
+            Icons.public_outlined,
+            () async {
+              const countries = <String>[
+                'افغانستان', 'پاکستان', 'ایران', 'تاجکستان', 'ازبکستان', 'ترکیه',
+                'عربستان سعودي', 'امارات متحده عربي', 'قطر', 'جرمني', 'انګلستان',
+                'متحده ایالات', 'کاناډا', 'استرالیا', 'فرانسه', 'هالنډ', 'سویډن', 'ناروې',
+                'هند', 'چین', 'روسیه', 'جاپان', 'مالیزیا', 'اندونیزیا', 'مصر',
+              ];
+              final searchCtrl = TextEditingController();
+              final picked = await showModalBottomSheet<String>(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                showDragHandle: true,
+                backgroundColor: _xTimelineBackground(context),
+                builder: (sheetCtx) => StatefulBuilder(
+                  builder: (sheetCtx, refreshSheet) {
+                    final q = searchCtrl.text.trim().toLowerCase();
+                    final list = q.isEmpty
+                        ? countries
+                        : countries.where((c) => c.toLowerCase().contains(q)).toList();
+                    return SizedBox(
+                      height: MediaQuery.sizeOf(sheetCtx).height * .75,
+                      child: Column(
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text('هېواد', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                            child: TextField(
+                              controller: searchCtrl,
+                              onChanged: (_) => refreshSheet(() {}),
+                              decoration: InputDecoration(
+                                hintText: 'د هېوادونو لټون',
+                                prefixIcon: const Icon(Icons.search_rounded),
+                                isDense: true,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: ListView.builder(
+                              itemCount: list.length,
+                              itemBuilder: (_, idx) => ListTile(
+                                title: Text(list[idx]),
+                                trailing: txt(settings['country'], 'افغانستان') == list[idx]
+                                    ? const Icon(Icons.check_rounded, color: verifiedBlue)
+                                    : null,
+                                onTap: () => Navigator.pop(sheetCtx, list[idx]),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              );
+              searchCtrl.dispose();
+              if (picked != null && mounted) {
+                setValue('country', picked);
+                await save();
+              }
+            },
+            subtitle: txt(settings['country'], txt(widget.me['country'], 'افغانستان')),
+          ),
+          _settingsRow(
+            'نښې / برچسبونه (Labels)',
+            Icons.label_outline_rounded,
+            () => openSection(
+              'نښې / برچسبونه',
+              (refresh) => [
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  title: const Text('اتومات حساب (Automation)'),
+                  subtitle: const Text('په پروفایل کې د اتومات یا مدیریتي حساب نښه ښودل.'),
+                  value: yes(settings['automated_account']),
+                  onChanged: (v) {
+                    setValue('automated_account', v);
+                    refresh(() {});
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  title: const Text('طنز، تفسیري یا مینه وال حساب'),
+                  subtitle: const Text('کاروونکو ته روښانه کوي چې حساب طنز یا تفسیري بڼه لري.'),
+                  value: yes(settings['parody_account']),
+                  onChanged: (v) {
+                    setValue('parody_account', v);
+                    refresh(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
           _settingsRow(
             'د حساب ډاټا',
             Icons.badge_outlined,
@@ -12844,6 +13296,10 @@ class _SettingsPageState extends State<SettingsPage> {
             ['discoverable_by_phone', 'د ټیلیفون له لارې موندل کېدل'],
             ['data_sharing', 'د معلوماتو شریکول'],
             ['personalization', 'شخصي اعلانونه او وړاندیزونه'],
+            ['protect_videos', 'د ویډیوګانو ساتنه (د ډاونلوډ مخنیوی)'],
+            ['sensitive_media_post', 'پوسټ شوې رسنۍ د حساسې منځپانګې په توګه نښه کول'],
+            ['show_sensitive_media', 'حساسه میډیا ښودل'],
+            ['show_local_content', 'د کاوش / سیمه‌ییزې منځپانګې ښودل'],
           ].map((entry) => SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             title: Text(tr(entry[1])),
@@ -14462,8 +14918,8 @@ class GoldVerificationPage extends StatelessWidget {
             'طلایي نښه او مربع پروفایل انځور',
             'رسمي طلایي تایید نښه او د سازمان لپاره مربع، ګرد-څنډې لرونکی پروفایل انځور.'),
           _feature(context, Icons.groups_2_outlined,
-            'د همکارانو نښلول',
-            'رسنۍ او ادارې کولای شي د خپلو خبریالانو او کارکوونکو حسابونه له اصلي سازمان سره ونښلوي؛ د همکار نوم ترڅنګ د ادارې کوچنۍ ځانګړې نښه ښکاره کېدای شي، که دا ځانګړنه د حساب لپاره فعاله وي.'),
+            'د همکارانو نښلول، ویډیو ډاونلوډ او بې‌حده اپلوډ',
+            'د طلايي بلوټیک لرونکي بې‌حده MB ویډیو اپلوډ او د ویډیوګانو ډاونلوډ کولی شي. د کارکوونکي تر څنګ یوازې د ادارې لومړۍ لېږل شوې لوګو ښکاره کېږي (بې له اداري تایید خپل‌سر بلوټیک نه ورکول کېږي).'),
           _feature(context, Icons.analytics_outlined,
             'پرمختللی تحلیل او د جعلي هویت ساتنه',
             'د برانډ د لیدنو احصایې، د لومړیتوب ملاتړ او د جعلي/مشابه حسابونو پر وړاندې د ساتنې اسانتیاوې.'),

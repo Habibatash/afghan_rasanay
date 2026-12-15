@@ -356,7 +356,7 @@ function userJ($r) {
     $official = in_array(strtolower((string)($r['handle'] ?? '')), ['afghan_rasanay', 'afghanrasanay', 'nawa'], true);
     $miniBadge = '';
     if ($official || in_array($role, ['admin','moderator'], true)) $miniBadge = 'staff';
-    elseif ($org !== null && ($r['badge_source'] ?? '') === 'organization') $miniBadge = 'organization';
+    elseif ($org !== null) $miniBadge = 'organization';
     $tier = ($official || in_array($role, ['admin','moderator'], true)) ? 'gold' : $tier;
     $orgLogo = null;
     if ($org !== null && !empty($org['logo_path'])) {
@@ -388,6 +388,7 @@ function userJ($r) {
         'organization_name' => $org ? (string)$org['name'] : '',
         'organization_logo' => $orgLogo,
         'mini_badge' => $miniBadge,
+        'can_download_video' => ($tier === 'gold'),
         '_restricted' => isset($r['account_status']) && $r['account_status'] !== 'active',
         '_moderation_reason' => (string)($r['moderation_reason'] ?? ''),
         '_status_until' => isset($r['status_until']) && $r['status_until'] ? (int)$r['status_until'] : null,
@@ -1031,9 +1032,9 @@ function validVideoMagicBytes($data, $extension) {
     }
     return true;
 }
-function videoDurationSeconds($file, $extension = '') {
+function videoDurationSeconds($file, $extension = '', $maxBytes = MAX_VIDEO_BYTES) {
     $size = @filesize($file);
-    if (!$size || $size > MAX_VIDEO_BYTES) return null;
+    if (!$size || ($maxBytes !== null && $size > $maxBytes)) return null;
     $data = @file_get_contents($file);
     if (!is_string($data) || !validVideoMagicBytes($data, $extension)) return null;
     return readIsoBmffBoxes($data, 0, strlen($data));
@@ -2337,16 +2338,24 @@ try {
         $originalName = (string)($file['name'] ?? '');
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
         if (!is_uploaded_file($tmp) || $size < 1) fail('د ویډیو اپلوډ شوی فایل ناسم دی');
-        if ($size > MAX_VIDEO_BYTES) fail('ویډیو باید تر ۵۰ MB کوچنۍ وي.', 413);
+        $uploadTier = userTier($meId);
+        $isUnlimitedVideo = in_array($uploadTier, ['gold', 'gray'], true);
+        $maxVideoBytes = $isUnlimitedVideo ? null : ($uploadTier === 'blue' ? (100 * 1024 * 1024) : MAX_VIDEO_BYTES);
+        $maxVideoSecs = $isUnlimitedVideo ? null : ($uploadTier === 'blue' ? 300 : MAX_VIDEO_SECONDS);
+        if ($maxVideoBytes !== null && $size > $maxVideoBytes) {
+            fail($uploadTier === 'blue' ? 'د شنه بلوټیک لپاره ویډیو باید تر ۱۰۰ MB کوچنۍ وي.' : 'ویډیو باید تر ۵۰ MB کوچنۍ وي.', 413);
+        }
         if (!in_array($extension, ['mp4','mov'], true)) fail('یوازې MP4 او MOV ویډیوګانې منل کېږي');
         if (!class_exists('finfo')) fail('د ویډیو MIME ډول په دې سرور کې نه شي تاییدېدای', 503);
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($tmp);
         $allowedMime = $extension === 'mp4' ? ['video/mp4','application/mp4','application/octet-stream'] : ['video/quicktime','application/octet-stream'];
         if (!in_array($mime, $allowedMime, true)) fail('د فایل ډول د MP4/MOV ویډیو سره سمون نه لري');
-        $duration = videoDurationSeconds($tmp, $extension);
+        $duration = videoDurationSeconds($tmp, $extension, $maxVideoBytes);
         if ($duration === null || !is_finite($duration) || $duration <= 0) fail('د ویډیو موده ونه لوستل شوه؛ یو معیاري MP4 یا MOV فایل وټاکئ');
-        if ($duration > (postLimit($meId) > 280 ? 600 : MAX_VIDEO_SECONDS)) fail('د ویډیو اعظمي موده ۶۰ ثانیې ده');
+        if ($maxVideoSecs !== null && $duration > $maxVideoSecs) {
+            fail($uploadTier === 'blue' ? 'د شنه بلوټیک لپاره د ویډیو اعظمي موده ۵ دقیقې ده.' : 'د ویډیو اعظمي موده ۶۰ ثانیې ده.');
+        }
         $filename = bin2hex(random_bytes(12)) . '.' . $extension;
         $videoPath = cloudinaryUploadFile($tmp, $mime, $extension, 'video');
         if ($videoPath === null) {
@@ -4491,15 +4500,29 @@ try {
             $expiry = null;
             if ($tier !== 'blue') $expiry = now() + (($r['billing_period'] ?? 'month') === 'year' ? 365 : 30) * 86400000;
             q('UPDATE users SET verified=1,verified_tier=?,verified_until=?,badge_expires_at=?,badge_source=? WHERE id=?',[$tier,$expiry,$expiry,$tier==='blue'?'admin':'paid',(int)$r['user_id']]);
-            if (($r['category'] ?? '') === 'organization') {
+            if (($r['category'] ?? '') === 'organization' || $tier === 'gold') {
+                $submittedLogo = null;
+                if (!empty($privateFile)) {
+                    $srcPriv = __DIR__ . '/private_uploads/' . basename((string)$privateFile);
+                    if (is_file($srcPriv)) {
+                        $logoDir = __DIR__ . '/uploads/org_logos';
+                        ensureUploadsDirectory($logoDir);
+                        $extLogo = strtolower(pathinfo($srcPriv, PATHINFO_EXTENSION)) ?: 'jpg';
+                        $logoName = 'org_' . (int)$r['user_id'] . '_' . bin2hex(random_bytes(4)) . '.' . $extLogo;
+                        if (@copy($srcPriv, $logoDir . '/' . $logoName)) {
+                            @chmod($logoDir . '/' . $logoName, 0644);
+                            $submittedLogo = 'uploads/org_logos/' . $logoName;
+                        }
+                    }
+                }
                 $org = q('SELECT id FROM organizations WHERE owner_user_id=? LIMIT 1',[(int)$r['user_id']])->fetchColumn();
                 if (!$org) {
-                    q('INSERT INTO organizations (owner_user_id,name,logo_path,status,verified_tier,verified_until,created,updated) SELECT id,name,avatar,\'approved\',?,?,?,? FROM users WHERE id=?',[$tier,$expiry,now(),now(),(int)$r['user_id']]);
+                    q('INSERT INTO organizations (owner_user_id,name,logo_path,status,verified_tier,verified_until,created,updated) SELECT id,name,COALESCE(?,avatar),\'approved\',?,?,?,? FROM users WHERE id=?',[$submittedLogo,$tier,$expiry,now(),now(),(int)$r['user_id']]);
                     $org = (int)db()->lastInsertId();
                 } else {
-                    q('UPDATE organizations SET status=\'approved\',verified_tier=?,verified_until=?,updated=? WHERE id=?',[$tier,$expiry,now(),(int)$org]);
+                    q('UPDATE organizations SET status=\'approved\',logo_path=COALESCE(?,logo_path),verified_tier=?,verified_until=?,updated=? WHERE id=?',[$submittedLogo,$tier,$expiry,now(),(int)$org]);
                 }
-                q("UPDATE users SET organization_id=?,badge_source='organization' WHERE id=?",[(int)$org,(int)$r['user_id']]);
+                q("UPDATE users SET organization_id=?,badge_source=CASE WHEN badge_source='paid' THEN 'paid' ELSE 'organization' END WHERE id=?",[(int)$org,(int)$r['user_id']]);
                 q('INSERT IGNORE INTO organization_members (organization_id,user_id,created) VALUES (?,?,?)',[(int)$org,(int)$r['user_id'],now()]);
             }
         } else {

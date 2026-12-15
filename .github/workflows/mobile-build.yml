@@ -42,6 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Use a virtual environment: macOS 26 enforces PEP 668 (externally managed Python).
           python3 -m venv .venv-nawa
           .venv-nawa/bin/python -m pip install --quiet Pillow
           .venv-nawa/bin/python scripts/prepare_nawa_assets.py
@@ -627,6 +628,7 @@ jobs:
 
       - name: Prepare Nawa logo assets
         run: |
+          # Use a virtual environment: macOS 26 enforces PEP 668 (externally managed Python).
           python3 -m venv .venv-nawa
           .venv-nawa/bin/python -m pip install --quiet Pillow
           .venv-nawa/bin/python scripts/prepare_nawa_assets.py

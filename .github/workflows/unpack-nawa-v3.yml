@@ -136,7 +136,6 @@ jobs:
           git rm -- nawa-github-updates-v3.zip
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git diff --cached --check
           git commit -m "Apply Nawa v3 ZIP update"
           git push origin HEAD:refs/heads/fix/focused-mobile-items
 

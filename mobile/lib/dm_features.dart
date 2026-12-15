@@ -76,9 +76,16 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
         remote = (await widget.api.dmPinHash())['dm_pin_hash']?.toString();
       } catch (_) {}
       final pattern = RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}$');
-      final selected =
-          remote != null && pattern.hasMatch(remote) ? remote : local;
-      if (selected != null && pattern.hasMatch(selected)) {
+      String? selected;
+      if (local != null && pattern.hasMatch(local)) {
+        selected = local;
+        if (remote == null || !pattern.hasMatch(remote)) {
+          try {
+            await widget.api.setDmPinHash(local);
+          } catch (_) {}
+        }
+      } else if (remote != null && pattern.hasMatch(remote)) {
+        selected = remote;
         await preferences.setString(_storageKey, selected);
       }
       if (!mounted) return;
@@ -130,6 +137,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
       try {
         final preferences = await SharedPreferences.getInstance();
         await preferences.setString(_storageKey, hash);
+        _hash = hash;
         try {
           await widget.api.setDmPinHash(hash);
         } catch (_) {}
@@ -298,6 +306,9 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
       _digits += digit;
       _error = null;
     });
+    if (_digits.length == 4) {
+      Future.microtask(_submit);
+    }
   }
 
   void _removeDigit() {
@@ -613,10 +624,12 @@ class _DmVoiceRecordButtonState extends State<DmVoiceRecordButton> {
 class DmVoiceMessagePlayer extends StatefulWidget {
   const DmVoiceMessagePlayer({
     super.key,
+    this.api,
     required this.url,
     required this.durationSeconds,
   });
 
+  final RasanayApi? api;
   final String url;
   final int durationSeconds;
 
@@ -643,7 +656,12 @@ class _DmVoiceMessagePlayerState extends State<DmVoiceMessagePlayer> {
         if (mounted) setState(() => _playing = false);
         return;
       }
-      await _player.play(UrlSource(widget.url));
+      if (widget.api != null) {
+        final file = await widget.api!.downloadAudioToCache(widget.url);
+        await _player.play(DeviceFileSource(file.path));
+      } else {
+        await _player.play(UrlSource(widget.url));
+      }
       if (mounted) setState(() => _playing = true);
     } catch (error) {
       if (mounted) {

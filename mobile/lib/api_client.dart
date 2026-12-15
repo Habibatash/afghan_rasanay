@@ -1073,6 +1073,49 @@ class RasanayApi {
     return file;
   }
 
+  Future<File> downloadAudioToCache(String url) async {
+    final uri = Uri.parse(url);
+    final dir = await getTemporaryDirectory();
+    final cacheDir = Directory('${dir.path}/nawa_audio_cache');
+    await cacheDir.create(recursive: true);
+    final key = uri.toString().hashCode.toUnsigned(32).toRadixString(16);
+    final lower = uri.path.toLowerCase();
+    final ext = lower.endsWith('.aac')
+        ? 'aac'
+        : lower.endsWith('.mp3')
+            ? 'mp3'
+            : lower.endsWith('.ogg')
+                ? 'ogg'
+                : lower.endsWith('.wav')
+                    ? 'wav'
+                    : 'm4a';
+    final file = File('${cacheDir.path}/aud_$key.$ext');
+    if (await file.exists() && await file.length() > 128) {
+      return file;
+    }
+    final response = await _dio.getUri<List<int>>(
+      uri,
+      options: Options(
+        responseType: ResponseType.bytes,
+        receiveTimeout: const Duration(seconds: 45),
+        headers: {
+          'Accept': 'audio/*,*/*;q=0.8',
+          'Accept-Encoding': 'identity',
+        },
+      ),
+    );
+    final bytes = response.data;
+    if (bytes == null || bytes.length < 128) {
+      throw const ApiException('غږیز فایل خالي یا ناسم دی.');
+    }
+    final head = utf8.decode(bytes.take(200).toList(), allowMalformed: true).toLowerCase();
+    if (head.contains('<html') || head.contains('slowaes.decrypt')) {
+      throw const ApiException('سرور غږیز فایل ته مستقیم لاسرسی نه ورکوي.');
+    }
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
   void close() => _dio.close(force: true);
 
   ApiException _error(DioException error) {

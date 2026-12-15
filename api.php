@@ -1065,6 +1065,7 @@ function saveImg($data, $maxSide = 1200) {
     $temporary = @tempnam(sys_get_temp_dir(), 'ar_img_');
     if ($temporary !== false && @file_put_contents($temporary, $jpeg, LOCK_EX) !== false) {
         @chmod($temporary, 0600);
+        checkMediaNsfw($temporary, 'image/jpeg');
         $cloudUrl = cloudinaryUploadFile($temporary, 'image/jpeg', 'jpg', 'image');
         @unlink($temporary);
         if ($cloudUrl !== null) return $cloudUrl;
@@ -1153,14 +1154,14 @@ function privateImage($data, $prefix = 'verify_') {
     if (!is_file($guard) && @file_put_contents($guard,$guardRules,LOCK_EX)===false) { imagedestroy($im); fail('د شخصي اسنادو د خوندي کولو قاعده نه شي جوړېدای',503); }
     $guardText=@file_get_contents($guard);
     if (!is_string($guardText) || (strpos($guardText,'Require all denied')===false && strpos($guardText,'Deny from all')===false)) { imagedestroy($im); fail('د شخصي اسنادو د خوندي کولو .htaccess قاعده ناسمه ده',503); }
-    $prefix = in_array($prefix, ['verify_', 'receipt_'], true) ? $prefix : 'verify_';
+    $prefix = in_array($prefix, ['verify_', 'receipt_', 'appeal_'], true) ? $prefix : 'verify_';
     $name=$prefix.bin2hex(random_bytes(12)).'.jpg';
     if (!@imagejpeg($im,$dir.'/'.$name,80)) { imagedestroy($im); fail('شخصي انځور نه شو ساتل کېدای',500); }
     imagedestroy($im); @chmod($dir.'/'.$name,0600);
     return $name;
 }
 function deletePrivateImage($name) {
-    if (!is_string($name) || !preg_match('/^(verify_|receipt_)[a-f0-9]{24}\.jpg$/',$name)) return;
+    if (!is_string($name) || !preg_match('/^(verify_|receipt_|appeal_)[a-f0-9]{24}\.jpg$/',$name)) return;
     $f=__DIR__.'/private_uploads/'.$name; if (is_file($f)) @unlink($f);
 }
 
@@ -1289,7 +1290,7 @@ function moderateUserText($userId, $text, $allowLinks = true) {
         }
     }
     // 2. Spam / malicious / adult link filter
-    if (preg_match_all('/(?:https?:\/\/|www\.)[^\s<>"\']+/iu', $t, $matches)) {
+    if (preg_match_all('/(?:https?:\/\/|www\.)[^\s<>"\x27]+/iu', $t, $matches)) {
         $urls = $matches[0];
         $blockedDomains = [
             'pornhub.','xvideos.','xnxx.','redtube.','youporn.','onlyfans.','xhamster.',
@@ -1504,6 +1505,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             WHERE ($where)
               AND (SELECT COUNT(DISTINCT r_hide.reporter_id) FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open') < 3
               AND u.deactivated_at IS NULL
+              AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
               AND (u.private_account = 0 OR u.id = :viewer_private OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :viewer_follow AND vf.followee_id = u.id))
               AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :viewer_block_a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :viewer_block_b))
 " . ($excludeMuted ? " AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :viewer_mute AND um.muted_id = u.id) " : "") . "
@@ -1763,10 +1765,13 @@ function rankForYou($items, $meId) {
     $followed = $meId ? array_flip(q('SELECT followee_id FROM follows WHERE follower_id=?', [$meId])->fetchAll(PDO::FETCH_COLUMN)) : [];
     $t = now();
     $score = function ($i) use ($followed, $t) {
-        $engagement = 1 + (int)$i['likes'] + 2 * (int)$i['rts'] + 1.5 * (int)$i['cm'];
+        $likes = (int)$i['likes'];
+        $engagement = 1 + ($likes * 2.5) + 2 * (int)$i['rts'] + 1.5 * (int)$i['cm'];
+        $popularBonus = $likes >= 5 ? (1 + min(3.0, log($likes, 2) * 0.4)) : 1.0;
         $boost = isset($followed[(int)$i['user']['id']]) ? 2 : 1;
         $hours = max(0, $t - (int)$i['activity_t']) / 3600000;
-        return $engagement * $boost / pow($hours + 2, 1.5);
+        $decayPow = $likes >= 5 ? 1.15 : 1.5;
+        return ($engagement * $popularBonus * $boost) / pow($hours + 2, $decayPow);
     };
     usort($items, function ($a, $b) use ($score) { return $score($b) <=> $score($a); });
     return $items;
@@ -2389,7 +2394,7 @@ try {
                 if (!$real) continue;
                 $real['sponsored'] = true; $real['link_url'] = $ad['link_url'];
                 $page['items'] = array_values(array_filter($page['items'], function ($x) use ($pid) { return (int) $x['id'] !== $pid; }));
-                array_splice($page['items'], min(4, count($page['items'])), 0, [$real]);
+                array_splice($page['items'], min(2, count($page['items'])), 0, [$real]);
             }
         }
         out($page);
@@ -2414,6 +2419,7 @@ try {
                   SELECT p.id AS post_id, p.user_id AS actor_id, p.created AS activity_t
                   FROM posts p JOIN users u ON u.id = p.user_id
                   WHERE p.created > :since1 AND p.user_id <> :me1 $pFl
+                    AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                     AND (u.private_account = 0 OR u.id = :v_p1 OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :v_f1 AND vf.followee_id = u.id))
                     AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :v_b1a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :v_b1b))
                     AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :v_m1 AND um.muted_id = u.id)
@@ -2421,6 +2427,8 @@ try {
                   SELECT r.post_id AS post_id, r.user_id AS actor_id, r.created AS activity_t
                   FROM reposts r JOIN posts p ON p.id = r.post_id JOIN users u ON u.id = p.user_id JOIN users ru ON ru.id = r.user_id
                   WHERE r.created > :since2 AND r.user_id <> :me2 $rFl
+                    AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
+                    AND ru.deactivated_at IS NULL AND (ru.account_status = 'active' OR ru.account_status IS NULL OR ru.account_status = '')
                     AND (u.private_account = 0 OR u.id = :v_p2 OR EXISTS(SELECT 1 FROM follows vf2 WHERE vf2.follower_id = :v_f2 AND vf2.followee_id = u.id))
                     AND NOT EXISTS(SELECT 1 FROM user_blocks ub2 WHERE (ub2.blocker_id = :v_b2a AND ub2.blocked_id = u.id) OR (ub2.blocker_id = u.id AND ub2.blocked_id = :v_b2b))
                     AND NOT EXISTS(SELECT 1 FROM user_mutes um2 WHERE um2.muter_id = :v_m2 AND um2.muted_id = ru.id)
@@ -3132,8 +3140,9 @@ try {
         $meId = need(); $b = body();
         $id = filter_var(isset($b['id']) ? $b['id'] : null, FILTER_VALIDATE_INT);
         if (!$id || $id === $meId) fail('ځان نه شئ تعقیبولی');
-        $target = q('SELECT id, private_account FROM users WHERE id = ?', [$id])->fetch();
+        $target = q('SELECT id, private_account, account_status, deactivated_at FROM users WHERE id = ?', [$id])->fetch();
         if (!$target) fail('کارن ونه موندل شو', 404);
+        if ($target['deactivated_at'] !== null || ($target['account_status'] ?? 'active') !== 'active') fail('دا حساب بند شوی دی او تعقیبېدای نه شي', 403);
         if (isBlockedPair($meId, $id)) fail('د دې حساب سره د تعقیب اړیکه نه شئ جوړولای', 403);
         throttle('follow:' . $meId, 60, 60);
         $following = q('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->rowCount();
@@ -3162,9 +3171,30 @@ try {
         $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
         $requested = (bool) q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, $id])->fetchColumn();
         $privateLocked = ((int) $r['private_account'] === 1 && !$following && $id !== $meId);
+        $status = (string)($r['account_status'] ?? 'active');
+        $isRestrictedTarget = ($status !== 'active' && $id !== $meId);
+        $uOut = userJ($r);
+        if ($isRestrictedTarget) {
+            $uOut['_restricted'] = true;
+            $uOut['account_status'] = $status;
+            $reason = trim((string)($r['moderation_reason'] ?? ''));
+            $uOut['_moderation_reason'] = $reason !== '' && $reason !== 'بند شو'
+                ? 'دا حساب د نوا د اصولو او قوانینو د سرغړونې له امله بند شوی دی. لامل: ' . $reason
+                : 'دا حساب د نوا د اصولو او قوانینو د سرغړونې له امله بند شوی دی.';
+            out([
+                'user' => $uOut,
+                'counts' => ['followers' => 0, 'following' => 0, 'posts' => 0],
+                'isMe' => false,
+                'following' => false,
+                'requested' => false,
+                'locked' => false,
+                'restricted' => true,
+                'posts' => [],
+            ]);
+        }
         $c = function ($sql) use ($id) { return (int) q($sql, [$id])->fetchColumn(); };
         out([
-            'user' => userJ($r),
+            'user' => $uOut,
             'counts' => [
                 'followers' => $c('SELECT COUNT(*) FROM follows WHERE followee_id = ?'),
                 'following' => $c('SELECT COUNT(*) FROM follows WHERE follower_id = ?'),
@@ -3187,6 +3217,8 @@ try {
         if (!$r) fail('دا حساب شتون نه لري یا غیرفعال شوی دی.', 404);
         $id = (int) $r['id'];
         if (isBlockedPair($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
+        $status = (string)($r['account_status'] ?? 'active');
+        if ($status !== 'active' && $id !== $meId) out(['items' => [], 'restricted' => true]);
         $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
         $privateLocked = ((int) $r['private_account'] === 1 && !$following && $id !== $meId);
         if ($privateLocked) out(['items' => [], 'locked' => true]);
@@ -3572,7 +3604,9 @@ try {
         } elseif ($text === '') {
             fail('پیغام ولیکئ یا غږ ثبت کړئ');
         }
-        if (!$o || $o === $meId || !getUser($o)) fail('ترلاسه کوونکی ناسم دی');
+        $targetUser = ($o && $o !== $meId) ? q('SELECT id, account_status, deactivated_at FROM users WHERE id = ?', [$o])->fetch() : null;
+        if (!$targetUser) fail('ترلاسه کوونکی ناسم دی');
+        if ($targetUser['deactivated_at'] !== null || ($targetUser['account_status'] ?? 'active') !== 'active') fail('دا حساب بند شوی دی؛ پیغام نه شي ورته لېږل کېدای', 403);
         if (isBlockedPair($meId, $o)) fail('پیغام نه شي لېږل کېدای', 403);
         $privacy = q('SELECT message_privacy FROM users WHERE id = ?', [$o])->fetchColumn();
         if ($privacy === 'nobody' || ($privacy === 'followers' && !q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $o])->fetchColumn())) {
@@ -4113,7 +4147,7 @@ try {
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('برېښنالیک ناسم دی');
         $idFile = null;
         if (!empty($b['id_image']) && is_string($b['id_image'])) {
-            $idFile = savePrivateImage($b['id_image'], 'appeal_id');
+            $idFile = privateImage($b['id_image'], 'appeal_');
         }
         $current = q('SELECT account_status FROM users WHERE id=?',[$meId])->fetchColumn();
         if ($current === 'active') { if ($idFile) deletePrivateImage($idFile); fail('ستاسې حساب محدود نه دی؛ د بیاکتنې غوښتنه اړینه نه ده',409); }

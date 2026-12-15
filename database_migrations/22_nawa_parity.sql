@@ -18,7 +18,7 @@ ALTER TABLE users
     ADD COLUMN IF NOT EXISTS read_receipts TINYINT(1) NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS chat_data_quality VARCHAR(16) NOT NULL DEFAULT 'auto',
     ADD COLUMN IF NOT EXISTS chat_debug_logs TINYINT(1) NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS content_languages VARCHAR(255) NOT NULL DEFAULT '[\"ps\",\"fa\",\"en\"]';
+    ADD COLUMN IF NOT EXISTS content_languages VARCHAR(255) NOT NULL DEFAULT '["ps","fa","en"]';
 
 CREATE TABLE IF NOT EXISTS post_relevance_feedback (
     user_id INT UNSIGNED NOT NULL,
@@ -37,4 +37,5 @@ SET official.name = 'نوا | Nawa',
     official.handle = IF(taken.id IS NULL, 'nawa', official.handle),
     official.avatar = 'https://afghanrasanay.kesug.com/assets/nawa_logo.png'
 WHERE official.handle IN ('afghanrasanay', 'afghan_rasanay')
-   OR (official.verified = 1 AND official.name IN ('افغان رسنۍ', 'Afghan Rasanay'));
+   OR (official.verified = 1 AND official.name IN ('افغان رسنۍ', 'Afghan Rasanay'))
+   OR (official.handle = 'nawa' AND (official.verified = 1 OR official.name = 'نوا | Nawa'));

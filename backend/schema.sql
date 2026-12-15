@@ -1,4 +1,4 @@
--- افغان رسنۍ — MySQL schema (یوازې د بشپړ نوي نصب لپاره)
+-- نوا — MySQL schema (یوازې د بشپړ نوي نصب لپاره)
 -- که وېبپاڼه له مخکې فعاله وي، دا فایل مه اجرا کوئ؛ یوازې اړین migrations پر مخ یوسئ.
 SET NAMES utf8mb4;
 
@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS throttle (
 
 -- Official account (id 1). Password '!' can never match, so nobody can log in as it.
 INSERT IGNORE INTO users (id, handle, name, bio, pass_hash, verified, created)
-VALUES (1, 'afghan_rasanay', 'افغان رسنۍ', 'رسمي پاڼه', '!', 1, UNIX_TIMESTAMP() * 1000);
+VALUES (1, 'nawa', 'نوا | Nawa', 'رسمي پاڼه', '!', 1, UNIX_TIMESTAMP() * 1000);
 INSERT INTO posts (user_id, text, created)
-SELECT 1, 'ښه راغلاست! دا د افغان رسنۍ لومړنی پوسټ دی.', UNIX_TIMESTAMP() * 1000
+SELECT 1, 'ښه راغلاست! دا د نوا لومړنی پوسټ دی.', UNIX_TIMESTAMP() * 1000
 WHERE NOT EXISTS (SELECT 1 FROM posts WHERE user_id = 1);

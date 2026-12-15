@@ -42,8 +42,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --user --quiet Pillow
-          python3 scripts/prepare_nawa_assets.py
+          python3 -m venv .venv-nawa
+          .venv-nawa/bin/python -m pip install --quiet Pillow
+          .venv-nawa/bin/python scripts/prepare_nawa_assets.py
 
       - name: PHP syntax check
         uses: shivammathur/setup-php@v2
@@ -572,8 +573,9 @@ jobs:
 
       - name: Prepare Nawa logo assets
         run: |
-          python3 -m pip install --user --quiet Pillow
-          python3 scripts/prepare_nawa_assets.py
+          python3 -m venv .venv-nawa
+          .venv-nawa/bin/python -m pip install --quiet Pillow
+          .venv-nawa/bin/python scripts/prepare_nawa_assets.py
 
       - uses: subosito/flutter-action@v2
         with:

@@ -32,7 +32,7 @@ class PushNotifications {
               AndroidFlutterLocalNotificationsPlugin>()
           ?.createNotificationChannel(AndroidNotificationChannel(
             'afghan_rasanay_updates',
-            tr('افغان رسنۍ خبرتیاوې'),
+            tr('نوا خبرتیاوې'),
             description: tr('د تعقیب، پیغام، یادونې او ځواب خبرتیاوې'),
             importance: Importance.high,
           ));
@@ -143,7 +143,7 @@ void notificationBackgroundDispatcher() {
         if (id.isEmpty || seen.contains(seenId)) continue;
         final type = (item['type'] ?? '').toString();
         final actor = item['user'] is Map ? item['user'] as Map : const {};
-        final name = (actor['n'] ?? actor['name'] ?? tr('افغان رسنۍ')).toString();
+        final name = (actor['n'] ?? actor['name'] ?? tr('نوا')).toString();
         final preview = type == 'moderation' && (item['detail']?.toString().isNotEmpty ?? false)
             ? item['detail'].toString()
             : (typeText[type] ?? tr('نوې خبرتیا راغله.'));
@@ -154,7 +154,7 @@ void notificationBackgroundDispatcher() {
         final detail = NotificationDetails(
           android: AndroidNotificationDetails(
             'afghan_rasanay_updates',
-            tr('افغان رسنۍ خبرتیاوې'),
+            tr('نوا خبرتیاوې'),
             channelDescription: tr('د تعقیب، پیغام، یادونې او ځواب خبرتیاوې'),
             importance: Importance.high,
             priority: Priority.high,
@@ -164,7 +164,7 @@ void notificationBackgroundDispatcher() {
         );
         await notifications.show(
           id: _stableNotificationId(seenId),
-          title: name.isEmpty ? tr('افغان رسنۍ') : name,
+          title: name.isEmpty ? tr('نوا') : name,
           body: preview,
           notificationDetails: detail,
           payload: type + ':' + id,
@@ -179,7 +179,7 @@ void notificationBackgroundDispatcher() {
         final seenId = 'message:' + id;
         if (id.isEmpty || seen.contains(seenId)) continue;
         final sender = item['user'] is Map ? item['user'] as Map : const {};
-        final name = (sender['n'] ?? sender['name'] ?? tr('افغان رسنۍ')).toString();
+        final name = (sender['n'] ?? sender['name'] ?? tr('نوا')).toString();
         final preview = (item['text'] ?? '').toString().trim();
         if (preview.isEmpty) continue;
         final avatarPath = sender['avatar']?.toString() ?? '';
@@ -189,7 +189,7 @@ void notificationBackgroundDispatcher() {
         final detail = NotificationDetails(
           android: AndroidNotificationDetails(
             'afghan_rasanay_updates',
-            tr('افغان رسنۍ خبرتیاوې'),
+            tr('نوا خبرتیاوې'),
             channelDescription: tr('د تعقیب، پیغام، یادونې او ځواب خبرتیاوې'),
             importance: Importance.high,
             priority: Priority.high,
@@ -200,7 +200,7 @@ void notificationBackgroundDispatcher() {
         );
         await notifications.show(
           id: _stableNotificationId(seenId),
-          title: name.isEmpty ? tr('افغان رسنۍ') : name,
+          title: name.isEmpty ? tr('نوا') : name,
           body: preview,
           notificationDetails: detail,
           payload: 'message:' + id,

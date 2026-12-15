@@ -2,7 +2,7 @@
 const MAX_VIDEO_SECONDS = 60;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 /*
- * افغان رسنۍ — د لومړي، دویم او درېیم پړاو API
+ * نوا — د لومړي، دویم او درېیم پړاو API
  * Existing routes and response fields are retained. New routes are additive.
  * Writes require POST + X-Requested-With + a session-bound CSRF token.
  */
@@ -140,7 +140,7 @@ function postLimit($uid) {
     $r = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?', [$uid])->fetch();
     if (!$r) return 280;
     expirePaidBadgeRow($r);
-    $staff = in_array((string)($r['role'] ?? ''), ['admin','moderator'], true) || strtolower((string)($r['handle'] ?? '')) === 'afghan_rasanay';
+    $staff = in_array((string)($r['role'] ?? ''), ['admin','moderator'], true) || in_array(strtolower((string)($r['handle'] ?? '')), ['afghan_rasanay','afghanrasanay','nawa'], true);
     $tier = activeTier($r['verified_tier'] ?? ((int)$r['verified'] ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
     return ($staff || $tier !== 'none') ? 25000 : 280;
 }
@@ -208,7 +208,7 @@ function sendMailCode($toEmail, $subject, $bodyText) {
         $mail->CharSet = 'UTF-8';
         $mail->Encoding = 'base64';
         $mail->isHTML(true);
-        $fromName = defined('SMTP_FROM_NAME') && trim((string)SMTP_FROM_NAME) !== '' ? trim((string)SMTP_FROM_NAME) : 'افغان رسنۍ';
+        $fromName = 'Nawa';
         $fromName = trim((string)preg_replace('/[\r\n\t]+/', ' ', $fromName));
         $cleanSubject = trim((string)preg_replace('/[\r\n\t]+/', ' ', (string)$subject));
         $plainText = str_replace(["\r\n", "\r"], "\n", trim((string)$bodyText));
@@ -218,10 +218,10 @@ function sendMailCode($toEmail, $subject, $bodyText) {
         $mail->Sender = $from;
         $mail->addReplyTo($reply, $fromName);
         $mail->addAddress($toEmail);
-        $mail->Subject = $cleanSubject !== '' ? $cleanSubject : 'افغان رسنۍ';
+        $mail->Subject = $cleanSubject !== '' ? $cleanSubject : 'نوا';
         $safe = nl2br(htmlspecialchars($plainText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
-        $mail->Body = '<!doctype html><html lang="ps" dir="rtl"><body style="margin:0;padding:24px;background:#f7f9f9;font-family:Tahoma,Arial,sans-serif;color:#0f1419"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e1e8ed;border-radius:12px;padding:24px;line-height:1.8"><h2 style="margin:0 0 12px;color:#0b6e4f">افغان رسنۍ</h2><p>' . $safe . '</p><hr style="border:0;border-top:1px solid #eff3f4;margin:18px 0"><small style="color:#536471">دا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.</small></div></body></html>';
-        $mail->AltBody = $plainText . "\n\nافغان رسنۍ\nدا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.";
+        $mail->Body = '<!doctype html><html lang="ps" dir="rtl"><body style="margin:0;padding:24px;background:#f7f9f9;font-family:Tahoma,Arial,sans-serif;color:#0f1419"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e1e8ed;border-radius:12px;padding:24px;line-height:1.8"><h2 style="margin:0 0 12px;color:#0b6e4f">نوا</h2><p>' . $safe . '</p><hr style="border:0;border-top:1px solid #eff3f4;margin:18px 0"><small style="color:#536471">دا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.</small></div></body></html>';
+        $mail->AltBody = $plainText . "\n\nنوا\nدا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.";
         if (!$mail->send()) {
             throw new RuntimeException((string)$mail->ErrorInfo);
         }
@@ -273,8 +273,12 @@ function destroySession() {
 function need() {
     $uid = me();
     if (!$uid) fail('لومړی ننوځئ', 401);
-    $account = q('SELECT account_status, status_until, moderation_reason FROM users WHERE id = ?', [$uid])->fetch();
+    $account = q('SELECT account_status, status_until, moderation_reason, deactivated_at FROM users WHERE id = ?', [$uid])->fetch();
     if (!$account) { destroySession(); fail('حساب ونه موندل شو؛ بیا ننوځئ', 401); }
+    if (!empty($account['deactivated_at'])) {
+        destroySession();
+        fail('دا حساب غیرفعال شوی دی؛ د بېرته فعالولو لپاره له ملاتړ سره اړیکه ونیسئ.', 403);
+    }
     $statusError = moderationLoginError(array_merge($account, ['id'=>$uid]));
     if ($statusError !== '') { destroySession(); fail($statusError, 403); }
     $ok = q('SELECT id FROM user_sessions WHERE user_id = ? AND session_hash = ? LIMIT 1', [$uid, sessionHash()])->fetchColumn();
@@ -345,7 +349,7 @@ function userJ($r) {
         if ($org && ($org['status'] !== 'approved' || activeTier($org['verified_tier'], $org['verified_until']) !== 'gold')) $org = null;
     }
     $role = isset($r['role']) ? $r['role'] : 'user';
-    $official = strtolower((string)($r['handle'] ?? '')) === 'afghan_rasanay';
+    $official = in_array(strtolower((string)($r['handle'] ?? '')), ['afghan_rasanay', 'afghanrasanay', 'nawa'], true);
     $miniBadge = '';
     if ($official || in_array($role, ['admin','moderator'], true)) $miniBadge = 'staff';
     elseif ($org !== null && ($r['badge_source'] ?? '') === 'organization') $miniBadge = 'organization';
@@ -387,7 +391,7 @@ function userJ($r) {
     ];
 }
 function getUser($id) {
-    $r = q('SELECT * FROM users WHERE id = ?', [(int) $id])->fetch();
+    $r = q('SELECT * FROM users WHERE id = ? AND deactivated_at IS NULL', [(int) $id])->fetch();
     return $r ? userJ($r) : null;
 }
 function isMutedBy($viewer, $target) {
@@ -527,7 +531,7 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
         if ($senderId) {
             $sender = q('SELECT id,name,handle,avatar FROM users WHERE id=?', [(int)$senderId])->fetch();
         }
-        $senderName = $sender ? (string)$sender['name'] : 'افغان رسنۍ';
+        $senderName = $sender ? (string)$sender['name'] : 'نوا';
         $senderHandle = $sender ? (string)$sender['handle'] : '';
         $senderAvatar = $sender ? fcmPublicAvatarUrl($sender['avatar'] ?? '') : '';
         $recipientHandle = (string)(q('SELECT handle FROM users WHERE id=? LIMIT 1', [(int)$recipientId])->fetchColumn() ?: '');
@@ -644,6 +648,22 @@ function notify($to, $type, $from, $pid = null, $detail = '') {
     $fromId = $from ? (int)$from : null;
     if ($fromId && $to === $fromId) return;
     if ($fromId && (isBlockedPair($to, $fromId) || isMutedBy($to, $fromId))) return;
+    if ($fromId) {
+        $filters = q('SELECT notif_mute_unfollowed, notif_mute_not_following_back, notif_mute_new_accounts, notif_mute_default_avatar, notif_mute_unconfirmed_email, notif_mute_unconfirmed_phone FROM users WHERE id=?', [$to])->fetch();
+        $sender = q('SELECT created,avatar,email_verified,phone_verified FROM users WHERE id=? AND deactivated_at IS NULL', [$fromId])->fetch();
+        if (!$sender) return;
+        if ($filters) {
+            if (!empty($filters['notif_mute_unfollowed']) &&
+                !q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=? LIMIT 1', [$to,$fromId])->fetchColumn()) return;
+            if (!empty($filters['notif_mute_not_following_back']) &&
+                !q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=? LIMIT 1', [$fromId,$to])->fetchColumn()) return;
+            if (!empty($filters['notif_mute_new_accounts']) &&
+                (int)($sender['created'] ?? 0) > now() - 30 * 86400000) return;
+            if (!empty($filters['notif_mute_default_avatar']) && empty($sender['avatar'])) return;
+            if (!empty($filters['notif_mute_unconfirmed_email']) && empty($sender['email_verified'])) return;
+            if (!empty($filters['notif_mute_unconfirmed_phone']) && empty($sender['phone_verified'])) return;
+        }
+    }
     $allowed = ['like' => 'notif_likes', 'reply' => 'notif_replies', 'follow' => 'notif_follows', 'mention' => 'notif_mentions', 'repost' => 'notif_reposts', 'quote' => 'notif_reposts'];
     if (isset($allowed[$type])) {
         $enabled = q('SELECT ' . $allowed[$type] . ' FROM users WHERE id = ?', [$to])->fetchColumn();
@@ -1328,9 +1348,11 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             FROM posts p JOIN users u ON u.id = p.user_id
             LEFT JOIN posts q ON q.id = p.quote_post_id
             LEFT JOIN users qu ON qu.id = q.user_id
+              AND qu.deactivated_at IS NULL
               AND (qu.private_account = 0 OR qu.id = :viewer_quote_private OR EXISTS(SELECT 1 FROM follows qf WHERE qf.follower_id = :viewer_quote_follow AND qf.followee_id = qu.id))
               AND NOT EXISTS(SELECT 1 FROM user_blocks qbl WHERE (qbl.blocker_id = :viewer_quote_block_a AND qbl.blocked_id = qu.id) OR (qbl.blocker_id = qu.id AND qbl.blocked_id = :viewer_quote_block_b))
             WHERE ($where)
+              AND u.deactivated_at IS NULL
               AND (u.private_account = 0 OR u.id = :viewer_private OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :viewer_follow AND vf.followee_id = u.id))
               AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :viewer_block_a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :viewer_block_b))
 " . ($excludeMuted ? " AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :viewer_mute AND um.muted_id = u.id) " : "") . "
@@ -1375,20 +1397,30 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         $altText = json_decode((string)($r['alt_text'] ?? ''), true);
         if (!is_array($altText)) $altText = [];
         $quoted = null;
-        if (!empty($r['quote_post_id']) && $r['quote_author']) {
-            $quoted = [
-                'id'=>(string)$r['quote_post_id'], 'text'=>(string)$r['quote_text'], 'img'=>$r['quote_img'],
-                'user'=>userJ([
-                    'id'=>$r['quote_author'],'handle'=>$r['quote_handle'],'name'=>$r['quote_name'],
-                    'bio'=>$r['quote_bio'],'verified'=>$r['quote_verified'],'avatar'=>$r['quote_avatar'],
-                    'cover'=>$r['quote_cover'],'website'=>$r['quote_website'],'location'=>$r['quote_location'],
-                    'private_account'=>$r['quote_private'],'verified_tier'=>$r['quote_verified_tier'],
-                    'verified_until'=>$r['quote_verified_until'],'badge_expires_at'=>$r['quote_badge_expires_at'],
-                    'organization_id'=>$r['quote_organization_id'],'badge_source'=>$r['quote_badge_source'],
-                    'is_spokesperson'=>$r['quote_is_spokesperson'],'role'=>$r['quote_role'],
-                    'created'=>$r['quote_author_created'],'country'=>$r['quote_author_country']
-                ])
-            ];
+        if (!empty($r['quote_post_id'])) {
+            if (!empty($r['quote_author'])) {
+                $quoted = [
+                    'id'=>(string)$r['quote_post_id'], 'text'=>(string)$r['quote_text'], 'img'=>$r['quote_img'],
+                    'user'=>userJ([
+                        'id'=>$r['quote_author'],'handle'=>$r['quote_handle'],'name'=>$r['quote_name'],
+                        'bio'=>$r['quote_bio'],'verified'=>$r['quote_verified'],'avatar'=>$r['quote_avatar'],
+                        'cover'=>$r['quote_cover'],'website'=>$r['quote_website'],'location'=>$r['quote_location'],
+                        'private_account'=>$r['quote_private'],'verified_tier'=>$r['quote_verified_tier'],
+                        'verified_until'=>$r['quote_verified_until'],'badge_expires_at'=>$r['quote_badge_expires_at'],
+                        'organization_id'=>$r['quote_organization_id'],'badge_source'=>$r['quote_badge_source'],
+                        'is_spokesperson'=>$r['quote_is_spokesperson'],'role'=>$r['quote_role'],
+                        'created'=>$r['quote_author_created'],'country'=>$r['quote_author_country']
+                    ])
+                ];
+            } else {
+                $quoted = [
+                    'id'=>(string)$r['quote_post_id'],
+                    'text'=>'اصلي پوسټ حذف شوی یا نور شتون نه لري.',
+                    'img'=>null,
+                    'user'=>[],
+                    'deleted'=>true
+                ];
+            }
         }
         $res[] = [
             'id'=>(string)$r['id'], 'user'=>$author, 'text'=>$r['text'], 't'=>(int)$r['created'], 'img'=>$r['img'], 'images'=>$imgs,
@@ -1491,6 +1523,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
               SELECT p.id AS post_id, p.created AS activity_t, $pinExpr1 AS pin_sort
               FROM posts p JOIN users u ON u.id = p.user_id
               WHERE ($pFilter)
+                AND u.deactivated_at IS NULL
                 AND (u.private_account = 0 OR u.id = :v_p1 OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :v_f1 AND vf.followee_id = u.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :v_b1a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :v_b1b))
                 " . ($profileUid === null ? "AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :v_m1 AND um.muted_id = u.id)" : ":v_m1 IS NOT NULL") . "
@@ -1501,6 +1534,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
               JOIN users u ON u.id = p.user_id
               JOIN users ru ON ru.id = r.user_id
               WHERE ($rFilter)
+                AND u.deactivated_at IS NULL AND ru.deactivated_at IS NULL
                 AND (u.private_account = 0 OR u.id = :v_p2 OR EXISTS(SELECT 1 FROM follows vf2 WHERE vf2.follower_id = :v_f2 AND vf2.followee_id = u.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks ub2 WHERE (ub2.blocker_id = :v_b2a AND ub2.blocked_id = u.id) OR (ub2.blocker_id = u.id AND ub2.blocked_id = :v_b2b))                AND (ru.private_account = 0 OR ru.id = :v_rp2 OR EXISTS(SELECT 1 FROM follows rvf WHERE rvf.follower_id = :v_rf2 AND rvf.followee_id = ru.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks rub WHERE (rub.blocker_id = :v_rb2a AND rub.blocked_id = ru.id) OR (rub.blocker_id = ru.id AND rub.blocked_id = :v_rb2b))
@@ -1541,6 +1575,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
         $rtSql = "SELECT r.post_id, r.created, u.*
                   FROM reposts r JOIN users u ON u.id = r.user_id
                   WHERE r.post_id IN ($marks) $rtWhere
+                    AND u.deactivated_at IS NULL
                     AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = ?))
                   ORDER BY r.created DESC";
         foreach (q($rtSql, $rtArgs)->fetchAll() as $rr) {
@@ -1594,7 +1629,7 @@ function requireSecondStep($u, $code) {
     if ($code === '') {
         $new = (string)random_int(100000, 999999);
         q('UPDATE user_2fa SET code_hash=?,expires=? WHERE user_id=?', [password_hash($new, PASSWORD_DEFAULT), now() + 600000, (int)$u['id']]);
-        requireMailSent(sendMailCode($u['email'], 'افغان رسنۍ — د ننوتلو کوډ', 'ستاسې د ننوتلو کوډ: ' . $new));
+        requireMailSent(sendMailCode($u['email'], 'نوا — د ننوتلو کوډ', 'ستاسې د ننوتلو کوډ: ' . $new));
         fail('د ننوتلو کوډ مو برېښنالیک ته ولېږل شو (2FA)', 401);
     }
     if (empty($row['code_hash']) || (int)$row['expires'] < now() || !password_verify($code, $row['code_hash'])) fail('کوډ ناسم دی یا یې وخت تېر دی', 401);
@@ -1664,7 +1699,7 @@ try {
         require_once __DIR__.'/backend/webauthn_helper.php';
         $c=wa_b64e(random_bytes(32)); $_SESSION['pk_reg']=['c'=>$c,'uid'=>$meId,'exp'=>time()+300];
         $old=[]; foreach (q('SELECT credential_id FROM user_passkeys WHERE user_id=?',[$meId])->fetchAll() as $r) $old[]=['type'=>'public-key','id'=>wa_b64e($r['credential_id'])];
-        out(['challenge'=>$c,'rp'=>['id'=>passkeyRpId(),'name'=>'افغان رسنۍ'],
+        out(['challenge'=>$c,'rp'=>['id'=>passkeyRpId(),'name'=>'نوا'],
             'user'=>['id'=>wa_b64e((string)$meId),'name'=>$u['handle'],'displayName'=>$u['name']],
             'pubKeyCredParams'=>[['type'=>'public-key','alg'=>-7],['type'=>'public-key','alg'=>-257]],
             'authenticatorSelection'=>['residentKey'=>'required','userVerification'=>'required'],
@@ -1786,7 +1821,7 @@ try {
 
     case 'appUpdateInfo': {
         $row = q('SELECT force_update,min_version_code,latest_version_name,update_message,apk_download_url FROM app_update_settings WHERE id=1')->fetch();
-        if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د افغان رسنۍ نوې نسخه چمتو ده.','apk_download_url'=>''];
+        if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د نوا نوې نسخه چمتو ده.','apk_download_url'=>''];
         out([
             'force_update' => (int)$row['force_update'] === 1,
             'min_version_code' => (int)$row['min_version_code'],
@@ -1818,7 +1853,7 @@ try {
         if (!preg_match('/^[a-z0-9_]{3,20}$/', $h)) fail('کارن نوم: ۳ تر ۲۰ انګلیسي توري، شمېرې یا _');
         if (strlen($pw) < 6 || strlen($pw) > 72) fail('پټنوم باید ۶ تر ۷۲ توري وي');
         $code = (string) random_int(100000, 999999);
-        $mailResult = sendMailCode($email, 'افغان رسنۍ — د حساب جوړولو ۶ عددي کوډ', "ستاسې د نوي حساب جوړولو ۶ عددي تایید کوډ: " . $code . "\nدا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
+        $mailResult = sendMailCode($email, 'نوا — د حساب جوړولو ۶ عددي کوډ', "ستاسې د نوي حساب جوړولو ۶ عددي تایید کوډ: " . $code . "\nدا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
         requireMailSent($mailResult);
         $_SESSION['pending_signup'] = [
             'h' => $h, 'n' => $n, 'email' => $email, 'dob' => $dob, 'country' => signupCountry(),
@@ -1871,10 +1906,11 @@ try {
         $pw = isset($b['pw']) && is_string($b['pw']) ? $b['pw'] : '';
         throttle('login:' . hash('sha256', ip()), 8, 600);
         if ($h !== '') throttle('login-account:' . hash('sha256', $h), 8, 900);
-        $r = q('SELECT * FROM users WHERE handle = ?', [$h])->fetch();
+        $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
         $dummy = '$2y$10$abcdefghijklmnopqrstuuAbcdefghijklmnopqrstuvwxyz01234';
         $ok = password_verify($pw, $r ? $r['pass_hash'] : $dummy);
         if (!$r || !$ok) fail('کارن نوم یا پټنوم ناسم دی', 401);
+        if (!empty($r['deactivated_at'])) fail('دا حساب غیرفعال شوی دی؛ د ننوتلو اجازه نه لري.', 403);
         requireSecondStep($r, s($b['code'] ?? ''));
         // Restricted accounts may sign in only to view and submit an appeal. Protected
         // application routes still pass through need(), which rejects restricted users.
@@ -2927,8 +2963,8 @@ try {
     case 'profile': {
         $meId = me();
         $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
-        $r = q('SELECT * FROM users WHERE handle = ?', [$h])->fetch();
-        if (!$r) fail('کارن ونه موندل شو', 404);
+        $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
+        if (!$r) fail('دا حساب شتون نه لري یا غیرفعال شوی دی.', 404);
         $id = (int) $r['id'];
         if (isBlockedPair($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
         $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
@@ -2955,8 +2991,8 @@ try {
         $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
         $tab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'posts';
         if (!in_array($tab, ['posts', 'replies', 'media', 'likes'], true)) fail('د پروفایل برخه ناسمه ده');
-        $r = q('SELECT * FROM users WHERE handle = ?', [$h])->fetch();
-        if (!$r) fail('کارن ونه موندل شو', 404);
+        $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
+        if (!$r) fail('دا حساب شتون نه لري یا غیرفعال شوی دی.', 404);
         $id = (int) $r['id'];
         if (isBlockedPair($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
         $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
@@ -3008,7 +3044,7 @@ try {
                       EXISTS(SELECT 1 FROM follows user_follow WHERE user_follow.follower_id=u.id AND user_follow.followee_id=?) AS follows_me
                FROM follows f JOIN users u ON u.id=f.followee_id WHERE f.follower_id=?';
         $params = [$meId, $meId, $uid, $meId, $meId];
-        $filters = ' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';
+        $filters = ' AND u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';
         if ($type === 'verified_followers') {
             $filters .= " AND (u.verified=1 OR (u.verified_tier IN ('blue','gold','gray') AND (COALESCE(u.badge_expires_at,u.verified_until) IS NULL OR COALESCE(u.badge_expires_at,u.verified_until)<=0 OR COALESCE(u.badge_expires_at,u.verified_until)>?)))";
             $params[] = now();
@@ -3031,7 +3067,7 @@ try {
                        EXISTS(SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS f,
                        (SELECT COUNT(*) FROM follows mine JOIN follows theirs ON theirs.follower_id=mine.followee_id
                         WHERE mine.follower_id=:me_mutual AND theirs.followee_id=u.id) AS mutual_count
-                   FROM users u WHERE u.id <> :me AND (u.hide_search = 0 OR u.id = :me2)
+                   FROM users u WHERE u.id <> :me AND u.deactivated_at IS NULL AND (u.hide_search = 0 OR u.id = :me2)
                      AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=:me3 AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=:me4))
                      AND NOT EXISTS(SELECT 1 FROM follows self_follow WHERE self_follow.follower_id=:me5 AND self_follow.followee_id=u.id)
                    ORDER BY mutual_count DESC, u.id DESC LIMIT 8', ['me' => $meId, 'me2' => $meId, 'me3' => $meId, 'me4' => $meId, 'me5' => $meId, 'me_mutual'=>$meId])->fetchAll();
@@ -3058,13 +3094,14 @@ try {
 
     case 'searchPage': {
         $meId=me(); $term=s($_GET['q'] ?? ''); $type=s($_GET['type'] ?? 'posts');
+        if ($type === 'people') $term = ltrim($term, '@');
         $cursorRaw=isset($_GET['cursor'])?s($_GET['cursor']):'';
         $cursor=$type==='hashtags'?$cursorRaw:($cursorRaw!==''?filter_var($cursorRaw,FILTER_VALIDATE_INT):null);
         if ($term==='' || len($term)>60 || !in_array($type,['people','posts','hashtags'],true) || $cursor===false || ($type==='hashtags' && len($cursor)>80)) fail('د لټون معلومات ناسم دي');
         if ($type==='people') {
             $like = '%' . addcslashes($term, '\\%_') . '%';
-            $sql='SELECT * FROM users u WHERE (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ?) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';
-            $args=[$meId,$like,$like,$meId,$meId]; if($cursor){$sql.=' AND u.id<?';$args[]=$cursor;} $rows=q($sql.' ORDER BY u.id DESC LIMIT 21',$args)->fetchAll();
+            $sql='SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ? OR (u.discoverable_by_email=1 AND u.email=?) OR (u.discoverable_by_phone=1 AND u.phone_number=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';
+            $args=[$meId,$like,$like,$term,$term,$meId,$meId]; if($cursor){$sql.=' AND u.id<?';$args[]=$cursor;} $rows=q($sql.' ORDER BY u.id DESC LIMIT 21',$args)->fetchAll();
             $more=count($rows)>20;if($more)array_pop($rows);$items=array_map('userJ',$rows);$next=$rows?(int)end($rows)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
         }
         if ($type==='hashtags') {
@@ -3073,10 +3110,20 @@ try {
         $like = '%' . addcslashes($term, '\\%_') . '%';$where='p.text LIKE :lk AND (u.hide_search=0 OR u.id=:searcher)';$args=['lk'=>$like,'searcher'=>$meId];if($cursor){$where.=' AND p.id<:cursor';$args['cursor']=$cursor;}$items=posts($where,$args,21);$more=count($items)>20;if($more)array_pop($items);$next=$items?(int)end($items)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
     }
 
+    case 'relevanceFeedback': {
+        $meId = need(); $b = body();
+        $postId = filter_var($b['post_id'] ?? null, FILTER_VALIDATE_INT);
+        $relevant = $b['relevant'] ?? null;
+        if (!$postId || !in_array($relevant, [0,1,'0','1',false,true], true)) fail('د نظر معلومات ناسم دي');
+        if (!q('SELECT 1 FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND u.deactivated_at IS NULL', [(int)$postId])->fetchColumn()) fail('پوسټ ونه موندل شو',404);
+        q('INSERT INTO post_relevance_feedback (user_id,post_id,relevant,created) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE relevant=VALUES(relevant),created=VALUES(created)', [$meId,(int)$postId,(int)(bool)$relevant,now()]);
+        out(['saved'=>true]);
+    }
+
     case 'stories': {
         $meId=me();if(!$meId)out([]);$uid=isset($_GET['uid'])?filter_var($_GET['uid'],FILTER_VALIDATE_INT):null;
-        if($uid){if(isBlockedPair($meId,$uid))fail('دا کیسه نه شي کتل کېدای',404);$ok=(int)$uid===$meId||(bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$meId,$uid])->fetchColumn();if(!$ok)fail('د دې کیسو د لیدلو اجازه نه لرئ',403);$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE s.user_id=? ORDER BY s.id ASC',[$uid])->fetchAll();}
-        else{$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE (s.user_id=? OR s.user_id IN (SELECT followee_id FROM follows WHERE follower_id=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY s.created DESC LIMIT 100',[$meId,$meId,$meId,$meId])->fetchAll();}
+        if($uid){if(isBlockedPair($meId,$uid))fail('دا کیسه نه شي کتل کېدای',404);$ok=(int)$uid===$meId||(bool)q('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?',[$meId,$uid])->fetchColumn();if(!$ok)fail('د دې کیسو د لیدلو اجازه نه لرئ',403);$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE s.user_id=? AND u.deactivated_at IS NULL ORDER BY s.id ASC',[$uid])->fetchAll();}
+        else{$rows=q('SELECT s.id,s.image_path,s.created,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM stories s JOIN users u ON u.id=s.user_id WHERE (s.user_id=? OR s.user_id IN (SELECT followee_id FROM follows WHERE follower_id=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) AND u.deactivated_at IS NULL ORDER BY s.created DESC LIMIT 100',[$meId,$meId,$meId,$meId])->fetchAll();}
         $result=[];foreach($rows as $r){$result[]=['id'=>(string)$r['id'],'image'=>$r['image_path'],'created'=>(int)$r['created'],'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}out($result);
     }
 
@@ -3273,7 +3320,10 @@ try {
         $o = filter_var(isset($_GET['uid']) ? $_GET['uid'] : null, FILTER_VALIDATE_INT);
         $u = $o ? getUser($o) : null;
         if (!$u || isBlockedPair($meId, $o)) fail('دا خبرې نه شي پرانیستل کېدای', 404);
-        q('UPDATE messages SET read_at=? WHERE from_id=? AND to_id=? AND read_at IS NULL', [now(),$o,$meId]);
+        $readReceipts = (int)q('SELECT read_receipts FROM users WHERE id=?', [$meId])->fetchColumn();
+        if ($readReceipts === 1) {
+            q('UPDATE messages SET read_at=? WHERE from_id=? AND to_id=? AND read_at IS NULL', [now(),$o,$meId]);
+        }
         $rows = q('SELECT id, from_id, text, audio_url, audio_duration, read_at, is_deleted FROM messages
                    WHERE (from_id = :me AND to_id = :o) OR (from_id = :o AND to_id = :me)
                    ORDER BY id DESC LIMIT 200', ['me' => $meId, 'o' => $o])->fetchAll();
@@ -3366,13 +3416,13 @@ try {
         $meId = me();
         $pid = filter_var(isset($_GET['pid']) ? $_GET['pid'] : 0, FILTER_VALIDATE_INT);
         $p = $pid ? postOne($pid) : null;
-        if (!$p) fail('پوسټ ونه موندل شو', 404);
+        if (!$p) fail('اصلي پوسټ حذف شوی یا نور شتون نه لري.', 404);
         q('UPDATE posts SET views = views + 1 WHERE id = ?', [$pid]);
         $p['views'] = (int)$p['views'] + 1;
         $replies = [];
         foreach (q('SELECT c.id AS comment_id,c.parent_id,c.text,c.created,c.edited,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
                     FROM comments c JOIN users u ON u.id = c.user_id
-                    WHERE c.post_id = ? AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21', [(int) $p['id'], $meId, $meId])->fetchAll() as $r) {
+                    WHERE c.post_id = ? AND u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21', [(int) $p['id'], $meId, $meId])->fetchAll() as $r) {
             $replies[] = ['id'=>(string)$r['comment_id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'edited'=>!empty($r['edited']),'mine'=>(int)$r['id']===$meId,'user'=>userJ($r),'text'=>$r['text'],'t'=>(int)$r['created']];
         }
         $hasMore=count($replies)>20;if($hasMore)array_pop($replies);$next=$replies?(int)end($replies)['id']:null;
@@ -3465,7 +3515,11 @@ try {
 
     case 'settings': {
         $meId = need();
-        $r = q('SELECT email, dob, email_verified, private_account, message_privacy, hide_search, notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar
+        $r = q('SELECT email, dob, email_verified, phone_number, phone_verified, private_account, message_privacy, hide_search,
+                discoverable_by_email, discoverable_by_phone, data_sharing, personalization, read_receipts, chat_data_quality, chat_debug_logs,
+                notif_mute_unfollowed, notif_mute_not_following_back, notif_mute_new_accounts, notif_mute_default_avatar,
+                notif_mute_unconfirmed_email, notif_mute_unconfirmed_phone, content_languages,
+                notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar
                 FROM users WHERE id = ?', [$meId])->fetch();
         out([
             'email' => $r['email'] ?: '', 'date_of_birth' => $r['dob'] ?: null,
@@ -3473,6 +3527,24 @@ try {
             'private_account' => (int) $r['private_account'],
             'message_privacy' => $r['message_privacy'],
             'hide_search' => (int) $r['hide_search'],
+            'discoverable_by_email' => (int)($r['discoverable_by_email'] ?? 1),
+            'discoverable_by_phone' => (int)($r['discoverable_by_phone'] ?? 0),
+            'data_sharing' => (int)($r['data_sharing'] ?? 0),
+            'personalization' => (int)($r['personalization'] ?? 1),
+            'read_receipts' => (int)($r['read_receipts'] ?? 1),
+            'chat_data_quality' => (string)($r['chat_data_quality'] ?? 'auto'),
+            'chat_debug_logs' => (int)($r['chat_debug_logs'] ?? 0),
+            'content_languages' => json_decode((string)($r['content_languages'] ?? '["ps","fa","en"]'), true) ?: ['ps','fa','en'],
+            'notification_filters' => [
+                'unfollowed' => (int)($r['notif_mute_unfollowed'] ?? 0),
+                'not_following_back' => (int)($r['notif_mute_not_following_back'] ?? 0),
+                'new_accounts' => (int)($r['notif_mute_new_accounts'] ?? 0),
+                'default_avatar' => (int)($r['notif_mute_default_avatar'] ?? 0),
+                'unconfirmed_email' => (int)($r['notif_mute_unconfirmed_email'] ?? 0),
+                'unconfirmed_phone' => (int)($r['notif_mute_unconfirmed_phone'] ?? 0),
+            ],
+            'phone_set' => !empty($r['phone_number']),
+            'phone_verified' => (int)($r['phone_verified'] ?? 0),
             'notifications' => [
                 'likes' => (int) $r['notif_likes'], 'replies' => (int) $r['notif_replies'],
                 'follows' => (int) $r['notif_follows'], 'mentions' => (int) $r['notif_mentions'], 'reposts' => (int) ($r['notif_reposts'] ?? 1),
@@ -3500,9 +3572,68 @@ try {
         $notifArr = isset($b['notifications']) && is_array($b['notifications']) ? $b['notifications'] : [];
         foreach (['likes','replies','follows','mentions','messages'] as $k) $flags[$k] = boolField($notifArr, $k);
         $flags['reposts'] = array_key_exists('reposts', $notifArr) ? boolField($notifArr, 'reposts') : 1;
-        q('UPDATE users SET private_account = ?, message_privacy = ?, hide_search = ?, notif_likes = ?, notif_replies = ?, notif_follows = ?, notif_mentions = ?, notif_reposts = ?, notif_messages = ?, theme = ?, language = ?, calendar = ? WHERE id = ?',
-          [$private, $messagePrivacy, $hide, $flags['likes'], $flags['replies'], $flags['follows'], $flags['mentions'], $flags['reposts'], $flags['messages'], $theme, $language, $calendar, $meId]);
+        $currentPrefs = q('SELECT discoverable_by_email,discoverable_by_phone,data_sharing,personalization,read_receipts,chat_data_quality,chat_debug_logs,notif_mute_unfollowed,notif_mute_not_following_back,notif_mute_new_accounts,notif_mute_default_avatar,notif_mute_unconfirmed_email,notif_mute_unconfirmed_phone,content_languages FROM users WHERE id=?', [$meId])->fetch() ?: [];
+        $readBool = static function(array $input, string $key, $fallback) {
+            if (!array_key_exists($key, $input)) return (int)$fallback;
+            return boolField($input, $key);
+        };
+        $emailDiscovery = $readBool($b,'discoverable_by_email',$currentPrefs['discoverable_by_email'] ?? 1);
+        $phoneDiscovery = $readBool($b,'discoverable_by_phone',$currentPrefs['discoverable_by_phone'] ?? 0);
+        $sharing = $readBool($b,'data_sharing',$currentPrefs['data_sharing'] ?? 0);
+        $personal = $readBool($b,'personalization',$currentPrefs['personalization'] ?? 1);
+        $receipts = $readBool($b,'read_receipts',$currentPrefs['read_receipts'] ?? 1);
+        $debugLogs = $readBool($b,'chat_debug_logs',$currentPrefs['chat_debug_logs'] ?? 0);
+        $quality = isset($b['chat_data_quality']) && is_string($b['chat_data_quality']) ? $b['chat_data_quality'] : (string)($currentPrefs['chat_data_quality'] ?? 'auto');
+        if (!in_array($quality,['auto','data_saver','high'],true)) fail('د چټ د کیفیت انتخاب ناسم دی');
+        $filterInput = isset($b['notification_filters']) && is_array($b['notification_filters']) ? $b['notification_filters'] : [];
+        $filterKeys = ['unfollowed'=>'notif_mute_unfollowed','not_following_back'=>'notif_mute_not_following_back','new_accounts'=>'notif_mute_new_accounts','default_avatar'=>'notif_mute_default_avatar','unconfirmed_email'=>'notif_mute_unconfirmed_email','unconfirmed_phone'=>'notif_mute_unconfirmed_phone'];
+        $filterValues = [];
+        foreach ($filterKeys as $key=>$column) $filterValues[$key] = $readBool($filterInput,$key,$currentPrefs[$column] ?? 0);
+        $contentLanguages = isset($b['content_languages']) && is_array($b['content_languages']) ? $b['content_languages'] : json_decode((string)($currentPrefs['content_languages'] ?? '["ps","fa","en"]'),true);
+        if (!is_array($contentLanguages)) $contentLanguages = ['ps','fa','en'];
+        $contentLanguages = array_values(array_unique(array_intersect(['ps','fa','en'], array_map('strval',$contentLanguages))));
+        if (!$contentLanguages) $contentLanguages = ['ps'];
+        $contentLanguagesJson = json_encode($contentLanguages, JSON_UNESCAPED_UNICODE);
+        q('UPDATE users SET private_account=?,message_privacy=?,hide_search=?,notif_likes=?,notif_replies=?,notif_follows=?,notif_mentions=?,notif_reposts=?,notif_messages=?,theme=?,language=?,calendar=?,
+            discoverable_by_email=?,discoverable_by_phone=?,data_sharing=?,personalization=?,read_receipts=?,chat_data_quality=?,chat_debug_logs=?,
+            notif_mute_unfollowed=?,notif_mute_not_following_back=?,notif_mute_new_accounts=?,notif_mute_default_avatar=?,notif_mute_unconfirmed_email=?,notif_mute_unconfirmed_phone=?,content_languages=? WHERE id=?',
+          [$private,$messagePrivacy,$hide,$flags['likes'],$flags['replies'],$flags['follows'],$flags['mentions'],$flags['reposts'],$flags['messages'],$theme,$language,$calendar,
+           $emailDiscovery,$phoneDiscovery,$sharing,$personal,$receipts,$quality,$debugLogs,
+           $filterValues['unfollowed'],$filterValues['not_following_back'],$filterValues['new_accounts'],$filterValues['default_avatar'],$filterValues['unconfirmed_email'],$filterValues['unconfirmed_phone'],$contentLanguagesJson,$meId]);
         out(['saved' => true]);
+    }
+
+    case 'accountData': {
+        $meId = need(); $b = body();
+        throttle('account-data:' . $meId, 5, 600);
+        $password = isset($b['password']) && is_string($b['password']) ? $b['password'] : '';
+        $row = q('SELECT id,handle,name,email,email_verified,phone_number,phone_verified,dob,created,country,language,content_languages,pass_hash FROM users WHERE id=? AND deactivated_at IS NULL', [$meId])->fetch();
+        if (!$row || !password_verify($password, (string)$row['pass_hash'])) fail('پټنوم ناسم دی', 403);
+        $languages = json_decode((string)($row['content_languages'] ?? '[]'), true);
+        if (!is_array($languages)) $languages = ['ps','fa','en'];
+        out([
+            'username'=>(string)$row['handle'],'name'=>(string)$row['name'],
+            'email'=>(string)($row['email'] ?? ''),'email_verified'=>(int)($row['email_verified'] ?? 0),
+            'phone'=>(string)($row['phone_number'] ?? ''),'phone_verified'=>(int)($row['phone_verified'] ?? 0),
+            'join_date'=>(int)($row['created'] ?? 0),'country'=>(string)($row['country'] ?? ''),
+            'language'=>(string)($row['language'] ?? 'ps'),'content_languages'=>$languages,
+            'date_of_birth'=>$row['dob'] ?: null
+        ]);
+    }
+
+    case 'deactivateAccount': {
+        $meId = need(); $b = body();
+        throttle('deactivate-account:' . $meId, 3, 3600);
+        $password = isset($b['password']) && is_string($b['password']) ? $b['password'] : '';
+        $confirm = isset($b['confirm']) && is_string($b['confirm']) ? $b['confirm'] : '';
+        if ($confirm !== 'DEACTIVATE') fail('د غیرفعالولو لپاره DEACTIVATE ولیکئ');
+        $hash = q('SELECT pass_hash FROM users WHERE id=? AND deactivated_at IS NULL', [$meId])->fetchColumn();
+        if (!$hash || !password_verify($password, $hash)) fail('پټنوم ناسم دی', 403);
+        q('UPDATE users SET deactivated_at=? WHERE id=? AND deactivated_at IS NULL', [now(),$meId]);
+        q('DELETE FROM user_sessions WHERE user_id=?', [$meId]);
+        q('DELETE FROM user_push_tokens WHERE user_id=?', [$meId]);
+        destroySession();
+        out(['deactivated'=>true]);
     }
 
     case 'updateAccount': {
@@ -3841,7 +3972,7 @@ try {
     case 'adminAppUpdate': {
         needStaff(['admin']);
         $row = q('SELECT force_update,min_version_code,latest_version_name,update_message,apk_download_url,updated_by,updated FROM app_update_settings WHERE id=1')->fetch();
-        if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د افغان رسنۍ نوې نسخه چمتو ده.','apk_download_url'=>'','updated_by'=>null,'updated'=>0];
+        if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د نوا نوې نسخه چمتو ده.','apk_download_url'=>'','updated_by'=>null,'updated'=>0];
         out([
             'force_update' => (int)$row['force_update'] === 1,
             'min_version_code' => (int)$row['min_version_code'],
@@ -4203,7 +4334,7 @@ try {
             }
         }
         $msg = $ok ? 'ستاسې برېښنالیک په بریالیتوب تایید شو ✓' : 'د تایید لینک ناسم دی یا وخت یې پای ته رسېدلی دی.';
-        echo '<!doctype html><html lang="ps" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>افغان رسنۍ — د برېښنالیک تایید</title><link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet"><style>body{font-family:"Noto Naskh Arabic",Tahoma,sans-serif;background:#000;color:#e7e9ea;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;text-align:center}.card{background:#16181c;border:1px solid #2f3336;border-radius:16px;padding:28px;max-width:420px}.btn{display:inline-block;margin-top:16px;padding:10px 22px;border-radius:999px;background:#2fb886;color:#06150f;font-weight:700;text-decoration:none}</style></head><body><div class="card"><h2>' . htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') . '</h2><a class="btn" href="./index.html#home">بېرته افغان رسنۍ ته لاړ شئ</a></div></body></html>';
+        echo '<!doctype html><html lang="ps" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>نوا — د برېښنالیک تایید</title><link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet"><style>body{font-family:"Noto Naskh Arabic",Tahoma,sans-serif;background:#000;color:#e7e9ea;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;text-align:center}.card{background:#16181c;border:1px solid #2f3336;border-radius:16px;padding:28px;max-width:420px}.btn{display:inline-block;margin-top:16px;padding:10px 22px;border-radius:999px;background:#2fb886;color:#06150f;font-weight:700;text-decoration:none}</style></head><body><div class="card"><h2>' . htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') . '</h2><a class="btn" href="./index.html#home">بېرته نوا ته لاړ شئ</a></div></body></html>';
         exit;
     }
 
@@ -4217,7 +4348,7 @@ try {
         $code = (string) random_int(100000, 999999);
         q('UPDATE users SET email_verify_code = ?, email_verify_expires = ? WHERE id = ?', [password_hash($code, PASSWORD_DEFAULT), now() + 900000, $meId]);
         $vlink = appBaseUrl() . "/api.php?r=verifyEmailLink&uid=" . $meId . "&code=" . $code;
-        $mailResult = sendMailCode($u['email'], 'افغان رسنۍ — د برېښنالیک تایید لینک او کوډ', "د برېښنالیک د تایید لپاره پر دې لینک کلیک وکړئ:\n" . $vlink . "\n\nیا دا ۶ عددي کوډ په امستنو کې ولیکئ: " . $code . "\nدا لینک او کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دي.");
+        $mailResult = sendMailCode($u['email'], 'نوا — د برېښنالیک تایید لینک او کوډ', "د برېښنالیک د تایید لپاره پر دې لینک کلیک وکړئ:\n" . $vlink . "\n\nیا دا ۶ عددي کوډ په امستنو کې ولیکئ: " . $code . "\nدا لینک او کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دي.");
         if (empty($mailResult['ok'])) {
             q('UPDATE users SET email_verify_code=NULL,email_verify_expires=NULL WHERE id=?', [$meId]);
             requireMailSent($mailResult);
@@ -4250,7 +4381,7 @@ try {
         if ($u && !empty($u['email'])) {
             $code = (string) random_int(100000, 999999);
             q('UPDATE users SET reset_code = ?, reset_expires = ? WHERE id = ?', [password_hash($code, PASSWORD_DEFAULT), now() + 900000, (int)$u['id']]);
-            $mailResult = sendMailCode($u['email'], 'افغان رسنۍ — د پټنوم بېرته ترلاسه کولو کوډ', "ستاسې د نوي پټنوم کوډ: " . $code . "
+            $mailResult = sendMailCode($u['email'], 'نوا — د پټنوم بېرته ترلاسه کولو کوډ', "ستاسې د نوي پټنوم کوډ: " . $code . "
 دا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
             if (empty($mailResult['ok'])) {
                 q('UPDATE users SET reset_code=NULL,reset_expires=NULL WHERE id=?', [(int)$u['id']]);

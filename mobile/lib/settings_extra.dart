@@ -172,6 +172,8 @@ class _StorageManagementPageState extends State<StorageManagementPage> {
   bool _loading = true;
   bool _clearing = false;
   int _cacheBytes = 0;
+  int _documentsBytes = 0;
+  int _supportBytes = 0;
 
   @override
   void initState() {
@@ -181,12 +183,18 @@ class _StorageManagementPageState extends State<StorageManagementPage> {
 
   Future<void> _refresh() async {
     int bytes = 0;
+    var documentsBytes = 0;
+    var supportBytes = 0;
     try {
       bytes = await _directorySize(await getTemporaryDirectory());
+      documentsBytes = await _directorySize(await getApplicationDocumentsDirectory());
+      supportBytes = await _directorySize(await getApplicationSupportDirectory());
     } catch (_) {}
     if (!mounted) return;
     setState(() {
       _cacheBytes = bytes;
+      _documentsBytes = documentsBytes;
+      _supportBytes = supportBytes;
       _loading = false;
     });
   }
@@ -221,6 +229,19 @@ class _StorageManagementPageState extends State<StorageManagementPage> {
                     _formatBytes(_cacheBytes),
                     textDirection: TextDirection.ltr,
                   ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.folder_outlined),
+                  title: const app.Text('د اسنادو ذخیره'),
+                  subtitle: const app.Text('پېش‌لیکونه او هغه فایلونه چې اپ ورته اړتیا لري.'),
+                  trailing: Text(_formatBytes(_documentsBytes), textDirection: TextDirection.ltr),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.settings_applications_outlined),
+                  title: const app.Text('د اپ ملاتړ فایلونه'),
+                  trailing: Text(_formatBytes(_supportBytes), textDirection: TextDirection.ltr),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,

@@ -79,7 +79,7 @@ class RasanayNotifications {
         ?.createNotificationChannel(
           const AndroidNotificationChannel(
             'afghan_rasanay_push',
-            'د افغان رسنۍ خبرتیاوې',
+            'د نوا خبرتیاوې',
             description: 'د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې',
             importance: Importance.max,
           ),
@@ -158,7 +158,7 @@ class RasanayNotifications {
     required String sender,
     required String actorHandle,
   }) {
-    final name = sender.isEmpty ? 'افغان رسنۍ' : sender;
+    final name = sender.isEmpty ? 'نوا' : sender;
     final handle = actorHandle.replaceFirst(RegExp(r'^@'), '').trim();
     switch (type) {
       case 'follow':
@@ -229,12 +229,12 @@ class RasanayNotifications {
     if (_groupLines.length > 5) _groupLines.removeAt(0);
     final inbox = InboxStyleInformation(
       List<String>.unmodifiable(_groupLines),
-      contentTitle: 'افغان رسنۍ',
+      contentTitle: 'نوا',
       summaryText: '$_groupCount خبرتیاوې',
     );
     final details = AndroidNotificationDetails(
       'afghan_rasanay_push',
-      'د افغان رسنۍ خبرتیاوې',
+      'د نوا خبرتیاوې',
       channelDescription: 'د ټولنیزو خبرتیاوو ډله',
       importance: Importance.max,
       priority: Priority.high,
@@ -245,7 +245,7 @@ class RasanayNotifications {
     );
     await _plugin.show(
       id: _groupSummaryId,
-      title: 'افغان رسنۍ',
+      title: 'نوا',
       body: '$_groupCount خبرتیاوې',
       notificationDetails: NotificationDetails(android: details),
     );
@@ -313,11 +313,11 @@ class RasanayNotifications {
           );
     final android = AndroidNotificationDetails(
       'afghan_rasanay_push',
-      'د افغان رسنۍ خبرتیاوې',
+      'د نوا خبرتیاوې',
       channelDescription: 'د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې',
       importance: Importance.max,
       priority: Priority.high,
-      ticker: 'افغان رسنۍ',
+      ticker: 'نوا',
       subText: recipientHandle.replaceFirst(RegExp(r'^@'), '').trim().isEmpty
           ? null
           : recipientHandle.replaceFirst(RegExp(r'^@'), '').trim(),
@@ -378,7 +378,7 @@ void afghanRasanayBackgroundDispatcher() {
       for (final item in notifications) {
         final id = (item['id'] ?? '').toString();
         final user = RasanayApi.map(item['user']);
-        final sender = RasanayApi.str(user['n'], 'افغان رسنۍ');
+        final sender = RasanayApi.str(user['n'], 'نوا');
         final avatar = api.imageUrl(RasanayApi.str(user['avatar']));
         final type = RasanayApi.str(item['type'], 'activity');
         final detail = RasanayApi.str(item['detail']);

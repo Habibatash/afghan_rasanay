@@ -8,21 +8,21 @@
 <meta name="theme-color" id="theme-color-dark" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="افغان رسنۍ">
+<meta name="apple-mobile-web-app-title" content="Nawa">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
 <link rel="icon" type="image/x-icon" href="./favicon.ico">
-<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
-<meta name="description" content="افغان رسنۍ — د پښتو او افغاني ټولنې ازاده ټولنیزه شبکه، خبرونه، نظرونه او خبرې اترې.">
-<meta property="og:title" content="افغان رسنۍ | Afghan Rasanay">
+<link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+<meta name="description" content="نوا — د پښتو او افغاني ټولنې ازاده ټولنیزه شبکه، خبرونه، نظرونه او خبرې اترې.">
+<meta property="og:title" content="نوا | Nawa">
 <meta property="og:description" content="د پښتو او افغاني ټولنې ازاده ټولنیزه شبکه — پوسټونه، نظرونه او ژوندي بحثونه.">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="افغان رسنۍ">
-<meta property="og:image" content="./icons/icon-512.png">
+<meta property="og:site_name" content="نوا">
+<meta property="og:image" content="./assets/icon-512.png">
 <meta name="twitter:card" content="summary">
-<title>افغان رسنۍ</title>
+<title>نوا | Nawa</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -417,9 +417,31 @@ body[data-auth="1"] main{border:0;background:none}
 .av.sq,.av.sq img{border-radius:8px!important}.draft-ask{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .up-bar{width:100%;height:3px;accent-color:#1D9BF0}.reply-who{display:block;margin-top:8px;color:#1D9BF0}.search-tabs{overflow-x:auto}
 .call-ui{position:fixed;inset:0;z-index:2000;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:40px 16px}.call-ui .cv{flex:1;width:100%;overflow:auto}.call-ui video{width:100%}.call-ui button{margin:6px;padding:14px 20px;border-radius:999px;background:#2F3336;color:#fff}.call-ui [data-c=end]{background:#F4212E}.call-ui [data-c=yes]{background:#00BA7C}.call-btn{padding:8px}
-</style>
+#nawa-splash{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#000000;opacity:1;transition:opacity .58s ease}
+#nawa-splash img{display:block;width:min(68vw,280px);height:min(68vw,280px);max-height:52vh;object-fit:contain;animation:nawaLogoPulse 1.55s ease-in-out infinite alternate}
+#nawa-splash.is-leaving{opacity:0;pointer-events:none}
+@keyframes nawaLogoPulse{from{transform:scale(.965);opacity:.84}to{transform:scale(1.035);opacity:1}}
+@media(prefers-reduced-motion:reduce){#nawa-splash img{animation:none}#nawa-splash,#nawa-splash.is-leaving{transition:none}}</style>
 </head>
 <body data-auth="1">
+<div id="nawa-splash" role="status" aria-label="Nawa">
+  <img src="./assets/nawa_logo.png" alt="Nawa">
+</div>
+<script>
+(function(){
+  var splash=document.getElementById('nawa-splash');
+  if(!splash)return;
+  var hide=function(){
+    window.setTimeout(function(){
+      splash.classList.add('is-leaving');
+      window.setTimeout(function(){splash.remove();},620);
+    },220);
+  };
+  if(document.readyState==='complete')hide();
+  else window.addEventListener('load',hide,{once:true});
+})();
+</script>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
 <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
@@ -457,7 +479,7 @@ body[data-auth="1"] main{border:0;background:none}
 
 <div class="app">
  <aside class="side">
-  <a href="#home" data-act="nav" data-v="home" class="logo" aria-label="افغان رسنۍ"><img class="brand-icon" src="icons/icon-192.png" alt=""><span>افغان رسنۍ</span></a>
+  <a href="#home" data-act="nav" data-v="home" class="logo" aria-label="نوا"><img class="brand-icon" src="assets/nawa_logo.png" alt=""><span>نوا</span></a>
   <nav class="nav" id="nav" aria-label="اصلي مېنو"></nav>
   <button class="big" data-act="compose" aria-label="نوی پوسټ"><svg class="i" aria-hidden="true"><use href="#plus"></use></svg><span>پوسټ</span></button>
   <div class="me" id="me"></div>
@@ -469,7 +491,7 @@ body[data-auth="1"] main{border:0;background:none}
 <button class="fab-post" data-act="compose" aria-label="نوی پوسټ">+</button>
 
 <div class="pwa-banner" id="pwa-install-banner" hidden role="status" aria-live="polite">
- <div class="pwa-copy"><b>افغان رسنۍ</b><small id="pwa-install-copy">اپلېکېشن په خپل موبایل کې نصب کړئ.</small></div>
+ <div class="pwa-copy"><b>نوا</b><small id="pwa-install-copy">اپلېکېشن په خپل موبایل کې نصب کړئ.</small></div>
  <button class="btn" id="pwa-install-button" data-act="pwa-install">اپلیکېشن نصب کړئ</button>
  <button class="fol" id="pwa-ios-button" data-act="pwa-ios-guide" hidden>اپلیکېشن نصب کړئ</button>
  <button class="pwa-close" data-act="pwa-dismiss-install" aria-label="د نصب پیغام بندول">×</button>
@@ -481,13 +503,13 @@ body[data-auth="1"] main{border:0;background:none}
 
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.25.0/dist/livekit-client.umd.min.js"></script>
 <script>
-/* افغان رسنۍ — Phase 6 UI (vanilla JS, event delegation, hash routes, single state S, i18n) */
+/* نوا — Phase 6 UI (vanilla JS, event delegation, hash routes, single state S, i18n) */
 var $=function(s){return document.querySelector(s)};
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
 var D="۰۱۲۳۴۵۶۷۸۹";
 var fa=function(n){return String(n).replace(/\d/g,function(d){return D[d]})};
 var i18n={
- appName:"افغان رسنۍ",
+ appName:"نوا",
  verifiedLabel:"تایید شوی حساب",
  justNow:"همدا اوس",
  minsAgo:"د",
@@ -519,7 +541,7 @@ var i18n={
  navMore:"نور",
  navPost:"پوسټ",
  navLogin:"ننوتل",
- searchPlaceholder:"په افغان رسنۍ کې لټون",
+ searchPlaceholder:"په نوا کې لټون",
  whatsHappening:"څه روان دي",
  whoToFollow:"څوک تعقیب کړئ",
  composePlaceholder:"څه خبره لرئ؟",
@@ -527,7 +549,7 @@ var i18n={
 };
 var LANGS={
  ps:{
-  appName:"افغان رسنۍ",verifiedLabel:"تایید شوی حساب",justNow:"همدا اوس",minsAgo:"د",hoursAgo:"س",
+  appName:"نوا",verifiedLabel:"تایید شوی حساب",justNow:"همدا اوس",minsAgo:"د",hoursAgo:"س",
   thousand:"زره",million:"میلیونه",newPosts:"نوي پوسټونه",forYou:"ستاسو لپاره",following:"تعقیب",
   repostedYou:"تاسو بیا پوسټ کړ",repostedBy:"بیا پوسټ کړ",replyTo:"په ځواب کې",
   savedToast:"پوسټ خوندي شو",unsavedToast:"پوسټ له خوندي شویو لرې شو",undo:"بېرته اخیستل",
@@ -535,11 +557,11 @@ var LANGS={
   notifAll:"ټول",notifMentions:"یادونې",notifEmpty:"لا هېڅ خبرتیا نشته.",notifMentionsEmpty:"لا هېڅ یادونه نشته.",
   markAllRead:"ټولې لوستل شوې نښه کړئ",
   navHome:"کور",navExplore:"کشف",navNotifs:"خبرتیاوې",navMessages:"پیغامونه",navBookmarks:"خوندي شوي",navProfile:"پروفایل",
-  navMore:"نور",navPost:"پوسټ",navLogin:"ننوتل",searchPlaceholder:"په افغان رسنۍ کې لټون",
+  navMore:"نور",navPost:"پوسټ",navLogin:"ننوتل",searchPlaceholder:"په نوا کې لټون",
   whatsHappening:"څه روان دي",whoToFollow:"څوک تعقیب کړئ",composePlaceholder:"څه خبره لرئ؟",showMore:"نور ولولئ",showLess:"لږ ولولئ",trending:"موضوع داغ / ټرېنډ"
  },
  fa:{
-  appName:"افغان رسنۍ",verifiedLabel:"حساب تاییدشده",justNow:"هم‌اکنون",minsAgo:"دقیقه",hoursAgo:"ساعت",
+  appName:"نوا",verifiedLabel:"حساب تاییدشده",justNow:"هم‌اکنون",minsAgo:"دقیقه",hoursAgo:"ساعت",
   thousand:"هزار",million:"میلیون",newPosts:"پست‌های جدید",forYou:"برای شما",following:"دنبال‌شدگان",
   repostedYou:"شما بازنشر کردید",repostedBy:"بازنشر کرد",replyTo:"در پاسخ به",
   savedToast:"پست ذخیره شد",unsavedToast:"پست از ذخیره‌شده‌ها حذف شد",undo:"بازگردانی",
@@ -547,11 +569,11 @@ var LANGS={
   notifAll:"همه",notifMentions:"اشاره‌ها",notifEmpty:"هنوز اعلانی نیست.",notifMentionsEmpty:"هنوز اشاره‌ای نیست.",
   markAllRead:"همه را خوانده‌شده علامت بزن",
   navHome:"خانه",navExplore:"کاوش",navNotifs:"اعلان‌ها",navMessages:"پیام‌ها",navBookmarks:"ذخیره‌شده‌ها",navProfile:"پروفایل",
-  navMore:"بیشتر",navPost:"پست",navLogin:"ورود",searchPlaceholder:"جستجو در افغان رسنۍ",
+  navMore:"بیشتر",navPost:"پست",navLogin:"ورود",searchPlaceholder:"جستجو در نوا",
   whatsHappening:"چه خبر است",whoToFollow:"چه کسانی را دنبال کنید",composePlaceholder:"چه خبر دارید؟",showMore:"بیشتر بخوانید",showLess:"کمتر بخوانید",trending:"موضوعات داغ / ترند"
  },
  en:{
-  appName:"Afghan Rasanay",verifiedLabel:"Verified account",justNow:"Just now",minsAgo:"m",hoursAgo:"h",
+  appName:"Nawa",verifiedLabel:"Verified account",justNow:"Just now",minsAgo:"m",hoursAgo:"h",
   thousand:"K",million:"M",newPosts:"new posts",forYou:"For you",following:"Following",
   repostedYou:"You reposted",repostedBy:"reposted",replyTo:"Replying to",
   savedToast:"Post bookmarked",unsavedToast:"Removed from bookmarks",undo:"Undo",
@@ -559,7 +581,7 @@ var LANGS={
   notifAll:"All",notifMentions:"Mentions",notifEmpty:"No notifications yet.",notifMentionsEmpty:"No mentions yet.",
   markAllRead:"Mark all as read",
   navHome:"Home",navExplore:"Explore",navNotifs:"Notifications",navMessages:"Messages",navBookmarks:"Bookmarks",navProfile:"Profile",
-  navMore:"More",navPost:"Post",navLogin:"Log in",searchPlaceholder:"Search Afghan Rasanay",
+  navMore:"More",navPost:"Post",navLogin:"Log in",searchPlaceholder:"Search Nawa",
   whatsHappening:"What's happening",whoToFollow:"Who to follow",composePlaceholder:"What's happening?",showMore:"Read more",showLess:"Read less",trending:"Trending"
  }
 };
@@ -810,7 +832,7 @@ function hdr(t,extra){
  var me=S.me;
  var mobAv=me?av(me,'data-act="open-drawer" aria-label="د حساب مېنو"'):'';
  var refresh=['home','reels','explore','notifications'].indexOf(S.view)>-1?'<button class="fol" style="margin-inline-start:auto" data-act="refresh-top" aria-label="تازه کول" title="تازه کول">'+ic('refresh')+'</button>':'';
- return '<div class="top" id="sticky-top"><div class="mob">'+mobAv+'<a href="#home" data-act="nav" data-v="home" class="logo"><img class="brand-icon" src="icons/icon-192.png" alt=""><span>'+i18n.appName+'</span></a><span style="width:32px"></span></div>'+(t?'<div class="hd">'+t+'</div>':"")+(extra||"")+refresh+'</div>';
+ return '<div class="top" id="sticky-top"><div class="mob">'+mobAv+'<a href="#home" data-act="nav" data-v="home" class="logo"><img class="brand-icon" src="assets/nawa_logo.png" alt=""><span>'+i18n.appName+'</span></a><span style="width:32px"></span></div>'+(t?'<div class="hd">'+t+'</div>':"")+(extra||"")+refresh+'</div>';
 }
 function av(u,extra){u=u||{n:"ر",h:""};var image=u.avatar?'<img src="'+esc(u.avatar)+'" alt="">':esc((u.n||"ر").charAt(0));var hasAct=extra&&extra.indexOf("data-act=")>-1;return '<div class="av '+(u.verified_tier==='gold'?'sq ':'')+esc(u.c||"c1")+'" '+(hasAct?'':'data-act="user" data-h="'+esc(u.h||"")+'" ')+(extra||"")+'>'+image+'</div>'}
 function ver(u){
@@ -818,7 +840,7 @@ function ver(u){
  var tier=String(u.verified_tier||((u.v)?'blue':'none')).toLowerCase();
  var badge=tier&&tier!=='none'?'<span class="ver tier-'+esc(tier)+'" title="'+esc(tier==='gold'?'د سرو زرو تایید':(tier==='gray'?'د خړ نښان تایید':i18n.verifiedLabel))+'" aria-label="'+esc(i18n.verifiedLabel)+'"><svg viewBox="0 0 24 24"><use href="#ver"></use></svg></span>':'';
  var mini='';
- if(u.mini_badge==='staff')mini='<span class="mini-badge staff" title="د افغان رسنۍ کارکوونکی" aria-label="د افغان رسنۍ کارکوونکی"><img src="icons/icon-192.png" alt=""></span>';
+ if(u.mini_badge==='staff')mini='<span class="mini-badge staff" title="د نوا کارکوونکی" aria-label="د نوا کارکوونکی"><img src="assets/nawa_logo.png" alt=""></span>';
  else if(u.mini_badge==='organization')mini='<span class="mini-badge org" title="'+esc(u.organization_name||'رسمي سازمان')+'" aria-label="'+esc(u.organization_name||'رسمي سازمان')+'">'+(u.organization_logo?'<img src="'+esc(u.organization_logo)+'" alt="">':'<span class="mini-badge-placeholder"></span>')+'</span>';
  var spokesperson=Number(u.is_spokesperson)===1?'<span class="spokesperson-badge">ویاند</span>':'';
  return badge+mini+spokesperson;
@@ -1257,7 +1279,7 @@ function notifRowH(x){
   quote:'ستاسې پوسټ یې اقتباس کړ',
   follow:'تاسې یې تعقیب کړئ',
   follow_accepted:'ستاسې د تعقیب غوښتنه یې ومنله',
-  welcome:'افغان رسنۍ ته ښه راغلاست!',
+  welcome:'نوا ته ښه راغلاست!',
   message:'تاسې ته یې پیغام ولېږه',
   moderation:'ستاسې د حساب په اړه د ادارې خبرتیا',
   verification:'د تایید غوښتنه مو وارزول شوه',
@@ -1367,7 +1389,7 @@ var V={
   var tabsHtml=me?'<div class="tabs"><button data-act="tab" data-t="fy" class="'+(S.tab==="fy"?'on':'')+'">'+i18n.forYou+'</button><button data-act="tab" data-t="fl" class="'+(S.tab==="fl"?'on':'')+'">'+i18n.following+'</button></div>':'';
   var composeOrGuest=me
    ?'<section class="compose">'+av(me)+'<div class="compose-box"><textarea id="t" maxlength="'+maxPostLen()+'" placeholder="'+esc(i18n.composePlaceholder)+'" aria-label="نوی پوسټ"></textarea><div id="prev" class="preview-gallery"></div><div id="video-prev"></div><div class="row"><div style="display:flex;gap:12px;align-items:center"><label class="lnk" style="cursor:pointer" aria-label="تر څلورو انځورونو ورګډول">'+ic('img')+'<input type="file" id="f" accept="image/*" multiple hidden></label><label class="lnk" style="cursor:pointer" aria-label="تر ۶۰ ثانیو ویډیو ورګډول">'+ic('video')+'<input type="file" id="vf" accept="video/mp4,video/quicktime,.mp4,.mov" hidden></label></div><span><small id="n" class="char-rem" hidden></small><button class="go" id="go" data-act="post" disabled>'+i18n.navPost+'</button></span></div><div class="hint">MP4/MOV · تر ۶۰ ثانیو · اعظمي فایل ۵۰ مېګابایټ</div><div class="err" id="perr"></div></div></section>'
-   :'<div class="card" style="margin:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>په افغان رسنۍ کې د پوسټ، خوښولو او تبصرې لپاره ننوځئ.</span><a class="btn" href="#login" data-act="go-login">ننوتل / نوی حساب</a></div>';
+   :'<div class="card" style="margin:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>په نوا کې د پوسټ، خوښولو او تبصرې لپاره ننوځئ.</span><a class="btn" href="#login" data-act="go-login">ننوتل / نوی حساب</a></div>';
   return hdr('',tabsHtml)+
   '<div id="live-spaces-wrap" class="live-spaces-wrap" hidden></div>'+
   '<div class="live-pill-wrap" id="live-pill-wrap" hidden></div>'+
@@ -1377,7 +1399,7 @@ var V={
   '<div id="feed-list">'+list(data.items,'لا هېڅ پوسټ نشته. لومړی پوسټ ولیکئ یا څوک تعقیب کړئ.')+'</div>'+
   (data.has_more?'<div id="more-sentinel" class="more"><button class="fol" data-act="load-more">نور پوسټونه</button></div>':'');
  },
- explore:async function(){  var sg=await api.suggest(),h=hdr('کشف')+'<label class="fld">'+ic('search')+'<input id="q" value="'+esc(S.q)+'" placeholder="په افغان رسنۍ کې لټون" aria-label="لټون"></label><div class="search-tabs"><button data-act="topic-tab" data-q="#اخبار">اخبار</button><button data-act="topic-tab" data-q="#ورزش">ورزش</button><button data-act="search-tab" data-tab="people" class="'+(S.searchTab==='people'?'on':'')+'">خلک</button><button data-act="search-tab" data-tab="posts" class="'+(S.searchTab==='posts'?'on':'')+'">پوسټونه</button><button data-act="search-tab" data-tab="hashtags" class="'+(S.searchTab==='hashtags'?'on':'')+'">هشتګونه</button><button data-act="search-tab" data-tab="trending" class="'+(S.searchTab==='trending'?'on':'')+'">'+esc(i18n.trending)+'</button></div><div id="res">';
+ explore:async function(){  var sg=await api.suggest(),h=hdr('کشف')+'<label class="fld">'+ic('search')+'<input id="q" value="'+esc(S.q)+'" placeholder="په نوا کې لټون" aria-label="لټون"></label><div class="search-tabs"><button data-act="topic-tab" data-q="#اخبار">اخبار</button><button data-act="topic-tab" data-q="#ورزش">ورزش</button><button data-act="search-tab" data-tab="people" class="'+(S.searchTab==='people'?'on':'')+'">خلک</button><button data-act="search-tab" data-tab="posts" class="'+(S.searchTab==='posts'?'on':'')+'">پوسټونه</button><button data-act="search-tab" data-tab="hashtags" class="'+(S.searchTab==='hashtags'?'on':'')+'">هشتګونه</button><button data-act="search-tab" data-tab="trending" class="'+(S.searchTab==='trending'?'on':'')+'">'+esc(i18n.trending)+'</button></div><div id="res">';
   if(S.searchTab==='trending'||!S.q){
    S.page=null;
    var trends=await api.trendingTags();
@@ -1435,7 +1457,7 @@ var V={
     }else bodyHtml=list(td.items,'دلته لا هېڅ نشته.');
    }
   }
-  return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button><div><div>'+esc(u.n)+ver(u)+'</div><small>'+fmtCount(p.counts.posts)+' پوسټونه</small></div>')+cover+'<div class="profile-head" data-id="'+esc(u.id)+'"><div class="top2">'+av(u)+actBtns+'</div><h2 style="font-size:21px;font-weight:700">'+esc(u.n)+ver(u)+'</h2><small>'+bidiHandle(u.h)+'</small>'+(u.bio?'<p style="margin-top:6px">'+esc(u.bio)+'</p>'+trLink(u.bio):'')+'<section class="about-account"><h3>د دې حساب په اړه</h3><p>هېواد: '+esc(u.country||'افغانستان')+' · د جوړېدو نېټه: '+esc(u.created?dateLabel(u.created):'نه ده ثبت شوې')+'</p>'+(u.role==='admin'?'<p>د افغان رسنۍ اداره</p>':'')+'</section><div class="profile-meta">'+(u.location?'<span>'+esc(u.location)+'</span>':'')+(u.website?'<a class="lnk" href="'+esc(u.website)+'" rel="noopener noreferrer" target="_blank">'+bidiText(u.website)+'</a>':'')+'</div><div class="cnt"><button data-act="network" data-id="'+esc(u.id)+'" data-type="following"><b>'+fmtCount(p.counts.following)+'</b><small>تعقیب</small></button><button data-act="network" data-id="'+esc(u.id)+'" data-type="followers"><b>'+fmtCount(p.counts.followers)+'</b><small>تعقیبوونکي</small></button></div></div>'+tabsHtml+locked+bodyHtml;
+  return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button><div><div>'+esc(u.n)+ver(u)+'</div><small>'+fmtCount(p.counts.posts)+' پوسټونه</small></div>')+cover+'<div class="profile-head" data-id="'+esc(u.id)+'"><div class="top2">'+av(u)+actBtns+'</div><h2 style="font-size:21px;font-weight:700">'+esc(u.n)+ver(u)+'</h2><small>'+bidiHandle(u.h)+'</small>'+(u.bio?'<p style="margin-top:6px">'+esc(u.bio)+'</p>'+trLink(u.bio):'')+'<section class="about-account"><h3>د دې حساب په اړه</h3><p>هېواد: '+esc(u.country||'افغانستان')+' · د جوړېدو نېټه: '+esc(u.created?dateLabel(u.created):'نه ده ثبت شوې')+'</p>'+(u.role==='admin'?'<p>د نوا اداره</p>':'')+'</section><div class="profile-meta">'+(u.location?'<span>'+esc(u.location)+'</span>':'')+(u.website?'<a class="lnk" href="'+esc(u.website)+'" rel="noopener noreferrer" target="_blank">'+bidiText(u.website)+'</a>':'')+'</div><div class="cnt"><button data-act="network" data-id="'+esc(u.id)+'" data-type="following"><b>'+fmtCount(p.counts.following)+'</b><small>تعقیب</small></button><button data-act="network" data-id="'+esc(u.id)+'" data-type="followers"><b>'+fmtCount(p.counts.followers)+'</b><small>تعقیبوونکي</small></button></div></div>'+tabsHtml+locked+bodyHtml;
  },
  post:async function(){
   var d=await api.getPost(S.pid),me=S.me;
@@ -1492,16 +1514,16 @@ var V={
   }
   return hdr('د ادارې څارنه')+'<div class="settings-wrap">'+tabs+'<section class="set-card">'+content+'</section></div>';
  },
- termsConsent:async function(){return hdr('د کارولو شرایط')+'<div class="settings-wrap"><section class="set-card"><h2>د افغان رسنۍ د کارولو شرایط او د ټولنې اصول</h2><p>تر پوسټ، تبصرې، پیغام یا کیسې خپرولو مخکې باید دا اسناد ولولئ او ومنئ.</p><p><a class="lnk" href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a> · <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> · <a class="lnk" href="privacy.html" target="_blank" rel="noopener">محرمیت</a></p><form data-form="terms-consent"><label class="set-check"><input type="checkbox" name="accepted" required> ما د کارولو شرایط او د ټولنې اصول ولوستل او منم.</label><div class="set-actions"><button class="btn" type="submit">منم او دوام ورکوم</button></div><div class="err" role="alert" data-error="terms"></div></form></section></div>'},
+ termsConsent:async function(){return hdr('د کارولو شرایط')+'<div class="settings-wrap"><section class="set-card"><h2>د نوا د کارولو شرایط او د ټولنې اصول</h2><p>تر پوسټ، تبصرې، پیغام یا کیسې خپرولو مخکې باید دا اسناد ولولئ او ومنئ.</p><p><a class="lnk" href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a> · <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> · <a class="lnk" href="privacy.html" target="_blank" rel="noopener">محرمیت</a></p><form data-form="terms-consent"><label class="set-check"><input type="checkbox" name="accepted" required> ما د کارولو شرایط او د ټولنې اصول ولوستل او منم.</label><div class="set-actions"><button class="btn" type="submit">منم او دوام ورکوم</button></div><div class="err" role="alert" data-error="terms"></div></form></section></div>'},
  login:async function(){
   var s=S.signup,st=S.signupStep;
   var backButton=S.addingAccount&&S.me?'<button type="button" class="lnk" data-act="cancel-add-account" style="margin:0 0 8px">← بېرته فعال حساب ته</button>':'';
   var latestDob=new Date();latestDob.setFullYear(latestDob.getFullYear()-16);
   var dobMax=latestDob.getFullYear()+'-'+String(latestDob.getMonth()+1).padStart(2,'0')+'-'+String(latestDob.getDate()).padStart(2,'0');
   if(s&&st){
-   return '<form class="auth" data-form="auth">'+backButton+'<div class="logo" style="padding:0"><img class="brand-icon" src="icons/icon-192.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>د برېښنالیک تایید</h1><p class="hint" style="text-align:center">ستاسې برېښنالیک ('+bidiText(st.email)+') ته ۶ عددي کوډ واستول شو. کوډ دلته ولیکئ تر څو حساب جوړ شي:</p><input class="in" name="code" maxlength="6" dir="ltr" inputmode="numeric" placeholder="۶ عددي کوډ" autocomplete="one-time-code" required><div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">تایید او حساب جوړول</button><button type="button" class="lnk" data-act="resend-signup-code">کوډ بیا ولېږئ</button><button type="button" class="lnk" data-act="reset-signup-step">شاته / معلومات سمول</button></form>';
+   return '<form class="auth" data-form="auth">'+backButton+'<div class="logo" style="padding:0"><img class="brand-icon" src="assets/nawa_logo.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>د برېښنالیک تایید</h1><p class="hint" style="text-align:center">ستاسې برېښنالیک ('+bidiText(st.email)+') ته ۶ عددي کوډ واستول شو. کوډ دلته ولیکئ تر څو حساب جوړ شي:</p><input class="in" name="code" maxlength="6" dir="ltr" inputmode="numeric" placeholder="۶ عددي کوډ" autocomplete="one-time-code" required><div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">تایید او حساب جوړول</button><button type="button" class="lnk" data-act="resend-signup-code">کوډ بیا ولېږئ</button><button type="button" class="lnk" data-act="reset-signup-step">شاته / معلومات سمول</button></form>';
   }
-  return '<form class="auth" data-form="auth">'+backButton+'<div class="logo" style="padding:0"><img class="brand-icon" src="icons/icon-192.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>'+(s?'نوی حساب جوړول':'ننوتل')+'</h1>'+(s?'':'<button type="button" class="btn" data-pk="login">🔑 په Passkey ننوتل</button>')+(s?'<input class="in" name="n" placeholder="بشپړ نوم" autocomplete="name" required>':'')+'<input class="in" name="h" placeholder="کارن نوم (انګلیسي)" dir="ltr" autocomplete="username" required>'+(s?'<input class="in" name="email" type="email" placeholder="برېښنالیک (د تایید کوډ لپاره اړین دی)" dir="ltr" autocomplete="email" required><label class="set-label" for="signup-dob">د زېږون نېټه (لږ تر لږه ۱۶ کلن)</label><input class="in" id="signup-dob" name="dob" type="date" max="'+dobMax+'" required>':'')+'<input class="in" name="p" type="password" placeholder="پټنوم" dir="ltr" autocomplete="'+(s?'new-password':'current-password')+'" required>'+(s?'<label class="set-check"><input type="checkbox" name="terms_accepted" required> د <a class="lnk" href="terms.html" target="_blank" rel="noopener">کارولو شرایط</a> او <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> منم.</label>':'')+'<div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">'+(s?'د تایید کوډ ولېږئ':'ننوځئ')+'</button>'+(s?'':'<button type="button" class="lnk" data-act="forgot-password">پټنوم مو هېر شوی؟</button>')+'<a href="#login" class="lnk" data-act="mode">'+(s?'حساب لرئ؟ ننوځئ':'نوی حساب جوړول')+'</a><nav class="legal-links"><a href="privacy.html">محرمیت</a><a href="terms.html">شرایط</a><a href="community-rules.html">د ټولنې اصول</a><a href="account-deletion.html">حساب حذفول</a></nav></form>';
+  return '<form class="auth" data-form="auth">'+backButton+'<div class="logo" style="padding:0"><img class="brand-icon" src="assets/nawa_logo.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>'+(s?'نوی حساب جوړول':'ننوتل')+'</h1>'+(s?'':'<button type="button" class="btn" data-pk="login">🔑 په Passkey ننوتل</button>')+(s?'<input class="in" name="n" placeholder="بشپړ نوم" autocomplete="name" required>':'')+'<input class="in" name="h" placeholder="کارن نوم (انګلیسي)" dir="ltr" autocomplete="username" required>'+(s?'<input class="in" name="email" type="email" placeholder="برېښنالیک (د تایید کوډ لپاره اړین دی)" dir="ltr" autocomplete="email" required><label class="set-label" for="signup-dob">د زېږون نېټه (لږ تر لږه ۱۶ کلن)</label><input class="in" id="signup-dob" name="dob" type="date" max="'+dobMax+'" required>':'')+'<input class="in" name="p" type="password" placeholder="پټنوم" dir="ltr" autocomplete="'+(s?'new-password':'current-password')+'" required>'+(s?'<label class="set-check"><input type="checkbox" name="terms_accepted" required> د <a class="lnk" href="terms.html" target="_blank" rel="noopener">کارولو شرایط</a> او <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> منم.</label>':'')+'<div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">'+(s?'د تایید کوډ ولېږئ':'ننوځئ')+'</button>'+(s?'':'<button type="button" class="lnk" data-act="forgot-password">پټنوم مو هېر شوی؟</button>')+'<a href="#login" class="lnk" data-act="mode">'+(s?'حساب لرئ؟ ننوځئ':'نوی حساب جوړول')+'</a><nav class="legal-links"><a href="privacy.html">محرمیت</a><a href="terms.html">شرایط</a><a href="community-rules.html">د ټولنې اصول</a><a href="account-deletion.html">حساب حذفول</a></nav></form>';
  }
 };
 
@@ -1557,7 +1579,7 @@ async function render(){
  var me;
  try{me=await api.session()}catch(netErr){
   document.body.dataset.auth='1';
-  main.innerHTML='<div class="empty"><img src="icons/icon-192.png" alt="'+i18n.appName+'" style="width:72px;height:72px;border-radius:18px;margin-bottom:12px"><h2>له سرور سره اړیکه نشته</h2><p>د شبکې اړیکه وګورئ او بیا هڅه وکړئ.</p><button class="btn" data-act="reload-page">بیا هڅه وکړئ</button></div>';
+  main.innerHTML='<div class="empty"><img src="assets/nawa_logo.png" alt="'+i18n.appName+'" style="width:72px;height:72px;border-radius:18px;margin-bottom:12px"><h2>له سرور سره اړیکه نشته</h2><p>د شبکې اړیکه وګورئ او بیا هڅه وکړئ.</p><button class="btn" data-act="reload-page">بیا هڅه وکړئ</button></div>';
   stopBackgroundPolling();return;
  }
  S.me=me;if(me&&me.h)rememberAccount(me.h,me);
@@ -1594,7 +1616,7 @@ async function render(){
 
   try{
    var sg=await api.suggest(),trends=await api.trendingTags();
-   $("#aside").innerHTML='<label class="fld">'+ic('search')+'<input id="aside-q" value="'+esc(S.q)+'" placeholder="په افغان رسنۍ کې لټون" aria-label="لټون"></label>'+
+   $("#aside").innerHTML='<label class="fld">'+ic('search')+'<input id="aside-q" value="'+esc(S.q)+'" placeholder="په نوا کې لټون" aria-label="لټون"></label>'+
    '<div class="card"><h2>څه روان دي</h2>'+(trends.length?trends.slice(0,5).map(function(t){return '<button class="tr" data-act="tag" data-tag="'+esc(t.tag)+'"><div><b>#'+esc(t.tag)+'</b><small style="display:block">'+fmtCount(t.uses)+' پوسټونه</small></div></button>'}).join(''):'<p class="hint">تر اوسه مشهور هشتګ نشته.</p>')+'</div>'+
    '<div class="card"><h2>څوک تعقیب کړئ</h2>'+sugH(sg.slice(0,4))+'</div>'+
    '<nav class="legal-links"><a href="terms.html">شرایط</a><a href="privacy.html">محرمیت</a><a href="community-rules.html">اصول</a><a href="account-deletion.html">حساب حذفول</a></nav>'+
@@ -1613,7 +1635,7 @@ async function render(){
    var gTrends=await api.trendingTags();
    $("#aside").innerHTML='<label class="fld">'+ic('search')+'<input id="aside-q" value="'+esc(S.q)+'" placeholder="'+esc(i18n.searchPlaceholder)+'" aria-label="لټون"></label>'+
    '<div class="card"><h2>'+i18n.whatsHappening+'</h2>'+(gTrends.length?gTrends.slice(0,5).map(function(t){return '<button class="tr" data-act="tag" data-tag="'+esc(t.tag)+'"><div><b>#'+esc(t.tag)+'</b><small style="display:block">'+fmtCount(t.uses)+' پوسټونه</small></div></button>'}).join(''):'<p class="hint">تر اوسه مشهور هشتګ نشته.</p>')+'</div>'+
-   '<div class="card"><h2>افغان رسنۍ</h2><p class="hint" style="margin-bottom:10px">د پوسټ، تبصرې او پیغام لپاره ننوځئ یا نوی حساب جوړ کړئ.</p><a class="btn" href="#login" data-act="go-login" style="display:block;text-align:center">ننوتل / نوی حساب</a></div>'+
+   '<div class="card"><h2>نوا</h2><p class="hint" style="margin-bottom:10px">د پوسټ، تبصرې او پیغام لپاره ننوځئ یا نوی حساب جوړ کړئ.</p><a class="btn" href="#login" data-act="go-login" style="display:block;text-align:center">ننوتل / نوی حساب</a></div>'+
    '<nav class="legal-links"><a href="terms.html">شرایط</a><a href="privacy.html">محرمیت</a><a href="community-rules.html">اصول</a><a href="account-deletion.html">حساب حذفول</a></nav>'+
    '<p class="foot">© '+fa(new Date().getFullYear())+' '+i18n.appName+'</p>';
   }catch(e){}

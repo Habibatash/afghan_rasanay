@@ -698,6 +698,22 @@ class RasanayApi {
     await send('saveSettings', settings);
   }
 
+  Future<Map<String, dynamic>> accountData(String password) async =>
+      map(await send('accountData', {'password': password}));
+
+  Future<Map<String, dynamic>> deactivateAccount(String password) async =>
+      map(await send('deactivateAccount', {
+        'password': password,
+        'confirm': 'DEACTIVATE',
+      }));
+
+  Future<void> relevanceFeedback(String postId, bool relevant) async {
+    await send('relevanceFeedback', {
+      'post_id': postId,
+      'relevant': relevant,
+    });
+  }
+
   Future<Map<String, dynamic>> updateProfile(
     Map<String, dynamic> values,
   ) async =>

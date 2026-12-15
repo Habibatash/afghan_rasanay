@@ -288,11 +288,96 @@ class RasanayNavigator {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await lk.LiveKitClient.initialize();
-  await RasanayNotifications.initialize();
-  await FirebasePushService.initialize();
-  await AfghanRasanayNotificationScheduler.initialize();
-  runApp(const RasanayApp());
+  runApp(const NawaBootstrap());
+}
+
+class NawaBootstrap extends StatefulWidget {
+  const NawaBootstrap({super.key});
+  @override
+  State<NawaBootstrap> createState() => _NawaBootstrapState();
+}
+
+class _NawaBootstrapState extends State<NawaBootstrap>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+  bool _ready = false;
+  bool _fadeOut = false;
+  bool _showSplash = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat(reverse: true);
+    unawaited(_initializeServices());
+  }
+
+  Future<void> _initializeServices() async {
+    try { await lk.LiveKitClient.initialize(); } catch (_) {}
+    try { await RasanayNotifications.initialize(); } catch (_) {}
+    try { await FirebasePushService.initialize(); } catch (_) {}
+    try { await AfghanRasanayNotificationScheduler.initialize(); } catch (_) {}
+    if (!mounted) return;
+    setState(() => _ready = true);
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (!mounted) return;
+    setState(() => _fadeOut = true);
+    await Future<void>.delayed(const Duration(milliseconds: 520));
+    if (mounted) setState(() => _showSplash = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_ready) const RasanayApp(),
+          if (_showSplash)
+            Positioned.fill(
+              child: AnimatedOpacity(
+                opacity: _fadeOut ? 0 : 1,
+                duration: const Duration(milliseconds: 520),
+                curve: Curves.easeInOut,
+                child: ColoredBox(
+                  color: const Color(0xFF000000),
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (context, child) => Opacity(
+                        opacity: .82 + (_pulse.value * .18),
+                        child: Transform.scale(
+                          scale: .965 + (_pulse.value * .035),
+                          child: child,
+                        ),
+                      ),
+                      child: Image.asset(
+                        'assets/images/nawa_logo.png',
+                        width: 248,
+                        height: 248,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Text(
+                          'نوا',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 40,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
 }
 
 class RasanayApp extends StatefulWidget {
@@ -733,7 +818,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     );
     return MaterialApp(
       navigatorKey: RasanayNavigator.navigatorKey,
-      title: 'افغان رسنۍ',
+      title: 'نوا',
       debugShowCheckedModeBanner: false,
       theme: light,
       darkTheme: dark,
@@ -775,7 +860,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
               ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
               : forceUpdateLocked
                   ? ForceUpdatePage(
-                      message: txt(updateInfo['update_message'], 'د افغان رسنۍ نوې نسخه نصب کړئ.'),
+                      message: txt(updateInfo['update_message'], 'د نوا نوې نسخه نصب کړئ.'),
                       version: txt(updateInfo['latest_version_name']),
                       downloadUrl: txt(updateInfo['apk_download_url']),
                     )
@@ -969,7 +1054,7 @@ class ForceUpdatePage extends StatelessWidget {
                 const SizedBox(height: 22),
                 const Icon(Icons.system_update_alt_rounded, size: 44, color: brand),
                 const SizedBox(height: 14),
-                const Text('د افغان رسنۍ نوې نسخه اړینه ده',
+                const Text('د نوا نوې نسخه اړینه ده',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                 if (version.isNotEmpty)
@@ -1004,31 +1089,16 @@ class ForceUpdatePage extends StatelessWidget {
 class LaunchScreen extends StatelessWidget {
   const LaunchScreen({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: darkBg,
-    body: Center(child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: Image.asset('assets/icon.png', width: 92, height: 92,
-            errorBuilder: (_, __, ___) => Container(
-              width: 92, height: 92, color: brand,
-              alignment: Alignment.center,
-              child: const Text('ر', style: TextStyle(
-                color: Colors.white, fontSize: 62, fontWeight: FontWeight.bold,
-              )),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        const Text('افغان رسنۍ', style: TextStyle(
-          color: Colors.white, fontSize: 25, fontWeight: FontWeight.bold,
-        )),
-        const SizedBox(height: 22),
-        const CircularProgressIndicator(color: Color(0xFF70D3A5)),
-      ],
-    )),
+  Widget build(BuildContext context) => const Scaffold(
+    backgroundColor: Color(0xFF000000),
+    body: Center(
+      child: Image(
+        image: AssetImage('assets/images/nawa_logo.png'),
+        width: 248,
+        height: 248,
+        fit: BoxFit.contain,
+      ),
+    ),
   );
 }
 
@@ -1044,7 +1114,7 @@ class StartupError extends StatelessWidget {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.cloud_off_outlined, color: Colors.white70, size: 48),
         const SizedBox(height: 14),
-        const Text('افغان رسنۍ', style: TextStyle(color: Colors.white, fontSize: 24)),
+        const Text('نوا', style: TextStyle(color: Colors.white, fontSize: 24)),
         const SizedBox(height: 8),
         Text(message, textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70)),
@@ -1283,7 +1353,7 @@ class _AppShellState extends State<AppShell> {
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => Share.share(link, subject: 'افغان رسنۍ — پروفایل'),
+                  onPressed: () => Share.share(link, subject: 'نوا — پروفایل'),
                   icon: const Icon(Icons.share_outlined),
                   label: const Text('شریکول'),
                 ),
@@ -1392,7 +1462,7 @@ class _AppShellState extends State<AppShell> {
           user: {
             'id': senderId,
             'h': payload['sender_handle'] ?? '',
-            'n': payload['sender_name'] ?? tr('افغان رسنۍ'),
+            'n': payload['sender_name'] ?? tr('نوا'),
             'avatar': payload['sender_avatar'] ?? '',
           },
           onRead: refreshBadges,
@@ -1763,10 +1833,28 @@ class _AppShellState extends State<AppShell> {
                       ),
                       ListTile(
                         leading: const Icon(Icons.graphic_eq),
-                        title: const Text('ژوندۍ فضاوې'),
+                        title: const Text('Spaces / ژوندۍ فضاوې'),
                         onTap: () {
                           Navigator.pop(context);
                           _pushDrawerPage(LiveSessionsPage(api: widget.api, me: user));
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.auto_awesome_outlined),
+                        title: const Text('Creator Studio'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _pushDrawerPage(SponsoredAdsPage(api: widget.api));
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.account_balance_wallet_outlined),
+                        title: const Text('Money / پیسې'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => VerificationHubPage(api: widget.api, user: user),
+                          ));
                         },
                       ),
                       ListTile(
@@ -2215,7 +2303,7 @@ class _AuthPageState extends State<AuthPage> {
         : signupMode
             ? (codeSent
                 ? 'هغه شپږ عددي کوډ ولیکئ چې برېښنالیک ته مو راغلی.'
-                : 'د افغان رسنۍ لپاره نوی حساب جوړ کړئ.')
+                : 'د نوا لپاره نوی حساب جوړ کړئ.')
             : 'خپل حساب ته ننوځئ او له ټولنې سره یوځای شئ.';
 
     return Scaffold(
@@ -3169,7 +3257,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     final user = obj(item['user']);
     await Share.share(
       'https://afghanrasanay.kesug.com/${txt(user['h'])}/status/${txt(item['id'])}',
-      subject: 'افغان رسنۍ',
+      subject: 'نوا',
     );
   }
 
@@ -3314,7 +3402,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       await Clipboard.setData(ClipboardData(text: _currentVideoUrl));
       if (mounted) showAppSnackBar(context, 'د ویډیو پیوند کاپي شو.');
     } else if (action == 'share') {
-      await Share.share(_currentVideoUrl, subject: 'افغان رسنۍ — ویډیو');
+      await Share.share(_currentVideoUrl, subject: 'نوا — ویډیو');
     } else if (action == 'download') {
       await _downloadShareVideo();
     } else if (action == 'post') {
@@ -4196,7 +4284,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
                 ),
               ),
               title: Semantics(
-                label: tr('افغان رسنۍ'),
+                label: tr('نوا'),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: Image.asset('assets/icon.png', width: 32, height: 32,
@@ -4761,51 +4849,67 @@ class _PostCardState extends State<PostCard> {
     final image = txt(preview['image']);
     return Padding(
       padding: const EdgeInsets.only(top: 9),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(13),
-        onTap: () {
-          final uri = Uri.tryParse(url);
-          if (uri != null) {
-            unawaited(openWebLink(uri));
-          }
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: Theme.of(context).dividerColor),
+      child: Stack(
+        children: [
+          InkWell(
             borderRadius: BorderRadius.circular(13),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Row(
-            children: [
-              if (image.isNotEmpty)
-                Image.network(
-                  image,
-                  width: 96,
-                  height: 92,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox(width: 96, height: 92),
-                ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                      if (domain.isNotEmpty) ...[
-                        const SizedBox(height: 7),
-                        Text(domain, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
-                      ],
-                    ],
-                  ),
-                ),
+            onTap: () {
+              final uri = Uri.tryParse(url);
+              if (uri != null) unawaited(openWebLink(uri));
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: Theme.of(context).dividerColor),
+                borderRadius: BorderRadius.circular(13),
               ),
-            ],
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                children: [
+                  if (image.isNotEmpty)
+                    Image.network(
+                      image, width: 96, height: 92, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox(width: 96, height: 92),
+                    ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 42, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                          if (domain.isNotEmpty) ...[
+                            const SizedBox(height: 7),
+                            Text(domain, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+          PositionedDirectional(
+            top: 2,
+            end: 2,
+            child: Material(
+              color: Theme.of(context).colorScheme.surface.withOpacity(.94),
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: tr('مخکتنه بندول'),
+                visualDensity: VisualDensity.compact,
+                onPressed: busy ? null : () => setState(() {
+                  _linkPreview = null;
+                  _previewUrl = null;
+                }),
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -5298,7 +5402,7 @@ class _PostCardState extends State<PostCard> {
 
   Future<void> sharePost() async {
     try {
-      await Share.share(postLink, subject: 'افغان رسنۍ — پوسټ');
+      await Share.share(postLink, subject: 'نوا — پوسټ');
       if (mounted) showAppSnackBar(context, 'پوسټ شریک شو.');
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: postLink));
@@ -5796,17 +5900,24 @@ class _QuoteCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        VerifiedName(
-          name: txt(user['n']),
-          verified: yes(user['v']),
-          verifiedTier: txt(user['verified_tier'], 'blue'),
-          miniBadge: txt(user['mini_badge']),
-                      miniBadgeLogo: txt(user['organization_logo']),
-          isSpokesperson: yes(user['is_spokesperson']),
-          organizationName: txt(user['organization_name']),
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        Text(txt(quote['text'])),
+        if (yes(quote['deleted']))
+          Text(
+            tr('اصلي پوسټ حذف شوی یا نور شتون نه لري.'),
+            style: TextStyle(color: Theme.of(context).hintColor, fontStyle: FontStyle.italic),
+          )
+        else ...[
+          VerifiedName(
+            name: txt(user['n']),
+            verified: yes(user['v']),
+            verifiedTier: txt(user['verified_tier'], 'blue'),
+            miniBadge: txt(user['mini_badge']),
+            miniBadgeLogo: txt(user['organization_logo']),
+            isSpokesperson: yes(user['is_spokesperson']),
+            organizationName: txt(user['organization_name']),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Text(txt(quote['text'])),
+        ],
       ]),
     );
   }
@@ -5941,7 +6052,7 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
       await Clipboard.setData(ClipboardData(text: _currentUrl));
       if (mounted) showAppSnackBar(context, 'د عکس لینک کاپي شو.');
     } else if (choice == 'share') {
-      await Share.share(_currentUrl, subject: 'افغان رسنۍ — عکس');
+      await Share.share(_currentUrl, subject: 'نوا — عکس');
     } else if (choice == 'save') {
       await _savePhotoForDevice();
     }
@@ -7765,8 +7876,7 @@ class _ComposePageState extends State<ComposePage> {
               label: const Text('د منځپانګې روڼتیا'),
               onPressed: busy ? null : _composerMetadata,
             ),
-            if (images.isNotEmpty)
-              ActionChip(
+            ActionChip(
                 avatar: const Icon(Icons.person_add_alt_1_outlined, size: 16),
                 label: Text(taggedPeople.isEmpty
                     ? 'کسان نښه کول'
@@ -7913,8 +8023,8 @@ class _ComposePageState extends State<ComposePage> {
             icon: const Icon(Icons.camera_alt_outlined, color: verifiedBlue)),
           IconButton(tooltip: 'نقل قول', onPressed: busy ? null : _quotePicker,
             icon: const Icon(Icons.format_quote_rounded, color: verifiedBlue)),
-          IconButton(tooltip: 'ژوندۍ فضا', onPressed: busy ? null : _liveOptions,
-            icon: const Icon(Icons.podcasts_outlined, color: verifiedBlue)),
+          IconButton(tooltip: tr('+ Live / Space'), onPressed: busy ? null : _liveOptions,
+            icon: const Icon(Icons.add_circle_outline_rounded, color: verifiedBlue)),
           IconButton(tooltip: 'پېش‌لیک خوندي کول',
             onPressed: busy || !hasContent ? null : _saveDraft,
             icon: const Icon(Icons.save_outlined)),
@@ -8478,6 +8588,8 @@ class ExplorePage extends StatefulWidget {
 
 class _ExplorePageState extends State<ExplorePage> {
   final search = TextEditingController();
+  final List<Map<String, dynamic>> recentProfiles = [];
+  final Map<String, bool> relevanceVotes = <String, bool>{};
   Timer? debounce;
   String type = 'posts';
   bool loading = false;
@@ -8490,6 +8602,7 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   void initState() {
     super.initState();
+    unawaited(_loadRecentProfiles());
     loadTrends();
     loadSuggestions();
     final query = widget.initialQuery.trim();
@@ -8499,6 +8612,41 @@ class _ExplorePageState extends State<ExplorePage> {
         if (mounted) runSearch();
       });
     }
+  }
+
+  Future<void> _loadRecentProfiles() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('nawa_recent_profiles');
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (!mounted || decoded is! List) return;
+      setState(() {
+        recentProfiles
+          ..clear()
+          ..addAll(decoded.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).take(8));
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _rememberRecentProfile(Map<String, dynamic> user) async {
+    final handle = txt(user['h']);
+    if (handle.isEmpty) return;
+    final safe = <String, dynamic>{
+      'id': user['id'], 'h': handle, 'n': user['n'],
+      'avatar': user['avatar'], 'v': user['v'], 'verified_tier': user['verified_tier'],
+    };
+    if (mounted) {
+      setState(() {
+        recentProfiles.removeWhere((item) => txt(item['h']) == handle);
+        recentProfiles.insert(0, safe);
+        if (recentProfiles.length > 8) recentProfiles.removeRange(8, recentProfiles.length);
+      });
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('nawa_recent_profiles', jsonEncode(recentProfiles));
+    } catch (_) {}
   }
 
   Future<void> loadTrends() async {
@@ -8589,6 +8737,21 @@ class _ExplorePageState extends State<ExplorePage> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(26)),
         ),
       ),
+      if (search.text.trim().startsWith('@'))
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: ActionChip(
+              avatar: const Icon(Icons.person_search_outlined, size: 18),
+              label: Text(tr('Go to @handle') + '  ' + search.text.trim()),
+              onPressed: () {
+                final handle = search.text.trim().replaceFirst(RegExp(r'^@+'), '');
+                if (handle.isNotEmpty) widget.onProfile(handle);
+              },
+            ),
+          ),
+        ),
       const SizedBox(height: 10),
       SegmentedButton<String>(
         segments: const [
@@ -8613,6 +8776,43 @@ class _ExplorePageState extends State<ExplorePage> {
       ),
       const SizedBox(height: 16),
       if (search.text.isEmpty || type == 'trending') ...[
+        if (search.text.isEmpty && recentProfiles.isNotEmpty) ...[
+          Text(tr('ستاسو وروستي حسابونه'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 82,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: recentProfiles.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 13),
+              itemBuilder: (context, index) {
+                final user = recentProfiles[index];
+                return InkWell(
+                  onTap: () {
+                unawaited(_rememberRecentProfile(user));
+                widget.onProfile(txt(user['h']));
+              },
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 62,
+                    child: Column(
+                      children: [
+                        _Avatar(api: widget.api, user: user, size: 46),
+                        const SizedBox(height: 4),
+                        Text('@' + txt(user['h']),
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(fontSize: 10)),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Text(tr(type == 'trending' ? 'موضوع داغ / ټرېنډ' : 'د تېرو ۲۴ ساعتونو مشهور هشتګونه'),
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         ...trends.map((v) {
@@ -8661,7 +8861,7 @@ class _ExplorePageState extends State<ExplorePage> {
         if (results.isEmpty && loading)
           const Padding(padding: EdgeInsets.all(25), child: Center(child: CircularProgressIndicator()))
         else if (results.isEmpty && error == null)
-          const _EmptyPanel('پایله ونه موندل شوه.')
+          _EmptyPanel(tr('پايلې ونه موندل شوې.'))
         else
           ...results.map((v) {
           final item = obj(v);
@@ -8678,8 +8878,13 @@ class _ExplorePageState extends State<ExplorePage> {
                 organizationName: txt(item['organization_name']),
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text('@${txt(item['h'])}', textDirection: TextDirection.ltr),
-              onTap: () => widget.onProfile(txt(item['h'])),
+              subtitle: yes(item['_restricted'])
+                  ? Text(tr('دا حساب محدود شوی دی.'))
+                  : Text('@${txt(item['h'])}', textDirection: TextDirection.ltr),
+              onTap: () {
+                unawaited(_rememberRecentProfile(item));
+                widget.onProfile(txt(item['h']));
+              },
             );
           }
           if (type == 'hashtags') {
@@ -8694,11 +8899,60 @@ class _ExplorePageState extends State<ExplorePage> {
               },
             );
           }
-          return PostCard(
-            api: widget.api, post: item, me: widget.me,
-            onLogin: widget.onLogin, onProfile: widget.onProfile,
-            onOpen: () => widget.onOpenPost(txt(item['id'])),
-            onUpdated: (_) => runSearch(),
+          final postId = txt(item['id']);
+          final vote = relevanceVotes[postId];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PostCard(
+                api: widget.api, post: item, me: widget.me,
+                onLogin: widget.onLogin, onProfile: widget.onProfile,
+                onOpen: () => widget.onOpenPost(postId),
+                onUpdated: (_) => runSearch(),
+              ),
+              if (postId.isNotEmpty && !postId.startsWith('ad-'))
+                Card(
+                  margin: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(
+                          vote == null ? tr('Is this post relevant?') : tr('مننه، نظر مو ثبت شو.'),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        )),
+                        if (vote == null) ...[
+                          TextButton(
+                            onPressed: () async {
+                              if (widget.me == null) { await widget.onLogin(); return; }
+                              try {
+                                await widget.api.relevanceFeedback(postId, true);
+                                if (mounted) setState(() => relevanceVotes[postId] = true);
+                              } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+                            },
+                            child: Text(tr('Yes')),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              if (widget.me == null) { await widget.onLogin(); return; }
+                              try {
+                                await widget.api.relevanceFeedback(postId, false);
+                                if (mounted) setState(() => relevanceVotes[postId] = false);
+                              } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+                            },
+                            child: Text(tr('No')),
+                          ),
+                        ] else
+                          Icon(
+                            vote ? Icons.thumb_up_alt_rounded : Icons.thumb_down_alt_rounded,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           );
         }),
       ],
@@ -9286,7 +9540,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       final uri = Uri.parse('https://t.me/share/url?url=${Uri.encodeComponent(link)}');
                       await launchUrl(uri, mode: LaunchMode.externalApplication);
                     }),
-                    actionCircle(Icons.more_horiz, 'نور', () => Share.share(link, subject: 'افغان رسنۍ — پروفایل')),
+                    actionCircle(Icons.more_horiz, 'نور', () => Share.share(link, subject: 'نوا — پروفایل')),
                   ]),
                 ),
               ]),
@@ -9327,6 +9581,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final counts = obj(data!['counts']);
     final own = yes(data!['isMe']);
     final locked = yes(data!['locked']);
+    final restricted = yes(user['_restricted']) && !own;
     final following = yes(data!['following']);
     final requested = yes(data!['requested']);
     final birthDate = txt(user['dob'], txt(user['date_of_birth']));
@@ -9737,7 +9992,11 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
           ),
-          if (locked)
+          if (restricted)
+            SliverToBoxAdapter(
+              child: _EmptyPanel(txt(user['_moderation_reason'], tr('دا حساب محدود شوی دی.'))),
+            )
+          else if (locked)
             const SliverToBoxAdapter(
               child: _EmptyPanel('دا شخصي حساب دی. د پوسټونو لیدلو لپاره د تعقیب غوښتنه واستوئ.'),
             )
@@ -10576,7 +10835,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       'follow_accepted': 'ستاسې د تعقیب غوښتنه ومنل شوه',
       'mention': 'تاسې یې یاد کړي یاست',
       'message': 'تاسې ته یې پیغام ولېږه',
-      'welcome': 'افغان رسنۍ ته ښه راغلاست',
+      'welcome': 'نوا ته ښه راغلاست',
       'verification': 'د حساب د تایید په اړه پرېکړه وشوه',
       'moderation': 'د حساب په اړه مهمه خبرتیا',
     };
@@ -11570,6 +11829,122 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       );
 
+  Future<String?> _confirmedPassword(String title) async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr(title)),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          autofocus: true,
+          decoration: InputDecoration(labelText: tr('اوسنی پټنوم')),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('لغوه'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: Text(tr('تایید')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return value;
+  }
+
+  Future<void> _showConfirmedAccountData() async {
+    final password = await _confirmedPassword('د حساب معلوماتو کتلو لپاره پټنوم ولیکئ');
+    if (password == null || password.isEmpty) return;
+    try {
+      final data = await widget.api.accountData(password);
+      if (!mounted) return;
+      final languages = RasanayApi.list(data['content_languages'])
+          .map((value) => value.toString()).join(', ');
+      final joinDate = data['join_date'];
+      final dob = data['date_of_birth'];
+      await open(AccountDataPage(rows: [
+        MapEntry(tr('کارن نوم'), '@' + txt(data['username'])),
+        MapEntry(tr('نوم'), txt(data['name'])),
+        MapEntry(tr('برېښنالیک'), txt(data['email'], '—')),
+        MapEntry(tr('تایید شوی ایمیل'), yes(data['email_verified']) ? tr('هو') : tr('نه')),
+        MapEntry(tr('ټیلیفون'), txt(data['phone'], '—')),
+        MapEntry(tr('تایید شوی ټیلیفون'), yes(data['phone_verified']) ? tr('هو') : tr('نه')),
+        MapEntry(tr('د حساب جوړېدو نېټه'), joinDate == null ? '—' : formatCalendarDate(joinDate, calendar: AppCalendar.current)),
+        MapEntry(tr('هېواد'), txt(data['country'], '—')),
+        MapEntry(tr('ژبه'), txt(data['language'], 'ps')),
+        MapEntry(tr('د منځپانګې ژبې'), languages.isEmpty ? '—' : languages),
+        MapEntry(tr('د زېږون نېټه'), dob == null || txt(dob).isEmpty ? '—' : formatCalendarDate(dob, calendar: AppCalendar.current)),
+      ]));
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _deactivateAccount() async {
+    final password = await _confirmedPassword('د حساب غیرفعالول');
+    if (password == null || password.isEmpty) return;
+    final phraseController = TextEditingController();
+    final phrase = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('د غیرفعالولو تایید')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('د غیرفعالولو لپاره DEACTIVATE ولیکئ')),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phraseController,
+              decoration: InputDecoration(labelText: tr('د غیرفعالولو د تایید عبارت')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('لغوه'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, phraseController.text.trim()),
+            child: Text(tr('تایید')),
+          ),
+        ],
+      ),
+    );
+    phraseController.dispose();
+    if (phrase != 'DEACTIVATE') return;
+    try {
+      await widget.api.deactivateAccount(password);
+      if (!mounted) return;
+      showAppSnackBar(context, tr('حساب غیرفعال شو.'));
+      widget.onMeChanged(null);
+      await widget.onLogout();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _exportChatArchive() async {
+    try {
+      final archive = await widget.api.exportData();
+      final messages = RasanayApi.list(archive['messages']);
+      final payload = <String, dynamic>{
+        'app': 'Nawa',
+        'exported_at': DateTime.now().toUtc().toIso8601String(),
+        'messages': messages,
+      };
+      final directory = await getTemporaryDirectory();
+      final file = File(directory.path + '/nawa-chat-archive-' +
+          DateTime.now().millisecondsSinceEpoch.toString() + '.json');
+      await file.writeAsString(jsonEncode(payload), flush: true);
+      await Share.shareXFiles([XFile(file.path)], text: tr('د نوا د چټ تاریخ'));
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
   Future<void> _openAccount() => openSection(
         'ستاسو حساب',
         (_) => [
@@ -11629,59 +12004,19 @@ class _SettingsPageState extends State<SettingsPage> {
           _settingsRow(
             'د حساب ډاټا',
             Icons.badge_outlined,
-            () {
-              final dob = settings['date_of_birth'];
-              open(AccountDataPage(rows: [
-                MapEntry(
-                  'برېښنالیک',
-                  txt(settings['email'], txt(widget.me['email'])),
-                ),
-                MapEntry(
-                  'تایید شوی',
-                  yes(settings['email_verified'] ?? widget.me['email_verified'])
-                      ? tr('هو')
-                      : tr('نه'),
-                ),
-                MapEntry(
-                  'خوندي پوسټونه',
-                  yes(settings['private_account']) ? tr('هو') : tr('نه'),
-                ),
-                MapEntry(
-                  'د حساب جوړېدو نېټه',
-                  formatCalendarDate(
-                    widget.me['created'] ??
-                        widget.me['created_at'] ??
-                        widget.me['joined_at'],
-                    calendar: AppCalendar.current,
-                  ),
-                ),
-                MapEntry(
-                  'هېواد',
-                  txt(
-                    settings['country'],
-                    txt(widget.me['country'], 'افغانستان'),
-                  ),
-                ),
-                MapEntry(
-                  'ژبه',
-                  AppLanguage.current == 'ps'
-                      ? 'پښتو'
-                      : AppLanguage.current == 'fa'
-                          ? 'دري'
-                          : 'English',
-                ),
-                if (dob != null && txt(dob).isNotEmpty)
-                  MapEntry(
-                    'د زېږون نېټه',
-                    formatCalendarDate(dob, calendar: AppCalendar.current),
-                  ),
-              ]));
-            },
+            _showConfirmedAccountData,
+            subtitle: tr('د حساب معلومات د پټنوم له تایید وروسته ښکاري.'),
           ),
           _settingsRow(
             'د ډېټا اېکسپورټ',
             Icons.download_outlined,
             () => open(AccountExportPage(api: widget.api)),
+          ),
+          _settingsRow(
+            'د حساب غیرفعالول',
+            Icons.pause_circle_outline,
+            _deactivateAccount,
+            iconColor: Colors.deepOrange,
           ),
           
           _settingsRow(
@@ -11755,6 +12090,20 @@ class _SettingsPageState extends State<SettingsPage> {
               refresh(() {});
             },
           ),
+          ...[
+            ['discoverable_by_email', 'د ایمیل له لارې موندل کېدل'],
+            ['discoverable_by_phone', 'د ټیلیفون له لارې موندل کېدل'],
+            ['data_sharing', 'د معلوماتو شریکول'],
+            ['personalization', 'شخصي اعلانونه او وړاندیزونه'],
+          ].map((entry) => SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            title: Text(tr(entry[1])),
+            value: yes(settings[entry[0]]),
+            onChanged: (value) {
+              setValue(entry[0], value);
+              refresh(() {});
+            },
+          )),
           DropdownButtonFormField<String>(
             value: txt(settings['message_privacy'], 'everyone'),
             decoration: InputDecoration(labelText: tr('څوک پیغام رالېږلی شي؟')),
@@ -11814,6 +12163,42 @@ class _SettingsPageState extends State<SettingsPage> {
               refresh(() {});
             },
           ),
+          DropdownButtonFormField<String>(
+            value: txt(settings['chat_data_quality'], 'auto'),
+            decoration: InputDecoration(labelText: tr('د چټ کیفیت')),
+            items: [
+              DropdownMenuItem(value: 'auto', child: Text(tr('اتومات'))),
+              DropdownMenuItem(value: 'data_saver', child: Text(tr('د ډاټا سپما'))),
+              DropdownMenuItem(value: 'high', child: Text(tr('لوړ کیفیت'))),
+            ],
+            onChanged: (value) {
+              setValue('chat_data_quality', value ?? 'auto');
+              refresh(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('د لوستلو نښې')),
+            value: yes(settings['read_receipts'] ?? true),
+            onChanged: (value) {
+              setValue('read_receipts', value);
+              refresh(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('د ستونزو تشخیصي لاګونه')),
+            value: yes(settings['chat_debug_logs']),
+            onChanged: (value) {
+              setValue('chat_debug_logs', value);
+              refresh(() {});
+            },
+          ),
+          _settingsRow(
+            'د چټ تاریخ ډاونلوډ / ارشیف',
+            Icons.archive_outlined,
+            _exportChatArchive,
+          ),
           const Divider(height: 22),
           _settingsRow(
             'د پټ کوډ بدلول',
@@ -11848,6 +12233,15 @@ class _SettingsPageState extends State<SettingsPage> {
             ['mentions', 'یادونې'],
             ['messages', 'پیغامونه'],
           ];
+          final mutedFilters = obj(settings['notification_filters']);
+          final filterEntries = <List<String>>[
+            ['unfollowed', 'د هغو حسابونو خبرتیاوې چې تاسې یې نه تعقیبوئ'],
+            ['not_following_back', 'د هغو حسابونو خبرتیاوې چې تاسې نه تعقیبوي'],
+            ['new_accounts', 'د نوو حسابونو خبرتیاوې'],
+            ['default_avatar', 'د اصلي انځور نه لرونکو حسابونو خبرتیاوې'],
+            ['unconfirmed_email', 'د ناتایید شوي ایمیل حسابونو خبرتیاوې'],
+            ['unconfirmed_phone', 'د ناتایید شوي ټیلیفون حسابونو خبرتیاوې'],
+          ];
           return [
             ...entries.map((entry) => SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -11859,6 +12253,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     refresh(() {});
                   },
                 )),
+            const Divider(height: 18),
+            ...filterEntries.map((entry) => SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              title: Text(tr(entry[1])),
+              value: yes(mutedFilters[entry[0]]),
+              onChanged: (value) {
+                mutedFilters[entry[0]] = value;
+                settings['notification_filters'] = mutedFilters;
+                refresh(() {});
+              },
+            )),
             const Divider(height: 18),
             _settingsRow(
               'د خبرتیا اجازه ورکړئ',
@@ -11884,6 +12289,11 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openDisplay() => openSection(
         'بڼه او کلیزه',
         (refresh) => [
+          _settingsRow(
+            'د لاسرسي وړتیا',
+            Icons.accessibility_new_outlined,
+            () => open(const AccessibilitySettingsPage()),
+          ),
           DropdownButtonFormField<String>(
             value: txt(settings['theme'], 'auto'),
             decoration: InputDecoration(labelText: tr('د اپ بڼه')),
@@ -11945,6 +12355,30 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           const SizedBox(height: 16),
+          _SettingsHeading(tr('د منځپانګې ژبې')),
+          ...[
+            ['ps', 'پښتو'],
+            ['fa', 'دري'],
+            ['en', 'English'],
+          ].map((entry) {
+            final selected = RasanayApi.list(settings['content_languages'])
+                .map((value) => value.toString()).toSet();
+            return CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: selected.contains(entry[0]),
+              title: Text(tr(entry[1])),
+              onChanged: (value) {
+                if (value == true) {
+                  selected.add(entry[0]);
+                } else {
+                  selected.remove(entry[0]);
+                }
+                if (selected.isEmpty) selected.add('ps');
+                setValue('content_languages', selected.toList());
+                refresh(() {});
+              },
+            );
+          }),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -12052,13 +12486,13 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => showLicensePage(
               context: context,
-              applicationName: 'Afghan Rasanay',
+              applicationName: 'Nawa',
             ),
           ),
           const SizedBox(height: 22),
           const Center(
             child: Text(
-              '© Afghan Rasanay',
+              '© Nawa',
               textDirection: TextDirection.ltr,
               style: TextStyle(color: Colors.grey),
             ),
@@ -12249,7 +12683,7 @@ class _AccountExportPageState extends State<AccountExportPage> {
       final data = await widget.api.exportData();
       await Share.share(
         const JsonEncoder.withIndent('  ').convert(data),
-        subject: 'د افغان رسنۍ معلومات',
+        subject: 'د نوا معلومات',
       );
       if (mounted) showAppSnackBar(context, 'معلومات صادر شول.');
     } catch (e) {
@@ -15495,7 +15929,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
 
   Future<void> _shareSpace() async {
     try {
-      await Share.share('د افغان رسنۍ خبرې خونه: ${txt(session['title'])}');
+      await Share.share('د نوا خبرې خونه: ${txt(session['title'])}');
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
     }
@@ -16595,7 +17029,7 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
                                           color: const Color(0xFF211D2C),
                                           onSelected: (value) {
                                             if (value == 'share') {
-                                              Share.share('د افغان رسنۍ ژوندۍ خونه: ${txt(session['title'])}');
+                                              Share.share('د نوا ژوندۍ خونه: ${txt(session['title'])}');
                                             } else if (value == 'refresh') {
                                               load();
                                             } else if (value == 'open') {

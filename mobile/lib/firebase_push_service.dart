@@ -171,7 +171,7 @@ class FirebasePushService {
     );
     final sender = _value(
       data['actor_name'],
-      _value(data['sender_name'], message.notification?.title ?? 'افغان رسنۍ'),
+      _value(data['sender_name'], message.notification?.title ?? 'نوا'),
     );
     final detail = _value(data['body'], message.notification?.body ?? '');
     final actorHandle = _value(data['actor_handle'], _value(data['sender_handle']));

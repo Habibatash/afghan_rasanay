@@ -1862,7 +1862,7 @@ function rankForYou($items, $meId) {
             // A direct negative vote strongly lowers that post; positive feedback gives a modest lift.
             $boost *= $feedbackByPost[$postId] === 1 ? 1.15 : 0.42;
         }
-        if ($feedbackTags && $text !== '' && preg_match_all('/(?<![\\p{L}\\p{N}_])#([\\p{L}\\p{N}_]{1,60})/u', $text, $feedbackMatches)) {
+        if ($feedbackTags && $text !== '' && preg_match_all('/(?<![\p{L}\p{N}_])#([\p{L}\p{N}_]{1,60})/u', $text, $feedbackMatches)) {
             $tagAdjustment = 0.0;
             foreach (array_unique($feedbackMatches[1]) as $feedbackHashtag) {
                 $feedbackHashtag = function_exists('mb_strtolower')

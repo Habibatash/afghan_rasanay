@@ -3759,7 +3759,7 @@ try {
         $replies = [];
         foreach (q('SELECT c.id AS comment_id,c.parent_id,c.text,c.created,c.edited,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
                     FROM comments c JOIN users u ON u.id = c.user_id
-                    WHERE c.post_id = ? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21', [(int) $p['id'], $meId, $meId])->fetchAll() as $r) {
+                    WHERE c.post_id = ? AND u.deactivated_at IS NULL AND (u.account_status = \'active\' OR u.account_status IS NULL OR u.account_status = \'\') AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21', [(int) $p['id'], $meId, $meId])->fetchAll() as $r) {
             $replies[] = ['id'=>(string)$r['comment_id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'edited'=>!empty($r['edited']),'mine'=>(int)$r['id']===$meId,'user'=>userJ($r),'text'=>$r['text'],'t'=>(int)$r['created']];
         }
         $hasMore=count($replies)>20;if($hasMore)array_pop($replies);$next=$replies?(int)end($replies)['id']:null;

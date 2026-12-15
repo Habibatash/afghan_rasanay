@@ -8717,7 +8717,8 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.userId.isEmpty || DmPinLockScreen.isUnlockedFor(widget.userId)) {
+    final userId = txt(widget.me?['id'], txt(widget.me?['uid']));
+    if (userId.isEmpty || DmPinLockScreen.isUnlockedFor(userId)) {
       load();
     }
   }

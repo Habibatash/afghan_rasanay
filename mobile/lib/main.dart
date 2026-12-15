@@ -329,8 +329,10 @@ class _NawaBootstrapState extends State<NawaBootstrap>
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-        fit: StackFit.expand,
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Stack(
+          fit: StackFit.expand,
         children: [
           if (_ready) const RasanayApp(),
           if (_showSplash)
@@ -382,7 +384,8 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       );
 
   @override

@@ -3500,7 +3500,9 @@ try {
     }
 
     case 'relevanceFeedback': {
-        $meId = need(); $b = body();
+        $meId = need();
+        throttle('relevance-feedback:' . $meId, 120, 3600);
+        $b = body();
         $postId = filter_var($b['post_id'] ?? null, FILTER_VALIDATE_INT);
         $relevant = $b['relevant'] ?? null;
         if (!$postId || !in_array($relevant, [0,1,'0','1',false,true], true)) fail('د نظر معلومات ناسم دي');

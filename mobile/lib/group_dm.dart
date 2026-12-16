@@ -79,13 +79,18 @@ class _GroupDmPageState extends State<GroupDmPage> {
     }
   }
 
+  void _toast(Object message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$message')));
+  }
+
   Future<void> toggleEncryption() async {
     if (busySecurity) return;
     setState(() => busySecurity = true);
     try {
       if (encrypted) {
         await widget.api.groupSetE2ee(widget.groupId, false);
-        if (mounted) showAppSnackBar(context, 'د ګروپ خوندي پیغامونه بند شول.');
+        if (mounted) _toast('د ګروپ خوندي پیغامونه بند شول.');
       } else {
         final nextIdentity = await DmE2ee.ensureIdentity(widget.api, widget.userId);
         final status = await widget.api.groupE2eeStatus(widget.groupId);
@@ -100,11 +105,11 @@ class _GroupDmPageState extends State<GroupDmPage> {
         }
         await widget.api.groupSetE2ee(widget.groupId, true);
         identity = nextIdentity;
-        if (mounted) showAppSnackBar(context, 'د ګروپ خوندي پیغامونه فعال شول.');
+        if (mounted) _toast('د ګروپ خوندي پیغامونه فعال شول.');
       }
       await load();
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
+      if (mounted) _toast('$e');
     } finally {
       if (mounted) setState(() => busySecurity = false);
     }
@@ -134,7 +139,7 @@ class _GroupDmPageState extends State<GroupDmPage> {
       reply = null;
       await load();
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
+      if (mounted) _toast('$e');
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -179,7 +184,7 @@ class _GroupDmPageState extends State<GroupDmPage> {
                   try {
                     await widget.api.groupReactMessage(RasanayApi.str(message['id']), emoji);
                     await load(silent: true);
-                  } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+                  } catch (e) { if (mounted) _toast('$e'); }
                 },
                 icon: Text(emoji, style: const TextStyle(fontSize: 25)),
               )).toList(),
@@ -198,7 +203,7 @@ class _GroupDmPageState extends State<GroupDmPage> {
                   try {
                     await widget.api.groupDeleteMessage(RasanayApi.str(message['id']));
                     await load(silent: true);
-                  } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+                  } catch (e) { if (mounted) _toast('$e'); }
                 },
               ),
           ]),

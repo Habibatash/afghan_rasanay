@@ -73,6 +73,7 @@ jobs:
 
           python3 - <<'PY'
           from pathlib import Path, PurePosixPath
+          import os
           import stat
           import zipfile
 
@@ -158,7 +159,12 @@ jobs:
               for relative, item in package_files.items():
                   target = Path(*PurePosixPath(relative).parts)
                   target.parent.mkdir(parents=True, exist_ok=True)
-                  target.write_bytes(archive.read(item))
+                  file_data = archive.read(item)
+                  target.write_bytes(file_data)
+                  if relative == ".github/workflows/mobile-build.yml":
+                      artifact_path = Path(os.environ["RUNNER_TEMP"]) / "nawa-workflow-artifact" / "mobile-build.yml"
+                      artifact_path.parent.mkdir(parents=True, exist_ok=True)
+                      artifact_path.write_bytes(file_data)
                   file_mode = (item.external_attr >> 16) & 0o777
                   if file_mode:
                       target.chmod(file_mode)
@@ -190,11 +196,10 @@ jobs:
           cd ..
 
           mkdir -p "$RUNNER_TEMP/nawa-workflow-artifact"
-          cp .github/workflows/mobile-build.yml "$RUNNER_TEMP/nawa-workflow-artifact/mobile-build.yml"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add --all
+          git add --all -- . ':(exclude).github/workflows/mobile-build.yml'
           if ! git diff --cached --quiet; then
             git commit -m "Apply uploaded Nawa ZIP source files"
           fi

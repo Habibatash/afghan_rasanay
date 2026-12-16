@@ -2189,9 +2189,64 @@ function startChatPolling(){
 function showImage(src){var old=$('#image-lightbox');if(old)old.remove();var box=document.createElement('div');box.id='image-lightbox';box.className='lightbox';box.innerHTML='<button class="lightbox-close" aria-label="بندول">×</button><img src="'+esc(src)+'" alt="لوی انځور">';box.addEventListener('click',function(){box.remove()});document.body.appendChild(box)}
 async function saveThemeToggle(){var cfg=S.settings||await api.settings();cfg.theme=cfg.theme==='dark'?'light':'dark';await api.saveSettings({private_account:!!cfg.private_account,hide_search:!!cfg.hide_search,message_privacy:cfg.message_privacy,theme:cfg.theme,language:cfg.language,notifications:cfg.notifications});S.settings=cfg;applySettings(cfg)}
 async function processImage(file,kind){
- if(!file||!/^image\//.test(file.type))throw new Error('یوازې د انځور فایل وټاکئ');
+ if(!file||!/^image\\//.test(file.type))throw new Error('یوازې د انځور فایل وټاکئ');
  if(file.size>12*1024*1024)throw new Error('انځور باید تر ۱۲ مېګابایټ کوچنی وي');
- return new Promise(function(resolve,reject){var rd=new FileReader();rd.onerror=function(){reject(new Error('انځور نه لوستل کېږي'))};rd.onload=function(){var im=new Image();im.onerror=function(){reject(new Error('انځور ناسم دی'))};im.onload=function(){var c=document.createElement('canvas'),ctx=c.getContext('2d');if(kind==='post'){var k=Math.min(1,850/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));ctx.drawImage(im,0,0,c.width,c.height)}else if(kind==='verification'){var vk=Math.min(1,1000/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*vk));c.height=Math.max(1,Math.round(im.height*vk));ctx.drawImage(im,0,0,c.width,c.height)}else if(kind==='receipt'){var rk=Math.min(1,850/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*rk));c.height=Math.max(1,Math.round(im.height*rk));ctx.drawImage(im,0,0,c.width,c.height)}else{var size=kind==='avatar'?512:1200,ratio=kind==='avatar'?1:3,sw=im.width,sh=im.height,targetW=size,targetH=Math.round(size/ratio),scale=Math.max(targetW/sw,targetH/sh),cropW=targetW/scale,cropH=targetH/scale,sx=(sw-cropW)/2,sy=(sh-cropH)/2;c.width=targetW;c.height=targetH;ctx.drawImage(im,sx,sy,cropW,cropH,0,0,targetW,targetH)}resolve(c.toDataURL('image/jpeg',kind==='receipt'?.58:(kind==='verification'?.75:(kind==='post'?.70:.78))))};im.src=rd.result};rd.readAsDataURL(file)})
+ return new Promise(function(resolve,reject){
+  var rd=new FileReader();
+  rd.onerror=function(){reject(new Error('انځور نه لوستل کېږي'))};
+  rd.onload=function(){
+   var im=new Image();
+   im.onerror=function(){reject(new Error('انځور ناسم دی'))};
+   im.onload=function(){
+    var c=document.createElement('canvas'),ctx=c.getContext('2d');
+    var privateImage=kind==='verification'||kind==='receipt';
+    var maxDataUriChars=900000;
+    function drawPrivate(maxEdge){
+     var scale=Math.min(1,maxEdge/Math.max(im.width,im.height));
+     c.width=Math.max(1,Math.round(im.width*scale));
+     c.height=Math.max(1,Math.round(im.height*scale));
+     ctx.clearRect(0,0,c.width,c.height);
+     ctx.drawImage(im,0,0,c.width,c.height);
+    }
+    if(kind==='post'){
+     var k=Math.min(1,850/Math.max(im.width,im.height));
+     c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));
+     ctx.drawImage(im,0,0,c.width,c.height);
+    }else if(privateImage){
+     var edge=kind==='receipt'?850:1000;
+     drawPrivate(edge);
+     var quality=kind==='receipt'?.58:.75;
+     var data=c.toDataURL('image/jpeg',quality);
+     while(data.length>maxDataUriChars&&quality>.38){
+      quality=Math.max(.38,quality-.08);
+      data=c.toDataURL('image/jpeg',quality);
+     }
+     while(data.length>maxDataUriChars&&edge>480){
+      edge=Math.max(480,Math.floor(edge*.82));
+      drawPrivate(edge);
+      quality=.62;
+      data=c.toDataURL('image/jpeg',quality);
+      while(data.length>maxDataUriChars&&quality>.38){
+       quality=Math.max(.38,quality-.08);
+       data=c.toDataURL('image/jpeg',quality);
+      }
+     }
+     if(data.length>maxDataUriChars){
+      reject(new Error('د رسید/هویت انځور لا هم ډېر لوی دی؛ کوچنی یا روښانه انځور وټاکئ.'));
+      return;
+     }
+     resolve(data);
+     return;
+    }else{
+     var size=kind==='avatar'?512:1200,ratio=kind==='avatar'?1:3,sw=im.width,sh=im.height,targetW=size,targetH=Math.round(size/ratio),scale=Math.max(targetW/sw,targetH/sh),cropW=targetW/scale,cropH=targetH/scale,sx=(sw-cropW)/2,sy=(sh-cropH)/2;
+     c.width=targetW;c.height=targetH;ctx.drawImage(im,sx,sy,cropW,cropH,0,0,targetW,targetH);
+    }
+    resolve(c.toDataURL('image/jpeg',kind==='post'?.70:.78));
+   };
+   im.src=rd.result;
+  };
+  rd.readAsDataURL(file);
+ });
 }
 async function downloadExport(){var data=await api.exportData(),blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='afghan-rasanay-my-data.json';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}
 

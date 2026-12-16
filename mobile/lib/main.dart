@@ -309,7 +309,13 @@ Future<String> compressImage(XFile file) async {
   if (out.length > 360000) {
     throw const ApiException('انځور لا هم ډېر لوی دی؛ کوچنی انځور وټاکئ.');
   }
-  return 'data:image/jpeg;base64,${base64Encode(out)}';
+  final dataUri = 'data:image/jpeg;base64,${base64Encode(out)}';
+  // privateImage() in api.php rejects oversized Base64 payloads; keep a
+  // strict margin below its 950,000-character ceiling for IDs and receipts.
+  if (dataUri.length > 900000) {
+    throw const ApiException('د رسید/هویت انځور تر ټاکلي سروري حد لوی دی؛ کوچنی انځور وټاکئ.');
+  }
+  return dataUri;
 }
 
 class RasanayNavigator {

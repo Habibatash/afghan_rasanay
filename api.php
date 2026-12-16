@@ -3462,10 +3462,28 @@ try {
         out(['items'=>$items,'next_cursor'=>$items?(int)end($items)['id']:null,'has_more'=>$more]);
     }
 
+    case 'communityMembers': {
+        ensureParityManagementTables(true);
+        $uid=need(); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('انجمن ونه موندل شو',404);
+        $community=q('SELECT visibility FROM communities WHERE id=?',[$id])->fetch();
+        if (!$community || ($community['visibility']==='private' && !q('SELECT 1 FROM community_members WHERE community_id=? AND user_id=?',[$id,$uid])->fetchColumn())) fail('انجمن ونه موندل شو',404);
+        $rows=q('SELECT u.id,u.handle,u.name,u.avatar,m.member_role,m.joined FROM community_members m JOIN users u ON u.id=m.user_id WHERE m.community_id=? ORDER BY FIELD(m.member_role,\'owner\',\'moderator\',\'member\'),m.joined LIMIT 200',[$id])->fetchAll();
+        out(array_map(static function($r){return ['id'=>(string)$r['id'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar'],'role'=>$r['member_role'],'joined'=>(int)$r['joined']];},$rows));
+    }
+
+    case 'communityJoinRequests': {
+        ensureParityManagementTables(true);
+        $uid=need(); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id || !communityCanModerate($id,$uid)) fail('یوازې د انجمن مدیران غوښتنې لیدلای شي',403);
+        $rows=q("SELECT r.user_id,r.created,u.handle,u.name,u.avatar FROM community_join_requests r JOIN users u ON u.id=r.user_id WHERE r.community_id=? AND r.status='pending' ORDER BY r.created ASC LIMIT 100",[$id])->fetchAll();
+        out(array_map(static function($r){return ['id'=>(string)$r['user_id'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar'],'created'=>(int)$r['created']];},$rows));
+    }
+
     case 'communities': {
         ensureParityManagementTables(true);
         $uid = need(); $qText = s($_GET['q'] ?? '');
-        $rows = q("SELECT c.id,c.slug,c.name,c.description,c.rules,c.avatar_url,c.banner_url,c.visibility,c.created,c.owner_user_id,
+        $rows = q("SELECT c.id,c.slug,c.name,c.description,c.rules,c.avatar_url,c.banner_url,c.visibility,c.join_approval,c.created,c.owner_user_id,
                           u.handle AS owner_handle,u.name AS owner_name,
                           (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id=c.id) AS member_count,
                           EXISTS(SELECT 1 FROM community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS joined
@@ -3476,7 +3494,7 @@ try {
         out(array_map(static function($r) {
             return ['id'=>(int)$r['id'],'slug'=>$r['slug'],'name'=>$r['name'],'description'=>$r['description'],
                 'rules'=>$r['rules'],'avatar'=>$r['avatar_url'],'banner'=>$r['banner_url'],
-                'visibility'=>$r['visibility'],'created'=>(int)$r['created'],'owner_user_id'=>(int)$r['owner_user_id'],
+                'visibility'=>$r['visibility'],'join_approval'=>(bool)$r['join_approval'],'created'=>(int)$r['created'],'owner_user_id'=>(int)$r['owner_user_id'],
                 'owner_handle'=>$r['owner_handle'],'owner_name'=>$r['owner_name'],
                 'member_count'=>(int)$r['member_count'],'joined'=>(bool)$r['joined']];
         },$rows));
@@ -3540,7 +3558,7 @@ try {
         ensureParityManagementTables(true);
         $uid=need(); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
         if(!$id) fail('انجمن ونه موندل شو',404);
-        $row=q("SELECT c.id,c.slug,c.name,c.description,c.rules,c.avatar_url,c.banner_url,c.visibility,c.created,c.owner_user_id,
+        $row=q("SELECT c.id,c.slug,c.name,c.description,c.rules,c.avatar_url,c.banner_url,c.visibility,c.join_approval,c.created,c.owner_user_id,
                        u.handle AS owner_handle,u.name AS owner_name,
                        (SELECT COUNT(*) FROM community_members cm WHERE cm.community_id=c.id) AS member_count,
                        EXISTS(SELECT 1 FROM community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS joined
@@ -3550,9 +3568,18 @@ try {
         $args=['cid'=>$id]; $cursor=filter_var($_GET['cursor'] ?? null,FILTER_VALIDATE_INT);
         if($cursor){$where.=' AND p.id<:cursor';$args['cursor']=$cursor;}
         $items=posts($where,$args,31,true,false);$more=count($items)>30;if($more)array_pop($items);
+        $myRole=q('SELECT member_role FROM community_members WHERE community_id=? AND user_id=?',[$id,$uid])->fetchColumn();
+        $joinRequested=(bool)q("SELECT 1 FROM community_join_requests WHERE community_id=? AND user_id=? AND status='pending'",[$id,$uid])->fetchColumn();
+        $isBanned=(bool)q('SELECT 1 FROM community_bans WHERE community_id=? AND user_id=?',[$id,$uid])->fetchColumn();
+        $pinnedRows=q('SELECT post_id FROM community_pinned_posts WHERE community_id=?',[$id])->fetchAll();
+        $pinnedIds=array_fill_keys(array_map(static function($r){return (string)$r['post_id'];},$pinnedRows),true);
+        foreach ($items as &$communityPostItem) $communityPostItem['community_pinned']=isset($pinnedIds[(string)$communityPostItem['id']]);
+        unset($communityPostItem);
+        usort($items,static function($a,$b){return (int)!empty($b['community_pinned']) <=> (int)!empty($a['community_pinned']);});
         out(['community'=>['id'=>(int)$row['id'],'slug'=>$row['slug'],'name'=>$row['name'],'description'=>$row['description'],
             'rules'=>$row['rules'],'avatar'=>$row['avatar_url'],'banner'=>$row['banner_url'],'visibility'=>$row['visibility'],
-            'created'=>(int)$row['created'],'owner_user_id'=>(int)$row['owner_user_id'],'owner_handle'=>$row['owner_handle'],
+            'join_approval'=>(bool)$row['join_approval'],'join_requested'=>$joinRequested,'banned'=>$isBanned,
+            'my_role'=>$myRole ?: 'guest','created'=>(int)$row['created'],'owner_user_id'=>(int)$row['owner_user_id'],'owner_handle'=>$row['owner_handle'],
             'owner_name'=>$row['owner_name'],'member_count'=>(int)$row['member_count'],'joined'=>(bool)$row['joined']],
             'items'=>$items,'has_more'=>$more,'next_cursor'=>$items?(int)end($items)['id']:null]);
     }

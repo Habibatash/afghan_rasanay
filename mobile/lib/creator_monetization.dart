@@ -61,7 +61,7 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
     var quality = 82;
     var output = img.encodeJpg(image, quality: quality);
     while (output.length > 300000 && quality > 38) {
-      quality = (quality - 7).clamp(38, 100);
+      quality = (quality - 7).clamp(38, 100).toInt();
       output = img.encodeJpg(image, quality: quality);
     }
     while (output.length > 300000 && image.width > 480 && image.height > 480) {

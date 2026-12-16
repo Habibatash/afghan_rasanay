@@ -2492,7 +2492,7 @@ try {
         }
         $pending = __DIR__ . '/uploads/pending';
         ensureUploadsDirectory($pending);
-        $privateRules = "# Nawa private pending uploads\\n<IfModule mod_authz_core.c>\\n  Require all denied\\n</IfModule>\\n<IfModule !mod_authz_core.c>\\n  Order allow,deny\\n  Deny from all\\n</IfModule>\\n";
+        $privateRules = "# Nawa private pending uploads\n<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Order allow,deny\n  Deny from all\n</IfModule>\n";
         if (@file_put_contents($pending . '/.htaccess', $privateRules, LOCK_EX) === false) fail('د موقتي انځورونو امنیتي قاعده نه شي جوړېدای', 503);
         foreach (glob($pending . '/u' . (int)$meId . '_*.{jpg,png,webp,gif}', GLOB_BRACE) ?: [] as $oldFile) {
             if (is_file($oldFile) && (time() - (int)@filemtime($oldFile)) > 86400) @unlink($oldFile);

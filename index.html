@@ -773,6 +773,21 @@ var api={
  thread:function(uid){return call("thread",{uid:uid})},
  deleteMessage:function(id){return call("deleteMessage",null,{id:id})},
  send:function(uid,text){return call("send",null,{uid:uid,text:text})},
+ groupChats:function(){return call("groupChats")},
+ groupCreate:function(title,memberIds){return call("groupCreate",null,{title:title,member_ids:memberIds})},
+ groupThread:function(id){return call("groupThread",{id:id})},
+ groupSend:function(id,text,replyTo,encryptedFor){var d={group_id:id,text:text};if(replyTo)d.reply_to_id=replyTo;if(encryptedFor)d.encrypted_for=encryptedFor;return call("groupSend",null,d)},
+ groupAddMember:function(id,userId){return call("groupAddMember",null,{group_id:id,user_id:userId})},
+ groupRemoveMember:function(id,userId){return call("groupRemoveMember",null,{group_id:id,user_id:userId})},
+ groupLeave:function(id){return call("groupLeave",null,{group_id:id})},
+ groupRename:function(id,title){return call("groupRename",null,{group_id:id,title:title})},
+ groupReactMessage:function(messageId,emoji){return call("groupReactMessage",null,{message_id:messageId,emoji:emoji})},
+ groupDeleteMessage:function(messageId){return call("groupDeleteMessage",null,{message_id:messageId})},
+ groupE2eeStatus:function(id){return call("groupE2eeStatus",{id:id})},
+ groupE2eeSet:function(id,enabled){return call("groupE2eeSet",null,{group_id:id,enabled:enabled})},
+ saveDmPublicKey:function(publicKey){return call("dmPublicKeySave",null,{public_key:publicKey})},
+ dmE2eeStatus:function(uid){return call("dmE2eeStatus",{uid:uid})},
+ dmE2eeSet:function(uid,enabled){return call("dmE2eeSet",null,{uid:uid,enabled:enabled})},
  getPost:function(pid){return call("getPost",{pid:pid})},
  commentsPage:function(pid,cursor){var p={pid:pid};if(cursor)p.cursor=cursor;return call("commentsPage",p)},
  comment:function(pid,text,parent){return call("comment",null,{pid:pid,text:text,parent_id:parent||null})},
@@ -832,7 +847,7 @@ var api={
 /* ---------- UI state and helpers ---------- */
 var postLinkPreviewCache=Object.create(null),postLinkPreviewPending=Object.create(null);
 var S={
- view:"home",tab:"fy",prof:null,expandedPosts:{},profTab:"posts",notifTab:"all",setSec:null,setQ:"",chat:null,q:"",signup:false,signupStep:null,err:"",
+ view:"home",tab:"fy",prof:null,expandedPosts:{},profTab:"posts",notifTab:"all",setSec:null,setQ:"",chat:null,groupChat:null,groupReplyTo:null,dmSecurity:null,q:"",signup:false,signupStep:null,err:"",
  me:null,settings:null,settingsUser:null,img:null,videoFile:null,profileImages:{avatar:null,cover:null},
  removeAvatar:false,removeCover:false,verificationImage:null,adminTab:"reports",adminQ:"",
  images:[],storyImage:null,storyUser:null,storyIndex:0,searchTab:"posts",
@@ -1524,13 +1539,76 @@ var V={
   return hdr('خبرتیاوې',tabs)+topAct+(d.items.length?d.items.map(notifRowH).join(''):'<div class="empty">'+(S.notifTab==='mentions'?i18n.notifMentionsEmpty:i18n.notifEmpty)+'</div>')+(d.has_more?'<div id="more-sentinel" class="more"><button class="fol" data-act="load-more">زړې خبرتیاوې</button></div>':'');
  },
  messages:async function(){
+  if(S.groupChat){
+   var g=await api.groupThread(S.groupChat);
+   var sec=await api.groupE2eeStatus(S.groupChat),isEncrypted=!!sec.enabled;
+   var gid=String(S.groupChat),items=g.messages||[],identity=null;
+   if(isEncrypted){
+    identity=await webDmIdentity();
+    for(var z=0;z<items.length;z++){
+     if(String(items[z].text||'').indexOf('E2EEG1:')===0){
+      try{items[z].text=await webGroupDecrypt(identity,items[z].text)}
+      catch(e){items[z].text='🔒 دا کوډ شوی پیغام د دې وسیلې په کیلي نه لوستل کېږي.'}
+     }
+    }
+   }
+   var groupHead='<button class="back-btn" data-act="back-group" aria-label="شاته">→</button><b>'+esc(g.group.title)+'</b><small> · '+fa(g.members.length)+' غړي</small><span style="margin-inline-start:auto"></span>'+
+    '<button class="fol" data-act="group-security" data-id="'+esc(gid)+'">'+(isEncrypted?'🔒':'🔓')+'</button>'+
+    '<button class="fol" data-act="group-members" data-id="'+esc(gid)+'">غړي</button>';
+   var memberTools=g.members.map(function(m){
+    return '<div class="rowi"><div><b>'+esc(m.n)+'</b><small>'+bidiHandle(m.h)+' · '+esc(m.role)+'</small></div><span style="margin-inline-start:auto"></span></div>';
+   }).join('');
+   var thread=items.map(function(m){
+    return '<div class="bub '+(m.mine?'me':'th')+'" data-id="'+esc(m.id)+'"><small>'+esc(m.sender&&m.sender.n||'')+'</small><div class="bub-txt">'+esc(m.text)+'</div>'+
+     (m.reply_to?'<small class="hint">ځواب: '+esc(m.reply_to.text)+'</small>':'')+
+     '<div class="bub-meta"><button class="fol" data-act="group-reply" data-id="'+esc(m.id)+'">ځواب</button><button class="fol" data-act="group-react" data-id="'+esc(m.id)+'">غبرګون</button>'+
+     (m.mine?'<button class="fol" data-act="group-delete" data-id="'+esc(m.id)+'">حذف</button>':'')+'</div></div>';
+   }).join('');
+   return hdr(groupHead)+
+    '<div class="card" style="padding:8px;margin:8px 0">'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
+       '<button class="fol" data-act="group-add" data-id="'+esc(gid)+'">نوی غړی</button>'+
+       '<button class="fol" data-act="group-rename" data-id="'+esc(gid)+'">نوم بدلول</button>'+
+       '<button class="fol" data-act="group-leave" data-id="'+esc(gid)+'">ګروپ پرېښودل</button>'+
+      '</div><small class="hint">'+(isEncrypted?'د پای تر پای کوډول فعال دی.':'عادي خوندي چټ')+'</small>'+
+    '</div>'+
+    '<div class="thread">'+thread+'</div>'+
+    '<div class="send"><input class="in" id="m" maxlength="2000" placeholder="پیغام ولیکئ" aria-label="پیغام">'+
+    '<button class="btn" data-act="group-send" data-id="'+esc(gid)+'">لېږل</button></div>'+
+    '<div class="card" id="group-members" hidden style="padding:10px">'+memberTools+'</div>';
+  }
   if(S.chat){
-   var t=await api.thread(S.chat);
+   var t=await api.thread(S.chat),security=null,identity=null;
+   try{
+    var loaded=await loadWebDmSecurity(S.chat);identity=loaded.identity;security=loaded.status;
+    if(security.enabled){
+     for(var j=0;j<(t.msgs||[]).length;j++){
+      if(String(t.msgs[j].text||'').indexOf('E2EE1:')===0){
+       try{t.msgs[j].text=await webDmDecrypt(identity,t.msgs[j].text)}
+       catch(e){t.msgs[j].text='🔒 دا کوډ شوی پیغام د دې وسیلې په کیلي نه لوستل کېږي.'}
+      }
+     }
+    }
+    S.dmSecurity={identity:identity,status:security};
+   }catch(e){S.dmSecurity=null}
    api.unreadCounts().then(updateNavBadges).catch(function(){});
-   return hdr('<button class="back-btn" data-act="back" aria-label="شاته">→</button><span>'+esc(t.user.n)+'</span>'+ver(t.user)+'<small>'+bidiHandle(t.user.h)+'</small><span style="margin-inline-start:auto"></span><button class="fol" data-act="block-user" data-id="'+esc(t.user.id)+'">بلاک</button>')+'<div class="thread">'+t.msgs.map(messageBubble).join('')+'</div><div class="send"><input class="in" id="m" maxlength="1000" placeholder="پیغام ولیکئ" aria-label="پیغام"><button class="btn" data-act="send">لېږل</button></div>';
+   var lockLabel=security&&security.enabled?'🔒 کوډول فعال':'🔓 خوندي چټ';
+   return hdr('<button class="back-btn" data-act="back" aria-label="شاته">→</button><span>'+esc(t.user.n)+'</span>'+ver(t.user)+'<small>'+bidiHandle(t.user.h)+'</small><span style="margin-inline-start:auto"></span>'+
+    '<button class="fol" data-act="dm-security" data-id="'+esc(t.user.id)+'">'+lockLabel+'</button>'+
+    '<button class="fol" data-act="block-user" data-id="'+esc(t.user.id)+'">بلاک</button>')+
+    (security&&security.enabled?'<div class="hint" style="padding:6px 12px">نوي متن پیغامونه د پای تر پای کوډولو سره لېږل کېږي.</div>':'')+
+    '<div class="thread">'+t.msgs.map(messageBubble).join('')+'</div><div class="send"><input class="in" id="m" maxlength="1000" placeholder="پیغام ولیکئ" aria-label="پیغام"><button class="btn" data-act="send">لېږل</button></div>';
   }
   var c=await api.chats();
-  return hdr('پیغامونه')+(c.length?c.map(function(x){return '<div class="rowi" data-act="chat" data-id="'+esc(x.user.id)+'">'+av(x.user)+'<div><div class="who"><b>'+esc(x.user.n)+'</b>'+ver(x.user)+'<small>'+bidiHandle(x.user.h)+'</small>'+(x.unread?'<span class="count-badge">'+fmtBadge(x.unread)+'</span>':'')+'</div><small style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.last)+'</small></div></div>'}).join(''):'<div class="empty">لا هېڅ پیغام نشته.</div>');
+  var list=c.map(function(x){
+   if(x.type==='group'){
+    return '<div class="rowi" data-act="group-chat" data-id="'+esc(x.id)+'"><div class="av">👥</div><div><div class="who"><b>'+esc(x.title)+'</b>'+(x.unread?'<span class="count-badge">'+fmtBadge(x.unread)+'</span>':'')+'</div><small>'+esc(x.last||fa(x.member_count)+' غړي')+'</small></div></div>';
+   }
+   var u=x.user||{};
+   return '<div class="rowi" data-act="chat" data-id="'+esc(u.id)+'">'+av(u)+'<div><div class="who"><b>'+esc(u.n)+'</b>'+ver(u)+'<small>'+bidiHandle(u.h)+'</small>'+(x.unread?'<span class="count-badge">'+fmtBadge(x.unread)+'</span>':'')+'</div><small style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.last)+'</small></div></div>';
+  }).join('');
+  return hdr('پیغامونه')+'<div style="display:flex;justify-content:flex-end;padding:8px 12px"><button class="fol primary" data-act="group-create">نوی ګروپي چټ</button></div>'+
+   (list||'<div class="empty">لا هېڅ پیغام نشته.</div>');
  },
  bookmarks:async function(){var fs=[];try{fs=(await call('bookmarkFolders')).items}catch(e){}var bar='<div style="display:flex;gap:8px;overflow-x:auto;padding:8px">'+[{id:0,name:'ټول'}].concat(fs).map(function(f){return '<button type="button" data-act="pick-folder" data-id="'+f.id+'">'+esc(f.name)+'</button>'}).join('')+'<button type="button" data-act="new-folder">+ فولډر</button></div>';return hdr('خوندي شوي')+bar+list(await call('bookmarks',{folder:S.folder||0}),'لا هېڅ پوسټ خوندي نه دی.')},
  profile:async function(){
@@ -1668,6 +1746,90 @@ V.community=async function(){
  return hdr('<button class="back-btn" data-act="nav" data-v="communities">←</button> '+esc(c.name||'انجمن'))+header+compose+
   (r.items&&r.items.length?list(r.items,'په دې انجمن کې پوسټ نشته.'):'<div class="empty">په دې انجمن کې پوسټ نشته.</div>');
 };
+
+
+function dmBytesToB64(value){
+ var bytes=value instanceof Uint8Array?value:new Uint8Array(value);
+ var binary='';for(var i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
+ return btoa(binary);
+}
+function dmB64ToBytes(value){
+ var binary=atob(value);var bytes=new Uint8Array(binary.length);
+ for(var i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return bytes;
+}
+function dmBytesToHex(value){
+ return Array.from(new Uint8Array(value)).map(function(v){return v.toString(16).padStart(2,'0')}).join('');
+}
+async function webDmIdentity(){
+ if(!window.crypto||!crypto.subtle)throw new Error('دا براوزر د خوندي پیغامونو د کوډولو ملاتړ نه کوي.');
+ var userId=String(S.me&&S.me.id||'');if(!userId)throw new Error('حساب ته ننوزئ.');
+ var keyName='nawa.dm.e2ee.web.'+userId,record=null;
+ try{record=JSON.parse(localStorage.getItem(keyName)||'null')}catch(e){}
+ if(!record||!record.publicKey||!record.privateJwk){
+  var pair=await crypto.subtle.generateKey({name:'X25519'},true,['deriveBits']);
+  var publicBytes=await crypto.subtle.exportKey('raw',pair.publicKey);
+  var privateJwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
+  record={publicKey:dmBytesToB64(publicBytes),privateJwk:privateJwk};
+  localStorage.setItem(keyName,JSON.stringify(record));
+ }
+ var digest=await crypto.subtle.digest('SHA-256',dmB64ToBytes(record.publicKey));
+ var identity={userId:userId,publicKey:record.publicKey,privateJwk:record.privateJwk,
+  fingerprint:dmBytesToHex(digest)};
+ await api.saveDmPublicKey(identity.publicKey);
+ return identity;
+}
+async function webDmSharedKey(identity,remotePublicKey){
+ var privateKey=await crypto.subtle.importKey('jwk',identity.privateJwk,{name:'X25519'},false,['deriveBits']);
+ var publicKey=await crypto.subtle.importKey('raw',dmB64ToBytes(remotePublicKey),{name:'X25519'},false,[]);
+ var shared=await crypto.subtle.deriveBits({name:'X25519',public:publicKey},privateKey,256);
+ var hkdf=await crypto.subtle.importKey('raw',shared,'HKDF',false,['deriveKey']);
+ return crypto.subtle.deriveKey({
+   name:'HKDF',hash:'SHA-256',salt:new Uint8Array(0),
+   info:new TextEncoder().encode('afghanrasanay-dm-e2ee-v1')
+  },hkdf,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function webDmEncrypt(identity,recipientPublicKey,plainText){
+ var key=await webDmSharedKey(identity,recipientPublicKey),nonce=crypto.getRandomValues(new Uint8Array(12));
+ var cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,tagLength:128},key,new TextEncoder().encode(plainText));
+ return 'E2EE1:'+identity.publicKey+':'+dmBytesToB64(nonce)+':'+dmBytesToB64(cipher);
+}
+async function webDmDecrypt(identity,envelope){
+ var parts=String(envelope||'').split(':');
+ if(parts.length!==4||parts[0]!=='E2EE1')throw new Error('د کوډ شوي پیغام بڼه ناسمه ده.');
+ var key=await webDmSharedKey(identity,parts[1]);
+ var plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:dmB64ToBytes(parts[2]),tagLength:128},key,dmB64ToBytes(parts[3]));
+ return new TextDecoder().decode(plain);
+}
+async function webGroupEncrypt(identity,plainText,members){
+ var payloads={};
+ for(var i=0;i<members.length;i++){
+  var member=members[i];if(!member.public_key)throw new Error('د ګروپ د ټولو غړو د کوډولو عامه کیلي نه ده ثبت شوې.');
+  payloads[String(member.id)]=await webDmEncrypt(identity,member.public_key,plainText);
+ }
+ return payloads;
+}
+async function webGroupDecrypt(identity,envelope){
+ var prefix='E2EEG1:';if(String(envelope).indexOf(prefix)!==0)throw new Error('د ګروپ کوډ شوی پیغام ناسم دی.');
+ var payloads=JSON.parse(String(envelope).slice(prefix.length));
+ var mine=payloads[identity.userId];if(!mine)throw new Error('دا پیغام ستاسې د وسیلې لپاره نه دی.');
+ return webDmDecrypt(identity,mine);
+}
+async function loadWebDmSecurity(uid){
+ var identity=await webDmIdentity();
+ var status=await api.dmE2eeStatus(uid);
+ return {identity:identity,status:status};
+}
+async function toggleWebDmSecurity(uid){
+ var current=await loadWebDmSecurity(uid),status=current.status;
+ if(status.enabled){await api.dmE2eeSet(uid,false);return false;}
+ if(!status.peer_key||!status.peer_key.public_key)throw new Error('مقابل لوری باید لومړی اپ یا وېب خلاص کړي څو عامه کیلي یې ثبت شي.');
+ var peerFingerprint=status.peer_key.fingerprint||'';
+ var message='دواړه د کیلي نښې له بل لوري سره پرتله کړئ.\\nستاسې: '+current.identity.fingerprint+'\\nمقابل لوری: '+peerFingerprint+'\\n\\nایا خوندي کوډول فعال کړئ؟';
+ if(!window.confirm(message))return false;
+ await api.dmE2eeSet(uid,true);
+ return true;
+}
 
 async function render(){
  closePop();closeDrawer();
@@ -2201,8 +2363,70 @@ async function act(el,e){
   if(a==='delete-comment'){await api.deleteComment(el.dataset.id);return render()}
   if(a==='reply-comment'){S.replyTo=S.replyTo===el.dataset.id?null:el.dataset.id;var cmt=$('#c');if(cmt){cmt.placeholder=S.replyTo?'د @'+(el.dataset.h||'')+' تبصرې ته ځواب ولیکئ':'خپله تبصره ولیکئ';cmt.focus()}var hint=$('#reply-hint');if(hint)hint.textContent=S.replyTo?'د ځواب لغوه کولو لپاره پر همدې تڼۍ بیا کلیک وکړئ.':'';return}
   if(a==='pin-post'){closePop();await api.pinPost(el.dataset.id,el.dataset.pinned!=='1');showToast(el.dataset.pinned!=='1'?'پوسټ پروفایل ته پین شو':'پین لرې شو');return render()}
-  if(a==='chat'){S.chat=el.dataset.id;return render()}
+  if(a==='chat'){S.chat=el.dataset.id;S.groupChat=null;return render()}
+  if(a==='group-chat'){S.groupChat=el.dataset.id;S.chat=null;S.groupReplyTo=null;return render()}
+  if(a==='back-group'){S.groupChat=null;S.groupReplyTo=null;return render()}
   if(a==='back'){S.chat=null;return render()}
+  if(a==='dm-security'){
+   try{var result=await toggleWebDmSecurity(el.dataset.id);showToast(result?'خوندي کوډول فعال شو.':'خوندي کوډول بند شو.');return render()}
+   catch(securityError){showToast(securityError.message);return}
+  }
+  if(a==='group-security'){
+   try{
+    var gs=await api.groupE2eeStatus(el.dataset.id);
+    if(gs.enabled){await api.groupE2eeSet(el.dataset.id,false);showToast('د ګروپ کوډول بند شو')}
+    else{
+     var identity=await webDmIdentity(),missing=(gs.members||[]).filter(function(m){return !m.public_key});
+     if(missing.length)throw new Error('د ټولو غړو عامه کیلي باید لومړی ثبت شي.');
+     var fp=(gs.members||[]).map(function(m){return (m.name||m.handle)+': '+m.fingerprint}).join('\\n');
+     if(!confirm('د ګروپ د غړو د کیلي نښې له غړو سره پرتله کړئ:\\n'+fp+'\\n\\nکوډول فعال کړئ؟'))return;
+     await api.groupE2eeSet(el.dataset.id,true);showToast('د ګروپ پای تر پای کوډول فعال شو.');
+    }
+    return render();
+   }catch(groupSecurityError){showToast(groupSecurityError.message);return}
+  }
+  if(a==='group-create'){
+   var title=prompt('د ګروپ نوم ولیکئ:');if(title===null||!title.trim())return;
+   var handles=prompt('د غړو کارن نومونه په کامه سره جلا کړئ (له @ سره):');
+   if(handles===null||!handles.trim())return;
+   try{
+    var ids=[],names=handles.split(/[,،\\n]/).map(function(x){return x.trim().replace(/^@/,'')}).filter(Boolean);
+    for(var h=0;h<names.length&&h<49;h++){var profile=await api.profile(names[h]),u=profile.user||{},id=String(u.id||u.uid||'');if(!id)throw new Error('@'+names[h]+' ونه موندل شو.');ids.push(id)}
+    var created=await api.groupCreate(title.trim(),ids);S.groupChat=String(created.group.id);S.chat=null;return render();
+   }catch(createGroupError){showToast(createGroupError.message);return}
+  }
+  if(a==='group-send'){
+   var gm=$('#m');if(!gm||!gm.value.trim())return;
+   try{
+    var value=gm.value.trim(),sec=await api.groupE2eeStatus(S.groupChat);
+    if(sec.enabled){var ident=await webDmIdentity();var encryptedFor=await webGroupEncrypt(ident,value,sec.members||[]);await api.groupSend(S.groupChat,'encrypted',S.groupReplyTo,encryptedFor)}
+    else await api.groupSend(S.groupChat,value,S.groupReplyTo,null);
+    S.groupReplyTo=null;return render();
+   }catch(sendGroupError){showToast(sendGroupError.message);return}
+  }
+  if(a==='group-add'){
+   var handle=prompt('د نوي غړي کارن نوم ولیکئ:');if(handle===null||!handle.trim())return;
+   try{var profile=await api.profile(handle.trim().replace(/^@/,'')),uid=String((profile.user||{}).id||'');if(!uid)throw new Error('کارن ونه موندل شو.');await api.groupAddMember(S.groupChat,uid);return render()}
+   catch(addGroupError){showToast(addGroupError.message);return}
+  }
+  if(a==='group-rename'){
+   var newTitle=prompt('د ګروپ نوی نوم:');if(newTitle===null||!newTitle.trim())return;
+   try{await api.groupRename(S.groupChat,newTitle.trim());return render()}catch(renameGroupError){showToast(renameGroupError.message);return}
+  }
+  if(a==='group-leave'){
+   if(!confirm('له دې ګروپ څخه وتل غواړئ؟'))return;
+   try{await api.groupLeave(S.groupChat);S.groupChat=null;return render()}catch(leaveGroupError){showToast(leaveGroupError.message);return}
+  }
+  if(a==='group-members'){var gmBox=$('#group-members');if(gmBox)gmBox.hidden=!gmBox.hidden;return}
+  if(a==='group-reply'){S.groupReplyTo=el.dataset.id;var mi=$('#m');if(mi)mi.placeholder='ځواب: '+el.dataset.id;return}
+  if(a==='group-react'){
+   var emoji=prompt('غبرګون وټاکئ: ❤️ 😂 👍 😮 😢 🙏','❤️');if(!emoji)return;
+   try{await api.groupReactMessage(el.dataset.id,emoji);return render()}catch(reactionError){showToast(reactionError.message);return}
+  }
+  if(a==='group-delete'){
+   if(!confirm('دا پیغام حذف کړئ؟'))return;
+   try{await api.groupDeleteMessage(el.dataset.id);return render()}catch(deleteGroupError){showToast(deleteGroupError.message);return}
+  }
   if(a==='back2')return go('home')
   if(a==='open'||a==='cm'){return goPost(el.dataset.id||p.dataset.id)}
   if(a==='edit'){closePop();S.edit=true;S.err='';S.profileImages={avatar:null,cover:null};S.removeAvatar=false;S.removeCover=false;return render()}
@@ -2232,7 +2456,16 @@ async function act(el,e){
    }catch(x){$('#perr').textContent=x.message}
    return;
   }
-  if(a==='send'){var m=$('#m');if(m.value.trim()){await api.send(S.chat,m.value);return render()}return}
+  if(a==='send'){
+   var m=$('#m');if(m&&m.value.trim()){
+    var text=m.value.trim();
+    if(S.dmSecurity&&S.dmSecurity.status&&S.dmSecurity.status.enabled){
+     if(!S.dmSecurity.status.peer_key||!S.dmSecurity.status.peer_key.public_key){showToast('د مقابل لوري کیلي نشته.');return}
+     text=await webDmEncrypt(S.dmSecurity.identity,S.dmSecurity.status.peer_key.public_key,text);
+    }
+    await api.send(S.chat,text);return render()
+   }return
+  }
   if(a==='follow'){closePop();var result=await api.follow(el.dataset.id);if(result.status==='requested')showToast('د تعقیب غوښتنه واستول شوه');if(el.classList.contains('fol')){var isOn=result.status==='following'||result.status==='requested';el.classList.toggle('on',isOn);el.classList.toggle('primary',!isOn);el.textContent=result.status==='following'?'تعقیبوئ':(result.status==='requested'?'غوښتنه لېږل شوې':'تعقیب');return}return render()}
   if(a==='like'||a==='rt'||a==='bm'){closePop();var targetPid=el.dataset.id||(p?p.dataset.id:null);if(targetPid)await optimisticReact(targetPid,a);return}
   if(a==='review-follow'){await api.reviewFollow(el.dataset.id,el.dataset.choice);return render()}

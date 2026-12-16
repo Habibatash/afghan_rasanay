@@ -1081,9 +1081,33 @@ function pollH(p){
    '<span style="display:block;height:7px;background:var(--line);border-radius:8px;margin-top:7px;overflow:hidden"><i style="display:block;width:'+pct+'%;height:7px;background:#1D9BF0;border-radius:8px"></i></span>';
   return '<button type="button" class="fol" style="display:block;width:100%;text-align:start;margin:7px 0;padding:10px;border:1px solid var(--line);border-radius:10px" data-act="poll-vote" data-id="'+esc(p.id)+'" data-option="'+esc(o.id)+'" '+(voted||closed?'disabled':'')+'>'+label+'</button>';
  }).join('');
- return '<div class="card" style="margin-top:10px;padding:12px"><b>نظرپوښتنه</b>'+rows+
+ return '<div class="card poll-live" style="margin-top:10px;padding:12px"><b>نظرپوښتنه</b>'+rows+
   '<div class="hint">'+fa(poll.total_votes||0)+' رایې · '+(closed?'وخت پای ته رسېدلی':(voted?'ستاسې رایه ثبت شوه':'خپل انتخاب وټاکئ'))+'</div></div>';
 }
+
+
+setInterval(async function(){
+ if(document.hidden || !S.me) return;
+ var cards=Array.from(document.querySelectorAll('.post[data-id] .poll-live'))
+   .map(function(node){return node.closest('.post')})
+   .filter(Boolean).slice(0,20);
+ for(var i=0;i<cards.length;i++){
+  var card=cards[i],pid=card.dataset.id,post=S.postsById[pid];
+  if(!post) continue;
+  try{
+   var result=await api.pollResults(pid);
+   if(!result||!result.poll) continue;
+   post.poll=result.poll;
+   var current=card.querySelector('.poll-live');
+   if(current){
+    var holder=document.createElement('div');
+    holder.innerHTML=pollH(post);
+    var replacement=holder.firstElementChild;
+    if(replacement) current.replaceWith(replacement);
+   }
+  }catch(_){ /* Preserve the last visible results during a temporary network failure. */ }
+ }
+},15000);
 
 function postH(p){
  S.postsById[p.id]=p;
@@ -1646,7 +1670,7 @@ var V={
    return hdr(groupHead)+
     '<div class="card" style="padding:8px;margin:8px 0">'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
-       +(canGroupManage?'<button class="fol" data-act="group-add" data-id="'+esc(gid)+'">نوی غړی</button>':'')+
+       (canGroupManage?'<button class="fol" data-act="group-add" data-id="'+esc(gid)+'">نوی غړی</button>':'')+
        (canGroupManage?'<button class="fol" data-act="group-rename" data-id="'+esc(gid)+'">نوم بدلول</button>':'')+
        '<button class="fol" data-act="group-leave" data-id="'+esc(gid)+'">ګروپ پرېښودل</button>'+
       '</div><small class="hint">'+(isEncrypted?'د پای تر پای کوډول فعال دی.':'عادي خوندي چټ')+'</small>'+

@@ -1,0 +1,136 @@
+name: Restore approved uploaded Nawa ZIP
+
+on:
+  push:
+    branches:
+      - fix/focused-mobile-items
+    paths:
+      - ".github/workflows/restore-approved-upload-once.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  restore-approved-zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout complete branch history
+        uses: actions/checkout@v4
+        with:
+          ref: fix/focused-mobile-items
+          fetch-depth: 0
+
+      - name: Restore exact uploaded archive, extract over repository root, and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE_COMMIT="4204d6315d95c31117aadcc6904b1025fedf4ab9"
+          ARCHIVE_PATH="nawa-github-updates-final-fixed (5).zip"
+          git cat-file -e "${ARCHIVE_COMMIT}:${ARCHIVE_PATH}"
+          git show "${ARCHIVE_COMMIT}:${ARCHIVE_PATH}" > "$RUNNER_TEMP/approved-upload.zip"
+
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          from hashlib import sha256
+          import json
+          import shutil
+
+          archive_path = Path(__import__("os").environ["RUNNER_TEMP"]) / "approved-upload.zip"
+          required = {
+              "api.php",
+              "index.html",
+              "mobile/pubspec.yaml",
+              "mobile/lib/main.dart",
+              "mobile/lib/api_client.dart",
+              "mobile/lib/app_utils.dart",
+          }
+          config_before = {}
+          for p in Path(".").rglob("config.php"):
+              if ".git" not in p.parts:
+                  config_before[str(p)] = sha256(p.read_bytes()).hexdigest()
+
+          written = []
+          skipped_configs = []
+          with ZipFile(archive_path) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit("ZIP integrity/CRC check failed: " + bad)
+              members = [i for i in zf.infolist() if not i.is_dir()]
+              names = set()
+              for info in members:
+                  member = PurePosixPath(info.filename)
+                  if member.is_absolute() or ".." in member.parts or not member.parts:
+                      raise SystemExit("Unsafe archive path: " + info.filename)
+                  if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                      raise SystemExit("Symlink entry is not permitted: " + info.filename)
+                  name = "/".join(member.parts)
+                  names.add(name)
+                  if member.name.casefold() == "config.php":
+                      skipped_configs.append(name)
+                      continue
+                  target = Path(*member.parts)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(info) as source, target.open("wb") as destination:
+                      shutil.copyfileobj(source, destination)
+                  mode = (info.external_attr >> 16) & 0o777
+                  if mode:
+                      target.chmod(mode)
+                  written.append(name)
+
+          missing = required - names
+          if missing:
+              raise SystemExit("Approved ZIP missing required files: " + ", ".join(sorted(missing)))
+
+          # Keep every config.php already in the working tree byte-for-byte.
+          config_after = {}
+          for p in Path(".").rglob("config.php"):
+              if ".git" not in p.parts:
+                  config_after[str(p)] = sha256(p.read_bytes()).hexdigest()
+          if config_after != config_before:
+              raise SystemExit("config.php changed during extraction; refusing to commit.")
+
+          # Verify the two explicitly protected runtime identifiers after extraction.
+          firebase_path = Path("mobile/android/app/google-services.json")
+          if not firebase_path.is_file():
+              raise SystemExit("mobile/android/app/google-services.json is missing.")
+          firebase = json.loads(firebase_path.read_text(encoding="utf-8"))
+          package_ok = any(
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == "com.afghanrasanay.app"
+              for client in firebase.get("client", [])
+          )
+          if not package_ok:
+              raise SystemExit("The approved ZIP did not retain Android package com.afghanrasanay.app.")
+
+          lib_sources = list(Path("mobile/lib").glob("*.dart"))
+          if not any(
+              "https://afghanrasanay.kesug.com/api.php" in p.read_text(encoding="utf-8")
+              for p in lib_sources
+          ):
+              raise SystemExit("The required API URL is not present in mobile/lib after extraction.")
+
+          # The uploaded ZIP has been imported directly at the repository root.
+          leftover = list(Path(".").glob("nawa-github-updates-final-fixed*.zip"))
+          for p in leftover:
+              p.unlink()
+
+          print("APPROVED_ARCHIVE_ENTRIES:", len(names))
+          print("OVERWRITTEN_FILES:", len(written))
+          print("PRESERVED_CONFIG_PHP:", len(config_before))
+          print("SKIPPED_CONFIG_PHP_ARCHIVE_ENTRIES:", skipped_configs)
+          print("PACKAGE_ID_VERIFIED: com.afghanrasanay.app")
+          print("API_URL_VERIFIED: https://afghanrasanay.kesug.com/api.php")
+          print("LEFTOVER_ROOT_ZIPS:", list(Path(".").glob("nawa-github-updates-final-fixed*.zip")))
+          PY
+
+          # Remove this one-time helper from the final branch; only the approved
+          # ZIP contents and the archive cleanup are committed.
+          git rm -- .github/workflows/restore-approved-upload-once.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "Apply approved Nawa ZIP updates"
+          git push origin "HEAD:fix/focused-mobile-items"
+          echo "Approved ZIP updates committed and pushed. mobile-build.yml is triggered by mobile/** changes."

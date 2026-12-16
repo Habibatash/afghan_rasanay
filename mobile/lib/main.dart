@@ -1707,6 +1707,62 @@ class _AppShellState extends State<AppShell> {
     ));
   }
 
+  Future<void> _openFabMenu() async {
+    if (widget.me == null) {
+      await widget.onLogin();
+      return;
+    }
+    if (yes(widget.me?['_restricted'])) {
+      showAppSnackBar(context, 'ستاسې حساب محدود شوی دی؛ اوس پوسټ نه شئ خپرولی.');
+      return;
+    }
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined, color: verifiedBlue),
+              title: const Text('نوی پوسټ', style: TextStyle(fontWeight: FontWeight.w700)),
+              onTap: () => Navigator.pop(ctx, 'post'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam_outlined, color: Colors.redAccent),
+              title: const Text('ژوندۍ ویډیو', style: TextStyle(fontWeight: FontWeight.w700)),
+              onTap: () => Navigator.pop(ctx, 'video'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.spatial_audio_off_outlined, color: verifiedBlue),
+              title: const Text('خبرو خونه (Space)', style: TextStyle(fontWeight: FontWeight.w700)),
+              onTap: () => Navigator.pop(ctx, 'audio'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || pick == null) return;
+    if (pick == 'post') {
+      await openCompose();
+      return;
+    }
+    try {
+      final created = await widget.api.startLiveSession(
+        type: pick,
+        title: pick == 'video' ? 'ژوندۍ خپرونه' : 'د خبرو خونه',
+      );
+      if (!mounted) return;
+      await Navigator.push(context, _spacePageRoute<void>(LiveSessionPage(
+        api: widget.api, session: created, me: widget.me!,
+      )));
+      if (mounted) await feedKey.currentState?.loadFollowedLiveSessions();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
   Future<void> openCompose() async {
     if (widget.me == null) {
       await widget.onLogin();
@@ -2258,7 +2314,7 @@ class _AppShellState extends State<AppShell> {
             ? FloatingActionButton(
                 backgroundColor: brand,
                 foregroundColor: Colors.white,
-                onPressed: openCompose,
+                onPressed: _openFabMenu,
                 tooltip: tr('نوی پوسټ'),
                 child: const Icon(Icons.add_rounded, size: 30),
               )
@@ -3150,6 +3206,14 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   }
 
   Future<VideoPlayerController> _createNetworkVideoController(Uri uri) async {
+    final fast = cloudinaryPlayback(uri);
+    if (fast != uri) {
+      try {
+        return await _createNetworkVideoController(fast);
+      } catch (_) {
+        // Fall back to the original file below.
+      }
+    }
     final headers = await widget.api?.videoHeaders(uri.toString()) ??
         const <String, String>{};
     if (!mounted) throw StateError('ویډیو پلیر تړل شوی دی');
@@ -3319,11 +3383,11 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
             borderRadius: BorderRadius.circular(widget.fullScreen ? 0 : 12),
             child: AspectRatio(
               aspectRatio: widget.fullScreen ? 9/16 : 16/9,
-              child: ColoredBox(
-                color: Colors.black87,
-                child: Center(
+              child: VideoPosterBox(
+            url: widget.url,
+            child: Center(
                   child: _initStarted
-                      ? const CircularProgressIndicator(color: Colors.white)
+                      ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2))
                       : Container(
                           width: 54,
                           height: 54,
@@ -5249,7 +5313,7 @@ class _StoriesStripState extends State<StoriesStrip> {
       await load();
       if (mounted) showAppSnackBar(context, 'ستاسې کیسه خپره شوه.');
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     } finally {
       if (mounted) setState(() => uploading = false);
     }
@@ -5483,6 +5547,89 @@ class _PostCardState extends State<PostCard> {
   bool busy = false;
   bool expandedText = false;
   static final Map<String, Map<String, dynamic>?> _linkPreviewCache = {};
+
+  Future<void> _showVideoLongPressMenu(String rawVideoUrl) async {
+    final tier = txt(widget.me?['verified_tier']).toLowerCase();
+    final canDownloadOffline = tier == 'gold' || tier == 'gray' || yes(widget.me?['can_download_video']);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_note_outlined),
+              title: const Text('پوسټ کول (Quote Video)'),
+              onTap: () => Navigator.pop(ctx, 'quote'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.link_outlined),
+              title: const Text('د ویډیو لینک کاپي کول'),
+              onTap: () => Navigator.pop(ctx, 'copy'),
+            ),
+            if (canDownloadOffline) ...[
+              ListTile(
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('ویډیو ډاونلوډ'),
+                onTap: () => Navigator.pop(ctx, 'download'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.add_circle_outline),
+                title: const Text('آفلاین ویډیوګانو ته اضافه کول'),
+                onTap: () => Navigator.pop(ctx, 'offline'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'quote') {
+      if (widget.me == null) {
+        await widget.onLogin();
+        return;
+      }
+      final done = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ComposePage(api: widget.api, user: widget.me!, initialQuote: post),
+        ),
+      );
+      if (done == true && mounted) {
+        showAppSnackBar(context, 'پوسټ خپور شو');
+      }
+      return;
+    }
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: rawVideoUrl));
+      if (mounted) showAppSnackBar(context, 'د ویډیو لینک کاپي شو');
+      return;
+    }
+    if ((action == 'download' || action == 'offline') && canDownloadOffline) {
+      try {
+        showAppSnackBar(context, 'ویډیو خوندي کېږي...');
+        final dir = await getApplicationDocumentsDirectory();
+        final offDir = Directory('${dir.path}/offline_videos');
+        if (!await offDir.exists()) await offDir.create(recursive: true);
+        final pid = txt(post['id']).isNotEmpty ? txt(post['id']) : DateTime.now().millisecondsSinceEpoch.toString();
+        final filePath = '${offDir.path}/video_$pid.mp4';
+        await Dio().download(rawVideoUrl, filePath);
+        final prefs = await SharedPreferences.getInstance();
+        final saved = prefs.getStringList('offline_videos_list') ?? <String>[];
+        if (!saved.contains(filePath)) {
+          saved.insert(0, filePath);
+          await prefs.setStringList('offline_videos_list', saved);
+        }
+        if (mounted) {
+          showAppSnackBar(context, action == 'offline' ? 'آفلاین ویډیوګانو ته اضافه شوه' : 'ویډیو خوندي شوه');
+        }
+      } catch (e) {
+        if (mounted) showAppSnackBar(context, 'ویډیو خوندي نه شوه');
+      }
+    }
+  }
   String? _previewUrl;
   Map<String, dynamic>? _linkPreview;
 
@@ -5699,7 +5846,7 @@ class _PostCardState extends State<PostCard> {
     } catch (e) {
       if (mounted) {
         setState(() { post = before; busy = false; });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        showAppSnackBar(context, '$e');
       }
     }
   }
@@ -5833,13 +5980,16 @@ class _PostCardState extends State<PostCard> {
             if (videoPath.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 9),
-                child: VideoPostPlayer(
-                  key: ValueKey('sponsored-video-${txt(post['id'])}'),
-                  api: widget.api,
-                  url: widget.api.videoUrl(videoPath),
-                  postId: txt(post['id']),
-                  autoPlayOnWifi: true,
-                  onOpenFullscreen: widget.onOpenVideo,
+                child: GestureDetector(
+                  onLongPress: () => unawaited(_showVideoLongPressMenu(widget.api.videoUrl(videoPath))),
+                  child: VideoPostPlayer(
+                    key: ValueKey('sponsored-video-${txt(post['id'])}'),
+                    api: widget.api,
+                    url: widget.api.videoUrl(videoPath),
+                    postId: txt(post['id']),
+                    autoPlayOnWifi: true,
+                    onOpenFullscreen: widget.onOpenVideo,
+                  ),
                 ),
               ),
             if (sponsorImages.isNotEmpty)
@@ -6045,13 +6195,16 @@ class _PostCardState extends State<PostCard> {
           if (videoPath.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
-              child: VideoPostPlayer(
-                key: ValueKey('feed-video-${txt(post['id'])}'),
-                api: widget.api,
-                url: widget.api.videoUrl(videoPath),
-                postId: txt(post['id']),
-                autoPlayOnWifi: true,
-                onOpenFullscreen: widget.onOpenVideo,
+              child: GestureDetector(
+                onLongPress: () => unawaited(_showVideoLongPressMenu(widget.api.videoUrl(videoPath))),
+                child: VideoPostPlayer(
+                  key: ValueKey('feed-video-${txt(post['id'])}'),
+                  api: widget.api,
+                  url: widget.api.videoUrl(videoPath),
+                  postId: txt(post['id']),
+                  autoPlayOnWifi: true,
+                  onOpenFullscreen: widget.onOpenVideo,
+                ),
               ),
             ),
           if (pics.isNotEmpty)
@@ -6264,8 +6417,8 @@ class _PostCardState extends State<PostCard> {
         await _reportDialog();
         if (mounted) showAppSnackBar(context, 'راپور ولېږل شو.');
       } else if (action == 'mute') {
-        await widget.api.relation('muteUser', userId);
         if (mounted) showAppSnackBar(context, 'حساب خاموش شو.');
+        await widget.api.relation('muteUser', userId);
         widget.onUpdated({'id': txt(post['id']), '_deleted': true});
         return;
       } else if (action == 'block') {
@@ -6283,9 +6436,14 @@ class _PostCardState extends State<PostCard> {
         }
       } else if (action == 'pin') {
         final next = !yes(post['pinned']);
-        await widget.api.pinPost(txt(post['id']), next);
-        if (mounted) showAppSnackBar(context, next ? 'پوسټ پین شو.' : 'له پروفایل څخه پین لرې شو.');
         if (mounted) setState(() => post['pinned'] = next);
+        try {
+          await widget.api.pinPost(txt(post['id']), next);
+        } catch (_) {
+          if (mounted) setState(() => post['pinned'] = !next);
+          rethrow;
+        }
+        if (mounted) showAppSnackBar(context, next ? 'پوسټ پین شو.' : 'له پروفایل څخه پین لرې شو.');
         widget.onUpdated(Map<String, dynamic>.from(post));
       } else if (action == 'edit') {
         final c = TextEditingController(text: txt(post['text']));
@@ -6318,7 +6476,7 @@ class _PostCardState extends State<PostCard> {
       }
 
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -9489,6 +9647,7 @@ class PostDetailPage extends StatefulWidget {
 }
 
 class _PostDetailPageState extends State<PostDetailPage> {
+  int _epoch = 0;
   final reply = TextEditingController();
   Map<String, dynamic>? post;
   List<Map<String, dynamic>> comments = [];
@@ -9506,6 +9665,15 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   void initState() {
     super.initState();
+    _epoch = widget.api.swrEpoch;
+    final c = widget.api.swr['post:${widget.postId}'];
+    final seed = widget.api.swr['seed:${widget.postId}'];
+    if (c != null) {
+      post = c[0]; comments = c[1]; cursor = c[2]; more = c[3]; loading = false;
+    } else if (seed != null) {
+      post = Map<String, dynamic>.from(seed); loading = false;
+    }
+
     load();
   }
 
@@ -9607,7 +9775,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     } catch (e) {
       if (mounted) {
         setState(() => loadingMore = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        showAppSnackBar(context, '$e');
       }
     }
   }
@@ -9627,7 +9795,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
       replyParentHandle = null;
       await load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -9698,7 +9866,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
         await widget.api.report('comment', id, reason, note.text.trim());
         if (mounted) showAppSnackBar(context, 'راپور ثبت شو.');
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        if (mounted) showAppSnackBar(context, '$e');
       }
     }
     note.dispose();
@@ -9940,7 +10108,9 @@ class _PostDetailPageState extends State<PostDetailPage> {
   }
 
   @override
-  void dispose() { reply.dispose(); super.dispose(); }
+  void dispose() {
+    if (_epoch == widget.api.swrEpoch) { if (post != null && !loading && error == null) widget.api.swr['post:${widget.postId}'] = [post, comments, cursor, more]; }
+ reply.dispose(); super.dispose(); }
 }
 
 class _CommentTile extends StatelessWidget {
@@ -10070,6 +10240,7 @@ class ExplorePage extends StatefulWidget {
 }
 
 class _ExplorePageState extends State<ExplorePage> {
+  int _epoch = 0;
   final search = TextEditingController();
   final List<Map<String, dynamic>> recentProfiles = [];
   final Map<String, bool> relevanceVotes = <String, bool>{};
@@ -10085,6 +10256,10 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   void initState() {
     super.initState();
+    _epoch = widget.api.swrEpoch;
+    final c = widget.api.swr['explore'];
+    if (c != null) { trends = c[0]; suggestions = c[1]; }
+
     unawaited(_loadRecentProfiles());
     loadTrends();
     loadSuggestions();
@@ -10154,7 +10329,7 @@ class _ExplorePageState extends State<ExplorePage> {
       await loadSuggestions();
       if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه ولېږل شوه.');
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -10443,7 +10618,9 @@ class _ExplorePageState extends State<ExplorePage> {
   );
 
   @override
-  void dispose() { debounce?.cancel(); search.dispose(); super.dispose(); }
+  void dispose() {
+    if (_epoch == widget.api.swrEpoch) { widget.api.swr['explore'] = [trends, suggestions]; }
+ debounce?.cancel(); search.dispose(); super.dispose(); }
 }
 
 class ProfilePage extends StatefulWidget {
@@ -10485,6 +10662,16 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> load() async {
+    final key = 'profile:${widget.handle}:$tab';
+    final cached = widget.api.swr[key];
+    if (cached != null) {
+      data = cached[0];
+      posts = cached[1];
+      loading = false;
+    } else if (widget.api.swr['user:${widget.handle}'] != null) {
+      data = Map<String, dynamic>.from(widget.api.swr['user:${widget.handle}']);
+      loading = false;
+    }
     try {
       final profile = await widget.api.profile(widget.handle);
       var values = RasanayApi.list(profile['posts']);
@@ -10492,6 +10679,7 @@ class _ProfilePageState extends State<ProfilePage> {
         final result = await widget.api.profileTab(widget.handle, tab);
         values = RasanayApi.list(result['items']);
       }
+      widget.api.swr[key] = [profile, values];
       if (mounted) setState(() {
         data = profile;
         posts = values;
@@ -10549,7 +10737,7 @@ class _ProfilePageState extends State<ProfilePage> {
         showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -10582,8 +10770,8 @@ class _ProfilePageState extends State<ProfilePage> {
           await follow();
           if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه ولېږل شوه.');
         } else if (action == 'mute') {
-          await widget.api.relation('muteUser', id);
           if (mounted) showAppSnackBar(context, 'حساب خاموش شو.');
+          await widget.api.relation('muteUser', id);
         } else if (action == 'block') {
           final ok = await showDialog<bool>(
             context: context,
@@ -10608,7 +10796,7 @@ class _ProfilePageState extends State<ProfilePage> {
       }
 
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -11443,8 +11631,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   const SizedBox(height: 8),
                   Wrap(spacing: 17, runSpacing: 6, children: [
-                    Text('${shortCount(restricted ? 0 : counts['posts'])} ${tr('پوسټونه')}',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
                     InkWell(
                       onTap: restricted ? null : () => _openFollowList('following', txt(user['id'])),
                       child: Text('${shortCount(restricted ? 0 : counts['following'])} ${tr('تعقیب')}',
@@ -11460,26 +11646,26 @@ class _ProfilePageState extends State<ProfilePage> {
                   if (own)
                     Row(
                       children: [
-                        Expanded(child: OutlinedButton.icon(
+                        Expanded(child: OutlinedButton(
                           onPressed: () => unawaited(_editOwnProfile(user)),
                           style: OutlinedButton.styleFrom(
                             shape: const StadiumBorder(),
                             side: BorderSide(color: Theme.of(context).dividerColor),
-                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                            minimumSize: const Size(0, 36),
                           ),
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('پروفایل سمول'),
+                          child: const Text('پروفایل سمول', style: TextStyle(fontWeight: FontWeight.w700)),
                         )),
                         const SizedBox(width: 9),
-                        Expanded(child: OutlinedButton.icon(
+                        Expanded(child: OutlinedButton(
                           onPressed: () => profileMenu('share', user, true),
                           style: OutlinedButton.styleFrom(
                             shape: const StadiumBorder(),
                             side: BorderSide(color: Theme.of(context).dividerColor),
-                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                            minimumSize: const Size(0, 36),
                           ),
-                          icon: const Icon(Icons.link_outlined, size: 18),
-                          label: const Text('شېر کول'),
+                          child: const Text('شېر کول', style: TextStyle(fontWeight: FontWeight.w700)),
                         )),
                       ],
                     )
@@ -11579,60 +11765,59 @@ class _ProfilePageState extends State<ProfilePage> {
                                     : entry.key == 'media'
                                         ? Icons.play_circle_outline_rounded
                                         : Icons.favorite_border_rounded;
+                        final isActiveTab = tab == entry.key;
                         return InkWell(
                         onTap: () async {
-                          if (tab == entry.key) return;
+                          if (isActiveTab) return;
                           setState(() { tab = entry.key; loading = true; });
                           await load();
                         },
                         child: SizedBox(
-                          width: entry.key == 'media' ? 154 : 116,
-                          height: 52,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Expanded(
-                                child: Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                          height: 48,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Center(
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(
                                           iconData,
-                                          size: 16,
-                                          color: tab == entry.key
+                                          size: 18,
+                                          color: isActiveTab
                                               ? verifiedBlue
                                               : Theme.of(context).hintColor,
                                         ),
-                                        const SizedBox(width: 4),
-                                        Flexible(
-                                          child: Text(
+                                        if (isActiveTab) ...[
+                                          const SizedBox(width: 5),
+                                          Text(
                                             entry.value,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             softWrap: false,
                                             style: TextStyle(
-                                              color: tab == entry.key
-                                                  ? Theme.of(context).colorScheme.onSurface
-                                                  : Theme.of(context).hintColor,
-                                              fontWeight: tab == entry.key ? FontWeight.w800 : FontWeight.normal,
+                                              color: Theme.of(context).colorScheme.onSurface,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 13.5,
                                             ),
                                           ),
-                                        ),
+                                        ],
                                       ],
                                     ),
                                   ),
                                 ),
-                              ),
-                              Container(
-                                height: 3, width: 62,
-                                decoration: BoxDecoration(
-                                  color: tab == entry.key ? brand : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(3),
+                                Container(
+                                  height: 3, width: isActiveTab ? 44 : 0,
+                                  decoration: BoxDecoration(
+                                    color: isActiveTab ? brand : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -12219,7 +12404,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -12324,6 +12509,7 @@ class NotificationsPage extends StatefulWidget {
   State<NotificationsPage> createState() => _NotificationsPageState();
 }
 class _NotificationsPageState extends State<NotificationsPage> {
+  int _epoch = 0;
   List<dynamic> items = [];
   bool loading = true;
   bool refreshing = false;
@@ -12335,6 +12521,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   void initState() {
     super.initState();
+    _epoch = widget.api.swrEpoch;
+    final c = widget.api.swr['notifications'];
+    if (c != null) { items = c; loading = false; }
+
     if (widget.isActive) load(refresh: true);
   }
 
@@ -12410,7 +12600,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       await widget.onRead();
       showAppSnackBar(context, 'ټولې خبرتیاوې لوستل شوې نښه شوې.');
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -12443,6 +12633,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
       'moderation': 'د حساب په اړه مهمه خبرتیا',
     };
     return tr(verbs[txt(n['type'])] ?? txt(n['detail']));
+  }
+
+  @override
+  void dispose() {
+    if (_epoch == widget.api.swrEpoch) { if (tab != 'important' && items.isNotEmpty) widget.api.swr['notifications'] = items; }
+    super.dispose();
   }
 
   @override
@@ -12648,8 +12844,11 @@ class _ChatsPageState extends State<ChatsPage> {
   @override
   void initState() { super.initState(); load(); }
   Future<void> load() async {
+    final cached = widget.api.swr['chats'];
+    if (cached != null) { chats = cached; loading = false; }
     try {
       final values = await widget.api.chats();
+      widget.api.swr['chats'] = values;
       if (mounted) setState(() { chats = values; loading = false; error = null; });
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
@@ -12658,7 +12857,7 @@ class _ChatsPageState extends State<ChatsPage> {
 
   void _toast(Object message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$message')));
+    showAppSnackBar(context, '$message');
   }
 
   Future<void> _createGroup() async {
@@ -12825,6 +13024,7 @@ class ThreadPage extends StatefulWidget {
   State<ThreadPage> createState() => _ThreadPageState();
 }
 class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
+  int _epoch = 0;
   final text = TextEditingController();
   Timer? timer;
   List<dynamic> messages = [];
@@ -12845,6 +13045,8 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _epoch = widget.api.swrEpoch;
+
     WidgetsBinding.instance.addObserver(this);
     unawaited(_resolvePinGate());
   }
@@ -12948,6 +13150,10 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
 
   void startPolling() {
     if (!_pinUnlocked) return;
+    if (messages.isEmpty) {
+      final c = widget.api.swr['dm:${widget.user['id']}'];
+      if (c != null && mounted) setState(() => messages = List<dynamic>.from(c));
+    }
     timer?.cancel();
     timer = Timer.periodic(const Duration(seconds: 12), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) load(poll: true);
@@ -13003,8 +13209,14 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   Future<void> sendMessage() async {
     if (text.text.trim().isEmpty || sending) return;
     setState(() => sending = true);
+    String? tempId;
+    final draft = text.text;
     try {
       var outgoingText = text.text.trim();
+      final plain = outgoingText;
+      tempId = 'tmp-${DateTime.now().microsecondsSinceEpoch}';
+      setState(() => messages = [...messages, <String, dynamic>{'id': tempId, 'mine': true, 'text': plain}]);
+      text.clear();
       if (_e2eeEnabled) {
         final identity = _e2eeIdentity;
         if (identity == null || _e2eePeerPublicKey.isEmpty) {
@@ -13022,10 +13234,13 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         replyToId: replyToMsg == null ? null : txt(replyToMsg!['id']),
       );
       replyToMsg = null;
-      text.clear();
       await load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted && tempId != null && messages.any((m) => m['id'] == tempId)) {
+        setState(() => messages = messages.where((m) => m['id'] != tempId).toList());
+        if (text.text.isEmpty) text.text = draft;
+      }
+      if (mounted) showAppSnackBar(context, '$e');
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -13068,7 +13283,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         await widget.api.report('message', id, reason, note.text.trim());
         if (mounted) showAppSnackBar(context, 'راپور ثبت شو.');
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        if (mounted) showAppSnackBar(context, '$e');
       }
     }
     note.dispose();
@@ -13090,7 +13305,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       }
       if (mounted) showAppSnackBar(context, 'غوښتنه ثبت شوه.');
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -13158,7 +13373,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         await widget.api.deleteMessage(txt(message['id']));
         await load();
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        if (mounted) showAppSnackBar(context, '$e');
       }
     } else if (action == 'report') {
       await reportMessage(txt(message['id']));
@@ -13468,6 +13683,8 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (_epoch == widget.api.swrEpoch) { widget.api.swr['dm:${widget.user['id']}'] = messages.where((m) => !'${m['id']}'.startsWith('tmp-')).toList(); }
+
     WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
     text.dispose();
@@ -13511,7 +13728,7 @@ class _SendPostToChatPageState extends State<SendPostToChatPage> {
       await widget.api.sendMessage(id, tr('دا پوسټ درسره شریکوم: ') + widget.postLink);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     } finally {
       if (mounted) setState(() => sendingTo = null);
     }
@@ -13567,6 +13784,7 @@ class BookmarksPage extends StatefulWidget {
   State<BookmarksPage> createState() => _BookmarksPageState();
 }
 class _BookmarksPageState extends State<BookmarksPage> {
+  int _epoch = 0;
   List<dynamic> items = [];
   bool loading = true;
   String? error;
@@ -13590,7 +13808,11 @@ class _BookmarksPageState extends State<BookmarksPage> {
     catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
   }
   @override
-  void initState() { super.initState(); load(); }
+  void initState() { super.initState();
+    _epoch = widget.api.swrEpoch;
+    final c = widget.api.swr['bookmarks'];
+    if (c != null) { items = c[0]; folders = c[1]; loading = false; }
+ load(); }
   Future<void> load() async {
     try {
       try { folders = await widget.api.bookmarkFolders(); } catch (_) {}
@@ -13600,6 +13822,12 @@ class _BookmarksPageState extends State<BookmarksPage> {
       if (mounted) setState(() { error = '$e'; loading = false; });
     }
   }
+  @override
+  void dispose() {
+    if (_epoch == widget.api.swrEpoch) { if (!loading && folder == null) widget.api.swr['bookmarks'] = [items, folders]; }
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) {
@@ -13736,9 +13964,7 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) showAppSnackBar(context, 'امستنې خوندي شوې.');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        showAppSnackBar(context, '$e');
       }
     }
   }
@@ -14857,9 +15083,7 @@ class _AccountExportPageState extends State<AccountExportPage> {
       if (mounted) showAppSnackBar(context, 'معلومات صادر شول.');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        showAppSnackBar(context, '$e');
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -14936,9 +15160,7 @@ class _AccountDeletePageState extends State<AccountDeletePage> {
       await widget.onLogout();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        showAppSnackBar(context, '$e');
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -15045,7 +15267,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                           await widget.onSwitch(handle);
                           if (mounted) Navigator.pop(context);
                         } catch (e) {
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                          if (mounted) showAppSnackBar(context, '$e');
                         } finally {
                           if (mounted) setState(() => switching = null);
                         }
@@ -15303,7 +15525,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
             widget.onMeChanged(obj(result['user']));
             if (mounted) Navigator.pop(context, true);
           } catch (e) {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+            if (mounted) showAppSnackBar(context, '$e');
           } finally {
             if (mounted) setState(() => busy = false);
           }
@@ -15356,9 +15578,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e')),
-        );
+        showAppSnackBar(context, '$e');
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -15524,7 +15744,7 @@ class _SessionsPageState extends State<SessionsPage> {
   void initState() { super.initState(); load(); }
   Future<void> load() async {
     try { final values = await widget.api.sessions(); if (mounted) setState(() => sessions = values); }
-    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
+    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
     finally { if (mounted) setState(() => loading = false); }
   }
   Future<void> logoutAll() async {
@@ -15544,7 +15764,7 @@ class _SessionsPageState extends State<SessionsPage> {
       await widget.api.logoutAll();
       await widget.onLogout?.call();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -15971,7 +16191,7 @@ class _VerificationPageState extends State<VerificationPage> {
       final value = await compressImage(file);
       if (mounted) setState(() => idImage = value);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -16020,7 +16240,7 @@ class _VerificationPageState extends State<VerificationPage> {
         showAppSnackBar(context, 'د تایید غوښتنه ولېږل شوه.');
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -16766,7 +16986,7 @@ class _AdminPageState extends State<AdminPage> {
       );
       await load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -16783,7 +17003,7 @@ class _AdminPageState extends State<AdminPage> {
       );
       await load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -16798,7 +17018,7 @@ class _AdminPageState extends State<AdminPage> {
       );
       await load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) showAppSnackBar(context, '$e');
     }
   }
 
@@ -17665,8 +17885,11 @@ class _ListsPageState extends State<ListsPage> {
   void initState() { super.initState(); load(); }
 
   Future<void> load() async {
+    final cached = widget.api.swr['lists'];
+    if (cached != null) { items = cached; loading = false; }
     try {
       final values = await widget.api.lists();
+      widget.api.swr['lists'] = values;
       if (mounted) setState(() { items = values; loading = false; error = null; });
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
@@ -17924,8 +18147,11 @@ class _CommunitiesPageState extends State<CommunitiesPage> {
   @override
   void initState() { super.initState(); load(); }
   Future<void> load() async {
+    final cached = widget.api.swr['communities:$query'];
+    if (cached != null) { items = cached; loading = false; }
     try {
       final values = await widget.api.communities(query: query);
+      widget.api.swr['communities:$query'] = values;
       if (mounted) setState(() { items = values; loading = false; error = null; });
     } catch (e) { if (mounted) setState(() { error = '$e'; loading = false; }); }
   }

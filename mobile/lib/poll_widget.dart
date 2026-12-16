@@ -1,3 +1,4 @@
+import 'app_utils.dart' show showAppSnackBar;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -65,7 +66,11 @@ class _PollWidgetState extends State<PollWidget> {
       return;
     }
     if (busy || poll['closed'] == true || poll['voted_option_id'] != null) return;
-    setState(() => busy = true);
+    final before = poll;
+    setState(() {
+      busy = true;
+      poll = <String, dynamic>{...poll, 'voted_option_id': optionId};
+    });
     try {
       final result = await widget.api.votePoll(widget.postId, optionId);
       if (mounted) setState(() {
@@ -74,10 +79,8 @@ class _PollWidgetState extends State<PollWidget> {
       });
     } catch (error) {
       if (mounted) {
-        setState(() => busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$error')),
-        );
+        setState(() { busy = false; poll = before; });
+        showAppSnackBar(context, '$error');
       }
     }
   }

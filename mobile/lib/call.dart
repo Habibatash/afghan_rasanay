@@ -1,3 +1,4 @@
+import 'app_utils.dart' show showAppSnackBar;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart';
@@ -7,7 +8,7 @@ import 'api_client.dart';
 bool _callOpen = false;
 
 void _say(BuildContext context, Object message) {
-  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$message')));
+  if (context.mounted) showAppSnackBar(context, '$message');
 }
 
 Future<void> _open(BuildContext context, RasanayApi api, dynamic id, String kind, String name, bool incoming) async {

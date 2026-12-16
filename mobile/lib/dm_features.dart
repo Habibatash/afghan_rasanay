@@ -1,3 +1,4 @@
+import 'app_utils.dart' show showAppSnackBar;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -184,9 +185,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
           : 'ستاسې برېښنالیک ته ۶ عددي کوډ ولېږل شو.';
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e')),
-      );
+      showAppSnackBar(context, '$e');
       return;
     }
     sending = false;
@@ -513,9 +512,7 @@ class _DmVoiceRecordButtonState extends State<DmVoiceRecordButton> {
       try {
         if (!await _recorder.hasPermission()) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('د مایکروفون اجازه اړینه ده.')),
-            );
+            showAppSnackBar(context, 'د مایکروفون اجازه اړینه ده.');
           }
           return;
         }
@@ -538,9 +535,7 @@ class _DmVoiceRecordButtonState extends State<DmVoiceRecordButton> {
         }
       } catch (error) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('غږ ثبت نه شو: $error')),
-          );
+          showAppSnackBar(context, 'غږ ثبت نه شو: $error');
         }
       }
       return;
@@ -568,9 +563,7 @@ class _DmVoiceRecordButtonState extends State<DmVoiceRecordButton> {
       }
       if (mounted) {
         setState(() => _uploading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('غږ باید له ۱ تر ۱۲۰ ثانیو وي.')),
-        );
+        showAppSnackBar(context, 'غږ باید له ۱ تر ۱۲۰ ثانیو وي.');
       }
       return;
     }
@@ -578,9 +571,7 @@ class _DmVoiceRecordButtonState extends State<DmVoiceRecordButton> {
       await widget.onSend(path, duration);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('غږیز پیغام ونه لېږل شو: $error')),
-        );
+        showAppSnackBar(context, 'غږیز پیغام ونه لېږل شو: $error');
       }
     } finally {
       try {
@@ -665,9 +656,7 @@ class _DmVoiceMessagePlayerState extends State<DmVoiceMessagePlayer> {
       if (mounted) setState(() => _playing = true);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('غږ ونه غږېد: $error')),
-        );
+        showAppSnackBar(context, 'غږ ونه غږېد: $error');
       }
     }
   }

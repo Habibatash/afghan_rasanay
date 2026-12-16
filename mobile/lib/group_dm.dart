@@ -1,3 +1,4 @@
+import 'app_utils.dart' show showAppSnackBar;
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -83,7 +84,7 @@ class _GroupDmPageState extends State<GroupDmPage> {
 
   void _toast(Object message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$message')));
+    showAppSnackBar(context, '$message');
   }
 
   Future<void> toggleEncryption() async {

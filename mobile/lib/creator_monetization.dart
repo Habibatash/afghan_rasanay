@@ -1,3 +1,4 @@
+import 'app_utils.dart' show showAppSnackBar;
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,6 +15,7 @@ class CreatorDashboardPage extends StatefulWidget {
 }
 
 class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
+  int _epoch = 0;
   final amount = TextEditingController();
   final note = TextEditingController();
   final payoutDetails = TextEditingController();
@@ -29,10 +31,14 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
   String get creatorName => RasanayApi.str(widget.creator?['n'], RasanayApi.str(widget.creator?['name'], 'جوړوونکی'));
 
   @override
-  void initState() { super.initState(); if (isOwner) load(); }
+  void initState() { super.initState();
+    _epoch = widget.api.swrEpoch;
+    final c = widget.api.swr['creator'];
+    if (c != null) { dashboard = c; loading = false; }
+ if (isOwner) load(); }
 
   void toast(Object value) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$value')));
+    if (mounted) showAppSnackBar(context, '$value');
   }
 
   Future<void> load() async {
@@ -239,5 +245,7 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
   }
 
   @override
-  void dispose() { amount.dispose(); note.dispose(); payoutDetails.dispose(); super.dispose(); }
+  void dispose() {
+    if (_epoch == widget.api.swrEpoch) { if (dashboard != null) widget.api.swr['creator'] = dashboard; }
+ amount.dispose(); note.dispose(); payoutDetails.dispose(); super.dispose(); }
 }

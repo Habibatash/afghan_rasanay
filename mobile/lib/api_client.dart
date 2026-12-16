@@ -87,16 +87,53 @@ class RasanayApi {
     return Uri.parse(apiBaseUrl).replace(queryParameters: params);
   }
 
+  /// In-memory stale-while-revalidate store; cleared when the account changes.
+  final Map<String, dynamic> swr = {};
+
+  int swrEpoch = 0;
+  String? _owner;
+  void clearSwr() {
+    swr.clear();
+    swrEpoch++;
+  }
+
+  /// Remember posts seen in lists so detail/profile pages can paint at once.
+  void _seed(dynamic v) {
+    if (v is Map) {
+      for (final x in v.values) {
+        if (x is List) _seed(x);
+      }
+    } else if (v is List) {
+      for (final e in v) {
+        if (e is Map && e['id'] != null && e['user'] is Map) {
+          swr['seed:${e['id']}'] = e;
+          swr['user:${e['user']['h']}'] = e['user'];
+        }
+      }
+    }
+  }
+
   Future<dynamic> get(String route, [Map<String, dynamic>? query]) async {
     try {
       final response = await _dio.getUri<dynamic>(_url(route, query));
-      return decodeResponse(response.data);
+      final result = decodeResponse(response.data);
+      if (route == 'session') {
+        final id = result is Map ? '${result['id']}' : '';
+        if (_owner != null && _owner != id) clearSwr();
+        _owner = id;
+      }
+      _seed(result);
+      return result;
     } on DioException catch (error) {
       throw _error(error);
     }
   }
 
   Future<dynamic> send(String route, [Map<String, dynamic>? body]) async {
+    if (RegExp('login|logout|switch|account|signup|block|mute', caseSensitive: false)
+        .hasMatch(route)) {
+      clearSwr();
+    }
     // A PHP session may rotate or a mobile app may resume with an old CSRF
     // value. Retry once only for the server's explicit CSRF error; do not retry
     // ordinary 401/403 permission failures.

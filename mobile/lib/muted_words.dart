@@ -134,9 +134,7 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    showAppSnackBar(context, message);
   }
 
   @override

@@ -1444,8 +1444,80 @@ String formatCalendarDate(
   return includeYear ? output + ' ' + localizeDigits(year.toString()) : output;
 }
 
+OverlayEntry? _appToast;
+
+/// Light, non-blocking notice at the top of the screen.
 void showAppSnackBar(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _appToast?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(builder: (ctx) {
+    final scheme = Theme.of(ctx).colorScheme;
+    return Positioned(
+      top: 8, left: 16, right: 16,
+      child: SafeArea(child: IgnorePointer(child: Center(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 2000),
+          builder: (_, v, child) => Opacity(
+            opacity: (v < .1 ? v * 10 : v > .85 ? (1 - v) / .15 : 1.0).clamp(0.0, 1.0),
+            child: child,
+          ),
+          child: Material(
+            color: scheme.surface.withAlpha(235),
+            shape: const StadiumBorder(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: Text(message, textAlign: TextAlign.center,
+                  style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ),
+      ))),
+    );
+  });
+  _appToast = entry;
+  overlay.insert(entry);
+  Future<void>.delayed(const Duration(milliseconds: 2000), () {
+    if (identical(_appToast, entry)) {
+      entry.remove();
+      _appToast = null;
+    }
+  });
+}
+
+final _cloudVideo = RegExp(r'^(https://res\.cloudinary\.com/[^/]+/video/upload/)(.+)$');
+
+String? cloudinaryPoster(String? url) {
+  final m = _cloudVideo.firstMatch(url ?? '');
+  if (m == null) return null;
+  final path = m[2]!.replaceFirst(RegExp(r'\.\w+(\?.*)?$'), '');
+  return '${m[1]}so_0,f_jpg,q_auto,w_720/$path.jpg';
+}
+
+Uri cloudinaryPlayback(Uri uri) {
+  final m = _cloudVideo.firstMatch(uri.toString());
+  if (m == null || !RegExp(r'^v\d+/').hasMatch(m[2]!)) return uri;
+  return Uri.parse('${m[1]}q_auto/${m[2]}');
+}
+
+class VideoPosterBox extends StatelessWidget {
+  const VideoPosterBox({super.key, required this.url, required this.child});
+  final String? url;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final poster = cloudinaryPoster(url);
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Stack(fit: StackFit.expand, children: [
+        if (poster != null)
+          Image.network(poster, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+        child,
+      ]),
+    );
+  }
 }

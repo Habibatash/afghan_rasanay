@@ -11,8 +11,6 @@ on:
       - "scripts/**"
       - "api.php"
       - "index.html"
-      - "sw.js"
-      - "offline.html"
       - "backend/schema.sql"
       - "backend/vendor/PHPMailer/**"
       - "database_migrations/**"
@@ -33,200 +31,12 @@ permissions:
   contents: write
 
 jobs:
-  import_zip:
-    name: Apply uploaded Nawa ZIP
-    runs-on: ubuntu-latest
-    outputs:
-      commit_sha: ${{ steps.apply.outputs.commit_sha }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-
-      - name: Setup PHP for pre-push validation
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          coverage: none
-
-      - name: Install Flutter for pre-push validation
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Validate, extract and commit ZIP contents
-        id: apply
-        shell: bash
-        env:
-          GH_BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          zip_file='nawa-github-updates-final-fixed (2).zip'
-          if [ ! -s "$zip_file" ]; then
-            echo "Uploaded ZIP not present; using current commit."
-            echo "commit_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-            echo "imported=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          python3 - <<'PY'
-          from pathlib import Path, PurePosixPath
-          import os
-          import stat
-          import zipfile
-
-          archive_path = Path("nawa-github-updates-final-fixed (2).zip")
-          if not archive_path.is_file() or archive_path.stat().st_size == 0:
-              raise SystemExit(f"Required package not found: {archive_path}")
-
-          with zipfile.ZipFile(archive_path) as archive:
-              bad = archive.testzip()
-              if bad:
-                  raise SystemExit(f"ZIP integrity check failed at: {bad}")
-              members = [item for item in archive.infolist() if not item.is_dir()]
-              if not members:
-                  raise SystemExit("ZIP archive is empty.")
-
-              main_matches = [
-                  item for item in members
-                  if PurePosixPath(item.filename).parts[-3:] == ("mobile", "lib", "main.dart")
-              ]
-              if len(main_matches) != 1:
-                  raise SystemExit(
-                      "Could not identify exactly one package root from mobile/lib/main.dart; "
-                      f"matches={len(main_matches)}"
-                  )
-              root_parts = PurePosixPath(main_matches[0].filename).parts[:-3]
-
-              package_files = {}
-              total_bytes = 0
-              for item in members:
-                  source_path = PurePosixPath(item.filename)
-                  mode = (item.external_attr >> 16) & 0o170000
-                  if source_path.is_absolute() or ".." in source_path.parts or "\\" in item.filename:
-                      raise SystemExit(f"Unsafe ZIP member path: {item.filename}")
-                  if ".git" in source_path.parts or mode == stat.S_IFLNK:
-                      raise SystemExit(f"Git metadata or symbolic links are not permitted: {item.filename}")
-                  if root_parts:
-                      if source_path.parts[:len(root_parts)] != root_parts:
-                          raise SystemExit(f"Unexpected file outside package root: {item.filename}")
-                      relative_parts = source_path.parts[len(root_parts):]
-                  else:
-                      relative_parts = source_path.parts
-                  if not relative_parts:
-                      continue
-                  relative = "/".join(relative_parts)
-                  lower_parts = tuple(part.lower() for part in relative_parts)
-                  lower_name = relative_parts[-1].lower()
-                  if lower_name == "config.php":
-                      raise SystemExit("Package contains config.php; refusing to overwrite protected configuration.")
-                  if (
-                      lower_name in {"google-services.json", ".env"}
-                      or lower_name.endswith((".jks", ".keystore", ".p12", ".pem", ".key"))
-                      or "service-account" in lower_name
-                  ):
-                      raise SystemExit(f"Package contains protected key/config material: {relative}")
-                  if relative in package_files:
-                      raise SystemExit(f"Duplicate ZIP destination path: {relative}")
-                  package_files[relative] = item
-
-              required = {
-                  "api.php",
-                  "index.html",
-                  ".github/workflows/mobile-build.yml",
-                  "mobile/lib/api_client.dart",
-                  "mobile/lib/main.dart",
-                  "mobile/lib/disk_image_cache.dart",
-              }
-              missing = required - set(package_files)
-              if missing:
-                  raise SystemExit("Package is missing required files: " + ", ".join(sorted(missing)))
-
-              api_client = archive.read(package_files["mobile/lib/api_client.dart"]).decode("utf-8")
-              expected_api = "https://afghanrasanay.kesug.com/api.php"
-              if expected_api not in api_client:
-                  raise SystemExit("Package changes the protected API base URL; refusing import.")
-
-              packaged_workflow = archive.read(
-                  package_files[".github/workflows/mobile-build.yml"]
-              ).decode("utf-8")
-              if "com.afghanrasanay.app" not in packaged_workflow:
-                  raise SystemExit("Package does not preserve application ID com.afghanrasanay.app.")
-
-              total_bytes = sum(item.file_size for item in package_files.values())
-              for relative, item in package_files.items():
-                  target = Path(*PurePosixPath(relative).parts)
-                  target.parent.mkdir(parents=True, exist_ok=True)
-                  file_data = archive.read(item)
-                  target.write_bytes(file_data)
-                  if relative == ".github/workflows/mobile-build.yml":
-                      artifact_path = Path(os.environ["RUNNER_TEMP"]) / "nawa-workflow-artifact" / "mobile-build.yml"
-                      artifact_path.parent.mkdir(parents=True, exist_ok=True)
-                      artifact_path.write_bytes(file_data)
-                  file_mode = (item.external_attr >> 16) & 0o777
-                  if file_mode:
-                      target.chmod(file_mode)
-
-          archive_path.unlink()
-          print(f"ZIP validated and extracted: {len(package_files)} files, {total_bytes} uncompressed bytes.")
-          print("Required file mobile/lib/disk_image_cache.dart is included.")
-          print("Protected API URL and Android application ID were verified unchanged.")
-          print("config.php and secret/key files were not imported.")
-          PY
-          php -l api.php
-          cd mobile
-          flutter pub get
-          set +e
-          flutter analyze 2>&1 | tee "$RUNNER_TEMP/flutter-analyze.log"
-          analyze_status=${PIPESTATUS[0]}
-          set -e
-          echo "flutter analyze exit code: $analyze_status"
-          if grep -q "error •" "$RUNNER_TEMP/flutter-analyze.log"; then
-            echo "Flutter analyzer reported fatal Dart errors."
-            exit 1
-          fi
-          flutter analyze --no-fatal-infos --no-fatal-warnings
-          if find test -type f -name '*.dart' -print -quit 2>/dev/null | grep -q .; then
-            flutter test
-          else
-            echo "No Dart test files found; flutter test skipped."
-          fi
-          cd ..
-
-          mkdir -p "$RUNNER_TEMP/nawa-workflow-artifact"
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add --all -- . ':(exclude).github/workflows/mobile-build.yml'
-          if ! git diff --cached --quiet; then
-            git commit -m "Apply uploaded Nawa ZIP source files"
-          fi
-          git push origin "HEAD:$GH_BRANCH"
-          commit_sha="$(git rev-parse HEAD)"
-          echo "commit_sha=$commit_sha" >> "$GITHUB_OUTPUT"
-          echo "imported=true" >> "$GITHUB_OUTPUT"
-          echo "Imported source commit: $commit_sha" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Save uploaded workflow file for final application
-        if: steps.apply.outputs.imported == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: nawa-uploaded-mobile-build-workflow
-          path: ${{ runner.temp }}/nawa-workflow-artifact/mobile-build.yml
-          if-no-files-found: error
-          retention-days: 3
-
   android:
-    needs: import_zip
     name: Android — APK او اختیاري AAB
     runs-on: ubuntu-latest
     steps:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.import_zip.outputs.commit_sha }}
 
       - name: Prepare Nawa logo assets
         shell: bash
@@ -241,9 +51,6 @@ jobs:
         with:
           php-version: "8.3"
           coverage: none
-
-      - name: Validate PWA service worker JavaScript
-        run: node --check sw.js
 
       - name: Validate API PHP syntax
         run: php -l api.php
@@ -891,13 +698,10 @@ jobs:
           retention-days: 14
 
   ios:
-    needs: import_zip
     name: iPhone — unsigned iOS build
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.import_zip.outputs.commit_sha }}
 
       - name: Prepare Nawa logo assets
         run: |
@@ -991,14 +795,11 @@ jobs:
 
 
   phpmailer:
-    needs: import_zip
     name: PHPMailer PHP 8.4 lint او source package
     runs-on: ubuntu-latest
     steps:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.import_zip.outputs.commit_sha }}
 
       - name: PHP 8.4 نصب
         uses: shivammathur/setup-php@v2
@@ -1024,14 +825,11 @@ jobs:
           retention-days: 14
 
   backend-package:
-    needs: import_zip
     name: Backend combined ZIP — PHP, web, PHPMailer او ټول SQL
     runs-on: ubuntu-latest
     steps:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.import_zip.outputs.commit_sha }}
 
       - name: PHP 8.4 نصب
         uses: shivammathur/setup-php@v2
@@ -1071,7 +869,6 @@ jobs:
           rm -rf "$package"
           mkdir -p "$package/backend/vendor" "$package/database_migrations" "$package/uploads"
           cp api.php index.html "$package/"
-          cp manifest.webmanifest sw.js offline.html "$package/"
           if [ -d assets ]; then cp -R assets "$package/"; fi
           if [ -f favicon.ico ]; then cp favicon.ico "$package/"; fi
           cp backend/schema.sql "$package/backend/"

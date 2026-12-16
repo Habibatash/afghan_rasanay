@@ -30,7 +30,7 @@ class AppLanguage {
   }
 }
 
-const Map<String, Map<String, String>> _translations = {
+final Map<String, Map<String, String>> _translations = {
   'Go to @handle': {'fa': 'رفتن به @handle', 'en': 'Go to @handle'},
   'Is this post relevant?': {'fa': 'آیا این پست مرتبط است؟', 'en': 'Is this post relevant?'},
   'Yes': {'fa': 'بله', 'en': 'Yes'},

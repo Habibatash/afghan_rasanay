@@ -16566,7 +16566,7 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Future<void> _creatorPaymentAction(Map<String, dynamic> item, String type, String decision) async {
-    final note = await _reasonDialog(decision == 'approve' ? 'د Creator رسید تایید' : 'د Creator رسید ردول');
+    final note = await _reasonDialog(decision == 'approve' ? 'د جوړوونکي رسید تایید' : 'د جوړوونکي رسید ردول');
     if (note == null) return;
     try {
       await widget.api.reviewCreatorPayment(
@@ -17026,7 +17026,7 @@ class _AdminPageState extends State<AdminPage> {
                 if (isAdmin) _AdminTab(label: 'حذف غوښتنې', selected: tab == 'deletions', onTap: () { setState(() => tab = 'deletions'); load(); }),
                 if (isAdmin) _AdminTab(label: 'سپانسر شوي', selected: tab == 'sponsored', onTap: () { setState(() => tab = 'sponsored'); load(); }),
                 if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
-                if (isAdmin) _AdminTab(label: 'د Creator پیسې', selected: tab == 'creator_payments', onTap: () { setState(() => tab = 'creator_payments'); load(); }),
+                if (isAdmin) _AdminTab(label: 'د جوړوونکو پیسې', selected: tab == 'creator_payments', onTap: () { setState(() => tab = 'creator_payments'); load(); }),
                 if (isAdmin) _AdminTab(label: 'د اپ تازه کول', selected: tab == 'app_update', onTap: () { setState(() => tab = 'app_update'); load(); }),
               ],
             ),

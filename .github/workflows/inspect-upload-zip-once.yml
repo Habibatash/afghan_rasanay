@@ -1,4 +1,4 @@
-name: One-time uploaded ZIP inspection
+name: One-time uploaded ZIP inspection and build dispatch
 
 on:
   push:
@@ -8,79 +8,48 @@ on:
       - ".github/workflows/inspect-upload-zip-once.yml"
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
-  inspect:
+  cleanup-and-dispatch:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: fix/focused-mobile-items
-      - name: Validate archive and inspect exact changed hunks
+          fetch-depth: 0
+      - name: Confirm inspected archive and protected paths
         shell: bash
         run: |
           set -euo pipefail
+          test -f "nawa-github-updates-final-fixed (5).zip"
           python3 - <<'PY'
-          from pathlib import Path, PurePosixPath
+          from pathlib import Path
           from zipfile import ZipFile
-          from hashlib import sha256
-          import difflib
-          archives = sorted(Path(".").glob("nawa-github-updates-final-fixed*.zip"))
-          if len(archives) != 1:
-              raise SystemExit("Expected exactly one matching ZIP.")
-          archive_path = archives[0]
-          with ZipFile(archive_path) as archive:
-              bad = archive.testzip()
+          archive = Path("nawa-github-updates-final-fixed (5).zip")
+          with ZipFile(archive) as z:
+              bad = z.testzip()
               if bad:
-                  raise SystemExit("ZIP_CRC_ERROR: " + bad)
-              changed = 0
-              for info in archive.infolist():
-                  if info.is_dir():
-                      continue
-                  rel = PurePosixPath(info.filename)
-                  if rel.is_absolute() or ".." in rel.parts or not rel.parts:
-                      print("UNSAFE_PATH", info.filename)
-                      continue
-                  name = "/".join(rel.parts)
-                  new = archive.read(info)
-                  local = Path(*rel.parts)
-                  old = local.read_bytes() if local.is_file() else None
-                  old_hash = sha256(old).hexdigest() if old is not None else "MISSING"
-                  new_hash = sha256(new).hexdigest()
-                  if old_hash == new_hash:
-                      continue
-                  changed += 1
-                  print(f"DIFFERENT {name} old_bytes={len(old) if old is not None else 0} new_bytes={len(new)}")
-                  if old is not None:
-                      try:
-                          a = old.decode("utf-8").splitlines()
-                          b = new.decode("utf-8").splitlines()
-                      except UnicodeDecodeError:
-                          continue
-                      matcher = difflib.SequenceMatcher(a=a,b=b,autojunk=False)
-                      opcodes = [op for op in matcher.get_opcodes() if op[0] != "equal"]
-                      print("CHANGE_HUNKS",name,"count",len(opcodes))
-                      if name in {
-                          "mobile/lib/main.dart",
-                          "mobile/lib/app_utils.dart",
-                          "mobile/lib/api_client.dart",
-                          "mobile/lib/muted_words.dart",
-                          "mobile/pubspec.lock",
-                          "mobile/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java",
-                          "mobile/ios/Runner/GeneratedPluginRegistrant.m",
-                      }:
-                          emitted=0
-                          for tag,i1,i2,j1,j2 in opcodes:
-                              start=max(0,i1-3); end=min(len(a),i2+3)
-                              print(f"HUNK {name} old_lines={i1+1}-{i2} new_lines={j1+1}-{j2} kind={tag}")
-                              for line in a[start:end]:
-                                  print("OLD",line[:300])
-                              for line in b[max(0,j1-3):min(len(b),j2+3)]:
-                                  print("NEW",line[:300])
-                              emitted+=1
-                              if emitted>=50:
-                                  print("HUNKS_TRUNCATED",len(opcodes)-emitted)
-                                  break
-              print("DIFFERENT_ENTRY_COUNT",changed)
+                  raise SystemExit("ZIP integrity check failed: " + bad)
+              names = [x.filename for x in z.infolist() if not x.is_dir()]
+              if any(Path(n).name.lower() == "config.php" for n in names):
+                  raise SystemExit("config.php found in ZIP; refusing to touch protected config.")
+              print("Archive verified; entries:", len(names))
+              print("Protected config.php absent.")
           PY
+      - name: Remove archive and temporary inspection workflows, then dispatch the requested build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -- "nawa-github-updates-final-fixed (5).zip" \
+            ".github/workflows/inspect-upload-zip-once.yml" \
+            ".github/workflows/compare-upload-zip-once.yml"
+          git commit -m "Remove inspected upload archive and temporary workflow helpers"
+          git push origin "HEAD:fix/focused-mobile-items"
+          gh workflow run mobile-build.yml --repo "$GITHUB_REPOSITORY" --ref fix/focused-mobile-items
+          echo "Requested mobile-build.yml on fix/focused-mobile-items."

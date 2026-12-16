@@ -748,6 +748,7 @@ var api={
  dmCall:function(d){return call("dmCall",null,d)},
  post:function(text,images,reply,pollOptions,pollDuration){var d={text:text,images:images||[],reply_policy:reply||"everyone"};if(pollOptions&&pollOptions.length){d.poll_options=pollOptions;d.poll_duration=pollDuration||86400}return call("post",null,d)},
  pollVote:function(pid,optionId){return call("pollVote",null,{post_id:pid,option_id:optionId})},
+ pollResults:function(pid){return call("pollResults",{id:pid})},
  editPost:function(pid,text){return call("editPost",null,{pid:pid,text:text})},
  quotePost:function(pid,text){return call("quotePost",null,{pid:pid,text:text})},
  pinPost:function(pid,pin){return call("pinPost",null,{pid:pid,pin:!!pin})},
@@ -1184,6 +1185,37 @@ async function optimisticReact(pid,kind){
 }
 
 /* Badges & Live Polling */
+
+var webPollResultsTimer=null,webPollResultsBusy=false;
+async function refreshVisiblePollResults(){
+ if(webPollResultsBusy||document.hidden)return;
+ var cards=Array.from(document.querySelectorAll('article.post[data-id]')).filter(function(node){
+  var rect=node.getBoundingClientRect();
+  return rect.bottom>0&&rect.top<window.innerHeight&&S.postsById[node.dataset.id]&&S.postsById[node.dataset.id].poll;
+ }).slice(0,5);
+ if(!cards.length)return;
+ webPollResultsBusy=true;
+ try{
+  for(var i=0;i<cards.length;i++){
+   var node=cards[i],pid=node.dataset.id,post=S.postsById[pid];
+   try{
+    var result=await api.pollResults(pid);
+    if(result&&result.poll&&S.postsById[pid]){
+     S.postsById[pid].poll=result.poll;
+     var current=document.querySelector('article.post[data-id="'+CSS.escape(String(pid))+'"]');
+     if(current)current.outerHTML=postH(S.postsById[pid]);
+    }
+   }catch(ignorePoll){}
+  }
+ }finally{webPollResultsBusy=false}
+}
+function startPollResultsPolling(){
+ if(webPollResultsTimer)clearInterval(webPollResultsTimer);
+ webPollResultsTimer=setInterval(function(){
+  if(!document.hidden)refreshVisiblePollResults();
+ },15000);
+}
+
 function updateNavBadges(c){
  S.counts=c||{notifications:0,messages:0};
  ['#nav','#bar'].forEach(function(sel){
@@ -2024,7 +2056,7 @@ async function render(){
   }catch(e){}
   scheduleLivePoll();
  }
- setupInfinite();startChatPolling();
+ setupInfinite();startChatPolling();startPollResultsPolling();
 }
 
 var _exitArmed=false,_exitTimer=null;

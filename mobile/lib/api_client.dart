@@ -342,6 +342,9 @@ class RasanayApi {
   Future<Map<String, dynamic>> votePoll(String postId, String optionId) async =>
       map(await send('pollVote', {'post_id': postId, 'option_id': optionId}));
 
+  Future<Map<String, dynamic>> pollResults(String postId) async =>
+      map(await get('pollResults', {'id': postId}));
+
   Future<Map<String, dynamic>> react(String postId, String kind) async =>
       map(await send('react', {'pid': postId, 'kind': kind}));
 

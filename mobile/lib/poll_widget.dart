@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'api_client.dart';
 
@@ -24,11 +26,29 @@ class PollWidget extends StatefulWidget {
 class _PollWidgetState extends State<PollWidget> {
   late Map<String, dynamic> poll;
   bool busy = false;
+  Timer? refreshTimer;
+  bool refreshing = false;
 
   @override
   void initState() {
     super.initState();
     poll = Map<String, dynamic>.from(widget.poll);
+    refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) => refreshResults());
+  }
+
+  Future<void> refreshResults() async {
+    if (refreshing || busy || !mounted) return;
+    refreshing = true;
+    try {
+      final result = await widget.api.pollResults(widget.postId);
+      if (mounted && result['poll'] is Map) {
+        setState(() => poll = Map<String, dynamic>.from(RasanayApi.map(result['poll'])));
+      }
+    } catch (_) {
+      // Keep the last known results when the connection is unavailable.
+    } finally {
+      refreshing = false;
+    }
   }
 
   @override
@@ -60,6 +80,12 @@ class _PollWidgetState extends State<PollWidget> {
         );
       }
     }
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
   }
 
   @override

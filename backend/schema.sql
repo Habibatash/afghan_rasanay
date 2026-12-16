@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS posts (
   user_id INT UNSIGNED NOT NULL,
   text TEXT NOT NULL,
   img VARCHAR(80) NULL,
+  video_duration INT UNSIGNED NULL,
   created BIGINT NOT NULL,
   KEY idx_created (created),
   KEY idx_user (user_id),

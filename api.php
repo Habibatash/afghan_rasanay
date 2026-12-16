@@ -1974,6 +1974,25 @@ function ensurePostViewsColumn($strict = false) {
     }
 }
 
+function ensurePostVideoDurationColumn($strict = false) {
+    static $state = null;
+    if ($state === true) return true;
+    if ($state === false) {
+        if ($strict) fail('د ویډیو د مودې کالم چمتو نه دی.',503);
+        return false;
+    }
+    try {
+        ensureDbColumn('posts','video_duration',"INT UNSIGNED NULL");
+        $state = true;
+        return true;
+    } catch (Throwable $e) {
+        $state = false;
+        error_log('[afghan-rasanay] Post video duration column initialization failed.');
+        if ($strict) fail('د ویډیو د مودې کالم نه شو چمتو کېدای.',503);
+        return false;
+    }
+}
+
 function ensureCreatorMonetizationTables($strict = false) {
     static $state = null;
     if ($state === true) return true;
@@ -2047,6 +2066,7 @@ function communityCanModerate($communityId, $userId) {
 
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
     $meId = me();
+    ensurePostVideoDurationColumn(true);
     $viewsField = ensurePostViewsColumn(false) ? 'p.views' : '0';
     $order = $pinnedFirst ? 'p.is_pinned DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
     $sql = "SELECT p.id, p.text, p.img, p.video_path, p.video_duration,
@@ -3018,6 +3038,7 @@ try {
 
     case 'uploadVideo': {
         $meId = need();
+        ensurePostVideoDurationColumn(true);
         requireCurrentTerms($meId);
         throttle('video-upload:' . $meId, 8, 3600);
         $text = isset($_POST['text']) && is_string($_POST['text']) ? trim($_POST['text']) : '';

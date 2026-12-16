@@ -1,10 +1,11 @@
-name: Import Afghan Rasanay v31 ZIP
+name: Import Afghan Rasanay uploaded ZIP
 
 on:
   push:
     branches: [fix/focused-mobile-items]
     paths:
       - "afghan-rasanay-github-v31*.zip"
+      - "nawa-github-updates-final-fixed*.zip"
       - ".github/workflows/import-v20.yml"
 
 permissions:
@@ -30,7 +31,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Extract v31 ZIP to all requested project paths
+      - name: Extract uploaded ZIP to all requested project paths
         shell: bash
         run: |
           set -euo pipefail
@@ -41,10 +42,13 @@ jobs:
           import shutil
           import zipfile
 
-          candidates = sorted(Path(".").glob("afghan-rasanay-github-v31*.zip"))
+          candidates = sorted(
+              set(Path(".").glob("afghan-rasanay-github-v31*.zip"))
+              | set(Path(".").glob("nawa-github-updates-final-fixed*.zip"))
+          )
           if len(candidates) != 1:
               raise SystemExit(
-                  "Expected exactly one v31 ZIP (with or without '(1)' suffix); found: "
+                  "Expected exactly one supported project ZIP; found: "
                   + ", ".join(str(p) for p in candidates)
               )
           archive = candidates[0]
@@ -203,7 +207,7 @@ jobs:
 
           archive.unlink()
           print(f"ZIP verified: {archive.name}")
-          print(f"Overwrote {len(applied)} requested files from the v31 ZIP.")
+          print(f"Overwrote {len(applied)} requested files from the uploaded ZIP.")
           print("Preserved fcmSendToUser() and uploadsGuardRules() byte-for-byte.")
           print("Preserved sequential curl_exec() delivery and uploads/.htaccess byte-for-byte.")
           print("Applied scopes: mobile/*, index.html, api.php (except protected functions), backend/*, .well-known/*, database_migrations/*.")
@@ -237,6 +241,6 @@ jobs:
             echo "No changes were produced by the v31 ZIP import." >&2
             exit 1
           fi
-          git commit -m "Apply Afghan Rasanay v31 ZIP"
+          git commit -m "Apply uploaded Afghan Rasanay project ZIP"
           git push origin "HEAD:fix/focused-mobile-items"
           echo "v31 import committed and pushed. The Android build workflow will run on the imported changes."

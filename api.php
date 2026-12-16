@@ -93,7 +93,7 @@ function ensureDbColumn($table, $column, $definition) {
         [$table,$column])->fetchColumn();
     if ($exists) return true;
     try {
-        q("ALTER TABLE " . $table . " ADD COLUMN " . $column . " " . $definition);
+        q("ALTER TABLE " . $table . " ADD COLUMN IF NOT EXISTS " . $column . " " . $definition);
     } catch (Throwable $e) {
         // A simultaneous first request may have added the same column.
         $exists = q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',

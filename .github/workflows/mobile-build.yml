@@ -543,7 +543,43 @@ jobs:
           audio_projects = list(cache_root.glob("audioplayers_android-*/android/build.gradle")) + list(cache_root.glob("audioplayers_android-*/android/build.gradle.kts"))
           if not audio_projects:
               raise SystemExit("د audioplayers_android Gradle پروژه ونه موندل شوه.")
-          print("د Maven Central mirrors په ټولو Flutter plugin Groovy او Kotlin Gradle فایلونو کې مخکې فعال شول.")
+
+          # The generated app's allprojects.repositories can take precedence over
+          # dependencyResolutionManagement. Put the same mirrors before mavenCentral()
+          # there too, so a Maven Central HTTP 429 does not block Kotlin artifacts.
+          root_gradle_files = [
+              Path("android/build.gradle.kts"),
+              Path("android/build.gradle"),
+          ]
+          root_gradle_patched = False
+          for root_gradle in root_gradle_files:
+              if not root_gradle.is_file():
+                  continue
+              source = root_gradle.read_text(encoding="utf-8")
+              if mirror_url in source:
+                  root_gradle_patched = True
+                  continue
+              if root_gradle.name.endswith(".kts"):
+                  root_mirrors = (
+                      'maven { url = uri("' + mirror_url + '") }\\n'
+                      'maven { url = uri("' + aliyun_url + '") }'
+                  )
+              else:
+                  root_mirrors = (
+                      "maven { url '" + mirror_url + "' }\\n"
+                      "maven { url '" + aliyun_url + "' }"
+                  )
+              source, count = re.subn(
+                  r"(?m)^(\\s*)mavenCentral\\(\\)\\s*$",
+                  lambda match: match.group(1) + root_mirrors + "\\n" + match.group(0),
+                  source,
+              )
+              if count:
+                  root_gradle.write_text(source, encoding="utf-8")
+                  root_gradle_patched = True
+          if not root_gradle_patched:
+              raise SystemExit("د root Android Gradle فایل د Maven repository برخه ونه موندل شوه.")
+          print("د Maven Central mirrors په root Android Gradle او ټولو Flutter plugin Groovy/Kotlin Gradle فایلونو کې مخکې فعال شول.")
           print(f"د plugin Gradle فایلونه اصلاح شول: {len(patched)}")
           for file_path in patched:
               print(file_path)

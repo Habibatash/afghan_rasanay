@@ -4481,7 +4481,7 @@ try {
         $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
         $audioUrl = isset($b['audio_url']) && is_string($b['audio_url']) ? trim($b['audio_url']) : '';
         $audioDuration = isset($b['audio_duration']) ? filter_var($b['audio_duration'],FILTER_VALIDATE_INT) : null;
-        if ($text !== '') $text = validText($text,1,1000,'پیغام ناسم دی');
+        if ($text !== '' && strlen($text)>12000) fail('پیغام ډېر اوږد دی.');
         if ($audioUrl !== '') {
             if (!preg_match('#^uploads/audio/u'.(int)$meId.'_([a-f0-9]{24})\\.(?:m4a|aac|mp4|3gp|mp3|ogg|wav|webm)$#D',$audioUrl) ||
                 !is_file(__DIR__.'/'.$audioUrl) || $audioDuration===false || $audioDuration<1 || $audioDuration>120) {
@@ -4504,11 +4504,12 @@ try {
             $encryptedMode = (bool)q('SELECT enabled FROM dm_encrypted_pairs WHERE user_low=? AND user_high=?',[$low,$high])->fetchColumn();
         }
         if ($encryptedMode) {
-            if (!preg_match('/^E2EE1:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+$/D',$text) || strlen($text)>12000) {
-                fail('دا خبرې اترې کوډ شوې دي؛ یوازې کوډ شوی پیغام لېږل کېدای شي.',409);
+            if ($audioUrl !== '' || !preg_match('/^E2EE1:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+$/D',$text) || strlen($text)>12000) {
+                fail('دا خبرې اترې کوډ شوې دي؛ یوازې کوډ شوی متن پیغام لېږل کېدای شي.',409);
             }
-        } elseif ($text !== '') {
-            moderateUserText($meId, $text, true);
+        } else {
+            if ($text !== '') $text = validText($text,1,1000,'پیغام ناسم دی');
+            if ($text !== '') moderateUserText($meId, $text, true);
         }
         throttle('send:' . $meId, 60, 60);
         // Private messages are intentionally not inserted into the Notifications table.

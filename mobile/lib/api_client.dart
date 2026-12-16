@@ -585,6 +585,64 @@ class RasanayApi {
     await send('markMessagesRead');
   }
 
+  Future<List<dynamic>> groupChats() async => list(await get('groupChats'));
+
+  Future<Map<String, dynamic>> createGroup({
+    required String title,
+    required List<String> memberIds,
+  }) async => map(await send('groupCreate', {
+    'title': title,
+    'member_ids': memberIds,
+  }));
+
+  Future<Map<String, dynamic>> groupThread(String groupId, {int limit = 100}) async =>
+      map(await get('groupThread', {'id': groupId, 'limit': limit.toString()}));
+
+  Future<Map<String, dynamic>> groupSend(
+    String groupId,
+    String text, {
+    String? replyToId,
+    Map<String, String>? encryptedFor,
+  }) async => map(await send('groupSend', {
+    'group_id': groupId,
+    'text': text,
+    if (replyToId != null && replyToId.isNotEmpty) 'reply_to_id': replyToId,
+    if (encryptedFor != null) 'encrypted_for': encryptedFor,
+  }));
+
+  Future<void> groupAddMember(String groupId, String userId) async =>
+      send('groupAddMember', {'group_id': groupId, 'user_id': userId});
+
+  Future<void> groupRemoveMember(String groupId, String userId) async =>
+      send('groupRemoveMember', {'group_id': groupId, 'user_id': userId});
+
+  Future<void> groupLeave(String groupId) async =>
+      send('groupLeave', {'group_id': groupId});
+
+  Future<void> groupRename(String groupId, String title) async =>
+      send('groupRename', {'group_id': groupId, 'title': title});
+
+  Future<Map<String, dynamic>> groupReactMessage(String messageId, String emoji) async =>
+      map(await send('groupReactMessage', {'message_id': messageId, 'emoji': emoji}));
+
+  Future<void> groupDeleteMessage(String messageId) async =>
+      send('groupDeleteMessage', {'message_id': messageId});
+
+  Future<Map<String, dynamic>> groupE2eeStatus(String groupId) async =>
+      map(await get('groupE2eeStatus', {'id': groupId}));
+
+  Future<void> groupSetE2ee(String groupId, bool enabled) async =>
+      send('groupE2eeSet', {'group_id': groupId, 'enabled': enabled});
+
+  Future<Map<String, dynamic>> saveDmPublicKey(String publicKey) async =>
+      map(await send('dmPublicKeySave', {'public_key': publicKey}));
+
+  Future<Map<String, dynamic>> dmE2eeStatus(String userId) async =>
+      map(await get('dmE2eeStatus', {'uid': userId}));
+
+  Future<Map<String, dynamic>> setDmE2ee(String userId, bool enabled) async =>
+      map(await send('dmE2eeSet', {'uid': userId, 'enabled': enabled}));
+
   Future<List<dynamic>> chats() async => list(await get('chats'));
 
   Future<Map<String, dynamic>> thread(String userId, {int? limit}) async =>

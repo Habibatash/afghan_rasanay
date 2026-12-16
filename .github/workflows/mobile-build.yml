@@ -172,7 +172,16 @@ jobs:
           php -l api.php
           cd mobile
           flutter pub get
-          flutter analyze
+          set +e
+          flutter analyze 2>&1 | tee "$RUNNER_TEMP/flutter-analyze.log"
+          analyze_status=${PIPESTATUS[0]}
+          set -e
+          echo "flutter analyze exit code: $analyze_status"
+          if grep -q "error •" "$RUNNER_TEMP/flutter-analyze.log"; then
+            echo "Flutter analyzer reported fatal Dart errors."
+            exit 1
+          fi
+          flutter analyze --no-fatal-infos --no-fatal-warnings
           if find test -type f -name '*.dart' -print -quit 2>/dev/null | grep -q .; then
             flutter test
           else

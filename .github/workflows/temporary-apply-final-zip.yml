@@ -94,6 +94,25 @@ jobs:
               raise SystemExit("Expected muted words SnackBar call was not found; refusing a broader edit.")
           PY
 
+      - name: Inspect remaining analyzer error contexts
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== api_client.dart ==="
+          sed -n '1,65p;270,340p;440,485p' mobile/lib/api_client.dart
+          echo "=== api_client method declarations ==="
+          grep -nE '(^| )(_post|post|mediaUrl|upload|request)' mobile/lib/api_client.dart | head -100 || true
+          echo "=== app_utils duplicate map entries ==="
+          sed -n '330,455p' mobile/lib/app_utils.dart
+          echo "=== main.dart session call ==="
+          sed -n '1930,1965p' mobile/lib/main.dart
+          echo "=== main.dart composer calls ==="
+          sed -n '9805,9905p' mobile/lib/main.dart
+          echo "=== main.dart mediaUrl call ==="
+          sed -n '11695,11735p' mobile/lib/main.dart
+          echo "=== relevant methods ==="
+          grep -R -nE 'sessionId:|class .*Session|mediaUrl\(|Future.*_post|_post\(' mobile/lib | head -120 || true
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:

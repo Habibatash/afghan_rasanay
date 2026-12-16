@@ -966,9 +966,9 @@ function ensureUploadsDirectory($directory) {
 function deleteStoredImage($path) {
     if (!is_string($path)) return;
     if (preg_match('#^https://#i', $path)) { cloudinaryDestroyStoredUrl($path, 'image'); return; }
-    if (!preg_match('#^uploads/[a-f0-9]{24}\.jpg$#', $path)) return;
+    if (!preg_match('#^uploads/[a-f0-9]{24}\\.(?:jpg|png|webp|gif)$#', $path)) return;
     $full = __DIR__ . '/' . $path;
-    if (is_file($full)) @unlink($full);
+    if (is_file($full) && !is_link($full)) @unlink($full);
 }
 function deleteStoredVideo($path) {
     if (!is_string($path)) return;
@@ -1632,13 +1632,41 @@ function registerPostEntities($text, $fromId, $postId) {
         }
     }
 }
-function savePostImages($postId, $items) {
+function savePostImageInput($data, $userId) {
+    $pattern = '#^uploads/pending/u'.(int)$userId.'_([a-f0-9]{24})\\.(jpg|png|webp|gif)$#D';
+    if (!is_string($data) || !preg_match($pattern, $data, $match)) return saveImg($data, 1400);
+
+    $source = __DIR__ . '/' . $data;
+    if (!is_file($source) || is_link($source)) fail('اپلوډ شوی انځور ونه موندل شو؛ بیا یې پورته کړئ', 404);
+    if (!class_exists('finfo')) fail('د انځور MIME ډول نه شو تاییدولای', 503);
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($source);
+    $expected = ['jpg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp','gif'=>'image/gif'];
+    $info = @getimagesize($source);
+    if (!isset($expected[$match[2]]) || $mime !== $expected[$match[2]] || !$info ||
+        (int)$info[0] < 1 || (int)$info[1] < 1 || (int)$info[0] > 4000 ||
+        (int)$info[1] > 4000 || ((int)$info[0] * (int)$info[1]) > 25000000) {
+        fail('اپلوډ شوی انځور ناسم دی', 422);
+    }
+    checkMediaNsfw($source, $mime);
+    $cloudUrl = cloudinaryUploadFile($source, $mime, $match[2], 'image');
+    if ($cloudUrl !== null) {
+        @unlink($source);
+        return $cloudUrl;
+    }
+    $name = bin2hex(random_bytes(12)) . '.' . $match[2];
+    $destination = __DIR__ . '/uploads/' . $name;
+    if (!@rename($source, $destination)) fail('انځور په وروستي ځای کې نه شو ساتل کېدای', 500);
+    @chmod($destination, 0644);
+    return 'uploads/' . $name;
+}
+
+function savePostImages($postId, $items, $userId) {
     if (!is_array($items) || count($items) > 4) fail('په یوه پوسټ کې تر څلورو ډېر انځورونه نه شي ورزیاتېدای');
     $saved = [];
     try {
         foreach ($items as $idx=>$data) {
             if (!is_string($data) || $data === '') continue;
-            $path = saveImg($data, 1400);
+            $path = savePostImageInput($data, $userId);
             $saved[] = $path;
             q('INSERT INTO post_images (post_id,image_path,sort_order,created) VALUES (?,?,?,?)', [(int)$postId,$path,(int)$idx,now()]);
         }
@@ -2443,6 +2471,39 @@ try {
         out(['items'=>$items, 'max_video_seconds'=>MAX_VIDEO_SECONDS]);
     }
 
+    case 'uploadPostImage': {
+        $meId = need();
+        requireCurrentTerms($meId);
+        throttle('post-image-upload:' . $meId, 24, 600);
+        if (!isset($_FILES['image']) || !is_array($_FILES['image'])) fail('د پوسټ انځور وټاکئ');
+        $file = $_FILES['image'];
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) fail('د انځور اپلوډ ناکام شو');
+        $tmp = (string)($file['tmp_name'] ?? '');
+        $size = (int)($file['size'] ?? 0);
+        if (!is_uploaded_file($tmp) || $size < 1 || $size > 8 * 1024 * 1024) fail('انځور ناسم یا له ۸ MB لوی دی', 413);
+        if (!class_exists('finfo')) fail('د انځور MIME ډول نه شو تاییدولای', 503);
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        $extensions = ['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif'];
+        $info = @getimagesize($tmp);
+        if (!isset($extensions[$mime]) || !$info || (int)$info[0] < 1 || (int)$info[1] < 1 ||
+            (int)$info[0] > 4000 || (int)$info[1] > 4000 ||
+            ((int)$info[0] * (int)$info[1]) > 25000000) {
+            fail('د انځور ډول یا اندازه د منلو وړ نه ده', 422);
+        }
+        $pending = __DIR__ . '/uploads/pending';
+        ensureUploadsDirectory($pending);
+        $privateRules = "# Nawa private pending uploads\\n<IfModule mod_authz_core.c>\\n  Require all denied\\n</IfModule>\\n<IfModule !mod_authz_core.c>\\n  Order allow,deny\\n  Deny from all\\n</IfModule>\\n";
+        if (@file_put_contents($pending . '/.htaccess', $privateRules, LOCK_EX) === false) fail('د موقتي انځورونو امنیتي قاعده نه شي جوړېدای', 503);
+        foreach (glob($pending . '/u' . (int)$meId . '_*.{jpg,png,webp,gif}', GLOB_BRACE) ?: [] as $oldFile) {
+            if (is_file($oldFile) && (time() - (int)@filemtime($oldFile)) > 86400) @unlink($oldFile);
+        }
+        $extension = $extensions[$mime];
+        $filename = 'u' . (int)$meId . '_' . bin2hex(random_bytes(12)) . '.' . $extension;
+        if (!@move_uploaded_file($tmp, $pending . '/' . $filename)) fail('انځور په سرور کې نه شو ساتل کېدای', 500);
+        @chmod($pending . '/' . $filename, 0600);
+        out(['image_path'=>'uploads/pending/' . $filename]);
+    }
+
     case 'uploadVideo': {
         $meId = need();
         requireCurrentTerms($meId);
@@ -3193,7 +3254,7 @@ try {
                VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)',
               [$meId, $text, now(), $replyPolicy, $locationName, $taggedUserIdsJson, $contentDisclosureJson, $altTextJson]);
             $pid = (int)db()->lastInsertId();
-            savePostImages($pid, $images);
+            savePostImages($pid, $images, $meId);
             db()->commit();
         } catch (Throwable $e) {
             if (db()->inTransaction()) db()->rollBack();

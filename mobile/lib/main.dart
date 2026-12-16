@@ -28,6 +28,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api_client.dart';
+import 'poll_widget.dart';
 import 'call.dart';
 import 'app_utils.dart';
 import 'account_store.dart';
@@ -64,7 +65,8 @@ final TextTheme _cachedDarkTextTheme = GoogleFonts.vazirmatnTextTheme(
 );
 // One client-side limit, kept in sync with api.php.
 // ignore: constant_identifier_names
-const int MAX_VIDEO_SECONDS = 60;
+const int MAX_VIDEO_SECONDS = 180;
+const int VERIFIED_MAX_VIDEO_SECONDS = 600;
 const verifiedBlue = Color(0xFF1D9BF0);
 const darkBg = Color(0xFF000000);
 
@@ -5868,6 +5870,11 @@ class _PostCardState extends State<PostCard> {
                 ),
               ),
             ],
+            if (post['poll'] is Map) PollWidget(
+              api: widget.api, postId: txt(post['id']),
+              poll: obj(post['poll']), signedIn: widget.me != null,
+              onLogin: widget.onLogin,
+            ),
             CommunityNotes(api: widget.api, post: post, signedIn: widget.me != null),
             const SizedBox(height: 7),
             Row(children: [
@@ -7120,6 +7127,9 @@ class ComposePage extends StatefulWidget {
 
 class _ComposePageState extends State<ComposePage> {
   final text = TextEditingController();
+  final pollOptionControllers = <TextEditingController>[TextEditingController(), TextEditingController()];
+  bool pollEnabled = false;
+  int pollDurationSeconds = 86400;
   final picker = ImagePicker();
   final images = <String>[];
   final imageAltTexts = <String>[];
@@ -7942,11 +7952,12 @@ class _ComposePageState extends State<ComposePage> {
     try {
       final userTier = txt(widget.user['verified_tier'], 'none').toLowerCase();
       final isUnlimitedVideo = userTier == 'gold' || userTier == 'gray';
+      final isVerifiedVideo = userTier != 'none' && userTier.isNotEmpty;
       // InfinityFree accepts at most 20 MB per upload, whatever the account tier.
       const hostVideoLimitBytes = 20 * 1024 * 1024;
       final tierVideoBytes = isUnlimitedVideo ? null : (userTier == 'blue' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
       final maxVideoBytes = (tierVideoBytes == null || tierVideoBytes > hostVideoLimitBytes) ? hostVideoLimitBytes : tierVideoBytes;
-      final maxVideoSecs = isUnlimitedVideo ? null : (userTier == 'blue' ? 300 : MAX_VIDEO_SECONDS);
+      final maxVideoSecs = isVerifiedVideo ? VERIFIED_MAX_VIDEO_SECONDS : MAX_VIDEO_SECONDS;
       final picked = await picker.pickVideo(
         source: source,
         maxDuration: maxVideoSecs == null ? null : Duration(seconds: maxVideoSecs),
@@ -7964,9 +7975,9 @@ class _ComposePageState extends State<ComposePage> {
       final duration = probe.value.duration;
       await probe.dispose();
       if (duration <= Duration.zero || (maxVideoSecs != null && duration > Duration(seconds: maxVideoSecs))) {
-        throw ApiException(userTier == 'blue'
-            ? 'د شنه بلوټیک لپاره د ویډیو اعظمي موده ۵ دقیقې ده.'
-            : 'د ویډیو اعظمي موده ۶۰ ثانیې ده.');
+        throw ApiException(isVerifiedVideo
+            ? 'د تایید شوي حساب لپاره د ویډیو اعظمي موده ۱۰ دقیقې ده.'
+            : 'د ویډیو اعظمي موده ۳ دقیقې ده.');
       }
       if (mounted) setState(() {
         videoFile = picked;
@@ -8809,6 +8820,17 @@ class _ComposePageState extends State<ComposePage> {
     final rootText = text.text.trim();
     final parts = threadParts.map((part) => part.text.trim()).where((value) => value.isNotEmpty).toList();
     if (!hasContent) return;
+    final pollOptions = pollOptionControllers.map((controller) => controller.text.trim())
+        .where((value) => value.isNotEmpty).toList();
+    if (pollEnabled && (pollOptions.length < 2 || pollOptions.length > 4)) {
+      setState(() => error = 'نظرپوښتنه باید له ۲ تر ۴ بشپړو انتخابونو ولري.');
+      return;
+    }
+    if (pollEnabled && (images.isNotEmpty || videoFile != null || parts.isNotEmpty ||
+        quote != null || audience == 'community' || scheduledAt != null)) {
+      setState(() => error = 'نظرپوښتنه د عادي متن پوسټ سره وکاروئ؛ رسنۍ، لړۍ، مهال‌وېش او ټولنه جلا خپرې کړئ.');
+      return;
+    }
     if (rootText.length > characterLimit || parts.any((value) => value.length > characterLimit)) {
       setState(() => error = tr('د پوسټ متن له ټاکلي حد څخه اوږد دی.'));
       return;
@@ -8878,6 +8900,8 @@ class _ComposePageState extends State<ComposePage> {
               .map((person) => txt(person['id']))
               .where((id) => id.isNotEmpty)
               .toList(),
+          pollOptions: pollEnabled ? pollOptions : null,
+          pollDurationSeconds: pollDurationSeconds,
         );
         rootPublished = true;
         final postId = txt(created['id']);
@@ -9056,6 +9080,65 @@ class _ComposePageState extends State<ComposePage> {
           ),
           _suggestionList(),
           _composerLinkPreviewCard(),
+          if (pollEnabled)
+            Card(
+              margin: const EdgeInsets.only(top: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const Text('نظرپوښتنه', style: TextStyle(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  ...List.generate(pollOptionControllers.length, (index) => Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: TextField(
+                      controller: pollOptionControllers[index],
+                      maxLength: 80,
+                      enabled: !busy,
+                      decoration: InputDecoration(
+                        labelText: 'انتخاب \${index + 1}',
+                        counterText: '',
+                        border: const OutlineInputBorder(),
+                        suffixIcon: pollOptionControllers.length > 2
+                          ? IconButton(
+                              tooltip: 'انتخاب لرې کول',
+                              onPressed: busy ? null : () => setState(() {
+                                pollOptionControllers.removeAt(index).dispose();
+                              }),
+                              icon: const Icon(Icons.close_rounded),
+                            ) : null,
+                      ),
+                    ),
+                  )),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: busy || pollOptionControllers.length >= 4 ? null : () => setState(() {
+                        pollOptionControllers.add(TextEditingController());
+                      }),
+                      icon: const Icon(Icons.add),
+                      label: const Text('بل انتخاب'),
+                    ),
+                  ),
+                  DropdownButtonFormField<int>(
+                    value: pollDurationSeconds,
+                    decoration: const InputDecoration(
+                      labelText: 'د نظرپوښتنې موده',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 3600, child: Text('۱ ساعت')),
+                      DropdownMenuItem(value: 86400, child: Text('۱ ورځ')),
+                      DropdownMenuItem(value: 259200, child: Text('۳ ورځې')),
+                      DropdownMenuItem(value: 604800, child: Text('۷ ورځې')),
+                    ],
+                    onChanged: busy ? null : (value) {
+                      if (value != null) setState(() => pollDurationSeconds = value);
+                    },
+                  ),
+                ]),
+              ),
+            ),
+
           if (scheduledAt != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -9229,6 +9312,13 @@ class _ComposePageState extends State<ComposePage> {
                               icon: const Icon(Icons.gif_box_outlined, color: verifiedBlue, size: 22),
                             ),
                             IconButton(
+                              tooltip: 'نظرپوښتنه',
+                              onPressed: busy || images.isNotEmpty || videoFile != null ||
+                                  threadParts.isNotEmpty || quote != null || audience == 'community'
+                                  ? null : () => setState(() => pollEnabled = !pollEnabled),
+                              icon: Icon(Icons.poll_outlined, color: pollEnabled ? brand : verifiedBlue, size: 22),
+                            ),
+                            IconButton(
                               tooltip: 'ویډیو',
                               onPressed: busy || images.isNotEmpty || videoFile != null ||
                                   threadParts.isNotEmpty || quote != null || audience == 'community'
@@ -9367,6 +9457,7 @@ class _ComposePageState extends State<ComposePage> {
     suggestionTimer?.cancel();
     _composerPreviewTimer?.cancel();
     text.dispose();
+    for (final controller in pollOptionControllers) { controller.dispose(); }
     for (final part in threadParts) {
       part.dispose();
     }

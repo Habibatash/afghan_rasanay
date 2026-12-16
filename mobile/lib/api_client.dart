@@ -324,6 +324,8 @@ class RasanayApi {
     List<String>? taggedUserIds,
     Map<String, dynamic>? contentDisclosure,
     List<String>? altText,
+    List<String>? pollOptions,
+    int pollDurationSeconds = 86400,
   }) async =>
       map(await send('post', {
         'text': text,
@@ -333,7 +335,12 @@ class RasanayApi {
         if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': taggedUserIds,
         if (contentDisclosure != null && contentDisclosure.isNotEmpty) 'content_disclosure': contentDisclosure,
         if (altText != null && altText.any((value) => value.trim().isNotEmpty)) 'alt_text': altText,
+        if (pollOptions != null && pollOptions.isNotEmpty) 'poll_options': pollOptions,
+        if (pollOptions != null && pollOptions.isNotEmpty) 'poll_duration': pollDurationSeconds,
       }));
+
+  Future<Map<String, dynamic>> votePoll(String postId, String optionId) async =>
+      map(await send('pollVote', {'post_id': postId, 'option_id': optionId}));
 
   Future<Map<String, dynamic>> react(String postId, String kind) async =>
       map(await send('react', {'pid': postId, 'kind': kind}));

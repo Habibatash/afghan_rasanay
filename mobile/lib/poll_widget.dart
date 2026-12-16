@@ -1,0 +1,144 @@
+import 'package:flutter/material.dart';
+import 'api_client.dart';
+
+class PollWidget extends StatefulWidget {
+  const PollWidget({
+    super.key,
+    required this.api,
+    required this.postId,
+    required this.poll,
+    required this.signedIn,
+    required this.onLogin,
+  });
+
+  final RasanayApi api;
+  final String postId;
+  final Map<String, dynamic> poll;
+  final bool signedIn;
+  final Future<void> Function() onLogin;
+
+  @override
+  State<PollWidget> createState() => _PollWidgetState();
+}
+
+class _PollWidgetState extends State<PollWidget> {
+  late Map<String, dynamic> poll;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    poll = Map<String, dynamic>.from(widget.poll);
+  }
+
+  @override
+  void didUpdateWidget(covariant PollWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.poll != widget.poll) {
+      poll = Map<String, dynamic>.from(widget.poll);
+    }
+  }
+
+  Future<void> vote(String optionId) async {
+    if (!widget.signedIn) {
+      await widget.onLogin();
+      return;
+    }
+    if (busy || poll['closed'] == true || poll['voted_option_id'] != null) return;
+    setState(() => busy = true);
+    try {
+      final result = await widget.api.votePoll(widget.postId, optionId);
+      if (mounted) setState(() {
+        poll = Map<String, dynamic>.from(RasanayApi.map(result['poll']));
+        busy = false;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$error')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final options = RasanayApi.list(poll['options']);
+    final total = RasanayApi.integer(poll['total_votes']);
+    final voted = poll['voted_option_id'] != null;
+    final closed = poll['closed'] == true;
+    return Container(
+      margin: const EdgeInsets.only(top: 10, bottom: 5),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('نظرپوښتنه',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          const SizedBox(height: 9),
+          ...options.map((raw) {
+            final option = RasanayApi.map(raw);
+            final id = RasanayApi.str(option['id']);
+            final votes = RasanayApi.integer(option['votes']);
+            final percent = RasanayApi.integer(option['percent']).clamp(0, 100);
+            final selected = RasanayApi.str(poll['voted_option_id']) == id;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: busy || voted || closed ? null : () => vote(id),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: selected
+                      ? const Color(0xFF1D9BF0)
+                      : Theme.of(context).dividerColor),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [
+                        Expanded(child: Text(RasanayApi.str(option['text']),
+                          style: const TextStyle(fontWeight: FontWeight.w600))),
+                        Text('$percent٪  ·  $votes'),
+                      ]),
+                      const SizedBox(height: 7),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          minHeight: 7,
+                          value: percent / 100,
+                          backgroundColor: Theme.of(context).dividerColor,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            selected ? const Color(0xFF1D9BF0)
+                              : Theme.of(context).colorScheme.primary.withOpacity(.55),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+          Row(children: [
+            Expanded(child: Text('$total رایې',
+              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))),
+            Text(closed ? 'پای ته رسېدلې' : (voted ? 'ستاسې رایه ثبت شوه' : 'د رایې ورکولو لپاره انتخاب وټاکئ'),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+          ]),
+          if (busy) const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        ],
+      ),
+    );
+  }
+}

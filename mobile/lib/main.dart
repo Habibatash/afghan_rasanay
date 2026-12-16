@@ -1621,76 +1621,128 @@ class LaunchScreen extends StatefulWidget {
   State<LaunchScreen> createState() => _LaunchScreenState();
 }
 
-class _LaunchScreenState extends State<LaunchScreen> {
-  VideoPlayerController? _controller;
-  Timer? _safetyTimer;
+class _LaunchScreenState extends State<LaunchScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _fade;
+  late final Animation<double> _scale;
+  late final Animation<double> _tilt;
+  late final Animation<double> _glow;
   bool _finished = false;
-  bool _videoReady = false;
 
   @override
   void initState() {
     super.initState();
-    _safetyTimer = Timer(const Duration(milliseconds: 7800), _complete);
-    final ctrl = VideoPlayerController.asset('assets/nawa_intro.mp4');
-    _controller = ctrl;
-    ctrl.initialize().then((_) {
-      if (!mounted || _finished) return;
-      ctrl.addListener(_onVideoTick);
-      ctrl.setLooping(false);
-      ctrl.play();
-      setState(() => _videoReady = true);
-    }).catchError((_) {
-      if (mounted) _complete();
-    });
-  }
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    );
+    _fade = CurvedAnimation(
+      parent: _ctrl,
+      curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
+    );
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 0.78, end: 1.04)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 55,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.04, end: 1.16)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 45,
+      ),
+    ]).animate(_ctrl);
+    _tilt = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: -0.22, end: 0.16)
+            .chain(CurveTween(curve: Curves.easeInOutSine)),
+        weight: 55,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 0.16, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 45,
+      ),
+    ]).animate(_ctrl);
+    _glow = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.15, end: 0.85), weight: 60),
+      TweenSequenceItem(tween: Tween(begin: 0.85, end: 0.45), weight: 40),
+    ]).animate(_ctrl);
 
-  void _onVideoTick() {
-    final ctrl = _controller;
-    if (ctrl == null || _finished || !ctrl.value.isInitialized) return;
-    final dur = ctrl.value.duration;
-    final pos = ctrl.value.position;
-    if (dur > Duration.zero && pos >= dur - const Duration(milliseconds: 120)) {
-      _complete();
-    }
+    _ctrl.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _complete();
+      }
+    });
+    _ctrl.forward();
   }
 
   void _complete() {
     if (_finished) return;
     _finished = true;
-    _safetyTimer?.cancel();
     widget.onFinished?.call();
   }
 
   @override
   void dispose() {
-    _safetyTimer?.cancel();
-    _controller?.removeListener(_onVideoTick);
-    _controller?.dispose();
+    _ctrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final ctrl = _controller;
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _complete,
         child: Center(
-          child: (_videoReady && ctrl != null && ctrl.value.isInitialized)
-              ? AspectRatio(
-                  aspectRatio: ctrl.value.aspectRatio > 0
-                      ? ctrl.value.aspectRatio
-                      : 1.0,
-                  child: VideoPlayer(ctrl),
-                )
-              : const Image(
-                  image: AssetImage('assets/images/nawa_logo.png'),
-                  width: 248,
-                  height: 248,
-                  fit: BoxFit.contain,
-                ),
+          child: AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, child) {
+              final matrix = Matrix4.identity()
+                ..setEntry(3, 2, 0.0014)
+                ..rotateY(_tilt.value);
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 280 * _scale.value,
+                    height: 280 * _scale.value,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          const Color(0xFF1D9BF0).withOpacity(0.42 * _glow.value),
+                          const Color(0xFF0057B8).withOpacity(0.18 * _glow.value),
+                          Colors.transparent,
+                        ],
+                        stops: const [0.0, 0.48, 1.0],
+                      ),
+                    ),
+                  ),
+                  FadeTransition(
+                    opacity: _fade,
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: matrix,
+                      child: Transform.scale(
+                        scale: _scale.value,
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+            child: const Image(
+              image: AssetImage('assets/images/nawa_logo.png'),
+              width: 232,
+              height: 232,
+              fit: BoxFit.contain,
+            ),
+          ),
         ),
       ),
     );
@@ -2020,7 +2072,7 @@ class _AppShellState extends State<AppShell> {
       );
       if (!mounted) return;
       await Navigator.push(context, _spacePageRoute<void>(LiveSessionPage(
-        api: widget.api, sessionId: txt(created['id']), me: widget.me!,
+        api: widget.api, sessionId: txt(created['id']), me: widget.me!, isHost: true,
       )));
       if (mounted) await feedKey.currentState?.loadFollowedLiveSessions();
     } catch (e) {
@@ -2742,32 +2794,32 @@ class _AppShellState extends State<AppShell> {
           },
           destinations: [
             NavigationDestination(
-              icon: const Icon(Icons.home_outlined, size: 26),
-              selectedIcon: const Icon(Icons.home_outlined, size: 26),
+              icon: const Icon(Icons.home_outlined, size: 24),
+              selectedIcon: const Icon(Icons.home_rounded, size: 25),
               label: tr('کور'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.search_rounded, size: 26),
-              selectedIcon: const Icon(Icons.search_rounded, size: 26),
+              icon: const Icon(Icons.search_rounded, size: 24),
+              selectedIcon: const Icon(Icons.search_rounded, size: 25),
               label: tr('کشف'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.video_library_outlined, size: 26),
-              selectedIcon: const Icon(Icons.video_library_outlined, size: 26),
+              icon: const Icon(Icons.video_library_outlined, size: 24),
+              selectedIcon: const Icon(Icons.video_library_rounded, size: 25),
               label: tr('رېلز'),
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
-                count: numOf(counts['notifications']), size: 26),
-              selectedIcon: _BadgeIcon(icon: Icons.notifications_outlined,
-                count: numOf(counts['notifications']), size: 26),
+                count: numOf(counts['notifications']), size: 24),
+              selectedIcon: _BadgeIcon(icon: Icons.notifications_rounded,
+                count: numOf(counts['notifications']), size: 25),
               label: tr('خبرتیاوې'),
             ),
             NavigationDestination(
               icon: _BadgeIcon(icon: Icons.mail_outline_rounded,
-                count: numOf(counts['messages']), size: 26),
-              selectedIcon: _BadgeIcon(icon: Icons.mail_outlined,
-                count: numOf(counts['messages']), size: 26),
+                count: numOf(counts['messages']), size: 24),
+              selectedIcon: _BadgeIcon(icon: Icons.mail_rounded,
+                count: numOf(counts['messages']), size: 25),
               label: tr('پیغامونه'),
             ),
           ],
@@ -14999,7 +15051,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final moreText = count > 1
         ? ' ${tr('او')} ${localizeDigits('${count - 1}')} ${tr('نور')}'
         : '';
-    return '${txt(actor['n'], 'یو کارن')}$moreText';
+    return '${txt(actor['n'], tr('یو کارن'))}$moreText';
   }
 
   String _notificationVerb(Map<String, dynamic> n) {
@@ -15090,7 +15142,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Text('په دې پاڼه کې لومړیتوب خبرتیا نشته.'),
+                                    Text(tr('په دې پاڼه کې لومړیتوب خبرتیا نشته.')),
                                     TextButton(
                                       onPressed: () => load(),
                                       child: const Text('نورې خبرتیاوې ولټوئ'),
@@ -15109,7 +15161,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               if (index >= items.length) {
                                 return TextButton(
                                   onPressed: () => load(),
-                                  child: const Text('نورې خبرتیاوې'),
+                                  child: Text(tr('نورې خبرتیاوې')),
                                 );
                               }
                               final n = obj(items[index]);

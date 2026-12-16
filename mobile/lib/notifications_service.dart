@@ -9,6 +9,7 @@ import 'package:workmanager/workmanager.dart';
 
 import 'account_store.dart';
 import 'api_client.dart';
+import 'app_utils.dart';
 
 class RasanayNotifications {
   RasanayNotifications._();
@@ -158,22 +159,23 @@ class RasanayNotifications {
     required String sender,
     required String actorHandle,
   }) {
-    final name = sender.isEmpty ? 'نوا' : sender;
+    final name = sender.isEmpty ? tr('نوا') : sender;
     final handle = actorHandle.replaceFirst(RegExp(r'^@'), '').trim();
     switch (type) {
       case 'follow':
-        return handle.isEmpty ? '$name اوس تاسو تعقیبوي' : '@$handle اوس تاسو تعقیبوي';
+        final who = handle.isEmpty ? name : '@$handle';
+        return '$who ${tr('اوس تاسو تعقیبوي')}';
       case 'like':
-        return 'د $name لخوا خوښ شو';
+        return '$name ${tr('خوښ شو')}';
       case 'reply':
       case 'comment':
-        return '$name ستاسو پوسټ ته ځواب ورکړ';
+        return '$name ${tr('ستاسو پوسټ ته ځواب ورکړ')}';
       case 'message':
-        return 'نوی پیغام له $name';
+        return '${tr('نوی پیغام')} · $name';
       case 'repost':
-        return '$name ستاسو پوسټ بیا خپور کړ';
+        return '$name ${tr('ستاسو پوسټ بیا خپور کړ')}';
       case 'quote':
-        return '$name ستاسو پوسټ نقل قول کړ';
+        return '$name ${tr('ستاسو پوسټ نقل قول کړ')}';
       default:
         return name;
     }
@@ -184,46 +186,46 @@ class RasanayNotifications {
     String postId,
   ) {
     if (type == 'follow') {
-      return const <AndroidNotificationAction>[
+      return <AndroidNotificationAction>[
         AndroidNotificationAction(
           'follow',
-          'تعقیب کړئ',
+          tr('تعقیب کړئ'),
           showsUserInterface: true,
         ),
       ];
     }
     if (type == 'message') {
-      return const <AndroidNotificationAction>[
+      return <AndroidNotificationAction>[
         AndroidNotificationAction(
           'reply',
-          'ځواب',
+          tr('ځواب'),
           showsUserInterface: true,
           allowGeneratedReplies: true,
           inputs: <AndroidNotificationActionInput>[
-            AndroidNotificationActionInput(label: 'ځواب ولیکئ'),
+            AndroidNotificationActionInput(label: tr('ځواب ولیکئ')),
           ],
         ),
       ];
     }
     if (postId.isNotEmpty) {
-      return const <AndroidNotificationAction>[
+      return <AndroidNotificationAction>[
         AndroidNotificationAction(
           'reply',
-          'ځواب',
+          tr('ځواب'),
           showsUserInterface: true,
           allowGeneratedReplies: true,
           inputs: <AndroidNotificationActionInput>[
-            AndroidNotificationActionInput(label: 'ځواب ولیکئ'),
+            AndroidNotificationActionInput(label: tr('ځواب ولیکئ')),
           ],
         ),
         AndroidNotificationAction(
           'repost',
-          'بیا پوسټ',
+          tr('بیا پوسټ'),
           showsUserInterface: true,
         ),
         AndroidNotificationAction(
           'like',
-          'خوښول',
+          tr('خوښول'),
           showsUserInterface: true,
         ),
       ];
@@ -237,13 +239,13 @@ class RasanayNotifications {
     if (_groupLines.length > 5) _groupLines.removeAt(0);
     final inbox = InboxStyleInformation(
       List<String>.unmodifiable(_groupLines),
-      contentTitle: 'نوا',
-      summaryText: '$_groupCount خبرتیاوې',
+      contentTitle: tr('نوا'),
+      summaryText: '$_groupCount ${tr('خبرتیاوې')}',
     );
     final details = AndroidNotificationDetails(
       'afghan_rasanay_push',
-      'د نوا خبرتیاوې',
-      channelDescription: 'د ټولنیزو خبرتیاوو ډله',
+      tr('د نوا خبرتیاوې'),
+      channelDescription: tr('د ټولنیزو خبرتیاوو ډله'),
       importance: Importance.max,
       priority: Priority.high,
       groupKey: _groupKey,
@@ -253,8 +255,8 @@ class RasanayNotifications {
     );
     await _plugin.show(
       id: _groupSummaryId,
-      title: 'نوا',
-      body: '$_groupCount خبرتیاوې',
+      title: tr('نوا'),
+      body: '$_groupCount ${tr('خبرتیاوې')}',
       notificationDetails: NotificationDetails(android: details),
     );
   }
@@ -268,20 +270,20 @@ class RasanayNotifications {
   static String _fallbackDetail(String type) {
     switch (type) {
       case 'like':
-        return 'ستاسې پوسټ یې خوښ کړ.';
+        return tr('ستاسې پوسټ یې خوښ کړ.');
       case 'reply':
-        return 'ستاسې پوسټ ته یې تبصره یا ځواب ولیکه.';
+        return tr('ستاسې پوسټ ته یې تبصره یا ځواب ولیکه.');
       case 'follow':
-        return 'تاسې یې تعقیب کړئ.';
+        return tr('تاسې یې تعقیب کړئ.');
       case 'follow_accepted':
-        return 'ستاسې د تعقیب غوښتنه یې ومنله.';
+        return tr('ستاسې د تعقیب غوښتنه یې ومنله.');
       case 'mention':
-        return 'تاسې یې په یوه خپرونه کې یاد کړئ.';
+        return tr('تاسې یې په یوه خپرونه کې یاد کړئ.');
       case 'repost':
       case 'quote':
-        return 'ستاسې پوسټ یې بیا خپور کړ.';
+        return tr('ستاسې پوسټ یې بیا خپور کړ.');
       default:
-        return 'تاسې ته نوې خبرتیا راغلې ده.';
+        return tr('تاسې ته نوې خبرتیا راغلې ده.');
     }
   }
 

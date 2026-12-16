@@ -1310,6 +1310,19 @@ function activeTier($tier, $expires) {
     if ($tier !== 'none' && $expires !== null && (int)$expires > 0 && (int)$expires < now()) return 'none';
     return $tier;
 }
+function userTier($userId): string {
+    $id = (int)$userId;
+    if ($id <= 0) return 'none';
+    try {
+        $row = q('SELECT verified_tier, verified_tier_expires, verified FROM users WHERE id=? LIMIT 1', [$id])->fetch();
+        if (!$row) return 'none';
+        $tier = activeTier($row['verified_tier'] ?? 'none', $row['verified_tier_expires'] ?? null);
+        if ($tier === 'none' && !empty($row['verified'])) return 'blue';
+        return $tier;
+    } catch (Throwable $e) {
+        return 'none';
+    }
+}
 function deviceLabel($ua) {
     $ua = (string) $ua;
     if (stripos($ua, 'Android') !== false) return 'Android وسیله';
@@ -2535,7 +2548,7 @@ $POSTS = [
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','markMessagesRead'
 ];
 if (in_array($route, $POSTS, true)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
@@ -3098,12 +3111,17 @@ try {
         }
         $taggedJson = $taggedUserIds ? json_encode(array_values($taggedUserIds), JSON_UNESCAPED_UNICODE) : null;
         $t = now();
-        q('INSERT INTO posts(user_id,text,img,video_path,video_duration,reply_policy,tagged_user_ids,created) VALUES(?,?,NULL,?,?,?,?,?)',
-          [$meId, $text, $videoUrl, $duration > 0 ? $duration : null, $replyPolicy, $taggedJson, $t]);
+        try {
+            q('INSERT INTO posts(user_id,text,img,video_path,video_duration,reply_policy,tagged_user_ids,created) VALUES(?,?,NULL,?,?,?,?,?)',
+              [$meId, $text, $videoUrl, $duration > 0 ? $duration : null, $replyPolicy, $taggedJson, $t]);
+        } catch (Throwable $e) {
+            q('INSERT INTO posts(user_id,text,img,video_path,video_duration,reply_policy,created) VALUES(?,?,NULL,?,?,?,?)',
+              [$meId, $text, $videoUrl, $duration > 0 ? $duration : null, $replyPolicy, $t]);
+        }
         $pid = (int)db()->lastInsertId();
-        registerPostEntities($text, $meId, $pid);
-        if (!empty($taggedUserIds)) notifyTaggedUsers($taggedUserIds, $meId, $pid);
-        notifyAccountSubscribers($meId, 'post', $pid, 'نوې ویډیو خپره شوه');
+        try { registerPostEntities($text, $meId, $pid); } catch (Throwable $ignored) {}
+        try { if (!empty($taggedUserIds)) notifyTaggedUsers($taggedUserIds, $meId, $pid); } catch (Throwable $ignored) {}
+        try { notifyAccountSubscribers($meId, 'post', $pid, 'نوې ویډیو خپره شوه'); } catch (Throwable $ignored) {}
         out(postOne($pid));
     }
 
@@ -5279,6 +5297,8 @@ function ensureCommentEngagementTables() {
     $done = true;
     try { q('ALTER TABLE comments ADD COLUMN views INT NOT NULL DEFAULT 0'); } catch (Throwable $ignored) {}
     try { q('ALTER TABLE comments ADD COLUMN img VARCHAR(500) NULL'); } catch (Throwable $ignored) {}
+    try { q('ALTER TABLE comments ADD COLUMN parent_id INT NULL'); } catch (Throwable $ignored) {}
+    try { q('ALTER TABLE comments ADD COLUMN edited TINYINT(1) NOT NULL DEFAULT 0'); } catch (Throwable $ignored) {}
     try { q('CREATE TABLE IF NOT EXISTS comment_likes (comment_id INT NOT NULL, user_id INT NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (comment_id, user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'); } catch (Throwable $ignored) {}
     try { q('CREATE TABLE IF NOT EXISTS comment_reposts (comment_id INT NOT NULL, user_id INT NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (comment_id, user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'); } catch (Throwable $ignored) {}
 }
@@ -5391,12 +5411,19 @@ function enrichCommentsEngagement(array $items, int $meId): array {
         $pid = filter_var(isset($_GET['pid']) ? $_GET['pid'] : 0, FILTER_VALIDATE_INT);
         $p = $pid ? postOne($pid) : null;
         if (!$p) fail('اصلي پوسټ حذف شوی یا نور شتون نه لري.', 404);
-        q('UPDATE posts SET views = views + 1 WHERE id = ?', [$pid]);
+        try { q('UPDATE posts SET views = views + 1 WHERE id = ?', [$pid]); } catch (Throwable $ignored) {}
         $p['views'] = (int)$p['views'] + 1;
         $replies = [];
-        foreach (q("SELECT c.id AS comment_id,c.parent_id,c.text,c.img,c.created,c.edited,COALESCE(c.views,0) AS views,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
+        try {
+            $commentRows = q("SELECT c.id AS comment_id,c.parent_id,c.text,c.img,c.created,c.edited,COALESCE(c.views,0) AS views,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
                     FROM comments c JOIN users u ON u.id = c.user_id
-                    WHERE c.post_id = ? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21", [(int) $p['id'], $meId, $meId])->fetchAll() as $r) {
+                    WHERE c.post_id = ? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21", [(int) $p['id'], $meId, $meId])->fetchAll();
+        } catch (Throwable $e) {
+            $commentRows = q("SELECT c.id AS comment_id,NULL AS parent_id,c.text,NULL AS img,c.created,0 AS edited,0 AS views,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
+                    FROM comments c JOIN users u ON u.id = c.user_id
+                    WHERE c.post_id = ? ORDER BY c.id DESC LIMIT 21", [(int) $p['id']])->fetchAll();
+        }
+        foreach ($commentRows as $r) {
             $replies[] = ['id'=>(string)$r['comment_id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'edited'=>!empty($r['edited']),'views'=>(int)($r['views']??0),'mine'=>(int)$r['id']===$meId,'user'=>userJ($r),'text'=>$r['text'],'img'=>!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null,'t'=>(int)$r['created']];
         }
         $hasMore=count($replies)>20;if($hasMore)array_pop($replies);$next=$replies?(int)end($replies)['id']:null;
@@ -6150,7 +6177,7 @@ function ensureExploreAdsTable() {
     if ($done) return;
     $done = true;
     try {
-        db()->exec("CREATE TABLE IF NOT EXISTS explore_ads (
+        q("CREATE TABLE IF NOT EXISTS explore_ads (
             id INT AUTO_INCREMENT PRIMARY KEY,
             title VARCHAR(160) NOT NULL DEFAULT '',
             subtitle VARCHAR(280) NOT NULL DEFAULT '',
@@ -6163,9 +6190,25 @@ function ensureExploreAdsTable() {
             created BIGINT NOT NULL DEFAULT 0,
             updated BIGINT NOT NULL DEFAULT 0
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        ensureDbColumn('explore_ads', 'video_path', "VARCHAR(500) NOT NULL DEFAULT ''");
-        ensureDbColumn('explore_ads', 'media_type', "VARCHAR(20) NOT NULL DEFAULT 'image'");
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) {
+        try {
+            q("CREATE TABLE IF NOT EXISTS explore_ads (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                title VARCHAR(160) NOT NULL DEFAULT '',
+                subtitle VARCHAR(280) NOT NULL DEFAULT '',
+                advertiser VARCHAR(120) NOT NULL DEFAULT '',
+                image_path VARCHAR(500) NOT NULL DEFAULT '',
+                video_path VARCHAR(500) NOT NULL DEFAULT '',
+                media_type VARCHAR(20) NOT NULL DEFAULT 'image',
+                link_url VARCHAR(500) NOT NULL DEFAULT '',
+                active TINYINT(1) NOT NULL DEFAULT 1,
+                created BIGINT NOT NULL DEFAULT 0,
+                updated BIGINT NOT NULL DEFAULT 0
+            )");
+        } catch (Throwable $ignored) {}
+    }
+    try { q("ALTER TABLE explore_ads ADD COLUMN video_path VARCHAR(500) NOT NULL DEFAULT ''"); } catch (Throwable $ignored) {}
+    try { q("ALTER TABLE explore_ads ADD COLUMN media_type VARCHAR(20) NOT NULL DEFAULT 'image'"); } catch (Throwable $ignored) {}
 }
 
 function ensureAppFontTable() {
@@ -6174,7 +6217,11 @@ function ensureAppFontTable() {
     $done = true;
     try {
         q("CREATE TABLE IF NOT EXISTS app_font_settings (lang VARCHAR(8) PRIMARY KEY, font_family VARCHAR(80) NOT NULL, updated_by INT NULL, updated_at BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    } catch (Throwable $ignored) {}
+    } catch (Throwable $e) {
+        try {
+            q("CREATE TABLE IF NOT EXISTS app_font_settings (lang VARCHAR(8) PRIMARY KEY, font_family VARCHAR(80) NOT NULL, updated_by INT NULL, updated_at BIGINT NOT NULL)");
+        } catch (Throwable $ignored) {}
+    }
 }
 
 function getAppFontsMap(): array {
@@ -6210,12 +6257,18 @@ function getAppFontsMap(): array {
         ensureAppFontTable();
         $targets = $lang === 'all' ? ['ps', 'fa', 'en', 'ar', 'ur'] : [$lang];
         $ts = now();
-        foreach ($targets as $tLang) {
-            q("INSERT INTO app_font_settings (lang, font_family, updated_by, updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE font_family=VALUES(font_family), updated_by=VALUES(updated_by), updated_at=VALUES(updated_at)", [
-                $tLang, $font, (int)$staff['id'], $ts
-            ]);
+        try {
+            foreach ($targets as $tLang) {
+                q("INSERT INTO app_font_settings (lang, font_family, updated_by, updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE font_family=VALUES(font_family), updated_by=VALUES(updated_by), updated_at=VALUES(updated_at)", [
+                    $tLang, $font, (int)$staff['id'], $ts
+                ]);
+            }
+        } catch (Throwable $e) {
+            fail('فونټ خوندي نه شو: ' . $e->getMessage(), 500);
         }
-        audit($staff['id'], 'app_font_saved', 'app_font', 1, "lang=$lang; font=$font");
+        try {
+            audit($staff['id'], 'app_font_saved', 'app_font', 1, "lang=$lang; font=$font");
+        } catch (Throwable $ignored) {}
         out(['saved' => true, 'fonts' => getAppFontsMap()]);
     }
 
@@ -6678,7 +6731,15 @@ function getAppFontsMap(): array {
 
     case 'exploreAd': {
         ensureExploreAdsTable();
-        $row = q('SELECT id,title,subtitle,advertiser,image_path,video_path,media_type,link_url,active,created,updated FROM explore_ads WHERE active=1 ORDER BY updated DESC, id DESC LIMIT 1')->fetch();
+        try {
+            $row = q('SELECT id,title,subtitle,advertiser,image_path,video_path,media_type,link_url,active,created,updated FROM explore_ads WHERE active=1 ORDER BY updated DESC, id DESC LIMIT 1')->fetch();
+        } catch (Throwable $e) {
+            try {
+                $row = q("SELECT id,title,subtitle,advertiser,image_path,'' AS video_path,'image' AS media_type,link_url,active,created,updated FROM explore_ads WHERE active=1 ORDER BY updated DESC, id DESC LIMIT 1")->fetch();
+            } catch (Throwable $e2) {
+                $row = false;
+            }
+        }
         out(['ad' => $row ? [
             'id' => (int)$row['id'],
             'title' => (string)$row['title'],
@@ -6697,7 +6758,15 @@ function getAppFontsMap(): array {
     case 'adminExploreAds': {
         needStaff(['admin']);
         ensureExploreAdsTable();
-        $rows = q('SELECT id,title,subtitle,advertiser,image_path,video_path,media_type,link_url,active,created,updated FROM explore_ads ORDER BY active DESC, updated DESC, id DESC LIMIT 50')->fetchAll();
+        try {
+            $rows = q('SELECT id,title,subtitle,advertiser,image_path,video_path,media_type,link_url,active,created,updated FROM explore_ads ORDER BY active DESC, updated DESC, id DESC LIMIT 50')->fetchAll();
+        } catch (Throwable $e) {
+            try {
+                $rows = q("SELECT id,title,subtitle,advertiser,image_path,'' AS video_path,'image' AS media_type,link_url,active,created,updated FROM explore_ads ORDER BY active DESC, updated DESC, id DESC LIMIT 50")->fetchAll();
+            } catch (Throwable $e2) {
+                $rows = [];
+            }
+        }
         $items = [];
         foreach ($rows as $row) {
             $items[] = [

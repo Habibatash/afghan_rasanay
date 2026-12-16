@@ -49,7 +49,6 @@ flutter:
   assets:
     - assets/icon.png
     - assets/images/nawa_logo.png
-    - assets/nawa_intro.mp4
 
 flutter_launcher_icons:
   android: true

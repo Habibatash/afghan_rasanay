@@ -1,11 +1,11 @@
-import 'app_utils.dart' show showAppSnackBar;
+import 'app_utils.dart' show Text, tr, showAppSnackBar;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';

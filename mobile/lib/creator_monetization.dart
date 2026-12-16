@@ -1,6 +1,6 @@
-import 'app_utils.dart' show showAppSnackBar;
+import 'app_utils.dart' show Text, tr, showAppSnackBar;
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'api_client.dart';

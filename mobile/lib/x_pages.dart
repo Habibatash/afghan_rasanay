@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import 'api_client.dart';
 import 'app_utils.dart' as app;
+import 'app_utils.dart' show Text, tr;
 
 typedef AddAccountAction = Future<void> Function({bool? signup});
 typedef SwitchAccountAction = Future<void> Function(String handle);

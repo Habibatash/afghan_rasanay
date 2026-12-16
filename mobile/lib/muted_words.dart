@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'app_utils.dart' as app;
+import 'app_utils.dart' show Text, tr;
 
 /// Local, account-specific muted-word preferences.
 class MutedWordsStore {
@@ -134,7 +135,7 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
   }
 
   void _showMessage(String message) {
-    app.showAppSnackBar(context, message);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

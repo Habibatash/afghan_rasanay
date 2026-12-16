@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'app_utils.dart' show Text, tr;
 import 'api_client.dart';
 
 Timer startParentalPing(RasanayApi api) => Timer.periodic(const Duration(seconds: 60), (_) async {

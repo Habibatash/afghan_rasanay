@@ -1,7 +1,7 @@
-import 'app_utils.dart' show showAppSnackBar;
+import 'app_utils.dart' show Text, tr, showAppSnackBar;
 
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'api_client.dart';
 import 'dm_e2ee.dart';
 

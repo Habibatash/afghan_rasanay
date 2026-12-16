@@ -192,30 +192,38 @@ class RasanayNotifications {
         ),
       ];
     }
-    if (type == 'reply' || type == 'comment' || type == 'message') {
-      return <AndroidNotificationAction>[
-        const AndroidNotificationAction(
+    if (type == 'message') {
+      return const <AndroidNotificationAction>[
+        AndroidNotificationAction(
           'reply',
-          'ځواب ورکړئ',
+          'ځواب',
           showsUserInterface: true,
           allowGeneratedReplies: true,
           inputs: <AndroidNotificationActionInput>[
             AndroidNotificationActionInput(label: 'ځواب ولیکئ'),
           ],
         ),
-        if (postId.isNotEmpty)
-          const AndroidNotificationAction(
-            'like',
-            'خوښ کړئ',
-            showsUserInterface: true,
-          ),
       ];
     }
     if (postId.isNotEmpty) {
       return const <AndroidNotificationAction>[
         AndroidNotificationAction(
+          'reply',
+          'ځواب',
+          showsUserInterface: true,
+          allowGeneratedReplies: true,
+          inputs: <AndroidNotificationActionInput>[
+            AndroidNotificationActionInput(label: 'ځواب ولیکئ'),
+          ],
+        ),
+        AndroidNotificationAction(
+          'repost',
+          'بیا پوسټ',
+          showsUserInterface: true,
+        ),
+        AndroidNotificationAction(
           'like',
-          'خوښ کړئ',
+          'خوښول',
           showsUserInterface: true,
         ),
       ];

@@ -299,14 +299,7 @@ class RasanayApi {
   Future<Map<String, dynamic>> reels() async =>
       map(await get('reels'));
 
-  // Keep video-signing requests on the same authenticated JSON transport.
-  Future<Map<String, dynamic>> _post(
-    String route, [
-    Map<String, dynamic>? body,
-  ]) async =>
-      map(await send(route, body));
-
-  Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone', int? durationSeconds, void Function(int sent, int total)? onProgress, CancelToken? cancelToken}) async {
+  Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone', int? durationSeconds, List<String>? taggedUserIds, void Function(int sent, int total)? onProgress, CancelToken? cancelToken}) async {
     try {
       final sign = await _post('videoUploadSign', <String, dynamic>{});
       if (sign['configured'] == true && sign['cloud_name'] != null) {
@@ -333,6 +326,7 @@ class RasanayApi {
             'text': text,
             'reply_policy': replyPolicy,
             'duration': durationSeconds ?? ((cldMap['duration'] is num) ? (cldMap['duration'] as num).round() : 0),
+            if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': taggedUserIds,
           });
         }
       } else if (sign['max_bytes'] is num) {
@@ -355,6 +349,7 @@ class RasanayApi {
         final form = FormData.fromMap({
           'text': text,
           'reply_policy': replyPolicy,
+          if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': jsonEncode(taggedUserIds),
           'video': await MultipartFile.fromFile(
             filePath,
             filename: filePath.split('/').last,
@@ -436,6 +431,52 @@ class RasanayApi {
   Future<Map<String, dynamic>> react(String postId, String kind) async =>
       map(await send('react', {'pid': postId, 'kind': kind}));
 
+  Future<Map<String, String>> appFonts() async {
+    final res = map(await get('appFonts'));
+    final raw = map(res['fonts']);
+    return raw.map((k, v) => MapEntry(k, (v ?? '').toString()));
+  }
+
+  Future<Map<String, String>> adminSaveAppFont(String lang, String fontFamily) async {
+    final res = map(await send('adminSaveAppFont', {'lang': lang, 'font_family': fontFamily}));
+    final raw = map(res['fonts']);
+    return raw.map((k, v) => MapEntry(k, (v ?? '').toString()));
+  }
+
+  Future<Map<String, dynamic>?> exploreAd() async {
+    final res = map(await get('exploreAd'));
+    final ad = res['ad'];
+    return ad is Map ? Map<String, dynamic>.from(ad) : null;
+  }
+
+  Future<List<dynamic>> adminExploreAds() async =>
+      list(map(await get('adminExploreAds'))['items']);
+
+  Future<Map<String, dynamic>> adminSaveExploreAd(
+    Map<String, dynamic> fields, {
+    String? imagePath,
+    String? videoPath,
+  }) async {
+    final hasImg = imagePath != null && imagePath.trim().isNotEmpty;
+    final hasVid = videoPath != null && videoPath.trim().isNotEmpty;
+    if (hasImg || hasVid) {
+      final form = FormData.fromMap({
+        ...fields,
+        if (hasImg) 'image': await MultipartFile.fromFile(imagePath, filename: imagePath.split('/').last),
+        if (hasVid) 'video': await MultipartFile.fromFile(videoPath, filename: videoPath.split('/').last),
+      });
+      return map(await send('adminSaveExploreAd', form));
+    }
+    return map(await send('adminSaveExploreAd', fields));
+  }
+
+  Future<void> adminDeleteExploreAd(int id) async {
+    await send('adminDeleteExploreAd', {'id': id});
+  }
+
+  Future<Map<String, dynamic>> reactComment(String commentId, String kind) async =>
+      map(await send('reactComment', {'id': commentId, 'kind': kind}));
+
   Future<List<dynamic>> postHistory(String postId) async =>
       (map(await get('postHistory', {'pid': postId}))['items'] as List?) ?? const [];
 
@@ -463,11 +504,13 @@ class RasanayApi {
     String postId,
     String text, {
     String? parentId,
+    String? img,
   }) async =>
       map(await send('comment', {
         'pid': postId,
         'text': text,
         if (parentId != null) 'parent_id': parentId,
+        if (img != null && img.isNotEmpty) 'img': img,
       }));
 
   Future<void> deleteComment(String id) async {

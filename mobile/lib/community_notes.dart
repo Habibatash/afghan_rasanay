@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'app_utils.dart' show Text, tr;
 import 'api_client.dart';
 
 class CommunityNotes extends StatelessWidget {

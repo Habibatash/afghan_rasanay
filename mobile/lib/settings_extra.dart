@@ -3,12 +3,13 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'app_utils.dart' as app;
+import 'app_utils.dart' show Text, tr;
 
 /// Accessibility preferences (text size, reduced motion) stored on-device.
 class AccessibilityPrefs {

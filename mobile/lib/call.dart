@@ -1,6 +1,6 @@
-import 'app_utils.dart' show showAppSnackBar;
+import 'app_utils.dart' show Text, tr, showAppSnackBar;
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'api_client.dart';

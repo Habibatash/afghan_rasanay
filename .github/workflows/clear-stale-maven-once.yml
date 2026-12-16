@@ -1,0 +1,35 @@
+name: Clear stale Maven setup run
+
+on:
+  push:
+    branches:
+      - fix/focused-mobile-items
+    paths:
+      - ".github/workflows/clear-stale-maven-once.yml"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/focused-mobile-items
+          fetch-depth: 0
+      - name: Cancel superseded run and dispatch current Android build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run cancel 49826308815 --repo "$GITHUB_REPOSITORY" || true
+          git rm -- .github/workflows/clear-stale-maven-once.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Remove one-time stale-run cleanup helper"
+          git push origin "HEAD:fix/focused-mobile-items"
+          gh workflow run mobile-build.yml --repo "$GITHUB_REPOSITORY" --ref fix/focused-mobile-items
+          echo "Dispatched mobile-build.yml from the current root Gradle mirror fix."

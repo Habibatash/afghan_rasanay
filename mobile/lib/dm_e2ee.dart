@@ -108,7 +108,7 @@ class DmE2ee {
       secretKey: key,
     );
     final cipherAndTag = <int>[...box.cipherText, ...box.mac.bytes];
-    return 'E2EE1:\${identity.publicKey}:\${base64Encode(box.nonce)}:\${base64Encode(cipherAndTag)}';
+    return 'E2EE1:' + identity.publicKey + ':' + base64Encode(box.nonce) + ':' + base64Encode(cipherAndTag);
   }
 
   static Future<String> decrypt({

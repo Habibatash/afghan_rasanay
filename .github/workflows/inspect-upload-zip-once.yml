@@ -17,25 +17,55 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: fix/focused-mobile-items
-      - name: Inspect archive safely without extracting
+      - name: Validate archive and compare entries with branch
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          from pathlib import Path
+          from pathlib import Path, PurePosixPath
           from zipfile import ZipFile
-          candidates = sorted(Path(".").glob("nawa-github-updates-final-fixed*.zip"))
-          print("ARCHIVE_CANDIDATES:", [p.name for p in candidates])
-          if not candidates:
-              raise SystemExit("NO_MATCHING_ARCHIVE")
-          for path in candidates:
-              print("ARCHIVE:", path.name, "BYTES:", path.stat().st_size)
-              with ZipFile(path) as archive:
-                  bad = archive.testzip()
-                  if bad:
-                      raise SystemExit("ZIP_CRC_ERROR: " + bad)
-                  infos = archive.infolist()
-                  print("ENTRY_COUNT:", len(infos))
-                  for info in infos:
-                      print(("DIR " if info.is_dir() else "FILE") + " " + info.filename + " " + str(info.file_size))
+          from hashlib import sha256
+          import difflib
+          archives = sorted(Path(".").glob("nawa-github-updates-final-fixed*.zip"))
+          print("ARCHIVES:", [p.name for p in archives])
+          if len(archives) != 1:
+              raise SystemExit("Expected exactly one matching ZIP.")
+          archive_path = archives[0]
+          with ZipFile(archive_path) as archive:
+              bad = archive.testzip()
+              if bad:
+                  raise SystemExit("ZIP_CRC_ERROR: " + bad)
+              print("ZIP_OK", archive_path.name, "ENTRIES", len(archive.infolist()))
+              changed = 0
+              for info in archive.infolist():
+                  if info.is_dir():
+                      continue
+                  rel = PurePosixPath(info.filename)
+                  if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+                      print("UNSAFE_PATH", info.filename)
+                      continue
+                  name = "/".join(rel.parts)
+                  incoming = archive.read(info)
+                  local = Path(*rel.parts)
+                  old = local.read_bytes() if local.is_file() else None
+                  old_hash = sha256(old).hexdigest() if old is not None else "MISSING"
+                  new_hash = sha256(incoming).hexdigest()
+                  if old_hash == new_hash:
+                      continue
+                  changed += 1
+                  print(f"DIFFERENT {name} old={old_hash} new={new_hash} old_bytes={len(old) if old is not None else 0} new_bytes={len(incoming)}")
+                  if old is not None and len(old) <= 200000 and len(incoming) <= 200000:
+                      try:
+                          a = old.decode("utf-8").splitlines()
+                          b = incoming.decode("utf-8").splitlines()
+                          diff = list(difflib.unified_diff(a,b,fromfile="branch/"+name,tofile="zip/"+name,n=1))
+                          print("DIFF_BEGIN",name)
+                          for line in diff[:100]:
+                              print(line)
+                          if len(diff)>100:
+                              print("DIFF_TRUNCATED",len(diff)-100)
+                          print("DIFF_END",name)
+                      except UnicodeDecodeError:
+                          pass
+              print("DIFFERENT_ENTRY_COUNT", changed)
           PY

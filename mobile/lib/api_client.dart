@@ -662,6 +662,9 @@ class RasanayApi {
   Future<void> groupLeave(String groupId) async =>
       send('groupLeave', {'group_id': groupId});
 
+  Future<void> groupTransferOwnership(String groupId, String userId) async =>
+      send('groupTransferOwnership', {'group_id': groupId, 'user_id': userId});
+
   Future<void> groupRename(String groupId, String title) async =>
       send('groupRename', {'group_id': groupId, 'title': title});
 

@@ -781,6 +781,7 @@ var api={
  groupAddMember:function(id,userId){return call("groupAddMember",null,{group_id:id,user_id:userId})},
  groupRemoveMember:function(id,userId){return call("groupRemoveMember",null,{group_id:id,user_id:userId})},
  groupLeave:function(id){return call("groupLeave",null,{group_id:id})},
+ groupTransferOwnership:function(id,userId){return call("groupTransferOwnership",null,{group_id:id,user_id:userId})},
  groupRename:function(id,title){return call("groupRename",null,{group_id:id,title:title})},
  groupReactMessage:function(messageId,emoji){return call("groupReactMessage",null,{message_id:messageId,emoji:emoji})},
  groupDeleteMessage:function(messageId){return call("groupDeleteMessage",null,{message_id:messageId})},
@@ -1659,8 +1660,10 @@ var V={
    var myGroupMember=(g.members||[]).find(function(m){return String(m.id)===String(S.me&&S.me.id)})||{};
    var canGroupManage=['owner','admin'].indexOf(String(myGroupMember.role||''))>=0;
    var memberTools=g.members.map(function(m){
-    var canRemove=canGroupManage&&String(m.id)!==String(S.me&&S.me.id)&&m.role!=='owner'&&(myGroupMember.role==='owner'||m.role!=='admin');
-    return '<div class="rowi"><div><b>'+esc(m.name)+'</b><small>'+bidiHandle(m.handle)+' · '+esc(m.role)+'</small></div><span style="margin-inline-start:auto"></span>'+(canRemove?'<button class="fol danger" data-act="group-remove" data-id="'+esc(m.id)+'">لرې کول</button>':'')+'</div>';
+    var isSelf=String(m.id)===String(S.me&&S.me.id);
+    var canRemove=canGroupManage&&!isSelf&&m.role!=='owner'&&(myGroupMember.role==='owner'||m.role!=='admin');
+    var canTransfer=myGroupMember.role==='owner'&&!isSelf&&m.role!=='owner';
+    return '<div class="rowi"><div><b>'+esc(m.name)+'</b><small>'+bidiHandle(m.handle)+' · '+esc(m.role)+'</small></div><span style="margin-inline-start:auto"></span>'+(canTransfer?'<button class="fol" data-act="group-transfer-owner" data-id="'+esc(m.id)+'">خاوند ټاکل</button>':'')+(canRemove?'<button class="fol danger" data-act="group-remove" data-id="'+esc(m.id)+'">لرې کول</button>':'')+'</div>';
    }).join('');
    var thread=items.map(function(m){
     return '<div class="bub '+(m.mine?'me':'th')+'" data-id="'+esc(m.id)+'"><small>'+esc(m.sender&&m.sender.n||'')+'</small><div class="bub-txt">'+esc(m.text)+'</div>'+
@@ -2724,6 +2727,11 @@ async function act(el,e){
   if(a==='group-delete'){
    if(!confirm('دا پیغام حذف کړئ؟'))return;
    try{await api.groupDeleteMessage(el.dataset.id);return render()}catch(deleteGroupError){showToast(deleteGroupError.message);return}
+  }
+  if(a==='group-transfer-owner'){
+   if(!confirm('ایا غواړئ د ګروپ مالکیت دې غړي ته وسپارئ؟'))return;
+   try{await api.groupTransferOwnership(S.groupChat,el.dataset.id);return render()}
+   catch(transferError){showToast(transferError.message);return}
   }
   if(a==='group-remove'){
    if(!confirm('دا غړی له ګروپ څخه لرې کړئ؟'))return;

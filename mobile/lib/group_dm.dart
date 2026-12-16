@@ -252,20 +252,31 @@ class _GroupDmPageState extends State<GroupDmPage> {
             final targetRole = RasanayApi.str(member['role']);
             final canRemove = _canManage && targetId != widget.userId &&
                 targetRole != 'owner' && (_myRole == 'owner' || targetRole != 'admin');
+            final canTransfer = _myRole == 'owner' && targetId != widget.userId && targetRole != 'owner';
             return ListTile(
               leading: const CircleAvatar(child: Icon(Icons.person_outline)),
               title: Text(RasanayApi.str(member['n'])),
               subtitle: Text('@${RasanayApi.str(member['h'])} · $targetRole'),
-              trailing: canRemove ? IconButton(
-                tooltip: 'غړی لرې کول',
-                icon: const Icon(Icons.person_remove_outlined),
-                onPressed: () async {
+              trailing: (canRemove || canTransfer) ? PopupMenuButton<String>(
+                tooltip: 'د غړي اداره',
+                onSelected: (action) async {
                   Navigator.pop(ctx);
                   try {
-                    await widget.api.groupRemoveMember(widget.groupId, targetId);
+                    if (action == 'transfer') {
+                      await widget.api.groupTransferOwnership(widget.groupId, targetId);
+                      _toast('د ګروپ مالکیت نوي خاوند ته وسپارل شو. تاسې اوس د مدیر په توګه پاتې یاست.');
+                    } else if (action == 'remove') {
+                      await widget.api.groupRemoveMember(widget.groupId, targetId);
+                    }
                     await load();
                   } catch (e) { if (mounted) _toast(e); }
                 },
+                itemBuilder: (_) => [
+                  if (canTransfer)
+                    const PopupMenuItem(value: 'transfer', child: Text('د ګروپ خاوند ټاکل')),
+                  if (canRemove)
+                    const PopupMenuItem(value: 'remove', child: Text('غړی لرې کول')),
+                ],
               ) : null,
             );
           }),

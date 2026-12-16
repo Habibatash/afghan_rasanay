@@ -2505,7 +2505,7 @@ $POSTS = [
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview'
 ];
 if (in_array($route, $POSTS, true)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
@@ -4761,6 +4761,32 @@ try {
             throw $e;
         }
         out(['removed'=>true]);
+    }
+
+    case 'groupTransferOwnership': {
+        $meId = need(); $b = body(); ensureGroupDmTables(true);
+        $groupId = filter_var($b['group_id'] ?? null, FILTER_VALIDATE_INT);
+        $targetId = filter_var($b['user_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$groupId || !$targetId || $targetId === $meId) fail('د نوي خاوند معلومات ناسم دي.');
+        db()->beginTransaction();
+        try {
+            $group = q('SELECT owner_id FROM dm_group_conversations WHERE id=? FOR UPDATE', [$groupId])->fetch();
+            if (!$group || (int)$group['owner_id'] !== $meId) fail('یوازې د ګروپ اوسنی خاوند مالکیت سپارلای شي.',403);
+            $target = q('SELECT member_role FROM dm_group_members WHERE group_id=? AND user_id=? FOR UPDATE',
+                [$groupId,$targetId])->fetch();
+            if (!$target) fail('نوی خاوند باید د همدې ګروپ غړی وي.',404);
+            q("UPDATE dm_group_members SET member_role='admin' WHERE group_id=? AND user_id=? AND member_role='owner'",
+                [$groupId,$meId]);
+            q("UPDATE dm_group_members SET member_role='owner' WHERE group_id=? AND user_id=?",
+                [$groupId,$targetId]);
+            q('UPDATE dm_group_conversations SET owner_id=?,updated=? WHERE id=?',
+                [$targetId,now(),$groupId]);
+            db()->commit();
+        } catch (Throwable $e) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
+        out(['transferred'=>true,'group_id'=>(int)$groupId,'owner_id'=>(int)$targetId]);
     }
 
     case 'groupLeave': {

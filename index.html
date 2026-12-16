@@ -1481,7 +1481,7 @@ var V={
    ?'<div class="card" style="margin:12px 16px;border-color:#dc2626;background:rgba(220,38,38,.08)"><div style="font-weight:800;color:#dc2626;margin-bottom:4px">ستاسې حساب اوس محدود شوی دی</div>'+(me._moderation_reason?'<div class="hint" style="margin-bottom:8px">دلیل: '+esc(me._moderation_reason)+'</div>':'')+'<button class="btn" type="button" data-act="open-appeal">د بیاکتنې غوښتنه / وضعیت</button></div>'
    :'';
   var composeOrGuest=me
-   ?(isRestricted?'':'<section class="compose">'+av(me)+'<div class="compose-box"><textarea id="t" maxlength="'+maxPostLen()+'" placeholder="'+esc(i18n.composePlaceholder)+'" aria-label="نوی پوسټ"></textarea><div id="prev" class="preview-gallery"></div><div id="video-prev"></div><div class="row"><div style="display:flex;gap:12px;align-items:center"><label class="lnk" style="cursor:pointer" aria-label="تر څلورو انځورونو ورګډول">'+ic('img')+'<input type="file" id="f" accept="image/*" multiple hidden></label><label class="lnk" style="cursor:pointer" aria-label="تر ۶۰ ثانیو ویډیو ورګډول">'+ic('video')+'<input type="file" id="vf" accept="video/mp4,video/quicktime,.mp4,.mov" hidden></label></div><span><small id="n" class="char-rem" hidden></small><button class="go" id="go" data-act="post" disabled>'+i18n.navPost+'</button></span></div><div class="hint">MP4/MOV · تر ۶۰ ثانیو · اعظمي فایل ۲۰ مېګابایټ</div><div class="err" id="perr"></div></div></section>')
+   ?(isRestricted?'':'<section class="compose">'+av(me)+'<div class="compose-box"><textarea id="t" maxlength="'+maxPostLen()+'" placeholder="'+esc(i18n.composePlaceholder)+'" aria-label="نوی پوسټ"></textarea><div id="prev" class="preview-gallery"></div><div id="video-prev"></div>'+pollEditorHtml('poll-fields')+'<div class="row"><div style="display:flex;gap:12px;align-items:center"><label class="lnk" style="cursor:pointer" aria-label="تر څلورو انځورونو ورګډول">'+ic('img')+'<input type="file" id="f" accept="image/*" multiple hidden></label><label class="lnk" style="cursor:pointer" aria-label="تر ۳ دقیقو / د تایید شوي حساب لپاره تر ۱۰ دقیقو ویډیو ورګډول">'+ic('video')+'<input type="file" id="vf" accept="video/mp4,video/quicktime,.mp4,.mov" hidden></label><button type="button" class="fol" data-act="poll-toggle" data-target="poll-fields">نظرپوښتنه</button></div><span><small id="n" class="char-rem" hidden></small><button class="go" id="go" data-act="post" disabled>'+i18n.navPost+'</button></span></div><div class="hint">MP4/MOV · عادي حساب: ۳ دقیقې، تایید شوی حساب: ۱۰ دقیقې · اعظمي فایل ۲۰ مېګابایټ</div><div class="err" id="perr"></div></div></section>')
    :'<div class="card" style="margin:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>په نوا کې د پوسټ، خوښولو او تبصرې لپاره ننوځئ.</span><a class="btn" href="#login" data-act="go-login">ننوتل / نوی حساب</a></div>';
   if(me&&!isRestricted){setTimeout(function(){maybeShowOnboarding(false)},300)}
   return hdr('',tabsHtml)+
@@ -2160,7 +2160,7 @@ async function act(el,e){
   if(a==='compose'){
    if(window.innerWidth>700 && S.view==='home'){var t=$('#t');if(t){t.scrollIntoView({block:'center'});t.focus();return}}
    S.images=[];S.videoFile=null;
-   openModal('نوی پوسټ','<form data-form="compose-modal"><textarea id="modal-t" class="set-input set-textarea" name="text" maxlength="'+maxPostLen()+'" placeholder="'+esc(i18n.composePlaceholder)+'" style="min-height:120px"></textarea><div id="modal-prev" class="preview-gallery"></div><div id="modal-video-prev"></div><div class="row" style="margin-top:8px"><label class="lnk" style="cursor:pointer" aria-label="تر څلورو انځورونو ورګډول">'+ic('img')+'<input type="file" id="modal-f" accept="image/*" multiple hidden></label><label class="lnk" style="cursor:pointer" aria-label="تر ۶۰ ثانیو ویډیو ورګډول">'+ic('video')+'<input type="file" id="modal-vf" accept="video/mp4,video/quicktime,.mp4,.mov" hidden></label><span><small id="modal-n" class="char-rem">'+fa(maxPostLen())+'</small><button class="btn" id="modal-go" type="submit" disabled>'+i18n.navPost+'</button></span></div><div class="err" data-error="compose-modal"></div></form>');
+   openModal('نوی پوسټ','<form data-form="compose-modal"><textarea id="modal-t" class="set-input set-textarea" name="text" maxlength="'+maxPostLen()+'" placeholder="'+esc(i18n.composePlaceholder)+'" style="min-height:120px"></textarea><div id="modal-prev" class="preview-gallery"></div><div id="modal-video-prev"></div>'+pollEditorHtml('modal-poll-fields')+'<div class="row" style="margin-top:8px"><label class="lnk" style="cursor:pointer" aria-label="تر څلورو انځورونو ورګډول">'+ic('img')+'<input type="file" id="modal-f" accept="image/*" multiple hidden></label><label class="lnk" style="cursor:pointer" aria-label="تر ۳ دقیقو / د تایید شوي حساب لپاره تر ۱۰ دقیقو ویډیو ورګډول">'+ic('video')+'<input type="file" id="modal-vf" accept="video/mp4,video/quicktime,.mp4,.mov" hidden></label><button type="button" class="fol" data-act="poll-toggle" data-target="modal-poll-fields">نظرپوښتنه</button><span><small id="modal-n" class="char-rem">'+fa(maxPostLen())+'</small><button class="btn" id="modal-go" type="submit" disabled>'+i18n.navPost+'</button></span></div><div class="err" data-error="compose-modal"></div></form>');
    var mt=$('#modal-t');if(mt)mt.focus();
    return;
   }
@@ -2221,7 +2221,7 @@ async function act(el,e){
    var t=$('#t');
    if(!t||(!t.value.trim()&&!(S.images&&S.images.length)&&!S.videoFile))return;
    try{
-    var uploadedVideo=!!S.videoFile;var createdPost=uploadedVideo?await api.uploadVideo(S.videoFile,t.value):await api.post(t.value,S.images||[]);
+    var uploadedVideo=!!S.videoFile,pollOpts=selectedPollOptions('poll-fields');if(uploadedVideo&&pollOpts){throw new Error('نظرپوښتنه د ویډیو پوسټ سره نه شي خپرېدای.')}var createdPost=uploadedVideo?await api.uploadVideo(S.videoFile,t.value):await api.post(t.value,S.images||[],null,pollOpts,$('#poll-fields-duration')?Number($('#poll-fields-duration').value):86400);
     S.images=[];S.img=null;S.videoFile=null;t.value='';$('#prev').innerHTML='';if($('#video-prev'))$('#video-prev').innerHTML='';if($('#f'))$('#f').value='';if($('#vf'))$('#vf').value='';$('#go').disabled=true;
     var nEl=$('#n');if(nEl){nEl.hidden=true;nEl.textContent=''}
     S.newestFeedT=Math.max(S.newestFeedT,Number(createdPost.t)||Date.now());
@@ -2298,7 +2298,7 @@ document.addEventListener('change',async function(e){
    var probe=document.createElement('video');probe.preload='metadata';
    probe.onloadedmetadata=function(){
     URL.revokeObjectURL(probe.src);
-    if(!isFinite(probe.duration)||probe.duration<=0||probe.duration>((S.me&&S.me.v)?600:60)){showToast('د ویډیو اعظمي موده ۶۰ ثانیې ده.');e.target.value='';return}
+    if(!isFinite(probe.duration)||probe.duration<=0||probe.duration>(((S.me&&S.me.verified_tier&&S.me.verified_tier!=='none')||(S.me&&S.me.v))?600:180)){showToast(((S.me&&S.me.verified_tier&&S.me.verified_tier!=='none')||(S.me&&S.me.v))?'د تایید شوي حساب لپاره د ویډیو اعظمي موده ۱۰ دقیقې ده.':'د ویډیو اعظمي موده ۳ دقیقې ده.');e.target.value='';return}
     S.videoFile=vf;S.images=[];
     var pp=$(vPicSel);if(pp)pp.innerHTML='';
     var vp=$(vPrevSel);if(vp)vp.innerHTML='<video class="compose-preview-video" controls playsinline src="'+URL.createObjectURL(vf)+'"></video><button class="fol" type="button" data-act="remove-video">ویډیو لرې کول</button>';
@@ -2319,7 +2319,7 @@ document.addEventListener('submit',async function(e){
  if(form.dataset.form==='compose-modal'){
   var errCm=form.querySelector('[data-error="compose-modal"]');
   try{
-   form.insertAdjacentHTML('afterbegin','<progress class="up-bar" aria-label="اپلوډ روان دی"></progress>');var goCm=$('#modal-go');if(goCm)goCm.disabled=true;var hasVidCm=!!S.videoFile;var created=hasVidCm?await api.uploadVideo(S.videoFile,f.text.value,f.reply_policy&&f.reply_policy.value):await api.post(f.text.value,S.images||[],f.reply_policy&&f.reply_policy.value);
+   form.insertAdjacentHTML('afterbegin','<progress class="up-bar" aria-label="اپلوډ روان دی"></progress>');var goCm=$('#modal-go');if(goCm)goCm.disabled=true;var hasVidCm=!!S.videoFile,modalPollOpts=selectedPollOptions('modal-poll-fields');if(hasVidCm&&modalPollOpts){throw new Error('نظرپوښتنه د ویډیو پوسټ سره نه شي خپرېدای.')}var created=hasVidCm?await api.uploadVideo(S.videoFile,f.text.value,f.reply_policy&&f.reply_policy.value):await api.post(f.text.value,S.images||[],f.reply_policy&&f.reply_policy.value,modalPollOpts,$('#modal-poll-fields-duration')?Number($('#modal-poll-fields-duration').value):86400);
    S.images=[];S.videoFile=null;closeModal();
    S.newestFeedT=Math.max(S.newestFeedT,Number(created.t)||Date.now());
    var fl=$('#feed-list');

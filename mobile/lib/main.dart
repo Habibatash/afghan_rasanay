@@ -17938,9 +17938,11 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
     if (!_isManager) return;
     List<dynamic> members = [];
     List<dynamic> requests = [];
+    List<dynamic> bannedMembers = [];
     try {
       members = await widget.api.communityMembers(widget.communityId);
       requests = await widget.api.communityJoinRequests(widget.communityId);
+      bannedMembers = await widget.api.communityBannedMembers(widget.communityId);
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
       return;
@@ -17956,6 +17958,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
             try {
               members = await widget.api.communityMembers(widget.communityId);
               requests = await widget.api.communityJoinRequests(widget.communityId);
+              bannedMembers = await widget.api.communityBannedMembers(widget.communityId);
               await load();
               updateSheet(() {});
             } catch (e) {
@@ -18029,6 +18032,35 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                     IconButton(tooltip: 'ردول', onPressed: () => review(person, 'reject'),
                       icon: const Icon(Icons.cancel_outlined, color: Colors.red)),
                   ]),
+                );
+              }),
+              const Divider(),
+              Text('منع شوي غړي (' + bannedMembers.length.toString() + ')',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (bannedMembers.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('منع شوی غړی نشته.'),
+                ),
+              ...bannedMembers.map((raw) {
+                final person = obj(raw);
+                return ListTile(
+                  dense: true,
+                  leading: const CircleAvatar(child: Icon(Icons.person_off_outlined)),
+                  title: Text(txt(person['n'])),
+                  subtitle: Text('@' + txt(person['h']) +
+                    (txt(person['reason']).isEmpty ? '' : ' · ' + txt(person['reason']))),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      try {
+                        await widget.api.unbanCommunityMember(widget.communityId, txt(person['id']));
+                        await refresh();
+                      } catch (e) {
+                        if (mounted) showAppSnackBar(context, '$e');
+                      }
+                    },
+                    child: const Text('بندیز لرې کول'),
+                  ),
                 );
               }),
               const Divider(),

@@ -555,6 +555,9 @@ class RasanayApi {
   Future<List<dynamic>> communityMembers(String id) async =>
       list(await get('communityMembers', {'id': id}));
 
+  Future<List<dynamic>> communityBannedMembers(String id) async =>
+      list(await get('communityBannedMembers', {'id': id}));
+
   Future<List<dynamic>> communityJoinRequests(String id) async =>
       list(await get('communityJoinRequests', {'id': id}));
 

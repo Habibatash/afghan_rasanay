@@ -145,6 +145,98 @@ class _GroupDmPageState extends State<GroupDmPage> {
     }
   }
 
+  String get _myRole {
+    for (final raw in members) {
+      final member = RasanayApi.map(raw);
+      if (RasanayApi.str(member['id']) == widget.userId) {
+        return RasanayApi.str(member['role'], 'member');
+      }
+    }
+    return 'member';
+  }
+
+  bool get _canManage => _myRole == 'owner' || _myRole == 'admin';
+
+  Future<void> _addMember() async {
+    if (!_canManage) return;
+    final controller = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ګروپ ته نوی غړی ورزیاتول'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'د کارن نوم',
+            hintText: '@username',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ورزیاتول')),
+        ],
+      ),
+    );
+    final handle = controller.text.trim().replaceFirst(RegExp(r'^@'), '');
+    controller.dispose();
+    if (accepted != true || handle.isEmpty) return;
+    try {
+      final profile = await widget.api.profile(handle);
+      final user = RasanayApi.map(profile['user']);
+      final id = RasanayApi.str(user['id'], RasanayApi.str(user['uid']));
+      if (id.isEmpty) throw const ApiException('کارن ونه موندل شو.');
+      await widget.api.groupAddMember(widget.groupId, id);
+      await load();
+      _toast('غړی ګروپ ته ورزیات شو.');
+    } catch (e) {
+      _toast(e);
+    }
+  }
+
+  Future<void> _renameGroup() async {
+    if (!_canManage) return;
+    final controller = TextEditingController(text: RasanayApi.str(group['title'], widget.title));
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('د ګروپ نوم بدلول'),
+        content: TextField(controller: controller, maxLength: 80,
+          decoration: const InputDecoration(labelText: 'نوی نوم')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ثبتول')),
+        ],
+      ),
+    );
+    final title = controller.text.trim();
+    controller.dispose();
+    if (accepted != true || title.isEmpty) return;
+    try {
+      await widget.api.groupRename(widget.groupId, title);
+      await load();
+    } catch (e) { _toast(e); }
+  }
+
+  Future<void> _leaveGroup() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('له ګروپ څخه وتل'),
+        content: const Text('ایا غواړئ له دې ګروپ څخه ووځئ؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('نه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('وتل')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.api.groupLeave(widget.groupId);
+      if (mounted) Navigator.pop(context);
+    } catch (e) { _toast(e); }
+  }
+
   Future<void> showMembers() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -154,10 +246,25 @@ class _GroupDmPageState extends State<GroupDmPage> {
           const ListTile(title: Text('د ګروپ غړي')),
           ...members.map((raw) {
             final member = RasanayApi.map(raw);
+            final targetId = RasanayApi.str(member['id']);
+            final targetRole = RasanayApi.str(member['role']);
+            final canRemove = _canManage && targetId != widget.userId &&
+                targetRole != 'owner' && (_myRole == 'owner' || targetRole != 'admin');
             return ListTile(
               leading: const CircleAvatar(child: Icon(Icons.person_outline)),
               title: Text(RasanayApi.str(member['n'])),
-              subtitle: Text('@${RasanayApi.str(member['h'])} · ${RasanayApi.str(member['role'])}'),
+              subtitle: Text('@${RasanayApi.str(member['h'])} · $targetRole'),
+              trailing: canRemove ? IconButton(
+                tooltip: 'غړی لرې کول',
+                icon: const Icon(Icons.person_remove_outlined),
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    await widget.api.groupRemoveMember(widget.groupId, targetId);
+                    await load();
+                  } catch (e) { if (mounted) _toast(e); }
+                },
+              ) : null,
             );
           }),
         ]),
@@ -220,6 +327,24 @@ class _GroupDmPageState extends State<GroupDmPage> {
         Text('${RasanayApi.integer(group['member_count'])} غړي', style: Theme.of(context).textTheme.bodySmall),
       ]),
       actions: [
+        if (_canManage)
+          IconButton(
+            tooltip: 'نوی غړی ورزیاتول',
+            onPressed: _addMember,
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+          ),
+        PopupMenuButton<String>(
+          tooltip: 'د ګروپ نور انتخابونه',
+          onSelected: (action) {
+            if (action == 'rename') _renameGroup();
+            if (action == 'leave') _leaveGroup();
+          },
+          itemBuilder: (_) => [
+            if (_canManage)
+              const PopupMenuItem(value: 'rename', child: Text('د ګروپ نوم بدلول')),
+            const PopupMenuItem(value: 'leave', child: Text('له ګروپ څخه وتل')),
+          ],
+        ),
         IconButton(
           tooltip: encrypted ? 'خوندي پیغامونه بندول' : 'خوندي پیغامونه فعالول',
           onPressed: busySecurity ? null : toggleEncryption,

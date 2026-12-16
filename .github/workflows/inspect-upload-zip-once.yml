@@ -1,0 +1,41 @@
+name: One-time uploaded ZIP inspection
+
+on:
+  push:
+    branches:
+      - fix/focused-mobile-items
+    paths:
+      - ".github/workflows/inspect-upload-zip-once.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/focused-mobile-items
+      - name: Inspect archive safely without extracting
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          candidates = sorted(Path(".").glob("nawa-github-updates-final-fixed*.zip"))
+          print("ARCHIVE_CANDIDATES:", [p.name for p in candidates])
+          if not candidates:
+              raise SystemExit("NO_MATCHING_ARCHIVE")
+          for path in candidates:
+              print("ARCHIVE:", path.name, "BYTES:", path.stat().st_size)
+              with ZipFile(path) as archive:
+                  bad = archive.testzip()
+                  if bad:
+                      raise SystemExit("ZIP_CRC_ERROR: " + bad)
+                  infos = archive.infolist()
+                  print("ENTRY_COUNT:", len(infos))
+                  for info in infos:
+                      print(("DIR " if info.is_dir() else "FILE") + " " + info.filename + " " + str(info.file_size))
+          PY

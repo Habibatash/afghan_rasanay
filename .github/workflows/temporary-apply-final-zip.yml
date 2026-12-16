@@ -74,14 +74,25 @@ jobs:
           print(f"Extracted {written} files; preserved {skipped_configs} config.php entries; removed {archive.name}.")
           PY
 
-      - name: Inspect the single Dart analyzer error
+      - name: Apply the one-line muted words SnackBar fix
         shell: bash
         run: |
           set -euo pipefail
-          echo "=== muted_words.dart lines 1-170 ==="
-          sed -n '1,170p' mobile/lib/muted_words.dart
-          echo "=== showAppSnackBar occurrences ==="
-          grep -R -n "showAppSnackBar" mobile/lib || true
+          python3 - <<'PY'
+          from pathlib import Path
+
+          file_path = Path("mobile/lib/muted_words.dart")
+          source = file_path.read_text(encoding="utf-8")
+          old = "    showAppSnackBar(context, message);"
+          new = "    app.showAppSnackBar(context, message);"
+          if new in source:
+              print("The minimal SnackBar alias fix is already present.")
+          elif old in source:
+              file_path.write_text(source.replace(old, new, 1), encoding="utf-8")
+              print("Applied the one-line SnackBar alias fix.")
+          else:
+              raise SystemExit("Expected muted words SnackBar call was not found; refusing a broader edit.")
+          PY
 
       - name: Set up Java 17
         uses: actions/setup-java@v4

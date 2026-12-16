@@ -12820,6 +12820,11 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   bool _pinUnlocked = false;
   String _pinUserId = '';
   bool _loadedOnce = false;
+  DmE2eeIdentity? _e2eeIdentity;
+  bool _e2eeEnabled = false;
+  bool _e2eeBusy = false;
+  String _e2eePeerPublicKey = '';
+  String _e2eePeerFingerprint = '';
   String? error;
 
   @override
@@ -12848,6 +12853,81 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     if (unlocked) {
       load();
       startPolling();
+      unawaited(_prepareE2ee());
+    }
+  }
+
+  Future<void> _prepareE2ee() async {
+    final id = _pinUserId.isNotEmpty ? _pinUserId : widget.api.accountKey;
+    if (id.isEmpty) return;
+    try {
+      final identity = await DmE2ee.ensureIdentity(widget.api, id);
+      final status = await widget.api.dmE2eeStatus(txt(widget.user['id']));
+      if (!mounted) return;
+      final peer = obj(status['peer_key']);
+      setState(() {
+        _e2eeIdentity = identity;
+        _e2eeEnabled = status['enabled'] == true;
+        _e2eePeerPublicKey = txt(peer['public_key']);
+        _e2eePeerFingerprint = txt(peer['fingerprint']);
+      });
+      if (_e2eeEnabled) await load();
+    } catch (_) {
+      // Ordinary, unencrypted conversations remain fully usable when E2EE is unavailable.
+    }
+  }
+
+  Future<void> _toggleE2ee() async {
+    if (_e2eeBusy) return;
+    setState(() => _e2eeBusy = true);
+    try {
+      if (_e2eeEnabled) {
+        await widget.api.setDmE2ee(txt(widget.user['id']), false);
+        if (mounted) showAppSnackBar(context, 'د دې خبرو خوندي کوډول بند شو.');
+      } else {
+        final id = _pinUserId.isNotEmpty ? _pinUserId : widget.api.accountKey;
+        final identity = await DmE2ee.ensureIdentity(widget.api, id);
+        final status = await widget.api.dmE2eeStatus(txt(widget.user['id']));
+        final peer = obj(status['peer_key']);
+        final peerKey = txt(peer['public_key']);
+        final peerFingerprint = txt(peer['fingerprint']);
+        if (peerKey.isEmpty || peerFingerprint.isEmpty) {
+          throw const ApiException('مقابل لوری باید لومړی اپ پرانیزي څو د کوډولو عامه کیلي یې ثبت شي.');
+        }
+        if (!mounted) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('خوندي خبرې فعالول'),
+            content: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('دا د دواړو لورو د کیلي د پېژند نښې دي. د بل لوري سره یې له بلې خوندي لارې پرتله کړئ.'),
+                const SizedBox(height: 12),
+                const Text('ستاسې د کیلي نښه', style: TextStyle(fontWeight: FontWeight.bold)),
+                SelectableText(identity.fingerprint),
+                const SizedBox(height: 10),
+                const Text('د مقابل لوري د کیلي نښه', style: TextStyle(fontWeight: FontWeight.bold)),
+                SelectableText(peerFingerprint),
+                const SizedBox(height: 10),
+                const Text('تر تایید وروسته به نوي پیغامونه کوډ شي؛ زاړه پیغامونه نه کوډ کېږي.'),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('فعالول')),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+        await widget.api.setDmE2ee(txt(widget.user['id']), true);
+        if (mounted) showAppSnackBar(context, 'د دې خبرو خوندي کوډول فعال شو.');
+      }
+      await _prepareE2ee();
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => _e2eeBusy = false);
     }
   }
 
@@ -12876,6 +12956,25 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
           fresh = RasanayApi.list(data['msgs']);
         }
       }
+      if (_e2eeEnabled && _e2eeIdentity != null) {
+        final decodedMessages = <Map<String, dynamic>>[];
+        for (final raw in fresh) {
+          final message = Map<String, dynamic>.from(obj(raw));
+          final wireText = txt(message['text']);
+          if (wireText.startsWith('E2EE1:')) {
+            try {
+              message['text'] = await DmE2ee.decrypt(
+                identity: _e2eeIdentity!,
+                envelope: wireText,
+              );
+            } catch (_) {
+              message['text'] = '🔒 دا کوډ شوی پیغام د دې وسیلې په کیلي نه لوستل کېږي.';
+            }
+          }
+          decodedMessages.add(message);
+        }
+        fresh = decodedMessages;
+      }
       if (mounted) setState(() { messages = fresh; error = null; _loadedOnce = true; });
       if (!readBadgeSynced && widget.onRead != null) {
         readBadgeSynced = true;
@@ -12890,9 +12989,21 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     if (text.text.trim().isEmpty || sending) return;
     setState(() => sending = true);
     try {
+      var outgoingText = text.text.trim();
+      if (_e2eeEnabled) {
+        final identity = _e2eeIdentity;
+        if (identity == null || _e2eePeerPublicKey.isEmpty) {
+          throw const ApiException('د خوندي پیغام کیلي چمتو نه ده؛ بیا هڅه وکړئ.');
+        }
+        outgoingText = await DmE2ee.encryptFor(
+          identity: identity,
+          recipientPublicKey: _e2eePeerPublicKey,
+          plainText: outgoingText,
+        );
+      }
       await widget.api.sendMessage(
         txt(widget.user['id']),
-        text.text.trim(),
+        outgoingText,
         replyToId: replyToMsg == null ? null : txt(replyToMsg!['id']),
       );
       replyToMsg = null;
@@ -13091,6 +13202,13 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         ),
       ]),
       actions: [
+        IconButton(
+          tooltip: _e2eeEnabled ? 'خوندي کوډول بندول' : 'خوندي کوډول فعالول',
+          onPressed: _e2eeBusy ? null : _toggleE2ee,
+          icon: _e2eeBusy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : Icon(_e2eeEnabled ? Icons.lock : Icons.lock_open_outlined),
+        ),
         ...callActions(context, widget.api, widget.user),
         PopupMenuButton<String>(
           tooltip: tr('د خبرو اترو نور انتخابونه'),
@@ -13105,6 +13223,14 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ],
     ),
     body: Column(children: [
+      if (_e2eeEnabled)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: Text('نوي پیغامونه د پای تر پای کوډولو سره لېږل کېږي.',
+            style: Theme.of(context).textTheme.bodySmall),
+        ),
       Expanded(
         child: (_loadedOnce && messages.isEmpty && error == null) ? _dmIntro() : ListView.builder(
           padding: const EdgeInsets.all(12),
@@ -13244,17 +13370,18 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 counterText: '',
               ),
             )),
-            DmVoiceRecordButton(
-              enabled: !sending,
-              onSend: (path, durationSeconds) async {
-                await widget.api.sendVoiceMessage(
-                  txt(widget.user['id']),
-                  path,
-                  durationSeconds,
-                );
-                await load();
-              },
-            ),
+            if (!_e2eeEnabled)
+              DmVoiceRecordButton(
+                enabled: !sending,
+                onSend: (path, durationSeconds) async {
+                  await widget.api.sendVoiceMessage(
+                    txt(widget.user['id']),
+                    path,
+                    durationSeconds,
+                  );
+                  await load();
+                },
+              ),
             const SizedBox(width: 4),
             IconButton.filled(
               tooltip: tr('پیغام لېږل'),

@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: fix/focused-mobile-items
-      - name: Validate archive and compare entries with branch
+      - name: Validate archive and inspect exact changed hunks
         shell: bash
         run: |
           set -euo pipefail
@@ -27,7 +27,6 @@ jobs:
           from hashlib import sha256
           import difflib
           archives = sorted(Path(".").glob("nawa-github-updates-final-fixed*.zip"))
-          print("ARCHIVES:", [p.name for p in archives])
           if len(archives) != 1:
               raise SystemExit("Expected exactly one matching ZIP.")
           archive_path = archives[0]
@@ -35,7 +34,6 @@ jobs:
               bad = archive.testzip()
               if bad:
                   raise SystemExit("ZIP_CRC_ERROR: " + bad)
-              print("ZIP_OK", archive_path.name, "ENTRIES", len(archive.infolist()))
               changed = 0
               for info in archive.infolist():
                   if info.is_dir():
@@ -45,27 +43,44 @@ jobs:
                       print("UNSAFE_PATH", info.filename)
                       continue
                   name = "/".join(rel.parts)
-                  incoming = archive.read(info)
+                  new = archive.read(info)
                   local = Path(*rel.parts)
                   old = local.read_bytes() if local.is_file() else None
                   old_hash = sha256(old).hexdigest() if old is not None else "MISSING"
-                  new_hash = sha256(incoming).hexdigest()
+                  new_hash = sha256(new).hexdigest()
                   if old_hash == new_hash:
                       continue
                   changed += 1
-                  print(f"DIFFERENT {name} old={old_hash} new={new_hash} old_bytes={len(old) if old is not None else 0} new_bytes={len(incoming)}")
-                  if old is not None and len(old) <= 200000 and len(incoming) <= 200000:
+                  print(f"DIFFERENT {name} old_bytes={len(old) if old is not None else 0} new_bytes={len(new)}")
+                  if old is not None:
                       try:
                           a = old.decode("utf-8").splitlines()
-                          b = incoming.decode("utf-8").splitlines()
-                          diff = list(difflib.unified_diff(a,b,fromfile="branch/"+name,tofile="zip/"+name,n=1))
-                          print("DIFF_BEGIN",name)
-                          for line in diff[:100]:
-                              print(line)
-                          if len(diff)>100:
-                              print("DIFF_TRUNCATED",len(diff)-100)
-                          print("DIFF_END",name)
+                          b = new.decode("utf-8").splitlines()
                       except UnicodeDecodeError:
-                          pass
-              print("DIFFERENT_ENTRY_COUNT", changed)
+                          continue
+                      matcher = difflib.SequenceMatcher(a=a,b=b,autojunk=False)
+                      opcodes = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+                      print("CHANGE_HUNKS",name,"count",len(opcodes))
+                      if name in {
+                          "mobile/lib/main.dart",
+                          "mobile/lib/app_utils.dart",
+                          "mobile/lib/api_client.dart",
+                          "mobile/lib/muted_words.dart",
+                          "mobile/pubspec.lock",
+                          "mobile/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java",
+                          "mobile/ios/Runner/GeneratedPluginRegistrant.m",
+                      }:
+                          emitted=0
+                          for tag,i1,i2,j1,j2 in opcodes:
+                              start=max(0,i1-3); end=min(len(a),i2+3)
+                              print(f"HUNK {name} old_lines={i1+1}-{i2} new_lines={j1+1}-{j2} kind={tag}")
+                              for line in a[start:end]:
+                                  print("OLD",line[:300])
+                              for line in b[max(0,j1-3):min(len(b),j2+3)]:
+                                  print("NEW",line[:300])
+                              emitted+=1
+                              if emitted>=50:
+                                  print("HUNKS_TRUNCATED",len(opcodes)-emitted)
+                                  break
+              print("DIFFERENT_ENTRY_COUNT",changed)
           PY

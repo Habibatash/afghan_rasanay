@@ -3478,7 +3478,7 @@ try {
         if ($qs === '' || len($qs) > 60) out(['users' => [], 'posts' => []]);
         $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $qs) . '%';
         $users = [];
-        foreach (q('SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (hide_search = 0 OR id = ?) AND (name LIKE ? OR handle LIKE ?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id) ORDER BY id LIMIT 10', [$meId, $like, $like, $meId, $meId, $meId])->fetchAll() as $r) $users[] = userJ($r);
+        foreach (q('SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND (hide_search = 0 OR id = ?) AND (name LIKE ? OR handle LIKE ?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id) ORDER BY id LIMIT 10', [$meId, $like, $like, $meId, $meId, $meId])->fetchAll() as $r) $users[] = userJ($r);
         $postRows=posts('p.text LIKE :lk AND (u.hide_search = 0 OR u.id = :searcher)', ['lk' => $like, 'searcher' => $meId], 30, true);
         $tags=q('SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ? GROUP BY tag ORDER BY uses DESC LIMIT 20',[$qs.'%'])->fetchAll();
         out(['users'=>$users,'posts'=>$postRows,'hashtags'=>array_map(function($r){return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']];},$tags)]);
@@ -3492,7 +3492,7 @@ try {
         if ($term==='' || len($term)>60 || !in_array($type,['people','posts','hashtags'],true) || $cursor===false || ($type==='hashtags' && len($cursor)>80)) fail('د لټون معلومات ناسم دي');
         if ($type==='people') {
             $like = '%' . addcslashes($term, '\\%_') . '%';
-            $sql='SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ? OR (u.discoverable_by_email=1 AND u.email=?) OR (u.discoverable_by_phone=1 AND u.phone_number=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id)';
+            $sql='SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') AND (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ? OR (u.discoverable_by_email=1 AND u.email=?) OR (u.discoverable_by_phone=1 AND u.phone_number=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id)';
             $args=[$meId,$like,$like,$term,$term,$meId,$meId,$meId]; if($cursor){$sql.=' AND u.id<?';$args[]=$cursor;} $rows=q($sql.' ORDER BY u.id DESC LIMIT 21',$args)->fetchAll();
             $more=count($rows)>20;if($more)array_pop($rows);$items=array_map('userJ',$rows);$next=$rows?(int)end($rows)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
         }
@@ -3767,7 +3767,7 @@ try {
         $audioDuration = isset($b['audio_duration']) ? filter_var($b['audio_duration'],FILTER_VALIDATE_INT) : null;
         if ($text !== '') $text = validText($text,1,1000,'پیغام ناسم دی');
         if ($audioUrl !== '') {
-            if (!preg_match('#^uploads/audio/u'.(int)$meId.'_([a-f0-9]{24})\\.(?:m4a|aac|mp3|ogg|wav|webm)$#D',$audioUrl) ||
+            if (!preg_match('#^uploads/audio/u'.(int)$meId.'_([a-f0-9]{24})\\.(?:m4a|aac|mp3|ogg|wav|webm|mp4|3gp)$#D',$audioUrl) ||
                 !is_file(__DIR__.'/'.$audioUrl) || $audioDuration===false || $audioDuration<1 || $audioDuration>120) {
                 fail('غږیز پیغام ناسم دی');
             }

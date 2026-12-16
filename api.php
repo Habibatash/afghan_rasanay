@@ -1764,6 +1764,73 @@ function groupConversationSummary($groupId, $userId) {
     ];
 }
 
+
+/* ---------- Spaces and Communities management: lazy schema ---------- */
+function ensureParityManagementTables($strict = false) {
+    static $state = null;
+    if ($state === true) return true;
+    if ($state === false) {
+        if ($strict) fail('د مدیریت اړین جدولونه اوس چمتو نه دي.',503);
+        return false;
+    }
+    try {
+        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS mic_enabled TINYINT(1) NOT NULL DEFAULT 0");
+        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS mic_muted TINYINT(1) NOT NULL DEFAULT 0");
+        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS anonymous TINYINT(1) NOT NULL DEFAULT 0");
+        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS mic_requested_at BIGINT NULL");
+        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS space_role ENUM('listener','speaker','cohost') NOT NULL DEFAULT 'listener'");
+        q("ALTER TABLE communities ADD COLUMN IF NOT EXISTS join_approval TINYINT(1) NOT NULL DEFAULT 0");
+        q("CREATE TABLE IF NOT EXISTS live_session_reactions (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            session_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            emoji VARCHAR(16) NOT NULL,
+            created BIGINT NOT NULL,
+            KEY idx_space_reactions_session (session_id,created)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS community_bans (
+            community_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            banned_by INT UNSIGNED NOT NULL,
+            reason VARCHAR(240) NOT NULL DEFAULT '',
+            created BIGINT UNSIGNED NOT NULL,
+            PRIMARY KEY (community_id,user_id),
+            KEY idx_community_bans_user (user_id,community_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS community_join_requests (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            community_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+            created BIGINT UNSIGNED NOT NULL,
+            reviewed BIGINT UNSIGNED NULL,
+            reviewed_by INT UNSIGNED NULL,
+            UNIQUE KEY uq_community_join_request (community_id,user_id),
+            KEY idx_community_join_queue (community_id,status,created)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS community_pinned_posts (
+            community_id INT UNSIGNED NOT NULL,
+            post_id INT UNSIGNED NOT NULL,
+            pinned_by INT UNSIGNED NOT NULL,
+            created BIGINT UNSIGNED NOT NULL,
+            PRIMARY KEY (community_id,post_id),
+            KEY idx_community_pinned_created (community_id,created)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $state = true;
+        return true;
+    } catch (Throwable $e) {
+        $state = false;
+        error_log('[afghan-rasanay] Spaces/Communities schema initialization failed.');
+        if ($strict) fail('د Space او انجمن د مدیریت جدولونه نه شول چمتو کېدای.',503);
+        return false;
+    }
+}
+function communityCanModerate($communityId, $userId) {
+    $role = q('SELECT member_role FROM community_members WHERE community_id=? AND user_id=?',
+        [(int)$communityId,(int)$userId])->fetchColumn();
+    return in_array($role,['owner','moderator'],true) ? (string)$role : false;
+}
+
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
     $meId = me();
     $order = $pinnedFirst ? 'p.is_pinned DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
@@ -2223,7 +2290,7 @@ $POSTS = [
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','dmPublicKeySave','dmE2eeSet','groupE2eeSet'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval'
 ];
 if (in_array($route, $POSTS, true)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
@@ -3061,6 +3128,7 @@ try {
     }
 
     case 'liveSessionDetail': {
+        ensureParityManagementTables(true);
         $uid = need(); $sid = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
         if (!$sid) fail('خونه ونه موندل شوه',404);
         $row = q("SELECT l.*,u.handle AS host_handle,u.name AS host_name,
@@ -3068,7 +3136,7 @@ try {
                          EXISTS(SELECT 1 FROM live_session_members mine WHERE mine.session_id=l.id AND mine.user_id=? AND mine.left_at IS NULL) AS joined
                   FROM live_sessions l JOIN users u ON u.id=l.host_user_id WHERE l.id=?", [$uid,$sid])->fetch();
         if (!$row) fail('خونه ونه موندل شوه',404);
-        $memberRows = q("SELECT u.*,lm.anonymous AS member_anonymous,lm.mic_requested_at,lm.space_role,lm.mic_enabled
+        $memberRows = q("SELECT u.*,lm.anonymous AS member_anonymous,lm.mic_requested_at,lm.space_role,lm.mic_enabled,lm.mic_muted
                          FROM live_session_members lm JOIN users u ON u.id=lm.user_id
                          WHERE lm.session_id=? AND lm.left_at IS NULL ORDER BY lm.joined ASC LIMIT 100", [$sid])->fetchAll();
         $members = [];
@@ -3092,11 +3160,15 @@ try {
             $member['anonymous'] = (bool)$memberRow['member_anonymous'];
             $member['is_me'] = $memberId === $uid;
             $member['mic_requested'] = !empty($memberRow['mic_requested_at']);
-            $member['speaking'] = !empty($memberRow['mic_enabled']);
+            $member['speaking'] = !empty($memberRow['mic_enabled']) && empty($memberRow['mic_muted']);
+            $member['mic_muted'] = !empty($memberRow['mic_muted']);
             if ($memberId === $uid) $mySpaceRole = $member['space_role'];
             $members[] = $member;
         }
         $isActive = $row['status'] === 'live' && $row['ended'] === null;
+        $reactions = q("SELECT r.emoji,r.created,u.name,u.handle FROM live_session_reactions r
+                        JOIN users u ON u.id=r.user_id WHERE r.session_id=? AND r.created>=?
+                        ORDER BY r.id DESC LIMIT 60",[$sid,now()-120])->fetchAll();
         $canPublish = (int)$row['host_user_id'] === $uid ||
             in_array($mySpaceRole, ['cohost','speaker'], true);
         $media = $isActive && (bool)$row['joined']
@@ -3108,11 +3180,12 @@ try {
             'created'=>(int)$row['created'],'ended'=>$row['ended']===null?null:(int)$row['ended'],
             'host_handle'=>$row['host_handle'],'host_name'=>$row['host_name'],
             'member_count'=>(int)$row['member_count'],'joined'=>(bool)$row['joined'],
-            'my_space_role'=>$mySpaceRole,'members'=>$members,
+            'my_space_role'=>$mySpaceRole,'members'=>$members,'reactions'=>$reactions,
         ], $media));
     }
 
     case 'joinLiveSession': {
+        ensureParityManagementTables(true);
         $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
         if (!$sid) fail('خونه ونه موندل شوه',404);
         $session = q("SELECT id,host_user_id,status,ended FROM live_sessions WHERE id=?",[$sid])->fetch();
@@ -3130,6 +3203,7 @@ try {
     }
 
     case 'requestLiveSessionMic': {
+        ensureParityManagementTables(true);
         $uid = need(); $b = body(); $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
         if (!$sid) fail('خونه ونه موندل شوه',404);
         $session = q("SELECT host_user_id,status,ended FROM live_sessions WHERE id=?",[$sid])->fetch();
@@ -3144,6 +3218,7 @@ try {
     }
 
     case 'setLiveSessionRole': {
+        ensureParityManagementTables(true);
         $uid = need(); $b = body();
         $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
         $targetId = filter_var($b['user_id'] ?? null, FILTER_VALIDATE_INT);
@@ -3153,9 +3228,12 @@ try {
         try {
             $session = q('SELECT host_user_id,status,ended FROM live_sessions WHERE id=? FOR UPDATE',[$sid])->fetch();
             if (!$session) fail('خونه ونه موندل شوه',404);
-            if ((int)$session['host_user_id'] !== $uid) fail('یوازې کوربه د ګډونوالو رول بدلولای شي',403);
+            $actorRole = q('SELECT space_role FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL FOR UPDATE',[$sid,$uid])->fetchColumn();
+            $isHost = (int)$session['host_user_id'] === $uid;
+            if (!$isHost && $actorRole !== 'cohost') fail('یوازې کوربه یا شریک کوربه د ګډونوالو رول بدلولای شي',403);
             if ($session['status'] !== 'live' || $session['ended'] !== null) fail('دا Space پای ته رسېدلی دی',409);
-            if ($targetId === $uid) fail('د کوربه رول نه شي بدلول کېدای');
+            if ($targetId === $uid || $targetId === (int)$session['host_user_id']) fail('د کوربه رول نه شي بدلول کېدای');
+            if (!$isHost && $role === 'cohost') fail('شریک کوربه بل شریک کوربه نه شي ټاکلای',403);
             $member = q('SELECT 1 FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL FOR UPDATE',[$sid,$targetId])->fetchColumn();
             if (!$member) fail('ګډونوال په دې Space کې نشته',404);
             q('UPDATE live_session_members SET space_role=?,mic_requested_at=NULL,mic_enabled=0 WHERE session_id=? AND user_id=? AND left_at IS NULL',[$role,$sid,$targetId]);
@@ -3168,6 +3246,7 @@ try {
     }
 
     case 'setLiveSessionMic': {
+        ensureParityManagementTables(true);
         $uid = need(); $b = body();
         $sid = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
         $enabled = !empty($b['enabled']) ? 1 : 0;
@@ -3177,9 +3256,63 @@ try {
         $role = q('SELECT space_role FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL',[$sid,$uid])->fetchColumn();
         if ($role === false) fail('تاسې په Space کې ګډون نه لرئ',403);
         $canPublish = (int)$session['host_user_id'] === $uid || in_array($role, ['cohost','speaker'], true);
-        if ($enabled && !$canPublish) fail('د مایک اجازه نه لرئ',403);
+        $muted = (int)q('SELECT mic_muted FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL',[$sid,$uid])->fetchColumn();
+        if ($enabled && (!$canPublish || $muted===1)) fail($muted===1?'کوربه ستاسې مایک بند کړی دی':'د مایک اجازه نه لرئ',403);
         q('UPDATE live_session_members SET mic_enabled=? WHERE session_id=? AND user_id=? AND left_at IS NULL',[$enabled,$sid,$uid]);
         out(['updated'=>true,'enabled'=>(bool)$enabled,'id'=>(int)$sid]);
+    }
+
+    case 'spaceModerateMember': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body();
+        $sid=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $targetId=filter_var($b['user_id'] ?? null,FILTER_VALIDATE_INT);
+        $action=s($b['action'] ?? '');
+        if (!$sid || !$targetId || !in_array($action,['mute','unmute','remove','speaker','listener','cohost'],true)) fail('د Space د مدیریت غوښتنه ناسمه ده');
+        db()->beginTransaction();
+        try {
+            $session=q('SELECT host_user_id,status,ended FROM live_sessions WHERE id=? FOR UPDATE',[$sid])->fetch();
+            if (!$session || $session['status']!=='live' || $session['ended']!==null) fail('دا Space پای ته رسېدلی دی',409);
+            $isHost=(int)$session['host_user_id']===$uid;
+            $actorRole=q('SELECT space_role FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL FOR UPDATE',[$sid,$uid])->fetchColumn();
+            if (!$isHost && $actorRole!=='cohost') fail('یوازې کوربه یا شریک کوربه د ګډونوالو اداره کولای شي',403);
+            if ($targetId===(int)$session['host_user_id']) fail('د کوربه پر حساب دا اقدام نه شي کېدای',403);
+            $target=q('SELECT space_role FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL FOR UPDATE',[$sid,$targetId])->fetch();
+            if (!$target) fail('ګډونوال په دې Space کې نشته',404);
+            if (!$isHost && ($target['space_role']==='cohost' || $action==='cohost')) fail('شریک کوربه د بل شریک کوربه رول نه شي بدلولای',403);
+            if ($action==='mute') {
+                q('UPDATE live_session_members SET mic_muted=1,mic_enabled=0 WHERE session_id=? AND user_id=?',[$sid,$targetId]);
+            } elseif ($action==='unmute') {
+                if (!$isHost) fail('یوازې کوربه د مایک بندیز لرې کولای شي',403);
+                q('UPDATE live_session_members SET mic_muted=0 WHERE session_id=? AND user_id=?',[$sid,$targetId]);
+            } elseif ($action==='remove') {
+                q('UPDATE live_session_members SET left_at=?,mic_enabled=0,mic_requested_at=NULL WHERE session_id=? AND user_id=?', [now(),$sid,$targetId]);
+            } else {
+                if (!$isHost && $action==='cohost') fail('یوازې کوربه شریک کوربه ټاکلای شي',403);
+                $role=$action==='speaker'?'speaker':($action==='cohost'?'cohost':'listener');
+                q('UPDATE live_session_members SET space_role=?,mic_enabled=0,mic_requested_at=NULL WHERE session_id=? AND user_id=?',[$role,$sid,$targetId]);
+            }
+            db()->commit();
+        } catch(Throwable $e) {
+            if(db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
+        out(['updated'=>true,'id'=>(int)$sid,'user_id'=>(int)$targetId,'action'=>$action]);
+    }
+
+    case 'spaceReaction': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $sid=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $emoji=isset($b['emoji']) && is_string($b['emoji']) ? trim($b['emoji']) : '';
+        $allowed=['❤️','😂','👏','🔥','🎉','👍','💯','😮'];
+        if (!$sid || !in_array($emoji,$allowed,true)) fail('د Space غبرګون ناسم دی');
+        $session=q("SELECT status,ended FROM live_sessions WHERE id=?",[$sid])->fetch();
+        if (!$session || $session['status']!=='live' || $session['ended']!==null) fail('دا Space پای ته رسېدلی دی',409);
+        if (!q('SELECT 1 FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL',[$sid,$uid])->fetchColumn()) fail('لومړی په Space کې ګډون وکړئ',403);
+        throttle('space-reaction:'.$uid,30,20);
+        q('INSERT INTO live_session_reactions (session_id,user_id,emoji,created) VALUES (?,?,?,?)',[$sid,$uid,$emoji,now()]);
+        q('DELETE FROM live_session_reactions WHERE session_id=? AND created<?',[$sid,now()-120]);
+        out(['sent'=>true]);
     }
 
     case 'leaveLiveSession': {
@@ -3330,6 +3463,7 @@ try {
     }
 
     case 'communities': {
+        ensureParityManagementTables(true);
         $uid = need(); $qText = s($_GET['q'] ?? '');
         $rows = q("SELECT c.id,c.slug,c.name,c.description,c.rules,c.avatar_url,c.banner_url,c.visibility,c.created,c.owner_user_id,
                           u.handle AS owner_handle,u.name AS owner_name,
@@ -3349,6 +3483,7 @@ try {
     }
 
     case 'createCommunity': {
+        ensureParityManagementTables(true);
         $uid = need(); requireCurrentTerms($uid); $b=body();
         $name=validText($b['name'] ?? null,2,80,'د انجمن نوم ولیکئ');
         $description=s($b['description'] ?? ''); $rules=s($b['rules'] ?? '');
@@ -3376,15 +3511,24 @@ try {
     }
 
     case 'joinCommunity': {
+        ensureParityManagementTables(true);
         $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
         if(!$id) fail('انجمن ونه موندل شو',404);
-        $row=q('SELECT id,visibility FROM communities WHERE id=?',[$id])->fetch();
+        $row=q('SELECT id,visibility,join_approval FROM communities WHERE id=?',[$id])->fetch();
         if(!$row || $row['visibility']!=='public') fail('دا انجمن د ګډون لپاره عام نه دی',403);
+        if (q('SELECT 1 FROM community_bans WHERE community_id=? AND user_id=?',[$id,$uid])->fetchColumn()) fail('تاسې له دې انجمن څخه منع شوي یاست',403);
+        if ((int)$row['join_approval']===1) {
+            q("INSERT INTO community_join_requests (community_id,user_id,status,created) VALUES (?,?, 'pending',?)
+               ON DUPLICATE KEY UPDATE status=IF(status='rejected','pending',status),created=IF(status='rejected',VALUES(created),created)",
+              [$id,$uid,now()]);
+            out(['joined'=>false,'pending'=>true]);
+        }
         q('INSERT IGNORE INTO community_members (community_id,user_id,member_role,joined) VALUES (?,?,?,?)',[$id,$uid,'member',now()]);
-        out(['joined'=>true]);
+        out(['joined'=>true,'pending'=>false]);
     }
 
     case 'leaveCommunity': {
+        ensureParityManagementTables(true);
         $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
         if(!$id) fail('انجمن ونه موندل شو',404);
         q("DELETE FROM community_members WHERE community_id=? AND user_id=? AND member_role<>'owner'",[$id,$uid]);
@@ -3393,6 +3537,7 @@ try {
 
     case 'communityDetail':
     case 'communityTimeline': {
+        ensureParityManagementTables(true);
         $uid=need(); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
         if(!$id) fail('انجمن ونه موندل شو',404);
         $row=q("SELECT c.id,c.slug,c.name,c.description,c.rules,c.avatar_url,c.banner_url,c.visibility,c.created,c.owner_user_id,
@@ -3412,9 +3557,129 @@ try {
             'items'=>$items,'has_more'=>$more,'next_cursor'=>$items?(int)end($items)['id']:null]);
     }
 
+    case 'communityJoinApproval': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('انجمن ونه موندل شو',404);
+        $role=communityCanModerate($id,$uid);
+        if ($role!=='owner') fail('یوازې د انجمن خاوند د ګډون د تایید حالت بدلولای شي',403);
+        $enabled=!empty($b['enabled'])?1:0;
+        q('UPDATE communities SET join_approval=?,updated=? WHERE id=?',[$enabled,now(),$id]);
+        out(['updated'=>true,'enabled'=>(bool)$enabled]);
+    }
+
+    case 'communityRulesUpdate': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id) fail('انجمن ونه موندل شو',404);
+        if (!communityCanModerate($id,$uid)) fail('یوازې د انجمن مدیران اصول بدلولای شي',403);
+        $rules=s($b['rules'] ?? '');
+        if (len($rules)>3000) fail('د انجمن اصول تر ۳۰۰۰ تورو اوږده نه شي');
+        q('UPDATE communities SET rules=?,updated=? WHERE id=?',[$rules,now(),$id]);
+        out(['updated'=>true]);
+    }
+
+    case 'communityRoleSet': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $target=filter_var($b['user_id'] ?? null,FILTER_VALIDATE_INT);
+        $role=s($b['role'] ?? 'member');
+        if (!$id || !$target || !in_array($role,['moderator','member'],true)) fail('د غړي رول ناسم دی');
+        if (communityCanModerate($id,$uid)!=='owner') fail('یوازې د انجمن خاوند مدیر ټاکلای شي',403);
+        if ($target===$uid) fail('د خپل رول بدلول له دې لارې نه شي کېدای',403);
+        $current=q('SELECT member_role FROM community_members WHERE community_id=? AND user_id=?',[$id,$target])->fetchColumn();
+        if ($current===false || $current==='owner') fail('غړی ونه موندل شو',404);
+        q('UPDATE community_members SET member_role=? WHERE community_id=? AND user_id=?',[$role,$id,$target]);
+        out(['updated'=>true,'role'=>$role]);
+    }
+
+    case 'communityPinPost': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $postId=filter_var($b['post_id'] ?? null,FILTER_VALIDATE_INT);
+        $pinned=!empty($b['pinned'])?1:0;
+        if (!$id || !$postId || !communityCanModerate($id,$uid)) fail('د پوسټ د سنجاقولو اجازه نشته',403);
+        if (!q('SELECT 1 FROM community_posts WHERE community_id=? AND post_id=?',[$id,$postId])->fetchColumn()) fail('پوسټ د دې انجمن برخه نه ده',404);
+        if ($pinned) {
+            q('INSERT IGNORE INTO community_pinned_posts (community_id,post_id,pinned_by,created) VALUES (?,?,?,?)',[$id,$postId,$uid,now()]);
+        } else {
+            q('DELETE FROM community_pinned_posts WHERE community_id=? AND post_id=?',[$id,$postId]);
+        }
+        out(['pinned'=>(bool)$pinned]);
+    }
+
+    case 'communityPostDelete': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $postId=filter_var($b['post_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id || !$postId) fail('د پوسټ معلومات ناسم دي');
+        if (!communityCanModerate($id,$uid)) {
+            $owner=q('SELECT p.user_id FROM posts p JOIN community_posts cp ON cp.post_id=p.id WHERE cp.community_id=? AND p.id=?',[$id,$postId])->fetchColumn();
+            if ($owner===false || (int)$owner!==$uid) fail('یوازې د پوسټ لیکوال یا د انجمن مدیر یې حذفولای شي',403);
+        }
+        q('DELETE FROM posts WHERE id=? AND id IN (SELECT post_id FROM community_posts WHERE community_id=?)',[$postId,$id]);
+        out(['deleted'=>true]);
+    }
+
+    case 'communityMemberBan': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $target=filter_var($b['user_id'] ?? null,FILTER_VALIDATE_INT);
+        $reason=s($b['reason'] ?? '');
+        if (!$id || !$target || len($reason)>240) fail('د بندیز معلومات ناسم دي');
+        $actorRole=communityCanModerate($id,$uid);
+        if (!$actorRole) fail('یوازې د انجمن مدیران غړی منع کولای شي',403);
+        $targetRole=q('SELECT member_role FROM community_members WHERE community_id=? AND user_id=?',[$id,$target])->fetchColumn();
+        if ($target===$uid || $targetRole==='owner') fail('د انجمن خاوند یا خپل حساب نه شي منع کېدای',403);
+        if ($actorRole==='moderator' && $targetRole==='moderator') fail('منځنی مدیر د بل مدیر حساب نه شي منع کولای',403);
+        q('INSERT INTO community_bans (community_id,user_id,banned_by,reason,created) VALUES (?,?,?,?,?)
+           ON DUPLICATE KEY UPDATE banned_by=VALUES(banned_by),reason=VALUES(reason),created=VALUES(created)',
+          [$id,$target,$uid,$reason,now()]);
+        q('DELETE FROM community_members WHERE community_id=? AND user_id=?',[$id,$target]);
+        q("UPDATE community_join_requests SET status='rejected',reviewed=?,reviewed_by=? WHERE community_id=? AND user_id=? AND status='pending'",
+          [now(),$uid,$id,$target]);
+        out(['banned'=>true]);
+    }
+
+    case 'communityMemberUnban': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $target=filter_var($b['user_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id || !$target || !communityCanModerate($id,$uid)) fail('د بندیز د لرې کولو اجازه نشته',403);
+        q('DELETE FROM community_bans WHERE community_id=? AND user_id=?',[$id,$target]);
+        out(['unbanned'=>true]);
+    }
+
+    case 'communityJoinRequestReview': {
+        ensureParityManagementTables(true);
+        $uid=need(); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $target=filter_var($b['user_id'] ?? null,FILTER_VALIDATE_INT);
+        $decision=s($b['decision'] ?? '');
+        if (!$id || !$target || !in_array($decision,['approve','reject'],true)) fail('د ګډون غوښتنې معلومات ناسم دي');
+        if (!communityCanModerate($id,$uid)) fail('یوازې د انجمن مدیران غوښتنه ارزولای شي',403);
+        $request=q("SELECT id FROM community_join_requests WHERE community_id=? AND user_id=? AND status='pending'",[$id,$target])->fetchColumn();
+        if (!$request) fail('د ګډون غوښتنه ونه موندل شوه',404);
+        db()->beginTransaction();
+        try {
+            if ($decision==='approve') {
+                if (q('SELECT 1 FROM community_bans WHERE community_id=? AND user_id=?',[$id,$target])->fetchColumn()) fail('منع شوی کارن نه شي منل کېدای',403);
+                q('INSERT IGNORE INTO community_members (community_id,user_id,member_role,joined) VALUES (?,?,?,?)',[$id,$target,'member',now()]);
+            }
+            q("UPDATE community_join_requests SET status=?,reviewed=?,reviewed_by=? WHERE id=?",
+              [$decision==='approve'?'approved':'rejected',now(),$uid,$request]);
+            db()->commit();
+        } catch(Throwable $e) {
+            if(db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
+        out(['reviewed'=>true,'decision'=>$decision]);
+    }
+
     case 'communityPost': {
+        ensureParityManagementTables(true);
         $uid=need(); requireCurrentTerms($uid); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
         if(!$id) fail('انجمن ونه موندل شو',404);
+        if (q('SELECT 1 FROM community_bans WHERE community_id=? AND user_id=?',[$id,$uid])->fetchColumn()) fail('تاسې له دې انجمن څخه منع شوي یاست',403);
         $member=q('SELECT 1 FROM community_members WHERE community_id=? AND user_id=?',[$id,$uid])->fetchColumn();
         if(!$member) fail('د پوسټ کولو لپاره باید د انجمن غړی شئ',403);
         $text=validText($b['text'] ?? null,1,postLimit($uid),'د پوسټ متن ولیکئ');

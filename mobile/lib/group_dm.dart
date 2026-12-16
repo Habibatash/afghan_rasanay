@@ -43,10 +43,12 @@ class _GroupDmPageState extends State<GroupDmPage> {
       final security = await widget.api.groupE2eeStatus(widget.groupId);
       final nextEncrypted = security['enabled'] == true;
       DmE2eeIdentity? nextIdentity = identity;
-      if (nextEncrypted && nextIdentity == null) {
+      final hasEncryptedHistory = nextMessages.any((raw) =>
+          RasanayApi.str(RasanayApi.map(raw)['text']).startsWith('E2EEG1:'));
+      if ((nextEncrypted || hasEncryptedHistory) && nextIdentity == null) {
         nextIdentity = await DmE2ee.ensureIdentity(widget.api, widget.userId);
       }
-      if (nextEncrypted && nextIdentity != null) {
+      if (nextIdentity != null) {
         final decoded = <Map<String, dynamic>>[];
         for (final raw in nextMessages) {
           final item = Map<String, dynamic>.from(RasanayApi.map(raw));

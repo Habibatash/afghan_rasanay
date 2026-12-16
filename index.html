@@ -1643,7 +1643,8 @@ var V={
    var g=await api.groupThread(S.groupChat);
    var sec=await api.groupE2eeStatus(S.groupChat),isEncrypted=!!sec.enabled;
    var gid=String(S.groupChat),items=g.messages||[],identity=null;
-   if(isEncrypted){
+   var hasEncryptedHistory=items.some(function(message){return String(message.text||'').indexOf('E2EEG1:')===0});
+   if(isEncrypted||hasEncryptedHistory){
     identity=await webDmIdentity();
     for(var z=0;z<items.length;z++){
      if(String(items[z].text||'').indexOf('E2EEG1:')===0){
@@ -1684,7 +1685,7 @@ var V={
    var t=await api.thread(S.chat),security=null,identity=null;
    try{
     var loaded=await loadWebDmSecurity(S.chat);identity=loaded.identity;security=loaded.status;
-    if(security.enabled){
+    {
      for(var j=0;j<(t.msgs||[]).length;j++){
       if(String(t.msgs[j].text||'').indexOf('E2EE1:')===0){
        try{t.msgs[j].text=await webDmDecrypt(identity,t.msgs[j].text)}

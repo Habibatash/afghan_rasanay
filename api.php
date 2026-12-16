@@ -5087,7 +5087,8 @@ try {
         $messageId = (int)db()->lastInsertId();
         $pushEnabled = (int)q('SELECT notif_messages FROM users WHERE id=?', [$o])->fetchColumn();
         if ($pushEnabled === 1) {
-            fcmSendToUser($o, 'message', $meId, $text !== '' ? $text : 'غږیز پیغام', null, $messageId);
+            $pushPreview = $encryptedMode ? '🔒 خوندي پیغام' : ($text !== '' ? $text : 'غږیز پیغام');
+            fcmSendToUser($o, 'message', $meId, $pushPreview, null, $messageId);
         }
         out(1);
     }

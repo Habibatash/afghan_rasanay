@@ -12880,7 +12880,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         _e2eePeerPublicKey = txt(peer['public_key']);
         _e2eePeerFingerprint = txt(peer['fingerprint']);
       });
-      if (_e2eeEnabled) await load();
+      await load();
     } catch (_) {
       // Ordinary, unencrypted conversations remain fully usable when E2EE is unavailable.
     }
@@ -12965,7 +12965,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
           fresh = RasanayApi.list(data['msgs']);
         }
       }
-      if (_e2eeEnabled && _e2eeIdentity != null) {
+      if (_e2eeIdentity != null) {
         final decodedMessages = <Map<String, dynamic>>[];
         for (final raw in fresh) {
           final message = Map<String, dynamic>.from(obj(raw));

@@ -1198,7 +1198,7 @@ function updateNavBadges(c){
   });
  });
 }
-var activeLiveRoom=null,activeLiveSession=null,activeLiveHost=false,activeLiveMic=false,activeLiveCamera=false;
+var activeLiveRoom=null,activeLiveSession=null,activeLiveHost=false,activeLiveMic=false,activeLiveCamera=false,activeLiveManagementTimer=null;
 function renderFollowedLiveSpaces(){
  var wrap=$('#live-spaces-wrap');if(!wrap)return;
  var spaces=S.liveSpaces||[];
@@ -1234,6 +1234,7 @@ async function startLiveSpacePolling(){
 }
 async function releaseLiveSession(endHost){
  var room=activeLiveRoom,session=activeLiveSession;
+ if(activeLiveManagementTimer){clearInterval(activeLiveManagementTimer);activeLiveManagementTimer=null}
  activeLiveRoom=null;activeLiveSession=null;activeLiveHost=false;activeLiveMic=false;activeLiveCamera=false;
  try{
   if(session&&session.id){
@@ -1246,6 +1247,39 @@ async function releaseLiveSession(endHost){
 function closeLiveSessionOnModalClose(){
  if(activeLiveSession||activeLiveRoom)releaseLiveSession(activeLiveHost).catch(function(e){showToast(e.message||'ژوندۍ ناسته بنده نه شوه')});
 }
+
+async function refreshLiveRoomManagement(){
+ if(!activeLiveSession||!activeLiveSession.id)return;
+ var detail=await api.liveSessionDetail(String(activeLiveSession.id));
+ var box=$('#live-room-management');if(!box)return;
+ var members=detail.members||[],my=members.find(function(m){return !!m.is_me})||{};
+ var role=String(detail.my_space_role||'listener');
+ var isHost=String(detail.host_user_id)===String(S.me&&S.me.id);
+ var canManage=isHost||role==='cohost';
+ var selfMic=(role==='host'||role==='cohost'||role==='speaker')?
+  '<button class="fol" data-act="space-self-mic">'+(activeLiveMic?'خپل مایک بندول':'خپل مایک پرانیستل')+'</button>':'';
+ var raise='';
+ if(role==='listener'){
+  raise=my.mic_requested?'<span class="hint">ستاسې د وینا غوښتنه د کوربه په تمه ده.</span>':'<button class="fol" data-act="space-raise">لاس پورته کول</button>';
+ }
+ var emojis=['❤️','😂','👏','🔥','🎉','👍','💯','😮'];
+ var reactions='<div class="live-room-reactions"><b>ژوندي غبرګونونه</b><div class="mod-actions">'+emojis.map(function(e){return '<button data-act="space-react" data-emoji="'+e+'">'+e+'</button>'}).join('')+'</div></div>';
+ var reactionRows=(detail.reactions||[]).slice(0,12).map(function(r){return '<span class="hint" style="margin-inline-end:8px">'+esc(r.emoji)+' '+esc(r.name)+'</span>'}).join('');
+ var memberRows=canManage?members.filter(function(m){return m.space_role!=='host'&&String(m.id)!==String(S.me&&S.me.id)}).map(function(m){
+  var memberRole=String(m.space_role||'listener'),id=String(m.id);
+  return '<div class="mod-row"><b>'+esc(m.n)+'</b><div class="mod-meta">'+bidiHandle(m.h)+' · '+esc(memberRole)+(m.mic_requested?' · لاس یې پورته کړی':'')+(m.mic_muted?' · مایک بند شوی':'')+'</div><div class="mod-actions">'+
+   (memberRole!=='speaker'?'<button data-act="space-member-action" data-id="'+esc(id)+'" data-choice="speaker">ویناوال</button>':'')+
+   (memberRole!=='listener'?'<button data-act="space-member-action" data-id="'+esc(id)+'" data-choice="listener">اورېدونکی</button>':'')+
+   (isHost&&memberRole!=='cohost'?'<button data-act="space-member-action" data-id="'+esc(id)+'" data-choice="cohost">شریک کوربه</button>':'')+
+   (m.mic_muted?'<button data-act="space-member-action" data-id="'+esc(id)+'" data-choice="unmute">مایک پرانیستل</button>':'<button data-act="space-member-action" data-id="'+esc(id)+'" data-choice="mute">مایک بندول</button>')+
+   '<button class="danger" data-act="space-member-action" data-id="'+esc(id)+'" data-choice="remove">له خونې ایستل</button></div></div>';
+ }).join(''):'';
+ box.innerHTML='<div class="set-card"><b>ګډونوال: '+fa(detail.member_count||members.length)+'</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+raise+selfMic+'<button class="fol" data-act="space-refresh">تازه کول</button></div>'+reactions+
+  '<div style="margin-top:8px">'+reactionRows+'</div>'+
+  (canManage?'<h3 style="margin-top:14px">د ګډونوالو اداره</h3>'+(memberRows||'<p class="hint">د ادارې لپاره نور ګډونوال نشته.</p>'):'')+
+  '<p class="hint">د ویناوال یا شریک کوربه د رول له بدلون وروسته کېدای شي ګډونوال د نوې مایک اجازې لپاره له خونې بیا ونښلي.</p></div>';
+}
+
 async function connectLiveKit(credentials,session,isHost){
  var sdk=window.LivekitClient;
  if(!sdk||!sdk.Room)throw new Error('د LiveKit براوزري کتابتون ونه موندل شو؛ پاڼه تازه کړئ.');
@@ -1254,6 +1288,7 @@ async function connectLiveKit(credentials,session,isHost){
  openModal(session.type==='video'?'ژوندۍ ویډیو':'ژوندۍ خبرو خونه',
   '<div class="live-room-area" id="live-room-area"><div class="live-room-status">له ژوندۍ خونې سره نښلېږي…</div></div>'+
   '<div class="live-room-status" id="live-room-status">د ګډونوالو غږ به د اتصال له بشپړېدو سره واورېدل شي.</div>'+
+  '<div id="live-room-management"></div>'+
   '<div class="live-room-controls">'+
    (isHost?'<button class="fol" data-act="live-mic">مایکروفون بند</button>':'')+
    (isHost&&session.type==='video'?'<button class="fol" data-act="live-camera">کمره بندول</button>':'')+
@@ -1292,6 +1327,12 @@ async function connectLiveKit(credentials,session,isHost){
   activeLiveMic=true;
  }
  if(status)status.textContent='ژوندۍ اړیکه فعاله ده · '+(isHost?'تاسو خپرونه کوئ':'تاسو ګډونوال یاست');
+ try{
+  if(isHost){await api.setLiveSessionMic(String(session.id),true)}
+  await refreshLiveRoomManagement();
+  if(activeLiveManagementTimer)clearInterval(activeLiveManagementTimer);
+  activeLiveManagementTimer=setInterval(function(){refreshLiveRoomManagement().catch(function(){});},20000);
+ }catch(controlError){showToast(controlError.message)}
 }
 function renderLivePill(){
  var wrap=$('#live-pill-wrap');if(!wrap)return;
@@ -2181,10 +2222,43 @@ async function act(el,e){
    catch(joinError){try{await releaseLiveSession(false)}catch(leaveError){}throw joinError}
    return;
   }
+  if(a==='space-refresh'){try{await refreshLiveRoomManagement()}catch(e){showToast(e.message)}return}
+  if(a==='space-raise'){
+   if(!activeLiveSession)return;
+   try{await api.requestLiveSessionMic(String(activeLiveSession.id));showToast('د وینا غوښتنه کوربه ته واستول شوه.');await refreshLiveRoomManagement()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='space-react'){
+   if(!activeLiveSession)return;
+   try{await api.spaceReaction(String(activeLiveSession.id),el.dataset.emoji||'👏');await refreshLiveRoomManagement()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='space-member-action'){
+   if(!activeLiveSession)return;
+   try{
+    await api.spaceModerateMember(String(activeLiveSession.id),el.dataset.id,el.dataset.choice);
+    showToast('د Space د ګډونوال بدلون ثبت شو.');
+    await refreshLiveRoomManagement();
+   }catch(e){showToast(e.message)}return;
+  }
+  if(a==='space-self-mic'){
+   if(!activeLiveRoom||!activeLiveSession)return;
+   var nextMic=!activeLiveMic;
+   try{
+    await activeLiveRoom.localParticipant.setMicrophoneEnabled(nextMic);
+    await api.setLiveSessionMic(String(activeLiveSession.id),nextMic);
+    activeLiveMic=nextMic;
+    await refreshLiveRoomManagement();
+   }catch(e){
+    try{await activeLiveRoom.localParticipant.setMicrophoneEnabled(false)}catch(ignored){}
+    activeLiveMic=false;showToast(e.message);
+   }return;
+  }
   if(a==='live-mic'){
    if(!activeLiveRoom)return;
    activeLiveMic=!activeLiveMic;
    await activeLiveRoom.localParticipant.setMicrophoneEnabled(activeLiveMic);
+   if(activeLiveSession)await api.setLiveSessionMic(String(activeLiveSession.id),activeLiveMic);
    el.textContent=activeLiveMic?'مایکروفون بندول':'مایکروفون پرانیستل';return;
   }
   if(a==='live-camera'){

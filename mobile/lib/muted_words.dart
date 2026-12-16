@@ -134,7 +134,7 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
   }
 
   void _showMessage(String message) {
-    showAppSnackBar(context, message);
+    app.showAppSnackBar(context, message);
   }
 
   @override

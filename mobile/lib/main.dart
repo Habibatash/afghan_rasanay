@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -1755,7 +1756,7 @@ class _AppShellState extends State<AppShell> {
       );
       if (!mounted) return;
       await Navigator.push(context, _spacePageRoute<void>(LiveSessionPage(
-        api: widget.api, session: created, me: widget.me!,
+        api: widget.api, sessionId: txt(created['id']), me: widget.me!,
       )));
       if (mounted) await feedKey.currentState?.loadFollowedLiveSessions();
     } catch (e) {

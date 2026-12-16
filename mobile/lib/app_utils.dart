@@ -30,7 +30,7 @@ class AppLanguage {
   }
 }
 
-final Map<String, Map<String, String>> _translations = {
+const Map<String, Map<String, String>> _translations = {
   'Go to @handle': {'fa': 'رفتن به @handle', 'en': 'Go to @handle'},
   'Is this post relevant?': {'fa': 'آیا این پست مرتبط است؟', 'en': 'Is this post relevant?'},
   'Yes': {'fa': 'بله', 'en': 'Yes'},
@@ -358,6 +358,7 @@ final Map<String, Map<String, String>> _translations = {
   'د ام‌بي سپمول (Data Saver)': {'fa': 'ذخیره داده (Data Saver)', 'en': 'Data Saver'},
   'په مبایل ډېټا کې د ویډیو اتومات چلېدل بندوي او انټرنېټ سپموي.': {'fa': 'پخش خودکار ویدیو را در داده موبایل متوقف می‌کند و اینترنت را ذخیره می‌نماید.', 'en': 'Stops video autoplay on mobile data and saves internet.'},
   'د ذخیرې مدیریت': {'fa': 'مدیریت حافظه', 'en': 'Storage management'},
+  'خوندي کول': {'fa': 'ذخیره کردن', 'en': 'Save'},
   'بندول': {'fa': 'بستن', 'en': 'Close'},
   'لغو': {'fa': 'لغو', 'en': 'Cancel'},
   'پوسټ لېږل کېږي...': {'fa': 'در حال ارسال پست...', 'en': 'Sending post...'},

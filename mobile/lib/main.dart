@@ -1757,7 +1757,7 @@ class _AppShellState extends State<AppShell> {
       );
       if (!mounted) return;
       await Navigator.push(context, _spacePageRoute<void>(LiveSessionPage(
-        api: widget.api, sessionId: txt(created['id']), me: widget.me!,
+        api: widget.api, session: created, me: widget.me!,
       )));
       if (mounted) await feedKey.currentState?.loadFollowedLiveSessions();
     } catch (e) {
@@ -3921,19 +3921,21 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     }
     final authorId = txt(currentUser['id']);
     if (authorId.isEmpty || authorId == txt(widget.me?['id']) || followBusy) return;
-    setState(() => followBusy = true);
+    setState(() {
+      followBusy = true;
+      followedAuthors.add(authorId);
+    });
     try {
       final result = await widget.api.follow(authorId);
       if (!mounted) return;
-      setState(() => followedAuthors.add(authorId));
-      showAppSnackBar(
-        context,
-        txt(obj(result)['status']) == 'requested'
-            ? 'د تعقیب غوښتنه واستول شوه.'
-            : 'حساب تعقیب شو.',
-      );
+      if (txt(obj(result)['status']) == 'requested') {
+        showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
+      }
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
+      if (mounted) {
+        setState(() => followedAuthors.remove(authorId));
+        showAppSnackBar(context, '$e');
+      }
     } finally {
       if (mounted) setState(() => followBusy = false);
     }
@@ -9321,7 +9323,7 @@ class _ComposePageState extends State<ComposePage> {
 
     final snapApi = widget.api;
     final snapScheduledAt = scheduledAt;
-    final snapImages = List<String>.from(images);
+    final snapImages = List<XFile>.from(images);
     final snapReplyPolicy = replyPolicy;
     final snapLocation = locationName.isEmpty ? null : locationName;
     final snapTaggedIds = taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList();
@@ -9329,7 +9331,7 @@ class _ComposePageState extends State<ComposePage> {
       if (paidPartnership) 'paid_partnership': true,
       if (aiGenerated) 'ai_generated': true,
     };
-    final snapAlt = List<String>.from(imageAltTexts);
+    final snapAlt = Map<String, String>.from(imageAltTexts);
     final snapAudience = audience;
     final snapCommunityId = communityId;
     final snapQuoteId = quote != null ? txt(quote!['id']) : null;
@@ -10140,15 +10142,24 @@ class _PostDetailPageState extends State<PostDetailPage> {
     if (!sponsorFollowAvailable || sponsorFollowBusy || sponsorFollowLabel != 'تعقیب کړئ') return;
     final targetId = txt(obj(post?['user'])['id']);
     if (targetId.isEmpty) return;
-    setState(() => sponsorFollowBusy = true);
+    final prevLabel = sponsorFollowLabel;
+    setState(() {
+      sponsorFollowBusy = true;
+      sponsorFollowLabel = 'تعقیب شوی';
+    });
     try {
       final response = obj(await widget.api.follow(targetId));
       if (!mounted) return;
       final requested = txt(response['status']) == 'requested';
-      setState(() => sponsorFollowLabel = requested ? 'غوښتنه لېږل شوې' : 'تعقیب شوی');
-      showAppSnackBar(context, requested ? 'د تعقیب غوښتنه واستول شوه.' : 'حساب مو تعقیب کړ.');
+      if (requested) {
+        setState(() => sponsorFollowLabel = 'غوښتنه لېږل شوې');
+        showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
+      }
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
+      if (mounted) {
+        setState(() => sponsorFollowLabel = prevLabel);
+        showAppSnackBar(context, '$e');
+      }
     } finally {
       if (mounted) setState(() => sponsorFollowBusy = false);
     }
@@ -10655,12 +10666,26 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Future<void> followSuggestion(Map<String, dynamic> item) async {
     final user = obj(item['user']);
+    final uid = txt(user['id']);
+    if (uid.isEmpty) return;
+    final idx = suggestions.indexOf(item);
+    setState(() => suggestions.remove(item));
     try {
-      await widget.api.follow(txt(user['id']));
-      await loadSuggestions();
-      if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه ولېږل شوه.');
+      final res = obj(await widget.api.follow(uid));
+      if (mounted && txt(res['status']) == 'requested') {
+        showAppSnackBar(context, 'د تعقیب غوښتنه ولېږل شوه.');
+      }
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
+      if (mounted) {
+        setState(() {
+          if (idx >= 0 && idx <= suggestions.length) {
+            suggestions.insert(idx, item);
+          } else {
+            suggestions.add(item);
+          }
+        });
+        showAppSnackBar(context, '$e');
+      }
     }
   }
 
@@ -11060,15 +11085,40 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> follow() async {
     if (widget.me == null) { await widget.onLogin(); return; }
+    final u = data?['user'];
+    if (u is! Map) return;
+    final uid = txt(u['id']);
+    if (uid.isEmpty) return;
+    final wasFollowing = yes(u['following']) || yes(u['followed_by_me']);
+    final prevFollowers = numOf(u['followers']);
+    setState(() {
+      u['following'] = !wasFollowing;
+      u['followed_by_me'] = !wasFollowing;
+      u['followers'] = wasFollowing
+          ? (prevFollowers > 0 ? prevFollowers - 1 : 0)
+          : prevFollowers + 1;
+    });
     try {
-      final result = await widget.api.follow(txt(obj(data?['user'])['id']));
-      await load();
+      final result = await widget.api.follow(uid);
       final status = txt(obj(result)['status']);
       if (mounted && status == 'requested') {
+        setState(() {
+          u['following'] = false;
+          u['followed_by_me'] = false;
+          u['follow_requested'] = true;
+          u['followers'] = prevFollowers;
+        });
         showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
       }
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
+      if (mounted) {
+        setState(() {
+          u['following'] = wasFollowing;
+          u['followed_by_me'] = wasFollowing;
+          u['followers'] = prevFollowers;
+        });
+        showAppSnackBar(context, '$e');
+      }
     }
   }
 
@@ -12511,19 +12561,24 @@ class _FollowListPageState extends State<FollowListPage> {
   Future<void> toggleFollow(Map<String, dynamic> user) async {
     if (busy) return;
     if (widget.me == null) { await widget.onLogin(); return; }
-    if (txt(widget.me?['id'], txt(widget.me?['uid'])) == txt(user['id'])) return;
-    setState(() => busy = true);
+    final uid = txt(user['id']);
+    if (txt(widget.me?['id'], txt(widget.me?['uid'])) == uid) return;
+    final wasFollowing = yes(user['followed_by_me']);
+    setState(() {
+      user['followed_by_me'] = !wasFollowing;
+    });
     try {
-      final result = await widget.api.follow(txt(user['id']));
+      final result = await widget.api.follow(uid);
       if (!mounted) return;
       if (txt(obj(result)['status']) == 'requested') {
+        setState(() => user['followed_by_me'] = false);
         showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
       }
-      await load();
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
-    } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => user['followed_by_me'] = wasFollowing);
+        showAppSnackBar(context, '$e');
+      }
     }
   }
 

@@ -129,7 +129,7 @@ class RasanayApi {
     }
   }
 
-  Future<dynamic> send(String route, [Map<String, dynamic>? body]) async {
+  Future<dynamic> send(String route, [Object? body]) async {
     if (RegExp('login|logout|switch|account|signup|block|mute', caseSensitive: false)
         .hasMatch(route)) {
       clearSwr();
@@ -146,7 +146,7 @@ class RasanayApi {
           options: Options(headers: {
             'X-Requested-With': 'fetch',
             'X-CSRF-Token': token,
-            'Content-Type': 'application/json',
+            if (body is! FormData) 'Content-Type': 'application/json',
           }),
         );
         return decodeResponse(response.data);
@@ -170,6 +170,9 @@ class RasanayApi {
     }
     throw const ApiException('د امنیت نښه تازه نه شوه؛ بیا هڅه وکړئ.');
   }
+
+  Future<Map<String, dynamic>> _post(String route, Map<String, dynamic> body) async =>
+      map(await send(route, body));
 
   Future<String> csrfToken() async {
     if (_csrf != null) return _csrf!;

@@ -45,11 +45,20 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
 
   Future<void> pickReceipt() async {
     try {
-      final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 75, maxWidth: 1600, maxHeight: 1600);
+      final file = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 58,
+        maxWidth: 850,
+        maxHeight: 850,
+      );
       if (file == null) return;
       final bytes = await file.readAsBytes();
-      if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) throw const ApiException('د رسید انځور باید تر ۴ مېګابایټ کم وي.');
-      if (mounted) setState(() => receipt = 'data:image/jpeg;base64,' + base64Encode(bytes));
+      if (bytes.isEmpty) throw const ApiException('د رسید انځور تش دی.');
+      final dataUri = 'data:image/jpeg;base64,' + base64Encode(bytes);
+      if (dataUri.length > 900000) {
+        throw const ApiException('د رسید انځور لا هم لوی دی؛ مهرباني وکړئ یو کوچنی انځور وټاکئ.');
+      }
+      if (mounted) setState(() => receipt = dataUri);
     } catch (e) { toast(e); }
   }
 

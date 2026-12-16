@@ -299,6 +299,7 @@ class RasanayApi {
   Future<Map<String, dynamic>> reels() async =>
       map(await get('reels'));
 
+  // Keep video-signing requests on the same authenticated JSON transport.
   Future<Map<String, dynamic>> _post(
     String route, [
     Map<String, dynamic>? body,

@@ -3544,7 +3544,7 @@ try {
         $uid=need(); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
         if (!$id || !communityCanModerate($id,$uid)) fail('یوازې د انجمن مدیران منع شوي غړي لیدلای شي',403);
         $rows=q('SELECT b.user_id,b.reason,b.created,u.handle,u.name,u.avatar FROM community_bans b JOIN users u ON u.id=b.user_id WHERE b.community_id=? ORDER BY b.created DESC LIMIT 200',[$id])->fetchAll();
-        out(array_map(static function($r){return ['id'=>(string)$r['user_id'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar'],'reason'=>$r['reason'],'created'=>(int)$r['created'];},$rows));
+        out(array_map(static function($r){return ['id'=>(string)$r['user_id'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar'],'reason'=>$r['reason'],'created'=>(int)$r['created']];},$rows));
     }
 
     case 'communityJoinRequests': {

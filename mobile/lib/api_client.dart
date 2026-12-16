@@ -306,6 +306,65 @@ class RasanayApi {
     await send('adminAppUpdateSave', settings);
   }
 
+  Future<String> uploadPostImage(String dataUrl) async {
+    final comma = dataUrl.indexOf(',');
+    if (!dataUrl.startsWith('data:image/') || comma < 0) {
+      throw const ApiException('د پوسټ انځور بڼه ناسمه ده.');
+    }
+    final mime = dataUrl.substring(5, comma).split(';').first.toLowerCase();
+    const extensions = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+    };
+    final extension = extensions[mime];
+    if (extension == null) {
+      throw const ApiException('د انځور ډول نه منل کېږي.');
+    }
+    final bytes = base64Decode(dataUrl.substring(comma + 1));
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final token = await csrfToken();
+      try {
+        final form = FormData.fromMap({
+          'image': MultipartFile.fromBytes(
+            bytes,
+            filename: 'post_image.$extension',
+          ),
+        });
+        final response = await _dio.postUri<dynamic>(
+          _url('uploadPostImage'),
+          data: form,
+          options: Options(headers: {
+            'X-Requested-With': 'fetch',
+            'X-CSRF-Token': token,
+          }),
+        );
+        final result = map(decodeResponse(response.data));
+        final path = result['image_path']?.toString() ?? '';
+        if (path.isEmpty) {
+          throw const ApiException('انځور په سرور کې ونه ساتل شو.');
+        }
+        return path;
+      } on DioException catch (error) {
+        final responseBody = decodeResponse(error.response?.data);
+        final serverMessage = responseBody is Map
+            ? responseBody['error']?.toString() ?? ''
+            : '';
+        final staleCsrf = error.response?.statusCode == 403 &&
+            (serverMessage.contains('امنیت نښه') ||
+             serverMessage.contains('CSRF'));
+        if (attempt == 0 && staleCsrf) {
+          _csrf = null;
+          continue;
+        }
+        if (error.response?.statusCode == 401) _csrf = null;
+        throw _error(error);
+      }
+    }
+    throw const ApiException('د امنیت نښه تازه نه شوه؛ بیا هڅه وکړئ.');
+  }
+
   Future<Map<String, dynamic>> createPost(
     String text,
     List<String> images, {
@@ -314,16 +373,23 @@ class RasanayApi {
     List<String>? taggedUserIds,
     Map<String, dynamic>? contentDisclosure,
     List<String>? altText,
-  }) async =>
-      map(await send('post', {
-        'text': text,
-        'images': images,
-        if (replyPolicy != null && replyPolicy.isNotEmpty) 'reply_policy': replyPolicy,
-        if (locationName != null && locationName.isNotEmpty) 'location_name': locationName,
-        if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': taggedUserIds,
-        if (contentDisclosure != null && contentDisclosure.isNotEmpty) 'content_disclosure': contentDisclosure,
-        if (altText != null && altText.any((value) => value.trim().isNotEmpty)) 'alt_text': altText,
-      }));
+  }) async {
+    // Upload the binary image payloads independently: this avoids base64 JSON
+    // expansion and lets the server preserve the uploaded image bytes.
+    final uploadedImages = await Future.wait<String>(images.map((image) async {
+      if (image.startsWith('data:image/')) return uploadPostImage(image);
+      return image;
+    }));
+    return map(await send('post', {
+      'text': text,
+      'images': uploadedImages,
+      if (replyPolicy != null && replyPolicy.isNotEmpty) 'reply_policy': replyPolicy,
+      if (locationName != null && locationName.isNotEmpty) 'location_name': locationName,
+      if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': taggedUserIds,
+      if (contentDisclosure != null && contentDisclosure.isNotEmpty) 'content_disclosure': contentDisclosure,
+      if (altText != null && altText.any((value) => value.trim().isNotEmpty)) 'alt_text': altText,
+    }));
+  }
 
   Future<Map<String, dynamic>> react(String postId, String kind) async =>
       map(await send('react', {'pid': postId, 'kind': kind}));

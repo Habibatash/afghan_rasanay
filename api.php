@@ -111,6 +111,91 @@ function liveKitCredentials($uid, $sessionId, $canPublish, $room = null) {
         'token'=>$unsigned . '.' . liveKitBase64Url(hash_hmac('sha256',$unsigned,$apiSecret,true)),
         'room_name'=>$roomName];
 }
+
+function liveKitRoomAdminCall($sessionId, $method, $payload) {
+    foreach (['LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'] as $required) {
+        if (!defined($required) || trim((string)constant($required)) === '') {
+            throw new RuntimeException('LiveKit server administration is not configured.');
+        }
+    }
+    if (!function_exists('curl_init')) {
+        throw new RuntimeException('LiveKit server administration transport is unavailable.');
+    }
+    $roomName = 'afghan-rasanay-live-' . (int)$sessionId;
+    $nowSeconds = time();
+    $header = liveKitBase64Url(json_encode(['alg'=>'HS256','typ'=>'JWT'], JSON_UNESCAPED_SLASHES));
+    $claims = [
+        'iss'=>trim((string)LIVEKIT_API_KEY),
+        'sub'=>'afghan-rasanay-admin',
+        'nbf'=>$nowSeconds-5,
+        'exp'=>$nowSeconds+60,
+        'video'=>['room'=>$roomName,'roomAdmin'=>true],
+    ];
+    $encoded = $header.'.'.liveKitBase64Url(json_encode($claims,JSON_UNESCAPED_SLASHES));
+    $token = $encoded.'.'.liveKitBase64Url(hash_hmac('sha256',$encoded,(string)LIVEKIT_API_SECRET,true));
+    $base = preg_replace('#^wss://#i','https://',trim((string)LIVEKIT_URL));
+    $base = preg_replace('#^ws://#i','http://',$base);
+    $endpoint = rtrim($base,'/').'/twirp/livekit.RoomService/'.$method;
+    $body = array_merge(['room'=>$roomName],$payload);
+    $ch = curl_init($endpoint);
+    curl_setopt_array($ch,[
+        CURLOPT_POST=>true,
+        CURLOPT_POSTFIELDS=>json_encode($body,JSON_UNESCAPED_SLASHES),
+        CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$token,'Content-Type: application/json'],
+        CURLOPT_RETURNTRANSFER=>true,
+        CURLOPT_CONNECTTIMEOUT=>5,
+        CURLOPT_TIMEOUT=>8,
+    ]);
+    $response = curl_exec($ch);
+    $status = (int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+    if ($response===false || $status<200 || $status>=300) {
+        error_log('[afghan-rasanay] LiveKit moderation request failed: '.$method.' HTTP '.$status.' '.$error);
+        throw new RuntimeException('د ژوندۍ خونې د سرور کنټرول ناکام شو؛ بیا هڅه وکړئ.');
+    }
+    $decoded = json_decode((string)$response,true);
+    return is_array($decoded) ? $decoded : [];
+}
+function liveKitModerateParticipant($sessionId, $userId, $action, $canPublish = false) {
+    $identity = 'u'.(int)$userId;
+    if ($action==='remove') {
+        liveKitRoomAdminCall($sessionId,'RemoveParticipant',['identity'=>$identity]);
+        return true;
+    }
+    if ($action==='mute' || $action==='unmute') {
+        try {
+            $list = liveKitRoomAdminCall($sessionId,'ListParticipants',[]);
+            $participants = $list['participants'] ?? [];
+            foreach ($participants as $participant) {
+                if ((string)($participant['identity'] ?? '') !== $identity) continue;
+                foreach (($participant['tracks'] ?? []) as $track) {
+                    $type = $track['type'] ?? null;
+                    $isAudio = $type===0 || $type==='AUDIO' || $type==='audio';
+                    $sid = (string)($track['sid'] ?? '');
+                    if ($isAudio && $sid!=='') {
+                        liveKitRoomAdminCall($sessionId,'MutePublishedTrack',[
+                            'identity'=>$identity,'trackSid'=>$sid,'muted'=>$action==='mute'
+                        ]);
+                    }
+                }
+                break;
+            }
+        } catch (Throwable $ignored) {
+            // UpdateParticipant below still prevents new audio publication.
+        }
+    }
+    liveKitRoomAdminCall($sessionId,'UpdateParticipant',[
+        'identity'=>$identity,
+        'permission'=>[
+            'canSubscribe'=>true,
+            'canPublish'=>(bool)$canPublish,
+            'canPublishData'=>(bool)$canPublish,
+        ],
+    ]);
+    return true;
+}
+
 function me() { return isset($_SESSION['uid']) ? (int) $_SESSION['uid'] : 0; }
 function ip() { return isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : '0'; }
 function signupCountry() {
@@ -3347,17 +3432,23 @@ try {
             $target=q('SELECT space_role FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL FOR UPDATE',[$sid,$targetId])->fetch();
             if (!$target) fail('ګډونوال په دې Space کې نشته',404);
             if (!$isHost && ($target['space_role']==='cohost' || $action==='cohost')) fail('شریک کوربه د بل شریک کوربه رول نه شي بدلولای',403);
+            $publishAfter=false;
             if ($action==='mute') {
                 q('UPDATE live_session_members SET mic_muted=1,mic_enabled=0 WHERE session_id=? AND user_id=?',[$sid,$targetId]);
             } elseif ($action==='unmute') {
                 if (!$isHost) fail('یوازې کوربه د مایک بندیز لرې کولای شي',403);
                 q('UPDATE live_session_members SET mic_muted=0 WHERE session_id=? AND user_id=?',[$sid,$targetId]);
+                $publishAfter=in_array($target['space_role'],['speaker','cohost'],true);
             } elseif ($action==='remove') {
                 q('UPDATE live_session_members SET left_at=?,mic_enabled=0,mic_requested_at=NULL WHERE session_id=? AND user_id=?', [now(),$sid,$targetId]);
             } else {
                 if (!$isHost && $action==='cohost') fail('یوازې کوربه شریک کوربه ټاکلای شي',403);
                 $role=$action==='speaker'?'speaker':($action==='cohost'?'cohost':'listener');
+                $publishAfter=in_array($role,['speaker','cohost'],true) && empty($target['mic_muted']);
                 q('UPDATE live_session_members SET space_role=?,mic_enabled=0,mic_requested_at=NULL WHERE session_id=? AND user_id=?',[$role,$sid,$targetId]);
+            }
+            if (in_array($action,['mute','unmute','remove','speaker','listener','cohost'],true)) {
+                liveKitModerateParticipant($sid,$targetId,$action,$publishAfter);
             }
             db()->commit();
         } catch(Throwable $e) {

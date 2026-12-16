@@ -1,0 +1,34 @@
+name: Dispatch mobile build after Dart compatibility fixes
+
+on:
+  push:
+    branches:
+      - fix/focused-mobile-items
+    paths:
+      - ".github/workflows/dispatch-final-mobile-build-once.yml"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/focused-mobile-items
+          fetch-depth: 0
+      - name: Remove one-time dispatcher and run mobile-build.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rm -- .github/workflows/dispatch-final-mobile-build-once.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Remove one-time final build dispatcher"
+          git push origin "HEAD:fix/focused-mobile-items"
+          gh workflow run mobile-build.yml --repo "$GITHUB_REPOSITORY" --ref fix/focused-mobile-items
+          echo "Dispatched mobile-build.yml for the minimal Dart fixes."

@@ -18467,6 +18467,8 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                 txt(member['h']).toLowerCase().contains(query);
             return matchesRole && matchesSearch;
           }).toList();
+          final canManage = numOf(session['host_user_id']) == numOf(widget.me['id']) ||
+              txt(session['my_space_role']) == 'cohost';
           return SizedBox(
             height: MediaQuery.sizeOf(sheetContext).height * .86,
             child: Padding(
@@ -18515,7 +18517,52 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                   child: visible.isEmpty
                       ? const Center(child: Text('ګډونوال ونه موندل شول.', style: TextStyle(color: Colors.white60)))
                       : SingleChildScrollView(
-                          child: SpaceParticipantsGrid(api: widget.api, participants: visible),
+                          child: Column(
+                            children: [
+                              SpaceParticipantsGrid(api: widget.api, participants: visible),
+                              if (canManage) ...visible.where((member) =>
+                                  txt(member['id']) != txt(widget.me['id']) &&
+                                  txt(member['id']) != txt(session['host_user_id'])).map((member) {
+                                final role = txt(member['space_role'], 'listener');
+                                final muted = yes(member['mic_muted']);
+                                return Card(
+                                  color: const Color(0xFF1D1927),
+                                  child: ListTile(
+                                    title: Text(txt(member['n']),
+                                      style: const TextStyle(color: Colors.white)),
+                                    subtitle: Text('@' + txt(member['h']) + ' · ' + role,
+                                      style: const TextStyle(color: Colors.white60)),
+                                    trailing: PopupMenuButton<String>(
+                                      iconColor: Colors.white,
+                                      tooltip: 'د ګډونوال اداره',
+                                      onSelected: (action) async {
+                                        try {
+                                          await widget.api.moderateSpaceMember(
+                                            widget.sessionId, txt(member['id']), action);
+                                          await load();
+                                          updateSheet(() {});
+                                        } catch (e) {
+                                          if (mounted) showAppSnackBar(context, '$e');
+                                        }
+                                      },
+                                      itemBuilder: (_) => [
+                                        if (role != 'speaker')
+                                          const PopupMenuItem(value: 'speaker', child: Text('ویناوال ټاکل')),
+                                        if (role != 'listener')
+                                          const PopupMenuItem(value: 'listener', child: Text('اورېدونکی کول')),
+                                        if (numOf(session['host_user_id']) == numOf(widget.me['id']) && role != 'cohost')
+                                          const PopupMenuItem(value: 'cohost', child: Text('شریک کوربه ټاکل')),
+                                        PopupMenuItem(value: muted ? 'unmute' : 'mute',
+                                          child: Text(muted ? 'د مایک بندیز لرې کول' : 'مایک بندول')),
+                                        const PopupMenuItem(value: 'remove',
+                                          child: Text('له خونې ایستل')),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ],
+                          ),
                         ),
                 ),
               ]),
@@ -18542,13 +18589,19 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: reactions.map((reaction) => InkWell(
               borderRadius: BorderRadius.circular(30),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(sheetContext);
-                if (mounted) setState(() {
-                  _lastSpaceReaction = reaction;
-                  _spaceReactionCount++;
-                  _spaceReactions[txt(widget.me['id'])] = reaction;
-                });
+                try {
+                  await widget.api.spaceReaction(widget.sessionId, reaction);
+                  if (mounted) setState(() {
+                    _lastSpaceReaction = reaction;
+                    _spaceReactionCount++;
+                    _spaceReactions[txt(widget.me['id'])] = reaction;
+                  });
+                  await load();
+                } catch (e) {
+                  if (mounted) showAppSnackBar(context, '$e');
+                }
               },
               child: Padding(
                 padding: const EdgeInsets.all(9),
@@ -18579,6 +18632,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     }).toList();
     final requested = yes(_mySpaceMember?['mic_requested']);
     final title = txt(session['title'], 'د خبرو خونه');
+    final recentReactions = RasanayApi.list(session['reactions']);
     final closeButton = TextButton(
       onPressed: busy ? null : () => runAction(host ? 'end' : 'leave'),
       style: TextButton.styleFrom(
@@ -18724,6 +18778,21 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
           const SizedBox(height: 10),
           Text(title, textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white, fontSize: 24, height: 1.3, fontWeight: FontWeight.w900)),
+          if (recentReactions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 5),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: recentReactions.take(12).map((raw) {
+                  final reaction = obj(raw);
+                  return Chip(
+                    label: Text(txt(reaction['emoji']) + ' ' + txt(reaction['name'])),
+                    visualDensity: VisualDensity.compact,
+                  );
+                }).toList(),
+              ),
+            ),
           const SizedBox(height: 9),
           Text('@${txt(session['host_handle'])}', textAlign: TextAlign.center,
             textDirection: TextDirection.ltr,

@@ -1756,6 +1756,7 @@ function ensureGroupDmTables($strict = false) {
         return false;
     }
     try {
+        q("ALTER TABLE messages MODIFY COLUMN text TEXT NOT NULL");
         q("CREATE TABLE IF NOT EXISTS dm_group_conversations (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             title VARCHAR(80) NOT NULL,
@@ -1912,6 +1913,25 @@ function ensureParityManagementTables($strict = false) {
 }
 
 /* ---------- Creator monetization: manual receipt workflow ---------- */
+function ensurePostViewsColumn($strict = false) {
+    static $state = null;
+    if ($state === true) return true;
+    if ($state === false) {
+        if ($strict) fail('د پوسټونو د لیدنو کالم چمتو نه دی.',503);
+        return false;
+    }
+    try {
+        q("ALTER TABLE posts ADD COLUMN IF NOT EXISTS views INT UNSIGNED NOT NULL DEFAULT 0");
+        $state = true;
+        return true;
+    } catch (Throwable $e) {
+        $state = false;
+        error_log('[afghan-rasanay] Post views column initialization failed.');
+        if ($strict) fail('د پوسټونو د لیدنو کالم نه شو چمتو کېدای.',503);
+        return false;
+    }
+}
+
 function ensureCreatorMonetizationTables($strict = false) {
     static $state = null;
     if ($state === true) return true;
@@ -1920,7 +1940,7 @@ function ensureCreatorMonetizationTables($strict = false) {
         return false;
     }
     try {
-        q("ALTER TABLE posts ADD COLUMN IF NOT EXISTS views INT UNSIGNED NOT NULL DEFAULT 0");
+        ensurePostViewsColumn(true);
         q("CREATE TABLE IF NOT EXISTS creator_tips (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             supporter_id BIGINT UNSIGNED NOT NULL,
@@ -1985,10 +2005,11 @@ function communityCanModerate($communityId, $userId) {
 
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
     $meId = me();
+    $viewsField = ensurePostViewsColumn(false) ? 'p.views' : '0';
     $order = $pinnedFirst ? 'p.is_pinned DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
     $sql = "SELECT p.id, p.text, p.img, p.video_path, p.video_duration,
                    p.reply_policy, p.location_name, p.tagged_user_ids, p.content_disclosure, p.alt_text,
-                   p.created, p.edited, p.is_pinned, p.quote_post_id, p.views,
+                   p.created, p.edited, p.is_pinned, p.quote_post_id, $viewsField AS views,
                    q.text AS quote_text, q.img AS quote_img, q.created AS quote_created,
                    qu.id AS quote_author, qu.handle AS quote_handle, qu.name AS quote_name, qu.bio AS quote_bio,
                    qu.verified AS quote_verified, qu.avatar AS quote_avatar, qu.cover AS quote_cover,
@@ -3320,7 +3341,7 @@ try {
         $isActive = $row['status'] === 'live' && $row['ended'] === null;
         $reactions = q("SELECT r.emoji,r.created,u.name,u.handle FROM live_session_reactions r
                         JOIN users u ON u.id=r.user_id WHERE r.session_id=? AND r.created>=?
-                        ORDER BY r.id DESC LIMIT 60",[$sid,now()-120])->fetchAll();
+                        ORDER BY r.id DESC LIMIT 60",[$sid,now()-120000])->fetchAll();
         $canPublish = (int)$row['host_user_id'] === $uid ||
             in_array($mySpaceRole, ['cohost','speaker'], true);
         $media = $isActive && (bool)$row['joined']
@@ -3469,7 +3490,7 @@ try {
         if (!q('SELECT 1 FROM live_session_members WHERE session_id=? AND user_id=? AND left_at IS NULL',[$sid,$uid])->fetchColumn()) fail('لومړی په Space کې ګډون وکړئ',403);
         throttle('space-reaction:'.$uid,30,20);
         q('INSERT INTO live_session_reactions (session_id,user_id,emoji,created) VALUES (?,?,?,?)',[$sid,$uid,$emoji,now()]);
-        q('DELETE FROM live_session_reactions WHERE session_id=? AND created<?',[$sid,now()-120]);
+        q('DELETE FROM live_session_reactions WHERE session_id=? AND created<?',[$sid,now()-120000]);
         out(['sent'=>true]);
     }
 
@@ -3990,7 +4011,7 @@ try {
             $pid = (int)db()->lastInsertId();
             savePostImages($pid, $images);
             if ($pollOptions !== null) {
-                q('INSERT INTO post_polls (post_id,ends_at,created) VALUES (?,?,?)', [$pid,now()+$pollDuration,now()]);
+                q('INSERT INTO post_polls (post_id,ends_at,created) VALUES (?,?,?)', [$pid,now()+($pollDuration*1000),now()]);
                 foreach ($pollOptions as $index => $pollOption) {
                     q('INSERT INTO post_poll_options (post_id,option_text,sort_order) VALUES (?,?,?)', [$pid,$pollOption,(int)$index]);
                 }
@@ -5568,7 +5589,7 @@ try {
 
     case 'creatorDashboard': {
         ensureCreatorMonetizationTables(true);
-        $uid=need(); $since=now()-2592000;
+        $uid=need(); $since=now()-(30*86400000);
         $followers=(int)q('SELECT COUNT(*) FROM follows WHERE followee_id=?',[$uid])->fetchColumn();
         $metrics=q("SELECT COUNT(*) AS posts_total,
                     SUM(CASE WHEN created>=? THEN 1 ELSE 0 END) AS posts_30d,
@@ -5889,7 +5910,7 @@ try {
         $status=$decision==='approve'?'approved':'rejected';
         $starts=$decision==='approve' && $type==='subscription' ? now() : null;
         $ends=$decision==='approve' && $type==='subscription'
-            ? now() + (s(q('SELECT plan FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn())==='year'?31536000:2592000)
+            ? now() + (s(q('SELECT plan FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn())==='year'?31536000000:2592000000)
             : null;
         if ($type==='tip') {
             q('UPDATE creator_tips SET status=?,reviewed=?,reviewed_by=?,staff_note=? WHERE id=? AND status=?',

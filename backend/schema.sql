@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS messages (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   from_id INT UNSIGNED NOT NULL,
   to_id INT UNSIGNED NOT NULL,
-  text VARCHAR(1000) NOT NULL,
+  text TEXT NOT NULL,
   created BIGINT NOT NULL,
   KEY idx_from (from_id), KEY idx_to (to_id),
   FOREIGN KEY (from_id) REFERENCES users(id) ON DELETE CASCADE,

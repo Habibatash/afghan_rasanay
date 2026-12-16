@@ -1142,7 +1142,7 @@ class RasanayApi {
     String requestId, {
     String type = 'verification',
   }) async {
-    if (!const {'verification', 'sponsored'}.contains(type)) {
+    if (!const {'verification', 'sponsored', 'creator_tip', 'creator_subscription'}.contains(type)) {
       throw const ApiException('د تادیې رسید ډول ناسم دی.');
     }
     try {

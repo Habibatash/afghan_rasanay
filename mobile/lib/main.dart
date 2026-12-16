@@ -16601,7 +16601,7 @@ class _AdminPageState extends State<AdminPage> {
   Widget _creatorPaymentCard(Map<String, dynamic> item, String type) {
     final supporter = obj(item['supporter']);
     final creator = obj(item['creator']);
-    final label = type == 'tip' ? 'یو ځل ملاتړ' : 'Creator ګډون';
+    final label = type == 'tip' ? 'یو ځل ملاتړ' : 'د جوړوونکي ګډون';
     final receiptType = type == 'tip' ? 'creator_tip' : 'creator_subscription';
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
@@ -16644,7 +16644,7 @@ class _AdminPageState extends State<AdminPage> {
     final subscriptions = RasanayApi.list(creatorQueue['subscriptions']).map(obj).toList();
     final payouts = RasanayApi.list(creatorQueue['payouts']).map(obj).toList();
     if (tips.isEmpty && subscriptions.isEmpty && payouts.isEmpty) {
-      return const _EmptyPanel('د Creator د تایید نوې غوښتنه نشته.');
+      return const _EmptyPanel('د جوړوونکي د تایید نوې غوښتنه نشته.');
     }
     return ListView(
       children: [
@@ -16655,7 +16655,7 @@ class _AdminPageState extends State<AdminPage> {
         ],
         if (subscriptions.isNotEmpty) ...[
           const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 4),
-            child: Text('د Creator ګډون رسیدونه', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+            child: Text('د د جوړوونکي ګډون رسیدونه', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
           ...subscriptions.map((item) => _creatorPaymentCard(item, 'subscription')),
         ],
         if (payouts.isNotEmpty) ...[

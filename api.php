@@ -5687,13 +5687,23 @@ try {
         $method=s($b['method'] ?? '');
         $details=validText($b['destination_details'] ?? null,5,500,'د پیسو ترلاسه کولو معلومات ولیکئ');
         if (!$amount || $amount<500 || $amount>10000000 || !in_array($method,['bank','hawala','mobile_money','other'],true)) fail('د پیسو ایستلو معلومات ناسم دي');
-        $tips=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_tips WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
-        $subs=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_subscriptions WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
-        $reserved=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_payout_requests WHERE creator_id=? AND status IN ('pending','approved','paid')",[$uid])->fetchColumn();
-        $available=max(0,$tips+$subs-$reserved);
-        if ($amount>$available) fail('د ایستلو موجوده اندازه کافي نه ده. موجوده اندازه: '.$available.' افغانۍ',409);
-        q("INSERT INTO creator_payout_requests (creator_id,amount_afn,payout_method,destination_details,status,created)
-           VALUES (?,?,?,?, 'pending',?)",[$uid,$amount,$method,$details,now()]);
+        db()->beginTransaction();
+        try {
+            // Serialize requests for this creator so concurrent submissions cannot reserve the same balance.
+            $lockedCreator=q('SELECT id FROM users WHERE id=? FOR UPDATE',[$uid])->fetchColumn();
+            if (!$lockedCreator) fail('جوړوونکی حساب ونه موندل شو',404);
+            $tips=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_tips WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
+            $subs=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_subscriptions WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
+            $reserved=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_payout_requests WHERE creator_id=? AND status IN ('pending','approved','paid')",[$uid])->fetchColumn();
+            $available=max(0,$tips+$subs-$reserved);
+            if ($amount>$available) fail('د ایستلو موجوده اندازه کافي نه ده. موجوده اندازه: '.$available.' افغانۍ',409);
+            q("INSERT INTO creator_payout_requests (creator_id,amount_afn,payout_method,destination_details,status,created)
+               VALUES (?,?,?,?, 'pending',?)",[$uid,$amount,$method,$details,now()]);
+            db()->commit();
+        } catch (Throwable $e) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
         out(['submitted'=>true,'status'=>'pending','amount_afn'=>$amount,'available_afn'=>$available-$amount]);
     }
 

@@ -103,7 +103,7 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
             decoration: const InputDecoration(labelText: 'اندازه په افغانیو', border: OutlineInputBorder())),
           const SizedBox(height: 10),
           SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: false, label: Text('یو ځل ملاتړ')), ButtonSegment(value: true, label: Text('Creator ګډون'))],
+            segments: const [ButtonSegment(value: false, label: Text('یو ځل ملاتړ')), ButtonSegment(value: true, label: Text('د جوړوونکي ګډون'))],
             selected: <bool>{subscription},
             onSelectionChanged: busy ? null : (v) => setState(() => subscription = v.first),
           ),

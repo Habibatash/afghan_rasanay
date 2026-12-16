@@ -552,14 +552,14 @@ jobs:
           settings_lines = settings_gradle.read_text(encoding="utf-8").splitlines()
           dep_start = next(
               (i for i, line in enumerate(settings_lines)
-               if re.search(r"\\bdependencyResolutionManagement\\s*\\{", line)),
+               if re.search(r"\bdependencyResolutionManagement\s*\{", line)),
               None,
           )
           if dep_start is None:
               raise SystemExit("په settings.gradle.kts کې dependencyResolutionManagement block ونه موندل شو.")
           repositories_start = next(
               (i for i in range(dep_start + 1, len(settings_lines))
-               if re.search(r"\\brepositories\\s*\\{", settings_lines[i])),
+               if re.search(r"\brepositories\s*\{", settings_lines[i])),
               None,
           )
           if repositories_start is None:
@@ -573,14 +573,14 @@ jobs:
           )
           if repositories_end is None:
               raise SystemExit("د dependencyResolutionManagement repositories block پای ونه موندل شو.")
-          current_repository_block = "\\n".join(settings_lines[repositories_start:repositories_end + 1])
+          current_repository_block = "\n".join(settings_lines[repositories_start:repositories_end + 1])
           if mirror_url not in current_repository_block:
               indent = " " * (block_indent + 4)
               settings_lines[repositories_start + 1:repositories_start + 1] = [
                   indent + 'maven { url = uri("' + mirror_url + '") }',
                   indent + 'maven { url = uri("' + aliyun_url + '") }',
               ]
-              settings_gradle.write_text("\\n".join(settings_lines) + "\\n", encoding="utf-8")
+              settings_gradle.write_text("\n".join(settings_lines) + "\n", encoding="utf-8")
           verified_settings = settings_gradle.read_text(encoding="utf-8")
           dep_block_start = verified_settings.find("dependencyResolutionManagement")
           if dep_block_start < 0 or mirror_url not in verified_settings[dep_block_start:]:

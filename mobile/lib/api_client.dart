@@ -299,6 +299,12 @@ class RasanayApi {
   Future<Map<String, dynamic>> reels() async =>
       map(await get('reels'));
 
+  Future<Map<String, dynamic>> _post(
+    String route, [
+    Map<String, dynamic>? body,
+  ]) async =>
+      map(await send(route, body));
+
   Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone', int? durationSeconds, void Function(int sent, int total)? onProgress, CancelToken? cancelToken}) async {
     try {
       final sign = await _post('videoUploadSign', <String, dynamic>{});

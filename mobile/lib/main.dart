@@ -1757,7 +1757,7 @@ class _AppShellState extends State<AppShell> {
       );
       if (!mounted) return;
       await Navigator.push(context, _spacePageRoute<void>(LiveSessionPage(
-        api: widget.api, session: created, me: widget.me!,
+        api: widget.api, sessionId: txt(created['id']), me: widget.me!,
       )));
       if (mounted) await feedKey.currentState?.loadFollowedLiveSessions();
     } catch (e) {
@@ -9373,7 +9373,7 @@ class _ComposePageState extends State<ComposePage> {
 
     final snapApi = widget.api;
     final snapScheduledAt = scheduledAt;
-    final snapImages = List<XFile>.from(images);
+    final snapImages = images.map((image) => image.path).toList();
     final snapReplyPolicy = replyPolicy;
     final snapLocation = locationName.isEmpty ? null : locationName;
     final snapTaggedIds = taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList();
@@ -9381,7 +9381,7 @@ class _ComposePageState extends State<ComposePage> {
       if (paidPartnership) 'paid_partnership': true,
       if (aiGenerated) 'ai_generated': true,
     };
-    final snapAlt = Map<String, String>.from(imageAltTexts);
+    final snapAlt = List<String>.from(imageAltTexts);
     final snapAudience = audience;
     final snapCommunityId = communityId;
     final snapQuoteId = quote != null ? txt(quote!['id']) : null;

@@ -1661,6 +1661,88 @@ function pollSummaryForPost($postId, $viewerId) {
     return $poll;
 }
 
+
+/* ---------- Group direct messages: lazy compatible schema ---------- */
+function ensureGroupDmTables($strict = false) {
+    static $state = null;
+    if ($state === true) return true;
+    if ($state === false) {
+        if ($strict) fail('د ګروپي پیغامونو سیستم اوس چمتو نه دی.', 503);
+        return false;
+    }
+    try {
+        q("CREATE TABLE IF NOT EXISTS dm_group_conversations (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            title VARCHAR(80) NOT NULL,
+            owner_id BIGINT UNSIGNED NOT NULL,
+            created BIGINT UNSIGNED NOT NULL,
+            updated BIGINT UNSIGNED NOT NULL,
+            KEY idx_dm_groups_owner (owner_id, updated)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS dm_group_members (
+            group_id BIGINT UNSIGNED NOT NULL,
+            user_id BIGINT UNSIGNED NOT NULL,
+            member_role VARCHAR(12) NOT NULL DEFAULT 'member',
+            joined BIGINT UNSIGNED NOT NULL,
+            last_read_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (group_id,user_id),
+            KEY idx_dm_group_members_user (user_id,group_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS dm_group_messages (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            group_id BIGINT UNSIGNED NOT NULL,
+            sender_id BIGINT UNSIGNED NOT NULL,
+            text TEXT NOT NULL,
+            created BIGINT UNSIGNED NOT NULL,
+            is_deleted TINYINT(1) NOT NULL DEFAULT 0,
+            reply_to_id BIGINT UNSIGNED NULL,
+            KEY idx_dm_group_messages_page (group_id,id),
+            KEY idx_dm_group_messages_sender (sender_id,created)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS dm_group_message_reactions (
+            message_id BIGINT UNSIGNED NOT NULL,
+            user_id BIGINT UNSIGNED NOT NULL,
+            emoji VARCHAR(16) NOT NULL,
+            created BIGINT UNSIGNED NOT NULL,
+            PRIMARY KEY (message_id,user_id),
+            KEY idx_dm_group_reactions_user (user_id,message_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $state = true;
+        return true;
+    } catch (Throwable $e) {
+        $state = false;
+        error_log('[afghan-rasanay] Group DM schema initialization failed.');
+        if ($strict) fail('د ګروپي پیغامونو جدولونه نه شول چمتو کېدای.', 503);
+        return false;
+    }
+}
+function requireGroupMember($groupId, $userId, $lock = false) {
+    ensureGroupDmTables(true);
+    $suffix = $lock ? ' FOR UPDATE' : '';
+    $row = q('SELECT member_role,last_read_id FROM dm_group_members WHERE group_id=? AND user_id=?'.$suffix,
+        [(int)$groupId,(int)$userId])->fetch();
+    if (!$row) fail('تاسې د دې ګروپ غړی نه یاست.',403);
+    return $row;
+}
+function groupConversationSummary($groupId, $userId) {
+    ensureGroupDmTables(true);
+    $row = q("SELECT g.id,g.title,g.owner_id,g.updated,
+        (SELECT COUNT(*) FROM dm_group_members m WHERE m.group_id=g.id) AS member_count,
+        (SELECT id FROM dm_group_messages gm WHERE gm.group_id=g.id ORDER BY id DESC LIMIT 1) AS last_id,
+        (SELECT text FROM dm_group_messages gm WHERE gm.group_id=g.id ORDER BY id DESC LIMIT 1) AS last_text,
+        (SELECT created FROM dm_group_messages gm WHERE gm.group_id=g.id ORDER BY id DESC LIMIT 1) AS last_created,
+        (SELECT COUNT(*) FROM dm_group_messages gm WHERE gm.group_id=g.id AND gm.id>m.last_read_id AND gm.sender_id<>? AND gm.is_deleted=0) AS unread
+        FROM dm_group_conversations g JOIN dm_group_members m ON m.group_id=g.id
+        WHERE g.id=? AND m.user_id=?",[(int)$userId,(int)$groupId,(int)$userId])->fetch();
+    if (!$row) fail('ګروپ ونه موندل شو.',404);
+    return [
+        'type'=>'group','id'=>(string)$row['id'],'title'=>(string)$row['title'],
+        'owner_id'=>(string)$row['owner_id'],'member_count'=>(int)$row['member_count'],
+        'last'=>(string)($row['last_text'] ?? ''),'last_id'=>(string)($row['last_id'] ?? ''),
+        't'=>(int)($row['last_created'] ?? $row['updated']),'unread'=>(int)$row['unread'],
+    ];
+}
+
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
     $meId = me();
     $order = $pinnedFirst ? 'p.is_pinned DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
@@ -2120,7 +2202,7 @@ $POSTS = [
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount','pollVote'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename'
 ];
 if (in_array($route, $POSTS, true)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
@@ -3956,6 +4038,212 @@ try {
         out(['notifications'=>$n,'messages'=>$m,'last_notification_id'=>$n ? (int)end($n)['id'] : (int)$afterNotification,'last_message_id'=>$m ? (int)end($m)['id'] : (int)$afterMessage]);
     }
 
+    case 'groupChats': {
+        $meId = need(); ensureGroupDmTables(true);
+        $rows = q("SELECT g.id FROM dm_group_conversations g
+                   JOIN dm_group_members mine ON mine.group_id=g.id
+                   WHERE mine.user_id=? ORDER BY g.updated DESC,g.id DESC LIMIT 100",[$meId])->fetchAll();
+        $items = [];
+        foreach ($rows as $row) {
+            try { $items[] = groupConversationSummary((int)$row['id'],$meId); } catch (Throwable $ignored) {}
+        }
+        out($items);
+    }
+
+    case 'groupCreate': {
+        $meId = need(); requireCurrentTerms($meId); $b = body(); ensureGroupDmTables(true);
+        throttle('group-create:'.$meId,10,3600);
+        $title = validText($b['title'] ?? null,1,80,'د ګروپ نوم له ۱ تر ۸۰ تورو ولیکئ.');
+        $rawMembers = $b['member_ids'] ?? [];
+        if (!is_array($rawMembers) || count($rawMembers) < 1 || count($rawMembers) > 49) {
+            fail('له ځان سره له ۱ تر ۴۹ غړي وټاکئ.');
+        }
+        $memberIds = [$meId];
+        foreach ($rawMembers as $rawId) {
+            $id = filter_var($rawId,FILTER_VALIDATE_INT);
+            if ($id === false || (int)$id < 1) fail('د غړي پېژند شمېره ناسمه ده.');
+            $id = (int)$id;
+            if ($id === $meId || in_array($id,$memberIds,true)) continue;
+            if (!getUser($id) || isBlockedPair($meId,$id)) fail('یو ټاکل شوی غړی شتون نه لري یا له تاسې سره د پیغام اجازه نه لري.');
+            $memberIds[] = $id;
+        }
+        if (count($memberIds) < 2) fail('ګروپ باید لږ تر لږه دوه غړي ولري.');
+        db()->beginTransaction();
+        try {
+            q('INSERT INTO dm_group_conversations (title,owner_id,created,updated) VALUES (?,?,?,?)',
+              [$title,$meId,now(),now()]);
+            $groupId = (int)db()->lastInsertId();
+            foreach ($memberIds as $memberId) {
+                q('INSERT INTO dm_group_members (group_id,user_id,member_role,joined,last_read_id) VALUES (?,?,?,?,0)',
+                  [$groupId,$memberId,$memberId===$meId?'owner':'member',now()]);
+            }
+            db()->commit();
+        } catch (Throwable $e) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
+        out(['created'=>true,'group'=>groupConversationSummary($groupId,$meId)]);
+    }
+
+    case 'groupAddMember': {
+        $meId = need(); $b = body(); $groupId = filter_var($b['group_id'] ?? null,FILTER_VALIDATE_INT);
+        $targetId = filter_var($b['user_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$groupId || !$targetId) fail('د ګروپ یا غړي معلومات ناسم دي.');
+        db()->beginTransaction();
+        try {
+            $actor = requireGroupMember($groupId,$meId,true);
+            if (!in_array($actor['member_role'],['owner','admin'],true)) fail('یوازې د ګروپ مدیر غړی ورزیاتولای شي.',403);
+            if (!getUser($targetId) || isBlockedPair($meId,$targetId)) fail('دا کارن نشي ورزیاتېدای.',404);
+            $count = (int)q('SELECT COUNT(*) FROM dm_group_members WHERE group_id=?',[$groupId])->fetchColumn();
+            if ($count >= 50) fail('ګروپ تر ۵۰ ډېر غړي نه شي لرلای.',409);
+            q('INSERT IGNORE INTO dm_group_members (group_id,user_id,member_role,joined,last_read_id) VALUES (?,?,?,?,0)',
+              [$groupId,$targetId,'member',now()]);
+            q('UPDATE dm_group_conversations SET updated=? WHERE id=?',[now(),$groupId]);
+            db()->commit();
+        } catch (Throwable $e) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
+        out(['added'=>true,'group_id'=>(int)$groupId]);
+    }
+
+    case 'groupRemoveMember': {
+        $meId = need(); $b = body(); $groupId = filter_var($b['group_id'] ?? null,FILTER_VALIDATE_INT);
+        $targetId = filter_var($b['user_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$groupId || !$targetId) fail('د غړي معلومات ناسم دي.');
+        db()->beginTransaction();
+        try {
+            $actor = requireGroupMember($groupId,$meId,true);
+            $target = requireGroupMember($groupId,$targetId,true);
+            if (!in_array($actor['member_role'],['owner','admin'],true)) fail('یوازې د ګروپ مدیر غړی لرې کولای شي.',403);
+            if ($target['member_role']==='owner') fail('د ګروپ خاوند نه شي لرې کېدای.',403);
+            if ($actor['member_role']==='admin' && $target['member_role']==='admin') fail('مدیر د بل مدیر حساب نه شي لرې کولای.',403);
+            q('DELETE FROM dm_group_members WHERE group_id=? AND user_id=?',[$groupId,$targetId]);
+            db()->commit();
+        } catch (Throwable $e) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $e;
+        }
+        out(['removed'=>true]);
+    }
+
+    case 'groupLeave': {
+        $meId = need(); $b = body(); $groupId = filter_var($b['group_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$groupId) fail('ګروپ ونه موندل شو.',404);
+        requireGroupMember($groupId,$meId);
+        q('DELETE FROM dm_group_members WHERE group_id=? AND user_id=? AND member_role<>?',[$groupId,$meId,'owner']);
+        if (q('SELECT 1 FROM dm_group_members WHERE group_id=? AND user_id=?',[$groupId,$meId])->fetchColumn()) {
+            fail('د ګروپ خاوند باید لومړی د بل غړي لپاره د خاوند رول وسپاري.',409);
+        }
+        out(['left'=>true]);
+    }
+
+    case 'groupRename': {
+        $meId = need(); $b = body(); $groupId = filter_var($b['group_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$groupId) fail('ګروپ ونه موندل شو.',404);
+        $title = validText($b['title'] ?? null,1,80,'د ګروپ نوم له ۱ تر ۸۰ تورو ولیکئ.');
+        $member = requireGroupMember($groupId,$meId);
+        if (!in_array($member['member_role'],['owner','admin'],true)) fail('یوازې مدیر نوم بدلولای شي.',403);
+        q('UPDATE dm_group_conversations SET title=?,updated=? WHERE id=?',[$title,now(),$groupId]);
+        out(['updated'=>true]);
+    }
+
+    case 'groupThread': {
+        $meId = need(); $groupId = filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$groupId) fail('ګروپ ونه موندل شو.',404);
+        $member = requireGroupMember($groupId,$meId);
+        $limit = isset($_GET['limit']) ? max(1,min(200,(int)$_GET['limit'])) : 100;
+        $rows = q("SELECT id,group_id,sender_id,text,created,is_deleted,reply_to_id
+                   FROM dm_group_messages WHERE group_id=? ORDER BY id DESC LIMIT ".$limit,[$groupId])->fetchAll();
+        $ids = array_map(static function($r){return (int)$r['id'];},$rows);
+        $byId = [];
+        foreach ($rows as $row) $byId[(int)$row['id']] = $row;
+        $reactions = [];
+        if ($ids) {
+            $marks = implode(',',array_fill(0,count($ids),'?'));
+            foreach (q("SELECT message_id,emoji,COUNT(*) AS total FROM dm_group_message_reactions WHERE message_id IN ($marks) GROUP BY message_id,emoji",$ids)->fetchAll() as $reaction) {
+                $reactions[(int)$reaction['message_id']][(string)$reaction['emoji']] = (int)$reaction['total'];
+            }
+        }
+        $messages = [];
+        foreach (array_reverse($rows) as $row) {
+            $sender = getUser((int)$row['sender_id']);
+            $replyId = (int)($row['reply_to_id'] ?? 0);
+            $reply = $replyId && isset($byId[$replyId]) ? [
+                'id'=>(string)$replyId,
+                'text'=>!empty($byId[$replyId]['is_deleted'])?'دا پیغام حذف شوی دی':(string)$byId[$replyId]['text'],
+                'mine'=>(int)$byId[$replyId]['sender_id']===$meId,
+            ] : null;
+            $messages[] = [
+                'id'=>(string)$row['id'],'mine'=>(int)$row['sender_id']===$meId,
+                'sender'=>$sender ?: ['id'=>(string)$row['sender_id'],'n'=>'ناپېژندل شوی','h'=>'unknown'],
+                'text'=>!empty($row['is_deleted'])?'دا پیغام حذف شوی دی':(string)$row['text'],
+                'created'=>(int)$row['created'],'reply_to'=>$reply,
+                'reactions'=>$reactions[(int)$row['id']] ?? new stdClass(),
+                'deleted'=>(bool)$row['is_deleted'],
+            ];
+        }
+        q('UPDATE dm_group_members SET last_read_id=GREATEST(last_read_id,?) WHERE group_id=? AND user_id=?',
+          [$rows ? (int)$rows[0]['id'] : 0,$groupId,$meId]);
+        $summary = groupConversationSummary($groupId,$meId);
+        $members = q("SELECT m.user_id,m.member_role,u.name,u.handle,u.avatar
+                      FROM dm_group_members m JOIN users u ON u.id=m.user_id
+                      WHERE m.group_id=? ORDER BY FIELD(m.member_role,'owner','admin','member'),m.joined LIMIT 50",[$groupId])->fetchAll();
+        out(['group'=>$summary,'members'=>array_map(static function($m) {
+            return ['id'=>(string)$m['user_id'],'role'=>$m['member_role'],
+                'n'=>$m['name'],'h'=>$m['handle'],'avatar'=>$m['avatar']];
+        },$members),'messages'=>$messages]);
+    }
+
+    case 'groupSend': {
+        $meId = need(); requireCurrentTerms($meId); $b = body();
+        $groupId = filter_var($b['group_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$groupId) fail('ګروپ ونه موندل شو.',404);
+        requireGroupMember($groupId,$meId);
+        $text = validText($b['text'] ?? null,1,2000,'پیغام باید له ۱ تر ۲۰۰۰ تورو وي.');
+        moderateUserText($meId,$text,true);
+        throttle('group-send:'.$meId,90,60);
+        $replyId = isset($b['reply_to_id']) ? filter_var($b['reply_to_id'],FILTER_VALIDATE_INT) : null;
+        if ($replyId && !q('SELECT 1 FROM dm_group_messages WHERE id=? AND group_id=? AND is_deleted=0',[$replyId,$groupId])->fetchColumn()) {
+            $replyId = null;
+        }
+        q('INSERT INTO dm_group_messages (group_id,sender_id,text,created,is_deleted,reply_to_id) VALUES (?,?,?,?,0,?)',
+          [$groupId,$meId,$text,now(),$replyId ?: null]);
+        $messageId = (int)db()->lastInsertId();
+        q('UPDATE dm_group_conversations SET updated=? WHERE id=?',[now(),$groupId]);
+        out(['sent'=>true,'id'=>(string)$messageId]);
+    }
+
+    case 'groupReactMessage': {
+        $meId = need(); $b = body();
+        $messageId = filter_var($b['message_id'] ?? null,FILTER_VALIDATE_INT);
+        $emoji = isset($b['emoji']) && is_string($b['emoji']) ? trim($b['emoji']) : '';
+        $allowed = ['❤️','😂','👍','😮','😢','🙏'];
+        if (!$messageId || !in_array($emoji,$allowed,true)) fail('د پیغام غبرګون ناسم دی.');
+        $row = q('SELECT group_id FROM dm_group_messages WHERE id=? AND is_deleted=0',[$messageId])->fetch();
+        if (!$row) fail('پیغام ونه موندل شو.',404);
+        requireGroupMember((int)$row['group_id'],$meId);
+        $old = q('SELECT emoji FROM dm_group_message_reactions WHERE message_id=? AND user_id=?',[$messageId,$meId])->fetchColumn();
+        if ($old === $emoji) {
+            q('DELETE FROM dm_group_message_reactions WHERE message_id=? AND user_id=?',[$messageId,$meId]);
+            out(['emoji'=>null]);
+        }
+        q('INSERT INTO dm_group_message_reactions (message_id,user_id,emoji,created) VALUES (?,?,?,?)
+           ON DUPLICATE KEY UPDATE emoji=VALUES(emoji),created=VALUES(created)',[$messageId,$meId,$emoji,now()]);
+        out(['emoji'=>$emoji]);
+    }
+
+    case 'groupDeleteMessage': {
+        $meId = need(); $b = body(); $messageId = filter_var($b['message_id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$messageId) fail('پیغام ونه موندل شو.',404);
+        $row = q('SELECT group_id,sender_id FROM dm_group_messages WHERE id=?',[$messageId])->fetch();
+        if (!$row) fail('پیغام ونه موندل شو.',404);
+        $member = requireGroupMember((int)$row['group_id'],$meId);
+        if ((int)$row['sender_id']!==$meId && !in_array($member['member_role'],['owner','admin'],true)) fail('یوازې خپل پیغام یا د مدیر په توګه پیغام حذفولی شئ.',403);
+        q("UPDATE dm_group_messages SET is_deleted=1,text='' WHERE id=?",[$messageId]);
+        out(['deleted'=>true]);
+    }
+
     case 'chats': {
         $meId = need();
         $rows = q('SELECT m.text, m.created, IF(m.from_id = :me, m.to_id, m.from_id) AS other
@@ -3966,6 +4254,17 @@ try {
         foreach ($rows as $r) {
             $u = getUser($r['other']);
             if ($u && !isBlockedPair($meId, (int)$r['other'])) { $unread=(int)q('SELECT COUNT(*) FROM messages WHERE from_id=? AND to_id=? AND read_at IS NULL AND is_deleted=0',[(int)$r['other'],$meId])->fetchColumn(); $res[]=['user'=>$u,'last'=>$r['text'],'t'=>(int)$r['created'],'unread'=>$unread]; }
+        }
+        if (ensureGroupDmTables(false)) {
+            try {
+                $groups = q("SELECT g.id FROM dm_group_conversations g
+                             JOIN dm_group_members mine ON mine.group_id=g.id
+                             WHERE mine.user_id=? ORDER BY g.updated DESC,g.id DESC LIMIT 100",[$meId])->fetchAll();
+                foreach ($groups as $groupRow) {
+                    try { $res[] = groupConversationSummary((int)$groupRow['id'],$meId); } catch (Throwable $ignored) {}
+                }
+                usort($res,static function($a,$b){return (int)($b['t']??0) <=> (int)($a['t']??0);});
+            } catch (Throwable $ignored) {}
         }
         out($res);
     }

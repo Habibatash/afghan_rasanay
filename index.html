@@ -2204,6 +2204,44 @@ async function act(el,e){
    try{await api.creatorPayoutReview({id:el.dataset.id,action:el.dataset.choice,note:payoutNote});return render()}
    catch(e){showToast(e.message);return}
   }
+  if(a==='community-manager'){return openWebCommunityManager()}
+  if(a==='community-rules-save'){
+   var rules=$('#community-rules-edit');if(!rules)return;
+   try{await api.communityRulesUpdate(S.communityId,rules.value);showToast('د انجمن اصول خوندي شول.');closeModal();return render()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='community-approval-save'){
+   var approval=$('#community-approval');
+   try{await api.communityJoinApproval(S.communityId,!!(approval&&approval.checked));showToast('د ګډون امستنه بدله شوه.');closeModal();return render()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='community-review'){
+   try{await api.communityJoinRequestReview(S.communityId,el.dataset.id,el.dataset.choice);showToast('د ګډون غوښتنه وڅېړل شوه.');closeModal();return render()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='community-role'){
+   try{await api.communityRoleSet(S.communityId,el.dataset.id,el.dataset.role);showToast('د غړي رول بدل شو.');closeModal();return render()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='community-ban'){
+   var banReason=prompt('د غړي د منع کولو لامل (اختیاري):')||'';
+   if(!confirm('دا غړی له انجمن څخه منع کړئ؟'))return;
+   try{await api.communityMemberBan(S.communityId,el.dataset.id,banReason);showToast('غړی منع شو.');closeModal();return render()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='community-unban'){
+   try{await api.communityMemberUnban(S.communityId,el.dataset.id);showToast('د غړي بندیز لرې شو.');closeModal();return render()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='community-pin'){
+   try{await api.communityPinPost(S.communityId,el.dataset.id,el.dataset.choice==='pin');return render()}
+   catch(e){showToast(e.message)}return;
+  }
+  if(a==='community-post-delete'){
+   if(!confirm('دا پوسټ له انجمن څخه حذف کړئ؟'))return;
+   try{await api.communityPostDelete(S.communityId,el.dataset.id);showToast('پوسټ حذف شو.');return render()}
+   catch(e){showToast(e.message)}return;
+  }
   if(a==='post-url'){e.preventDefault();e.stopPropagation();var targetUrl=el.dataset.url||el.href;if(targetUrl)window.open(targetUrl,'_blank','noopener,noreferrer');return}
   if(a==='close-modal'){closeModal();return}
   if(a==='start-live'){
@@ -2504,9 +2542,15 @@ async function act(el,e){
   }
   if(a==='open-community'){S.communityId=el.dataset.id;return go('community')}
   if(a==='community-membership'){
-   if(el.dataset.joined==='1')await api.leaveCommunity(el.dataset.id||S.communityId);
-   else await api.joinCommunity(el.dataset.id||S.communityId);
-   return render();
+   try{
+    if(el.dataset.joined==='1')await api.leaveCommunity(el.dataset.id||S.communityId);
+    else{
+     var joined=await api.joinCommunity(el.dataset.id||S.communityId);
+     if(joined&&joined.pending)showToast('د ګډون غوښتنه د مدیر تایید ته واستول شوه.');
+     else if(joined&&joined.joined)showToast('تاسې د انجمن غړی شوئ.');
+    }
+    return render();
+   }catch(e){showToast(e.message);return}
   }
   if(a==='community-post'){
    var cpost=$('#community-post-text');if(!cpost||!cpost.value.trim())return;

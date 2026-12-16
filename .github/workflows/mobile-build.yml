@@ -44,6 +44,18 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
+      - name: Setup PHP for pre-push validation
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+
+      - name: Install Flutter for pre-push validation
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
       - name: Validate, extract and commit ZIP contents
         id: apply
         shell: bash
@@ -51,7 +63,7 @@ jobs:
           GH_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          zip_file='nawa-github-updates-final (1).zip'
+          zip_file='nawa-github-updates-final-fixed (2).zip'
           if [ ! -s "$zip_file" ]; then
             echo "Uploaded ZIP not present; using current commit."
             echo "commit_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
@@ -60,39 +72,120 @@ jobs:
           fi
 
           python3 - <<'PY'
-          from pathlib import PurePosixPath
-          import stat, zipfile
-          archive = zipfile.ZipFile('nawa-github-updates-final (1).zip')
-          files = [i for i in archive.infolist() if not i.is_dir()]
-          if not files:
-              raise SystemExit("ZIP archive is empty.")
-          for info in archive.infolist():
-              path = PurePosixPath(info.filename)
-              mode = (info.external_attr >> 16) & 0o170000
-              if path.is_absolute() or '..' in path.parts or '\\' in info.filename:
-                  raise SystemExit("ZIP contains an unsafe path; no files were extracted.")
-              if '.git' in path.parts or mode == stat.S_IFLNK:
-                  raise SystemExit("ZIP contains a Git metadata path or symbolic link; no files were extracted.")
-              lowered = info.filename.lower()
-              sensitive = (
-                  'config.php' in lowered or 'google-services.json' in lowered
-                  or 'service-account' in lowered or lowered.endswith(('.jks', '.keystore', '.p12', '.pem', '.key'))
-                  or '/.env' in '/' + lowered
-              )
-              if sensitive:
-                  raise SystemExit("ZIP contains sensitive configuration/key material; no files were extracted.")
-          print(f"ZIP entries validated: {len(files)} files, {sum(i.file_size for i in files)} uncompressed bytes.")
-          for info in files:
-              print(f"{info.file_size:>10}  {info.filename}")
+          from pathlib import Path, PurePosixPath
+          import stat
+          import zipfile
+
+          archive_path = Path("nawa-github-updates-final-fixed (2).zip")
+          if not archive_path.is_file() or archive_path.stat().st_size == 0:
+              raise SystemExit(f"Required package not found: {archive_path}")
+
+          with zipfile.ZipFile(archive_path) as archive:
+              bad = archive.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity check failed at: {bad}")
+              members = [item for item in archive.infolist() if not item.is_dir()]
+              if not members:
+                  raise SystemExit("ZIP archive is empty.")
+
+              main_matches = [
+                  item for item in members
+                  if PurePosixPath(item.filename).parts[-3:] == ("mobile", "lib", "main.dart")
+              ]
+              if len(main_matches) != 1:
+                  raise SystemExit(
+                      "Could not identify exactly one package root from mobile/lib/main.dart; "
+                      f"matches={len(main_matches)}"
+                  )
+              root_parts = PurePosixPath(main_matches[0].filename).parts[:-3]
+
+              package_files = {}
+              total_bytes = 0
+              for item in members:
+                  source_path = PurePosixPath(item.filename)
+                  mode = (item.external_attr >> 16) & 0o170000
+                  if source_path.is_absolute() or ".." in source_path.parts or "\\" in item.filename:
+                      raise SystemExit(f"Unsafe ZIP member path: {item.filename}")
+                  if ".git" in source_path.parts or mode == stat.S_IFLNK:
+                      raise SystemExit(f"Git metadata or symbolic links are not permitted: {item.filename}")
+                  if root_parts:
+                      if source_path.parts[:len(root_parts)] != root_parts:
+                          raise SystemExit(f"Unexpected file outside package root: {item.filename}")
+                      relative_parts = source_path.parts[len(root_parts):]
+                  else:
+                      relative_parts = source_path.parts
+                  if not relative_parts:
+                      continue
+                  relative = "/".join(relative_parts)
+                  lower_parts = tuple(part.lower() for part in relative_parts)
+                  lower_name = relative_parts[-1].lower()
+                  if lower_name == "config.php":
+                      raise SystemExit("Package contains config.php; refusing to overwrite protected configuration.")
+                  if (
+                      lower_name in {"google-services.json", ".env"}
+                      or lower_name.endswith((".jks", ".keystore", ".p12", ".pem", ".key"))
+                      or "service-account" in lower_name
+                  ):
+                      raise SystemExit(f"Package contains protected key/config material: {relative}")
+                  if relative in package_files:
+                      raise SystemExit(f"Duplicate ZIP destination path: {relative}")
+                  package_files[relative] = item
+
+              required = {
+                  "api.php",
+                  "index.html",
+                  ".github/workflows/mobile-build.yml",
+                  "mobile/lib/api_client.dart",
+                  "mobile/lib/main.dart",
+                  "mobile/lib/disk_image_cache.dart",
+              }
+              missing = required - set(package_files)
+              if missing:
+                  raise SystemExit("Package is missing required files: " + ", ".join(sorted(missing)))
+
+              api_client = archive.read(package_files["mobile/lib/api_client.dart"]).decode("utf-8")
+              expected_api = "https://afghanrasanay.kesug.com/api.php"
+              if expected_api not in api_client:
+                  raise SystemExit("Package changes the protected API base URL; refusing import.")
+
+              packaged_workflow = archive.read(
+                  package_files[".github/workflows/mobile-build.yml"]
+              ).decode("utf-8")
+              if "com.afghanrasanay.app" not in packaged_workflow:
+                  raise SystemExit("Package does not preserve application ID com.afghanrasanay.app.")
+
+              total_bytes = sum(item.file_size for item in package_files.values())
+              for relative, item in package_files.items():
+                  target = Path(*PurePosixPath(relative).parts)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(archive.read(item))
+                  file_mode = (item.external_attr >> 16) & 0o777
+                  if file_mode:
+                      target.chmod(file_mode)
+
+          archive_path.unlink()
+          print(f"ZIP validated and extracted: {len(package_files)} files, {total_bytes} uncompressed bytes.")
+          print("Required file mobile/lib/disk_image_cache.dart is included.")
+          print("Protected API URL and Android application ID were verified unchanged.")
+          print("config.php and secret/key files were not imported.")
           PY
+          php -l api.php
+          cd mobile
+          flutter pub get
+          flutter analyze
+          if find test -type f -name '*.dart' -print -quit 2>/dev/null | grep -q .; then
+            flutter test
+          else
+            echo "No Dart test files found; flutter test skipped."
+          fi
+          cd ..
 
           mkdir -p "$RUNNER_TEMP/nawa-workflow-artifact"
           cp .github/workflows/mobile-build.yml "$RUNNER_TEMP/nawa-workflow-artifact/mobile-build.yml"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- api.php index.html mobile/lib/api_client.dart mobile/lib/app_utils.dart mobile/lib/dm_features.dart mobile/lib/main.dart
-          git rm -- "$zip_file"
+          git add --all
           if ! git diff --cached --quiet; then
             git commit -m "Apply uploaded Nawa ZIP source files"
           fi
@@ -763,6 +856,23 @@ jobs:
           path: |
             mobile-build/build/app/outputs/flutter-apk/app-release.apk
             mobile-build/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build app-release.apk when no release keystore is configured
+        if: steps.release.outputs.built != 'true'
+        working-directory: mobile-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+
+      - name: Save app-release.apk artifact
+        if: steps.release.outputs.built != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: afghan-rasanay-android-release-apk
+          path: mobile-build/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
 

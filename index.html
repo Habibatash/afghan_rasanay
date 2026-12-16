@@ -1599,8 +1599,11 @@ var V={
    var groupHead='<button class="back-btn" data-act="back-group" aria-label="شاته">→</button><b>'+esc(g.group.title)+'</b><small> · '+fa(g.members.length)+' غړي</small><span style="margin-inline-start:auto"></span>'+
     '<button class="fol" data-act="group-security" data-id="'+esc(gid)+'">'+(isEncrypted?'🔒':'🔓')+'</button>'+
     '<button class="fol" data-act="group-members" data-id="'+esc(gid)+'">غړي</button>';
+   var myGroupMember=(g.members||[]).find(function(m){return String(m.id)===String(S.me&&S.me.id)})||{};
+   var canGroupManage=['owner','admin'].indexOf(String(myGroupMember.role||''))>=0;
    var memberTools=g.members.map(function(m){
-    return '<div class="rowi"><div><b>'+esc(m.n)+'</b><small>'+bidiHandle(m.h)+' · '+esc(m.role)+'</small></div><span style="margin-inline-start:auto"></span></div>';
+    var canRemove=canGroupManage&&String(m.id)!==String(S.me&&S.me.id)&&m.role!=='owner'&&(myGroupMember.role==='owner'||m.role!=='admin');
+    return '<div class="rowi"><div><b>'+esc(m.name)+'</b><small>'+bidiHandle(m.handle)+' · '+esc(m.role)+'</small></div><span style="margin-inline-start:auto"></span>'+(canRemove?'<button class="fol danger" data-act="group-remove" data-id="'+esc(m.id)+'">لرې کول</button>':'')+'</div>';
    }).join('');
    var thread=items.map(function(m){
     return '<div class="bub '+(m.mine?'me':'th')+'" data-id="'+esc(m.id)+'"><small>'+esc(m.sender&&m.sender.n||'')+'</small><div class="bub-txt">'+esc(m.text)+'</div>'+
@@ -1611,7 +1614,7 @@ var V={
    return hdr(groupHead)+
     '<div class="card" style="padding:8px;margin:8px 0">'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
-       '<button class="fol" data-act="group-add" data-id="'+esc(gid)+'">نوی غړی</button>'+
+       ' +(canGroupManage?'<button class="fol" data-act="group-add" data-id="'+esc(gid)+'">نوی غړی</button>':'')+
        '<button class="fol" data-act="group-rename" data-id="'+esc(gid)+'">نوم بدلول</button>'+
        '<button class="fol" data-act="group-leave" data-id="'+esc(gid)+'">ګروپ پرېښودل</button>'+
       '</div><small class="hint">'+(isEncrypted?'د پای تر پای کوډول فعال دی.':'عادي خوندي چټ')+'</small>'+
@@ -2664,6 +2667,11 @@ async function act(el,e){
   if(a==='group-delete'){
    if(!confirm('دا پیغام حذف کړئ؟'))return;
    try{await api.groupDeleteMessage(el.dataset.id);return render()}catch(deleteGroupError){showToast(deleteGroupError.message);return}
+  }
+  if(a==='group-remove'){
+   if(!confirm('دا غړی له ګروپ څخه لرې کړئ؟'))return;
+   try{await api.groupRemoveMember(S.groupChat,el.dataset.id);return render()}
+   catch(removeGroupMemberError){showToast(removeGroupMemberError.message);return}
   }
   if(a==='back2')return go('home')
   if(a==='open'||a==='cm'){return goPost(el.dataset.id||p.dataset.id)}

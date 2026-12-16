@@ -544,48 +544,45 @@ jobs:
           if not audio_projects:
               raise SystemExit("د audioplayers_android Gradle پروژه ونه موندل شوه.")
 
-          # Insert mirrors directly into dependencyResolutionManagement repositories.
-          # The generated root build.gradle(.kts) may not define its own repositories block.
-          settings_gradle = Path("android/settings.gradle.kts")
-          if not settings_gradle.is_file():
-              raise SystemExit("د Android settings.gradle.kts فایل ونه موندل شو.")
-          settings_lines = settings_gradle.read_text(encoding="utf-8").splitlines()
-          dep_start = next(
-              (i for i, line in enumerate(settings_lines)
-               if re.search(r"\bdependencyResolutionManagement\s*\{", line)),
-              None,
-          )
-          if dep_start is None:
-              raise SystemExit("په settings.gradle.kts کې dependencyResolutionManagement block ونه موندل شو.")
-          repositories_start = next(
-              (i for i in range(dep_start + 1, len(settings_lines))
-               if re.search(r"\brepositories\s*\{", settings_lines[i])),
-              None,
-          )
-          if repositories_start is None:
-              raise SystemExit("په dependencyResolutionManagement کې repositories block ونه موندل شو.")
-          block_indent = len(settings_lines[repositories_start]) - len(settings_lines[repositories_start].lstrip())
-          repositories_end = next(
-              (i for i in range(repositories_start + 1, len(settings_lines))
-               if settings_lines[i].strip() == "}"
-               and len(settings_lines[i]) - len(settings_lines[i].lstrip()) == block_indent),
-              None,
-          )
-          if repositories_end is None:
-              raise SystemExit("د dependencyResolutionManagement repositories block پای ونه موندل شو.")
-          current_repository_block = "\n".join(settings_lines[repositories_start:repositories_end + 1])
-          if mirror_url not in current_repository_block:
-              indent = " " * (block_indent + 4)
-              settings_lines[repositories_start + 1:repositories_start + 1] = [
-                  indent + 'maven { url = uri("' + mirror_url + '") }',
-                  indent + 'maven { url = uri("' + aliyun_url + '") }',
-              ]
-              settings_gradle.write_text("\n".join(settings_lines) + "\n", encoding="utf-8")
-          verified_settings = settings_gradle.read_text(encoding="utf-8")
-          dep_block_start = verified_settings.find("dependencyResolutionManagement")
-          if dep_block_start < 0 or mirror_url not in verified_settings[dep_block_start:]:
-              raise SystemExit("د dependencyResolutionManagement repositories کې Maven mirror نه دی فعال شوی.")
-          print("د Maven Central mirrors د dependencyResolutionManagement repositories په سر کې فعال شول.")
+          # Put mirrors before Maven Central in the generated root Android project
+          # repositories. Flutter's default settings.gradle.kts may not define a
+          # dependencyResolutionManagement block; allprojects.repositories is the
+          # repository list used by the generated Android app in that template.
+          root_gradle_files = [
+              Path("android/build.gradle.kts"),
+              Path("android/build.gradle"),
+          ]
+          root_gradle_patched = False
+          for root_gradle in root_gradle_files:
+              if not root_gradle.is_file():
+                  continue
+              source = root_gradle.read_text(encoding="utf-8")
+              if mirror_url in source:
+                  root_gradle_patched = True
+                  continue
+
+              central_index = source.find("mavenCentral()")
+              if central_index < 0:
+                  continue
+              line_start = source.rfind("\n", 0, central_index) + 1
+              indent = source[line_start:central_index]
+              if root_gradle.suffix == ".kts":
+                  root_mirrors = (
+                      indent + 'maven { url = uri("' + mirror_url + '") }' + "\n" +
+                      indent + 'maven { url = uri("' + aliyun_url + '") }' + "\n"
+                  )
+              else:
+                  root_mirrors = (
+                      indent + "maven { url '" + mirror_url + "' }" + "\n" +
+                      indent + "maven { url '" + aliyun_url + "' }" + "\n"
+                  )
+              source = source[:line_start] + root_mirrors + source[line_start:]
+              root_gradle.write_text(source, encoding="utf-8")
+              root_gradle_patched = True
+              print("Maven mirrors inserted before mavenCentral() in " + str(root_gradle))
+          if not root_gradle_patched:
+              raise SystemExit("د generated root Android Gradle فایل کې mavenCentral() ونه موندل شو.")
+          print("د Maven Central mirrors د root Android allprojects.repositories په سر کې فعال شول.")
           print(f"د plugin Gradle فایلونه اصلاح شول: {len(patched)}")
           for file_path in patched:
               print(file_path)

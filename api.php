@@ -1778,13 +1778,14 @@ function ensureGroupDmTables($strict = false) {
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             group_id BIGINT UNSIGNED NOT NULL,
             sender_id BIGINT UNSIGNED NOT NULL,
-            text TEXT NOT NULL,
+            text MEDIUMTEXT NOT NULL,
             created BIGINT UNSIGNED NOT NULL,
             is_deleted TINYINT(1) NOT NULL DEFAULT 0,
             reply_to_id BIGINT UNSIGNED NULL,
             KEY idx_dm_group_messages_page (group_id,id),
             KEY idx_dm_group_messages_sender (sender_id,created)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("ALTER TABLE dm_group_messages MODIFY COLUMN text MEDIUMTEXT NOT NULL");
         q("CREATE TABLE IF NOT EXISTS dm_group_message_reactions (
             message_id BIGINT UNSIGNED NOT NULL,
             user_id BIGINT UNSIGNED NOT NULL,
@@ -4826,7 +4827,7 @@ try {
             }
             if (count($payloads)!==count($memberIds)) fail('د کوډ شوي پیغام د ترلاسه کوونکو لېست ناسم دی.',400);
             $text = 'E2EEG1:'.json_encode($payloads,JSON_UNESCAPED_SLASHES);
-            if (strlen($text)>24000) fail('کوډ شوی پیغام ډېر اوږد دی.',413);
+            if (strlen($text)>1000000) fail('کوډ شوی پیغام ډېر اوږد دی.',413);
         } else {
             $text = validText($text,1,2000,'پیغام باید له ۱ تر ۲۰۰۰ تورو وي.');
             moderateUserText($meId,$text,true);
@@ -5004,11 +5005,10 @@ try {
         if ($privacy === 'nobody' || ($privacy === 'followers' && !q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $o])->fetchColumn())) {
             fail('دا کارن اوس ستاسې پیغامونه نه مني', 403);
         }
-        $encryptedMode = false;
-        if (ensureGroupDmTables(false)) {
-            $low = min($meId,(int)$o); $high = max($meId,(int)$o);
-            $encryptedMode = (bool)q('SELECT enabled FROM dm_encrypted_pairs WHERE user_low=? AND user_high=?',[$low,$high])->fetchColumn();
-        }
+        // Fail closed if encryption status cannot be read; never downgrade an encrypted DM to plaintext.
+        ensureGroupDmTables(true);
+        $low = min($meId,(int)$o); $high = max($meId,(int)$o);
+        $encryptedMode = (bool)q('SELECT enabled FROM dm_encrypted_pairs WHERE user_low=? AND user_high=?',[$low,$high])->fetchColumn();
         if ($encryptedMode) {
             if ($audioUrl !== '' || !preg_match('/^E2EE1:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+$/D',$text) || strlen($text)>12000) {
                 fail('دا خبرې اترې کوډ شوې دي؛ یوازې کوډ شوی متن پیغام لېږل کېدای شي.',409);

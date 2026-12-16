@@ -9373,7 +9373,7 @@ class _ComposePageState extends State<ComposePage> {
 
     final snapApi = widget.api;
     final snapScheduledAt = scheduledAt;
-    final snapImages = images.map((image) => image.path).toList();
+    final snapImages = List<String>.from(images);
     final snapReplyPolicy = replyPolicy;
     final snapLocation = locationName.isEmpty ? null : locationName;
     final snapTaggedIds = taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList();

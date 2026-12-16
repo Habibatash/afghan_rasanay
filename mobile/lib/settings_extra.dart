@@ -135,17 +135,35 @@ String _formatBytes(int bytes) {
 
 Future<int> _directorySize(Directory directory) async {
   var total = 0;
+  final pending = <Future<int>>[];
+  Future<int> safeLength(File file) async {
+    try {
+      return await file.length();
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> flushBatch() async {
+    if (pending.isEmpty) return;
+    final sizes = await Future.wait(pending);
+    total += sizes.fold<int>(0, (sum, size) => sum + size);
+    pending.clear();
+  }
+
   try {
     if (!await directory.exists()) return 0;
     await for (final entity
         in directory.list(recursive: true, followLinks: false)) {
       if (entity is File) {
-        try {
-          total += await entity.length();
-        } catch (_) {}
+        pending.add(safeLength(entity));
+        if (pending.length >= 32) await flushBatch();
       }
     }
-  } catch (_) {}
+    await flushBatch();
+  } catch (_) {
+    await flushBatch();
+  }
   return total;
 }
 
@@ -169,7 +187,7 @@ class StorageManagementPage extends StatefulWidget {
 }
 
 class _StorageManagementPageState extends State<StorageManagementPage> {
-  bool _loading = true;
+  bool _loading = false;
   bool _clearing = false;
   int _cacheBytes = 0;
   int _documentsBytes = 0;
@@ -182,19 +200,20 @@ class _StorageManagementPageState extends State<StorageManagementPage> {
   }
 
   Future<void> _refresh() async {
-    int bytes = 0;
-    var documentsBytes = 0;
-    var supportBytes = 0;
+    var sizes = const <int>[0, 0, 0];
     try {
-      bytes = await _directorySize(await getTemporaryDirectory());
-      documentsBytes = await _directorySize(await getApplicationDocumentsDirectory());
-      supportBytes = await _directorySize(await getApplicationSupportDirectory());
+      final directories = await Future.wait<Directory>([
+        getTemporaryDirectory(),
+        getApplicationDocumentsDirectory(),
+        getApplicationSupportDirectory(),
+      ]);
+      sizes = await Future.wait<int>(directories.map(_directorySize));
     } catch (_) {}
     if (!mounted) return;
     setState(() {
-      _cacheBytes = bytes;
-      _documentsBytes = documentsBytes;
-      _supportBytes = supportBytes;
+      _cacheBytes = sizes[0];
+      _documentsBytes = sizes[1];
+      _supportBytes = sizes[2];
       _loading = false;
     });
   }

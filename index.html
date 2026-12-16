@@ -1647,7 +1647,7 @@ var V={
     '<div class="card" style="padding:8px;margin:8px 0">'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
        +(canGroupManage?'<button class="fol" data-act="group-add" data-id="'+esc(gid)+'">نوی غړی</button>':'')+
-       '<button class="fol" data-act="group-rename" data-id="'+esc(gid)+'">نوم بدلول</button>'+
+       (canGroupManage?'<button class="fol" data-act="group-rename" data-id="'+esc(gid)+'">نوم بدلول</button>':'')+
        '<button class="fol" data-act="group-leave" data-id="'+esc(gid)+'">ګروپ پرېښودل</button>'+
       '</div><small class="hint">'+(isEncrypted?'د پای تر پای کوډول فعال دی.':'عادي خوندي چټ')+'</small>'+
     '</div>'+
@@ -1807,7 +1807,7 @@ V.creator=async function(){
    '<label class="set-label" for="creator-plan">د ملاتړ ډول</label><select class="set-select" id="creator-plan"><option value="tip">یو ځل ملاتړ</option><option value="month">میاشتنی ګډون</option><option value="year">کلنی ګډون</option></select>'+
    '<label class="set-label" for="creator-note">یادونه (اختیاري)</label><textarea class="set-input" id="creator-note" maxlength="240"></textarea>'+
    '<label class="set-label" for="creator-payment-receipt">د بانکي رسید انځور</label><input class="set-input" type="file" id="creator-payment-receipt" accept="image/jpeg,image/png,image/webp">'+
-   (S.creatorReceipt?'<img src="'+S.creatorReceipt+'" alt="د رسید مخکتنه" style="max-width:100%;max-height:190px;border-radius:10px;margin-top:8px">':'')+
+   '<div id="creator-receipt-preview">'+(S.creatorReceipt?'<img src="'+S.creatorReceipt+'" alt="د رسید مخکتنه" style="max-width:100%;max-height:190px;border-radius:10px;margin-top:8px">':'')+'</div>'+
    '<button class="btn" style="margin-top:12px" data-act="creator-submit" data-id="'+esc(creator.id)+'">د تایید لپاره غوښتنه ولېږئ</button></section></div>';
  }
  var d=await api.creatorDashboard(),m=d.metrics||{},el=d.eligibility||{},earn=d.earnings||{};
@@ -2795,6 +2795,8 @@ document.addEventListener('change',async function(e){
   try{
    if(receiptFile.size>8*1024*1024)throw new Error('د رسید انځور باید تر ۸ مېګابایټ کم وي.');
    S.creatorReceipt=await processImage(receiptFile,'verification');
+   var preview=$('#creator-receipt-preview');
+   if(preview)preview.innerHTML='<img src="'+S.creatorReceipt+'" alt="د رسید مخکتنه" style="max-width:100%;max-height:190px;border-radius:10px;margin-top:8px">';
    showToast('د رسید انځور وټاکل شو؛ د غوښتنې لېږلو ته چمتو دی.');
   }catch(receiptError){S.creatorReceipt=null;showToast(receiptError.message)}
   return;

@@ -551,6 +551,43 @@ class RasanayApi {
   Future<Map<String, dynamic>> listTimeline(String id, {String? cursor}) async =>
       map(await get('listTimeline', {'id': id, 'cursor': cursor}));
 
+
+  Future<List<dynamic>> communityMembers(String id) async =>
+      list(await get('communityMembers', {'id': id}));
+
+  Future<List<dynamic>> communityJoinRequests(String id) async =>
+      list(await get('communityJoinRequests', {'id': id}));
+
+  Future<void> setCommunityJoinApproval(String id, bool enabled) async =>
+      send('communityJoinApproval', {'id': id, 'enabled': enabled});
+
+  Future<void> updateCommunityRules(String id, String rules) async =>
+      send('communityRulesUpdate', {'id': id, 'rules': rules});
+
+  Future<void> setCommunityRole(String id, String userId, String role) async =>
+      send('communityRoleSet', {'id': id, 'user_id': userId, 'role': role});
+
+  Future<void> pinCommunityPost(String id, String postId, bool pinned) async =>
+      send('communityPinPost', {'id': id, 'post_id': postId, 'pinned': pinned});
+
+  Future<void> deleteCommunityPost(String id, String postId) async =>
+      send('communityPostDelete', {'id': id, 'post_id': postId});
+
+  Future<void> banCommunityMember(String id, String userId, {String reason = ''}) async =>
+      send('communityMemberBan', {'id': id, 'user_id': userId, 'reason': reason});
+
+  Future<void> unbanCommunityMember(String id, String userId) async =>
+      send('communityMemberUnban', {'id': id, 'user_id': userId});
+
+  Future<void> reviewCommunityJoinRequest(String id, String userId, String decision) async =>
+      send('communityJoinRequestReview', {'id': id, 'user_id': userId, 'decision': decision});
+
+  Future<void> moderateSpaceMember(String id, String userId, String action) async =>
+      send('spaceModerateMember', {'id': id, 'user_id': userId, 'action': action});
+
+  Future<void> spaceReaction(String id, String emoji) async =>
+      send('spaceReaction', {'id': id, 'emoji': emoji});
+
   Future<List<dynamic>> communities({String query = ''}) async =>
       list(await get('communities', {'q': query}));
 

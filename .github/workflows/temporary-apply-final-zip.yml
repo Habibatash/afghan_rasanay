@@ -1,0 +1,120 @@
+name: Temporary apply final Nawa archive
+
+on:
+  push:
+    branches:
+      - fix/focused-mobile-items
+    paths:
+      - ".github/workflows/temporary-apply-final-zip.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: temporary-apply-final-zip-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apply-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/focused-mobile-items
+          fetch-depth: 0
+
+      - name: Extract uploaded archive safely, preserving config.php
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import shutil
+          import stat
+
+          archive = Path("nawa-github-final.zip")
+          if not archive.is_file():
+              print("Archive is not present; this is the cleanup-triggered follow-up run.")
+              raise SystemExit(0)
+
+          root = Path.cwd().resolve()
+          written = 0
+          skipped_configs = 0
+          with ZipFile(archive) as bundle:
+              for item in bundle.infolist():
+                  member = PurePosixPath(item.filename)
+                  if not member.parts or member.is_absolute() or ".." in member.parts:
+                      raise RuntimeError(f"Unsafe archive path: {item.filename}")
+                  if ".git" in member.parts:
+                      raise RuntimeError(f"Refusing to extract Git internals: {item.filename}")
+                  if member.name.lower() == "config.php":
+                      skipped_configs += 1
+                      print(f"Preserved config.php (skipped archive entry): {item.filename}")
+                      continue
+
+                  target = (root / Path(*member.parts)).resolve()
+                  if not target.is_relative_to(root):
+                      raise RuntimeError(f"Archive entry escapes repository root: {item.filename}")
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                      continue
+
+                  file_mode = (item.external_attr >> 16) & 0o170000
+                  if file_mode == stat.S_IFLNK:
+                      raise RuntimeError(f"Refusing to extract symlink: {item.filename}")
+
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with bundle.open(item, "r") as source, target.open("wb") as destination:
+                      shutil.copyfileobj(source, destination)
+                  written += 1
+
+          archive.unlink()
+          print(f"Extracted {written} files; preserved {skipped_configs} config.php entries; removed {archive.name}.")
+          PY
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Run the requested Flutter commands in mobile
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          set +e
+          flutter analyze 2>&1 | tee "$RUNNER_TEMP/flutter-analyze.log"
+          analyze_status=${PIPESTATUS[0]}
+          set -e
+          echo "flutter analyze exit code: $analyze_status"
+          if grep -Eq '(^|[[:space:]])error[[:space:]]+[•:-]' "$RUNNER_TEMP/flutter-analyze.log"; then
+            echo "Flutter analyzer reported errors; stop before release build."
+            exit 1
+          fi
+          flutter build apk --release
+
+      - name: Commit extracted files and remove temporary workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f .github/workflows/temporary-apply-final-zip.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --name-only | grep -E '(^|/)config\.php$'; then
+            echo "Refusing to commit a config.php change."
+            exit 1
+          fi
+          git status --short
+          git commit -m "Apply final Nawa archive and verify release APK"
+          git push origin HEAD:fix/focused-mobile-items

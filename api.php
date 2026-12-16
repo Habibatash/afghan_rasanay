@@ -3246,7 +3246,16 @@ try {
         throttle('post:' . $meId, 30, 600);
         if (count($images) > 4) fail('په یوه پوسټ کې تر څلورو ډېر انځورونه نه شي ورزیاتېدای');
         $imageFingerprints = [];
-        foreach ($images as $imageData) if (is_string($imageData) && $imageData !== '') $imageFingerprints[] = hash('sha256', $imageData);
+        foreach ($images as $imageData) {
+            if (!is_string($imageData) || $imageData === '') continue;
+            if (preg_match('#^uploads/pending/u'.(int)$meId.'_([a-f0-9]{24})\\.(?:jpg|png|webp|gif)$#D', $imageData)) {
+                $pendingPath = __DIR__ . '/' . $imageData;
+                $fingerprint = is_file($pendingPath) && !is_link($pendingPath) ? @hash_file('sha256', $pendingPath) : false;
+                $imageFingerprints[] = is_string($fingerprint) ? $fingerprint : hash('sha256', $imageData);
+            } else {
+                $imageFingerprints[] = hash('sha256', $imageData);
+            }
+        }
         throttleDuplicateContent('post', $meId, $text . "\0" . implode("\0", $imageFingerprints), 5);
         db()->beginTransaction();
         try {

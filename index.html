@@ -855,7 +855,7 @@ var S={
  liveTimer:null,liveSpaceTimer:null,liveSpaces:[],liveDelay:30000,newestFeedT:0,newPostsInfo:null,postsById:{},
  observer:null,replyTo:null,lastScrollY:0,counts:{notifications:0,messages:0}
 };
-var VIEWS=["home","post","explore","reels","notifications","messages","bookmarks","lists","listTimeline","listMembers","communities","community","profile","settings","admin","login","network","story"];
+var VIEWS=["home","post","explore","reels","notifications","messages","bookmarks","lists","listTimeline","listMembers","communities","community","profile","settings","creator","admin","login","network","story"];
 var NAV_SIDE=[["home","کور","home"],["explore","کشف","search"],["reels","لنډې ویډیوګانې","video"],["notifications","خبرتیاوې","bell"],["messages","پیغامونه","mail"],["bookmarks","خوندي شوي","bm"],["lists","لېستونه","list"],["communities","انجمنونه","users"],["profile","پروفایل","user"]];
 var NAV_MOB=[["home","کور","home"],["explore","لټون","search"],["reels","ویډیو","video"],["notifications","خبرتیاوې","bell"],["messages","پیغامونه","mail"]];
 var main=$("#main");
@@ -1446,6 +1446,7 @@ var q=(S.setQ||'').trim().toLowerCase();
        return '<button type="button" class="set-item" data-act="set-sec" data-sec="'+it[0]+'">'+ic(it[1])+'<span class="set-item-body"><b>'+it[2]+'</b></span>'+(it[4]?'<bdi class="set-end">'+esc(it[4])+'</bdi>':'')+'<span class="set-end">‹</span></button>';
 }).join('')||'<div class="empty">هېڅ امستنه ونه موندل شوه.</div>';
   return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button>امستنې')+
+   '<button class="set-item" style="margin:10px 16px;width:calc(100% - 32px)" data-act="creator-dashboard">'+ic('star')+'<span class="set-item-body"><b>د جوړوونکي ډشبورډ</b></span><span class="set-end">‹</span></button>'+
    '<label class="fld" style="margin:10px 16px"><svg class="i" aria-hidden="true"><use href="#search"></use></svg><input id="settings-q" value="'+esc(S.setQ||'')+'" placeholder="په امستنو کې لټون" aria-label="په امستنو کې لټون"></label>'+
    '<div class="set-list">'+rows+'</div>';
  }
@@ -1630,7 +1631,7 @@ var V={
     }else bodyHtml=list(td.items,'دلته لا هېڅ نشته.');
    }
   }
-  return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button><div><div>'+esc(u.n)+ver(u)+'</div><small>'+fmtCount(p.counts.posts)+' پوسټونه</small></div>')+cover+'<div class="profile-head" data-id="'+esc(u.id)+'"><div class="top2">'+av(u)+actBtns+'</div><h2 style="font-size:21px;font-weight:700">'+esc(u.n)+ver(u)+'</h2><small>'+bidiHandle(u.h)+'</small>'+(u.bio?'<p style="margin-top:6px">'+esc(u.bio)+'</p>'+trLink(u.bio):'')+'<section class="about-account"><h3>د دې حساب په اړه</h3><p>هېواد: '+esc(u.country||'افغانستان')+' · د جوړېدو نېټه: '+esc(u.created?dateLabel(u.created):'نه ده ثبت شوې')+'</p>'+(u.role==='admin'?'<p>د نوا اداره</p>':'')+'</section><div class="profile-meta">'+(u.location?'<span>'+esc(u.location)+'</span>':'')+(u.website?'<a class="lnk" href="'+esc(u.website)+'" rel="noopener noreferrer" target="_blank">'+bidiText(u.website)+'</a>':'')+'</div><div class="cnt"><button data-act="network" data-id="'+esc(u.id)+'" data-type="following"><b>'+fmtCount(p.counts.following)+'</b><small>تعقیب</small></button><button data-act="network" data-id="'+esc(u.id)+'" data-type="followers"><b>'+fmtCount(p.counts.followers)+'</b><small>تعقیبوونکي</small></button></div></div>'+tabsHtml+locked+bodyHtml;
+  return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button><div><div>'+esc(u.n)+ver(u)+'</div><small>'+fmtCount(p.counts.posts)+' پوسټونه</small></div>')+cover+'<div class="profile-head" data-id="'+esc(u.id)+'"><div class="top2">'+av(u)+actBtns+'</div>'+(!p.isMe?'<button class="fol" style="margin:8px 0" data-act="creator-support" data-h="'+esc(u.h)+'">له جوړوونکي ملاتړ</button>':'')+<h2 style="font-size:21px;font-weight:700">'+esc(u.n)+ver(u)+'</h2><small>'+bidiHandle(u.h)+'</small>'+(u.bio?'<p style="margin-top:6px">'+esc(u.bio)+'</p>'+trLink(u.bio):'')+'<section class="about-account"><h3>د دې حساب په اړه</h3><p>هېواد: '+esc(u.country||'افغانستان')+' · د جوړېدو نېټه: '+esc(u.created?dateLabel(u.created):'نه ده ثبت شوې')+'</p>'+(u.role==='admin'?'<p>د نوا اداره</p>':'')+'</section><div class="profile-meta">'+(u.location?'<span>'+esc(u.location)+'</span>':'')+(u.website?'<a class="lnk" href="'+esc(u.website)+'" rel="noopener noreferrer" target="_blank">'+bidiText(u.website)+'</a>':'')+'</div><div class="cnt"><button data-act="network" data-id="'+esc(u.id)+'" data-type="following"><b>'+fmtCount(p.counts.following)+'</b><small>تعقیب</small></button><button data-act="network" data-id="'+esc(u.id)+'" data-type="followers"><b>'+fmtCount(p.counts.followers)+'</b><small>تعقیبوونکي</small></button></div></div>'+tabsHtml+locked+bodyHtml;
  },
  post:async function(){
   var d=await api.getPost(S.pid),me=S.me;
@@ -1669,8 +1670,9 @@ var V={
   if(!me||!['admin','moderator'].includes(me.role))return hdr('مدیریت')+'<div class="empty">دې برخې ته اجازه نه لرئ.</div>';
   var reports=await api.adminReports(),users=await api.adminUsers(S.adminQ),verifications=await api.adminVerifications(),audit=await api.adminAudit(),deletionRequests=me.role==='admin'?await api.adminDeletionRequests():[];
   var updateSettings=me.role==='admin'?await api.adminAppUpdate():null;
+  var creatorQueue=me.role==='admin'&&S.adminTab==='creator-payments'?await api.adminCreatorQueue():null;
   S.adminRole=me.role;
-  var tabs='<div class="mod-tabs"><button class="'+(S.adminTab==='reports'?'on':'')+'" data-act="admin-tab" data-tab="reports">راپورونه ('+fa(reports.filter(function(x){return x.status==='open'}).length)+')</button><button class="'+(S.adminTab==='verify'?'on':'')+'" data-act="admin-tab" data-tab="verify">د تایید غوښتنې</button><button class="'+(S.adminTab==='users'?'on':'')+'" data-act="admin-tab" data-tab="users">کارنان</button><button class="'+(S.adminTab==='audit'?'on':'')+'" data-act="admin-tab" data-tab="audit">د کړنو ثبت</button>'+(me.role==='admin'?'<button class="'+(S.adminTab==='deletions'?'on':'')+'" data-act="admin-tab" data-tab="deletions">د حساب حذف ('+fa(deletionRequests.length)+')</button><button class="'+(S.adminTab==='app-update'?'on':'')+'" data-act="admin-tab" data-tab="app-update">د اپ تازه کول</button>':'')+'</div>';
+  var tabs='<div class="mod-tabs"><button class="'+(S.adminTab==='reports'?'on':'')+'" data-act="admin-tab" data-tab="reports">راپورونه ('+fa(reports.filter(function(x){return x.status==='open'}).length)+')</button><button class="'+(S.adminTab==='verify'?'on':'')+'" data-act="admin-tab" data-tab="verify">د تایید غوښتنې</button><button class="'+(S.adminTab==='users'?'on':'')+'" data-act="admin-tab" data-tab="users">کارنان</button><button class="'+(S.adminTab==='audit'?'on':'')+'" data-act="admin-tab" data-tab="audit">د کړنو ثبت</button>'+(me.role==='admin'?'<button class="'+(S.adminTab==='deletions'?'on':'')+'" data-act="admin-tab" data-tab="deletions">د حساب حذف ('+fa(deletionRequests.length)+')</button><button class="'+(S.adminTab==='creator-payments'?'on':'')+'" data-act="admin-tab" data-tab="creator-payments">د جوړوونکو تادیات</button><button class="'+(S.adminTab==='app-update'?'on':'')+'" data-act="admin-tab" data-tab="app-update">د اپ تازه کول</button>':'')+'</div>';
   var content='';
   if(S.adminTab==='reports'){
    content=reports.map(function(r){var reason={spam:'سپم',harassment:'ځورونه',hate:'کرکه',violence:'تاوتریخوالی',fake_account:'جعلي حساب',other:'نور',child_safety:'د ماشومانو خوندیتوب'}[r.reason]||r.reason;var targetLabel={post:'پوسټ',comment:'تبصره',account:'حساب',message:'پیغام'}[r.target_type]||r.target_type;var statusLabel={open:'پرانیستی',reviewed:'کتل شوی',dismissed:'رد شوی',action_taken:'اقدام شوی'}[r.status]||r.status;var target=r.target||{},reported=r.reported_profile||target.profile||{},imp=r.impersonated_user||target.impersonated_user||{};var links='<div class="report-links">'+(target.target_url?'<a href="'+esc(target.target_url)+'" target="_blank" rel="noopener">اصلي راپور شوی مورد پرانیزئ</a>':'')+(reported.url?'<a href="'+esc(reported.url)+'" target="_blank" rel="noopener">راپور شوی پروفایل: '+bidiHandle(reported.handle)+'</a>':'')+(imp.url?'<a href="'+esc(imp.url)+'" target="_blank" rel="noopener">اصلي/ځان‌ښودل شوی حساب: '+bidiHandle(imp.handle)+'</a>':'')+'</div>';var media=target.video?'<video class="post-video" controls playsinline preload="metadata" src="'+esc(target.video)+'"></video>':(target.image?'<img src="'+esc(target.image)+'" alt="د راپور شوي پوسټ انځور" style="max-width:100%;max-height:220px;border-radius:10px">':'');return '<div class="mod-row"><div><b>راپور #'+fa(r.id)+' · '+targetLabel+' · '+esc(reason)+'</b><div class="mod-meta">راپور ورکوونکی: '+bidiHandle(r.reporter.handle)+' · حالت: '+statusLabel+' · '+ago(r.created)+'</div>'+links+'<p class="mod-text">'+esc(target.text||'')+'</p>'+media+(target.parent_post?'<p class="hint">د اصلي پوسټ متن/لیکوال: '+esc(target.parent_post.text||'')+' · '+bidiHandle(target.parent_post.handle||'')+'</p>':'')+'<small>'+esc(r.note||'')+'</small></div><div class="mod-actions"><button data-act="admin-report" data-id="'+esc(r.id)+'" data-choice="dismiss">رد</button><button data-act="admin-report" data-id="'+esc(r.id)+'" data-choice="warn">خبر داری</button>'+(r.target_type==='account'?'':'<button data-act="admin-report" data-id="'+esc(r.id)+'" data-choice="delete" class="danger">منځپانګه ړنګول</button>')+'<button data-act="admin-report" data-id="'+esc(r.id)+'" data-choice="suspend" class="danger">ځنډول</button><button data-act="admin-report" data-id="'+esc(r.id)+'" data-choice="ban" class="danger">دایمي بندول</button></div></div>'}).join('')||'<div class="empty">اوس راپور نشته.</div>';
@@ -1678,6 +1680,19 @@ var V={
    content=verifications.map(function(v){var cats={journalist:'خبریال',organization:'سازمان',public_figure:'عامه څېره',creator:'منځپانګه جوړوونکی'};var vstatus={pending:'د ارزونې په تمه',approved:'منل شوې',rejected:'رد شوې'};return '<div class="mod-row"><b>'+esc(v.full_name)+' · '+(cats[v.category]||esc(v.category))+'</b><div class="mod-meta">'+bidiHandle(v.user.handle)+' · '+(vstatus[v.status]||esc(v.status))+' · '+ago(v.created)+'</div><p class="mod-text">'+esc(v.proof_links||'ثبوت لینک نه دی ورکړل شوی')+'</p>'+(v.has_private_id?'<a class="lnk" href="api.php?r=adminVerificationFile&id='+encodeURIComponent(v.id)+'" target="_blank" rel="noopener noreferrer">شخصي پېژندپاڼه وګورئ</a>':'<small class="hint">شخصي انځور نشته</small>')+(v.status==='pending'?'<div class="mod-actions"><button data-act="admin-verification" data-id="'+esc(v.id)+'" data-choice="approve">منل</button><button class="danger" data-act="admin-verification" data-id="'+esc(v.id)+'" data-choice="reject">ردول</button></div>':'<small>د کارکوونکي یادونه: '+esc(v.staff_note||'—')+'</small>')+'</div>'}).join('')||'<div class="empty">د تایید غوښتنه نشته.</div>';
   }else if(S.adminTab==='users'){
    content='<div class="admin-search"><input class="set-input" id="admin-q" value="'+esc(S.adminQ)+'" placeholder="د نوم یا کارن نوم له مخې لټون"><button class="btn" data-act="admin-search">لټون</button></div>'+users.map(function(x){var u=x.user;var roleLabels={user:'عادي کارن',moderator:'منځنی مدیر',admin:'عمومي مدیر'},statusLabels={active:'فعال',suspended:'ځنډول شوی',banned:'دایمي بند شوی'};return '<div class="mod-row"><b>'+esc(u.n)+' '+ver(u)+' <small>'+bidiHandle(u.h)+'</small></b><div class="mod-meta">رول: '+(roleLabels[x.role]||'—')+' · حالت: '+(statusLabels[x.status]||'—')+' · '+(x.status==='suspended'?'تر: '+esc(dateLabel(x.status_until)):'')+' · '+esc(x.reason||'')+'</div><div class="user-mod"><button data-act="admin-user" data-id="'+esc(u.id)+'" data-choice="suspend">ځنډول</button><button data-act="admin-user" data-id="'+esc(u.id)+'" data-choice="ban" class="danger">بندول</button><button data-act="admin-user" data-id="'+esc(u.id)+'" data-choice="unban">بېرته فعالول</button>'+(me.role==='admin'?'<button data-act="admin-user" data-id="'+esc(u.id)+'" data-choice="verify">نښان ورکول</button><button data-act="admin-user" data-id="'+esc(u.id)+'" data-choice="unverify">نښان لرې کول</button><button data-act="admin-user" data-id="'+esc(u.id)+'" data-choice="role" data-role="user">عادي</button><button data-act="admin-user" data-id="'+esc(u.id)+'" data-choice="role" data-role="moderator">منځنی مدیر</button><button data-act="admin-user" data-id="'+esc(u.id)+'" data-choice="role" data-role="admin">عمومي مدیر</button>':'')+'</div></div>'}).join('')||'<div class="empty">کارن ونه موندل شو.</div>';
+  }else if(S.adminTab==='creator-payments'&&me.role==='admin'){
+   var tipRows=(creatorQueue&&creatorQueue.tips||[]).map(function(x){
+    var receiptUrl=API_URL+'?r=adminPaymentReceipt&type=creator_tip&id='+encodeURIComponent(x.id);
+    return '<div class="mod-row"><b>یو ځل ملاتړ · '+fa(x.amount_afn)+' افغانۍ</b><div class="mod-meta">له '+esc(x.supporter.name)+' (@'+esc(x.supporter.handle)+') څخه · '+esc(x.creator.name)+' (@'+esc(x.creator.handle)+') ته · '+ago(x.created)+'</div>'+(x.note?'<p>'+esc(x.note)+'</p>':'')+(x.has_receipt?'<a href="'+esc(receiptUrl)+'" target="_blank" rel="noopener">د رسید انځور وګورئ</a>':'<small>رسید نشته</small>')+'<div class="mod-actions"><button data-act="creator-payment" data-type="tip" data-id="'+esc(x.id)+'" data-choice="reject" class="danger">ردول</button><button data-act="creator-payment" data-type="tip" data-id="'+esc(x.id)+'" data-choice="approve">رسید تاییدول</button></div></div>';
+   }).join('');
+   var subRows=(creatorQueue&&creatorQueue.subscriptions||[]).map(function(x){
+    var receiptUrl=API_URL+'?r=adminPaymentReceipt&type=creator_subscription&id='+encodeURIComponent(x.id);
+    return '<div class="mod-row"><b>Creator ګډون · '+fa(x.amount_afn)+' افغانۍ · '+(x.plan==='year'?'کلنی':'میاشتنی')+'</b><div class="mod-meta">له '+esc(x.supporter.name)+' (@'+esc(x.supporter.handle)+') څخه · '+esc(x.creator.name)+' (@'+esc(x.creator.handle)+') ته · '+ago(x.created)+'</div>'+(x.has_receipt?'<a href="'+esc(receiptUrl)+'" target="_blank" rel="noopener">د رسید انځور وګورئ</a>':'<small>رسید نشته</small>')+'<div class="mod-actions"><button data-act="creator-payment" data-type="subscription" data-id="'+esc(x.id)+'" data-choice="reject" class="danger">ردول</button><button data-act="creator-payment" data-type="subscription" data-id="'+esc(x.id)+'" data-choice="approve">رسید تاییدول</button></div></div>';
+   }).join('');
+   var payoutRows=(creatorQueue&&creatorQueue.payouts||[]).map(function(x){
+    return '<div class="mod-row"><b>د پیسو ایستل · '+fa(x.amount_afn)+' افغانۍ</b><div class="mod-meta">'+esc(x.creator.name)+' (@'+esc(x.creator.handle)+') · '+esc(x.method)+' · '+ago(x.created)+'</div><p>'+esc(x.destination_details)+'</p><div class="mod-actions">'+(x.status==='pending'?'<button data-act="creator-payout" data-id="'+esc(x.id)+'" data-choice="reject" class="danger">ردول</button><button data-act="creator-payout" data-id="'+esc(x.id)+'" data-choice="approve">تایید</button>':'<button data-act="creator-payout" data-id="'+esc(x.id)+'" data-choice="paid">ورکړه وشوه</button>')+'</div></div>';
+   }).join('');
+   content='<h3>د ملاتړ رسیدونه</h3>'+(tipRows||'<p class="hint">د ملاتړ نوې غوښتنه نشته.</p>')+'<h3>د ګډون رسیدونه</h3>'+(subRows||'<p class="hint">د ګډون نوې غوښتنه نشته.</p>')+'<h3>د پیسو ایستلو غوښتنې</h3>'+(payoutRows||'<p class="hint">د پیسو ایستلو غوښتنه نشته.</p>');
   }else if(S.adminTab==='app-update'&&me.role==='admin'){
    content='<div class="set-row"><label><b>اجباري تازه کول فعالول</b><small>له ټاکلې جوړښت شمېرې څخه زړې نسخې به اپ ته دننه نه پرېږدي.</small></label><input type="checkbox" id="app-force" '+(updateSettings.force_update?'checked':'')+'></div><label class="set-label">لږ تر لږه جوړښت نمبر</label><input id="app-min-version" class="set-input" type="number" min="1" value="'+esc(updateSettings.min_version_code||1)+'"><label class="set-label">د نوې نسخې نوم</label><input id="app-latest-version" class="set-input" maxlength="40" value="'+esc(updateSettings.latest_version_name||'')+'"><label class="set-label">د تازه کولو پیغام</label><textarea id="app-update-message" class="set-input" rows="4" maxlength="1000">'+esc(updateSettings.update_message||'')+'</textarea><label class="set-label">مستقیم نصب فایل ډاونلوډ پته</label><input id="app-apk-url" class="set-input" type="url" dir="ltr" maxlength="1000" value="'+esc(updateSettings.apk_download_url||'')+'" placeholder="https://.../afghan-rasanay.apk"><p class="hint">د InfinityFree لپاره د نصب فایل مستقیم HTTPS لینک وکاروئ؛ د هاست د پورته کول محدودیت ته اړتیا نه لري.</p><button class="btn" data-act="admin-app-update-save">د اپ تازه کولو امستنې خوندي کړئ</button>';
   }else if(S.adminTab==='deletions'&&me.role==='admin'){
@@ -1700,6 +1715,38 @@ var V={
  }
 };
 
+
+
+V.creator=async function(){
+ var me=S.me||await api.session();
+ if(!me)return V.login();
+ var creator=S.creatorUser;
+ if(creator&&String(creator.id)!==String(me.id)){
+  return hdr('<button class="back-btn" data-act="back2">→</button>د جوړوونکي ملاتړ')+
+   '<div class="settings-wrap"><section class="set-card"><h2>'+esc(creator.n||creator.name||'جوړوونکی')+' ته ملاتړ</h2>'+
+   '<p class="hint">د مالي ملاتړ یا ګډون غوښتنه د بانکي رسید له ضمیمې سره لېږل کېږي؛ تر اداري تایید مخکې عاید نه ثبتېږي.</p>'+
+   '<label class="set-label" for="creator-amount">اندازه په افغانیو</label><input class="set-input" id="creator-amount" type="number" min="50" max="50000" value="100">'+
+   '<label class="set-label" for="creator-plan">د ملاتړ ډول</label><select class="set-select" id="creator-plan"><option value="tip">یو ځل ملاتړ</option><option value="month">میاشتنی ګډون</option><option value="year">کلنی ګډون</option></select>'+
+   '<label class="set-label" for="creator-note">یادونه (اختیاري)</label><textarea class="set-input" id="creator-note" maxlength="240"></textarea>'+
+   '<label class="set-label" for="creator-payment-receipt">د بانکي رسید انځور</label><input class="set-input" type="file" id="creator-payment-receipt" accept="image/jpeg,image/png,image/webp">'+
+   (S.creatorReceipt?'<img src="'+S.creatorReceipt+'" alt="د رسید مخکتنه" style="max-width:100%;max-height:190px;border-radius:10px;margin-top:8px">':'')+
+   '<button class="btn" style="margin-top:12px" data-act="creator-submit" data-id="'+esc(creator.id)+'">د تایید لپاره غوښتنه ولېږئ</button></section></div>';
+ }
+ var d=await api.creatorDashboard(),m=d.metrics||{},el=d.eligibility||{},earn=d.earnings||{};
+ var payouts=d.payout_requests||[];
+ var status=el.eligible?'<span style="color:var(--brand);font-weight:800">د شرایطو وړ</span>':'<span class="hint">د عاید شرایط لا نه دي پوره</span>';
+ var rows=payouts.map(function(x){return '<div class="req-row"><div><b>'+fa(x.amount_afn)+' افغانۍ · '+esc(x.method)+'</b><small style="display:block">حالت: '+esc(x.status)+' · '+ago(x.created)+'</small></div></div>'}).join('')||'<p class="hint">د پیسو ایستلو غوښتنه نشته.</p>';
+ return hdr('د جوړوونکي ډشبورډ')+
+  '<div class="settings-wrap"><section class="set-card"><h2>د عاید وړتیا</h2><p>'+status+'</p>'+
+  '<p class="hint">اړین: '+fa(el.followers_required||500)+' تعقیبوونکي، '+fa(el.posts_30d_required||5)+' پوسټونه او '+fa(el.views_30d_required||10000)+' لیدنې په تېرو ۳۰ ورځو کې.</p>'+
+  '<div class="admin-kpis"><div class="admin-kpi"><small>تعقیبوونکي</small><b>'+fa(m.followers||0)+'</b></div><div class="admin-kpi"><small>پوسټونه (۳۰ ورځې)</small><b>'+fa(m.posts_30d||0)+'</b></div><div class="admin-kpi"><small>لیدنې (۳۰ ورځې)</small><b>'+fa(m.views_30d||0)+'</b></div><div class="admin-kpi"><small>تعاملات</small><b>'+fa(m.engagement||0)+'</b></div></div></section>'+
+  '<section class="set-card"><h2>عاید او تادیات</h2><div class="admin-kpis"><div class="admin-kpi"><small>تایید شوی عاید</small><b>'+fa(earn.gross_approved||0)+' ؋</b></div><div class="admin-kpi"><small>د ایستلو وړ</small><b>'+fa(earn.available_afn||0)+' ؋</b></div><div class="admin-kpi"><small>فعال ګډونوال</small><b>'+fa(earn.active_subscribers||0)+'</b></div></div>'+
+  '<label class="set-label" for="creator-payout-amount">د ایستلو اندازه (افغانۍ)</label><input class="set-input" id="creator-payout-amount" type="number" min="500" max="10000000">'+
+  '<label class="set-label" for="creator-payout-method">د ترلاسه کولو لاره</label><select class="set-select" id="creator-payout-method"><option value="bank">بانکي حساب</option><option value="hawala">حواله</option><option value="mobile_money">موبایل پیسې</option><option value="other">بله لاره</option></select>'+
+  '<label class="set-label" for="creator-payout-destination">د ترلاسه کولو معلومات</label><textarea class="set-input" id="creator-payout-destination" maxlength="500"></textarea>'+
+  '<button class="btn" data-act="creator-payout">د پیسو ایستلو غوښتنه</button><h3 style="margin-top:18px">د ایستلو تاریخچه</h3>'+rows+
+  '<p class="hint">هره غوښتنه د ادارې له خوا په لاس ارزول کېږي؛ اتومات تادیه نشته.</p></section></div>';
+};
 
 V.lists=async function(){
  var rows=await api.lists();S.page=null;
@@ -2043,6 +2090,44 @@ function openSendInMessageModal(pid){
 async function act(el,e){
  var a=el.dataset.act,p=el.closest('[data-id]');
  try{
+  if(a==='creator-dashboard'){S.creatorUser=null;S.creatorReceipt=null;return go('creator')}
+  if(a==='creator-support'){
+   if(!S.me)return go('login');
+   var creatorProfile=await api.profile(el.dataset.h||'');
+   S.creatorUser=creatorProfile.user||null;S.creatorReceipt=null;
+   return go('creator');
+  }
+  if(a==='creator-submit'){
+   var amountEl=$('#creator-amount'),planEl=$('#creator-plan'),noteEl=$('#creator-note');
+   var amountValue=amountEl?parseInt(amountEl.value,10):0,planValue=planEl?planEl.value:'tip';
+   if(!Number.isInteger(amountValue)||amountValue<50||amountValue>50000){showToast('اندازه باید له ۵۰ تر ۵۰۰۰۰ افغانیو وي.');return}
+   if(!S.creatorReceipt){showToast('د بانکي رسید انځور وټاکئ.');return}
+   try{
+    if(planValue==='tip')await api.creatorTip({creator_id:el.dataset.id,amount_afn:amountValue,payment_receipt:S.creatorReceipt,note:noteEl?noteEl.value.trim():''});
+    else await api.creatorSubscribe({creator_id:el.dataset.id,amount_afn:amountValue,plan:planValue,payment_receipt:S.creatorReceipt});
+    S.creatorReceipt=null;showToast('غوښتنه ثبت شوه؛ د ادارې د رسید تایید ته په تمه ده.');return go('profile');
+   }catch(e){showToast(e.message);return}
+  }
+  if(a==='creator-payout'){
+   var payoutAmount=$('#creator-payout-amount'),payoutMethod=$('#creator-payout-method'),payoutDestination=$('#creator-payout-destination');
+   var payoutValue=payoutAmount?parseInt(payoutAmount.value,10):0;
+   if(!Number.isInteger(payoutValue)||payoutValue<500){showToast('د پیسو اندازه باید لږ تر لږه ۵۰۰ افغانۍ وي.');return}
+   if(!payoutDestination||payoutDestination.value.trim().length<5){showToast('د ترلاسه کولو معلومات ولیکئ.');return}
+   try{
+    await api.creatorPayoutRequest({amount_afn:payoutValue,method:payoutMethod.value,destination_details:payoutDestination.value.trim()});
+    showToast('د پیسو ایستلو غوښتنه ثبت شوه.');return render();
+   }catch(e){showToast(e.message);return}
+  }
+  if(a==='creator-payment'){
+   var note=prompt('د تایید یا رد یادونه (اختیاري):')||'';
+   try{await api.creatorPaymentReview({type:el.dataset.type,id:el.dataset.id,decision:el.dataset.choice,note:note});return render()}
+   catch(e){showToast(e.message);return}
+  }
+  if(a==='creator-payout'){
+   var payoutNote=prompt('د پیسو د ایستلو د ارزونې یادونه (اختیاري):')||'';
+   try{await api.creatorPayoutReview({id:el.dataset.id,action:el.dataset.choice,note:payoutNote});return render()}
+   catch(e){showToast(e.message);return}
+  }
   if(a==='post-url'){e.preventDefault();e.stopPropagation();var targetUrl=el.dataset.url||el.href;if(targetUrl)window.open(targetUrl,'_blank','noopener,noreferrer');return}
   if(a==='close-modal'){closeModal();return}
   if(a==='start-live'){
@@ -2512,6 +2597,15 @@ document.addEventListener('keydown',function(e){
  if(e.key==='Escape'){closePop();closeModal();closeDrawer();if(S.replyTo){S.replyTo=null;var c=$('#c');if(c)c.placeholder='خپله تبصره ولیکئ';var h=$('#reply-hint');if(h)h.textContent=''}}
 });
 document.addEventListener('change',async function(e){
+ if(e.target.id==='creator-payment-receipt'){
+  var receiptFile=e.target.files&&e.target.files[0];if(!receiptFile)return;
+  try{
+   if(receiptFile.size>8*1024*1024)throw new Error('د رسید انځور باید تر ۸ مېګابایټ کم وي.');
+   S.creatorReceipt=await processImage(receiptFile,'verification');
+   showToast('د رسید انځور وټاکل شو؛ د غوښتنې لېږلو ته چمتو دی.');
+  }catch(receiptError){S.creatorReceipt=null;showToast(receiptError.message)}
+  return;
+ }
  if(e.target.id==='f'||e.target.id==='modal-f'){
   var isMf=e.target.id==='modal-f',prevSel=isMf?'#modal-prev':'#prev',txtSel=isMf?'#modal-t':'#t',goSel=isMf?'#modal-go':'#go';
   var files=Array.from(e.target.files||[]);if(!files.length)return;

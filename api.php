@@ -1,5 +1,6 @@
 <?php
-const MAX_VIDEO_SECONDS = 60;
+const MAX_VIDEO_SECONDS = 180;
+const VERIFIED_MAX_VIDEO_SECONDS = 600;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const HOST_VIDEO_UPLOAD_BYTES = 20 * 1024 * 1024; // InfinityFree free-hosting request-size cap
 /*
@@ -1561,6 +1562,105 @@ function attachCommunityNotes($items) {
     return $items;
 }
 
+
+/* ---------- Polls (lazy, InfinityFree-safe schema) ---------- */
+function ensurePollTables($strict = false) {
+    static $state = null;
+    if ($state === true) return true;
+    if ($state === false) {
+        if ($strict) fail('د نظرپوښتنې سیستم اوس چمتو نه دی؛ لږ وروسته بیا هڅه وکړئ.', 503);
+        return false;
+    }
+    try {
+        q("CREATE TABLE IF NOT EXISTS post_polls (
+            post_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+            ends_at BIGINT UNSIGNED NOT NULL,
+            created BIGINT UNSIGNED NOT NULL,
+            KEY idx_post_polls_ends (ends_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS post_poll_options (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            post_id BIGINT UNSIGNED NOT NULL,
+            option_text VARCHAR(80) NOT NULL,
+            sort_order TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            KEY idx_poll_options_post (post_id, sort_order, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS post_poll_votes (
+            post_id BIGINT UNSIGNED NOT NULL,
+            option_id BIGINT UNSIGNED NOT NULL,
+            user_id BIGINT UNSIGNED NOT NULL,
+            created BIGINT UNSIGNED NOT NULL,
+            PRIMARY KEY (post_id, user_id),
+            KEY idx_poll_votes_option (option_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $state = true;
+        return true;
+    } catch (Throwable $e) {
+        $state = false;
+        error_log('[afghan-rasanay] Poll schema initialization failed.');
+        if ($strict) fail('د نظرپوښتنې جدولونه نه شول چمتو کېدای.', 503);
+        return false;
+    }
+}
+function attachPollDataToPosts($items) {
+    if (!$items || !ensurePollTables(false)) return $items;
+    $ids = array_values(array_unique(array_filter(array_map(function($p) {
+        return (int)($p['id'] ?? 0);
+    }, $items))));
+    if (!$ids) return $items;
+    $marks = implode(',', array_fill(0, count($ids), '?'));
+    try {
+        $pollRows = q("SELECT post_id, ends_at FROM post_polls WHERE post_id IN ($marks)", $ids)->fetchAll();
+        if (!$pollRows) return $items;
+        $polls = [];
+        foreach ($pollRows as $row) {
+            $pid = (int)$row['post_id'];
+            $polls[$pid] = ['id'=>(string)$pid, 'ends_at'=>(int)$row['ends_at'],
+                'closed'=>(int)$row['ends_at'] <= now(), 'total_votes'=>0, 'voted_option_id'=>null, 'options'=>[]];
+        }
+        $pollIds = array_keys($polls);
+        $pm = implode(',', array_fill(0, count($pollIds), '?'));
+        $optionRows = q("SELECT id,post_id,option_text FROM post_poll_options WHERE post_id IN ($pm) ORDER BY post_id,sort_order,id", $pollIds)->fetchAll();
+        $countRows = q("SELECT option_id,COUNT(*) AS total FROM post_poll_votes WHERE post_id IN ($pm) GROUP BY option_id", $pollIds)->fetchAll();
+        $counts = [];
+        foreach ($countRows as $row) $counts[(int)$row['option_id']] = (int)$row['total'];
+        $viewerId = me();
+        $viewerRows = $viewerId > 0
+            ? q("SELECT post_id,option_id FROM post_poll_votes WHERE post_id IN ($pm) AND user_id=?", array_merge($pollIds, [$viewerId]))->fetchAll()
+            : [];
+        $viewerVotes = [];
+        foreach ($viewerRows as $row) $viewerVotes[(int)$row['post_id']] = (string)$row['option_id'];
+        foreach ($optionRows as $row) {
+            $pid = (int)$row['post_id'];
+            $optionId = (int)$row['id'];
+            $votes = $counts[$optionId] ?? 0;
+            $polls[$pid]['total_votes'] += $votes;
+            $polls[$pid]['options'][] = ['id'=>(string)$optionId, 'text'=>(string)$row['option_text'],
+                'votes'=>$votes, 'percent'=>0];
+        }
+        foreach ($polls as $pid => &$poll) {
+            $poll['voted_option_id'] = $viewerVotes[$pid] ?? null;
+            foreach ($poll['options'] as &$option) {
+                $option['percent'] = $poll['total_votes'] > 0
+                    ? (int)round(100 * $option['votes'] / $poll['total_votes']) : 0;
+            }
+            unset($option);
+        }
+        unset($poll);
+        foreach ($items as &$item) $item['poll'] = $polls[(int)$item['id']] ?? null;
+        unset($item);
+    } catch (Throwable $e) {
+        error_log('[afghan-rasanay] Poll data lookup skipped.');
+    }
+    return $items;
+}
+function pollSummaryForPost($postId, $viewerId) {
+    $items = attachPollDataToPosts([['id'=>(string)(int)$postId]]);
+    $poll = $items[0]['poll'] ?? null;
+    if ($poll === null) fail('نظرپوښتنه ونه موندل شوه.', 404);
+    return $poll;
+}
+
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
     $meId = me();
     $order = $pinnedFirst ? 'p.is_pinned DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
@@ -1680,7 +1780,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         ];
     }
     $res = parentalFilter(attachCommunityNotes($res));
-    return $res;
+    return attachPollDataToPosts($res);
 }
 function registerPostEntities($text, $fromId, $postId) {
     if (preg_match_all('/(?<![\p{L}\p{N}_])#([\p{L}\p{N}_]{1,60})/u', (string)$text, $tags)) {
@@ -2020,7 +2120,7 @@ $POSTS = [
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote'
 ];
 if (in_array($route, $POSTS, true)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
@@ -2528,7 +2628,7 @@ try {
     case 'reels': {
         $meId = need(true);
         $items = posts('p.video_path IS NOT NULL', [], 40, true, false);
-        out(['items'=>$items, 'max_video_seconds'=>MAX_VIDEO_SECONDS, 'max_video_bytes'=>hostVideoLimitBytes()]);
+        out(['items'=>$items, 'max_video_seconds'=>MAX_VIDEO_SECONDS, 'verified_max_video_seconds'=>VERIFIED_MAX_VIDEO_SECONDS, 'max_video_bytes'=>hostVideoLimitBytes()]);
     }
 
     case 'uploadVideo': {
@@ -2556,7 +2656,7 @@ try {
         $hostVideoBytes = hostVideoLimitBytes();
         // Tier limits can never exceed what the host really accepts (also keeps the in-memory duration probe safe).
         $maxVideoBytes = $tierVideoBytes === null ? $hostVideoBytes : min($tierVideoBytes, $hostVideoBytes);
-        $maxVideoSecs = $isUnlimitedVideo ? null : ($uploadTier === 'blue' ? 300 : MAX_VIDEO_SECONDS);
+        $maxVideoSecs = $uploadTier !== 'none' ? VERIFIED_MAX_VIDEO_SECONDS : MAX_VIDEO_SECONDS;
         if ($size > $maxVideoBytes) {
             fail('ویډیو باید تر ' . (int)floor($maxVideoBytes / 1048576) . ' MB کوچنۍ وي (د هاستینګ حد).', 413);
         }
@@ -2569,7 +2669,7 @@ try {
         $duration = videoDurationSeconds($tmp, $extension, $maxVideoBytes);
         if ($duration === null || !is_finite($duration) || $duration <= 0) fail('د ویډیو موده ونه لوستل شوه؛ یو معیاري MP4 یا MOV فایل وټاکئ');
         if ($maxVideoSecs !== null && $duration > $maxVideoSecs) {
-            fail($uploadTier === 'blue' ? 'د شنه بلوټیک لپاره د ویډیو اعظمي موده ۵ دقیقې ده.' : 'د ویډیو اعظمي موده ۶۰ ثانیې ده.');
+            fail($uploadTier !== 'none' ? 'د تایید شوي حساب لپاره د ویډیو اعظمي موده ۱۰ دقیقې ده.' : 'د ویډیو اعظمي موده ۳ دقیقې ده.');
         }
         $filename = bin2hex(random_bytes(12)) . '.' . $extension;
         $videoPath = cloudinaryUploadFile($tmp, $mime, $extension, 'video');
@@ -3238,6 +3338,23 @@ try {
         requireCurrentTerms($meId);
         $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
         $images = isset($b['images']) && is_array($b['images']) ? $b['images'] : (!empty($b['img']) ? [$b['img']] : []);
+        $pollOptions = null;
+        $pollDuration = isset($b['poll_duration']) ? (int)$b['poll_duration'] : 86400;
+        if (array_key_exists('poll_options', $b) && $b['poll_options'] !== null) {
+            if (!is_array($b['poll_options']) || count($b['poll_options']) < 2 || count($b['poll_options']) > 4) {
+                fail('نظرپوښتنه باید له ۲ تر ۴ انتخابونه ولري.');
+            }
+            if (!in_array($pollDuration, [3600,86400,259200,604800], true)) fail('د نظرپوښتنې موده ناسمه ده.');
+            $pollOptions = [];
+            foreach ($b['poll_options'] as $pollOption) {
+                if (!is_string($pollOption)) fail('د نظرپوښتنې انتخاب باید متن وي.');
+                $pollOption = trim($pollOption);
+                if ($pollOption === '' || len($pollOption) > 80) fail('هر انتخاب باید له ۱ تر ۸۰ تورو وي.');
+                $pollOptions[] = $pollOption;
+            }
+            if (count(array_unique($pollOptions)) !== count($pollOptions)) fail('د نظرپوښتنې انتخابونه باید بېلابېل وي.');
+            ensurePollTables(true);
+        }
         $replyPolicy = null;
         if (array_key_exists('reply_policy', $b) && $b['reply_policy'] !== null && $b['reply_policy'] !== '') {
             if (!is_string($b['reply_policy'])) fail('د ځواب اجازه ناسمه ده');
@@ -3311,6 +3428,12 @@ try {
               [$meId, $text, now(), $replyPolicy, $locationName, $taggedUserIdsJson, $contentDisclosureJson, $altTextJson]);
             $pid = (int)db()->lastInsertId();
             savePostImages($pid, $images);
+            if ($pollOptions !== null) {
+                q('INSERT INTO post_polls (post_id,ends_at,created) VALUES (?,?,?)', [$pid,now()+$pollDuration,now()]);
+                foreach ($pollOptions as $index => $pollOption) {
+                    q('INSERT INTO post_poll_options (post_id,option_text,sort_order) VALUES (?,?,?)', [$pid,$pollOption,(int)$index]);
+                }
+            }
             db()->commit();
         } catch (Throwable $e) {
             if (db()->inTransaction()) db()->rollBack();
@@ -3319,6 +3442,27 @@ try {
         registerPostEntities($text, $meId, $pid);
         notifyAccountSubscribers($meId,'post',$pid,'نوی پوسټ خپور شو');
         out(postOne($pid));
+    }
+
+    case 'pollVote': {
+        $meId = need(); $b = body();
+        $postId = filter_var($b['post_id'] ?? null, FILTER_VALIDATE_INT);
+        $optionId = filter_var($b['option_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$postId || !$optionId) fail('د رایې معلومات ناسم دي.');
+        ensurePollTables(true);
+        $poll = q('SELECT ends_at FROM post_polls WHERE post_id=?', [(int)$postId])->fetch();
+        if (!$poll) fail('نظرپوښتنه ونه موندل شوه.', 404);
+        if ((int)$poll['ends_at'] <= now()) fail('د دې نظرپوښتنې وخت پای ته رسېدلی دی.', 409);
+        if (!q('SELECT 1 FROM post_poll_options WHERE id=? AND post_id=?', [(int)$optionId,(int)$postId])->fetchColumn()) {
+            fail('دا انتخاب د همدې نظرپوښتنې برخه نه ده.', 400);
+        }
+        try {
+            q('INSERT INTO post_poll_votes (post_id,option_id,user_id,created) VALUES (?,?,?,?)',
+              [(int)$postId,(int)$optionId,$meId,now()]);
+        } catch (Throwable $e) {
+            fail('تاسې په دې نظرپوښتنه کې خپله رایه مخکې کارولې ده.', 409);
+        }
+        out(['poll'=>pollSummaryForPost((int)$postId, $meId)]);
     }
 
     case 'react': {

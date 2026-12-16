@@ -81,6 +81,47 @@ function q($sql, $args = []) {
     $st->execute($args);
     return $st;
 }
+
+
+function ensureDbColumn($table, $column, $definition) {
+    foreach ([$table,$column] as $identifier) {
+        if (!is_string($identifier) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D',$identifier)) {
+            throw new InvalidArgumentException('Invalid database identifier.');
+        }
+    }
+    $exists = q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+        [$table,$column])->fetchColumn();
+    if ($exists) return true;
+    try {
+        q("ALTER TABLE " . $table . " ADD COLUMN " . $column . " " . $definition);
+    } catch (Throwable $e) {
+        // A simultaneous first request may have added the same column.
+        $exists = q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+            [$table,$column])->fetchColumn();
+        if (!$exists) throw $e;
+    }
+    return true;
+}
+function ensureDbColumnType($table, $column, $acceptedTypes, $definition) {
+    foreach ([$table,$column] as $identifier) {
+        if (!is_string($identifier) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D',$identifier)) {
+            throw new InvalidArgumentException('Invalid database identifier.');
+        }
+    }
+    $type = q('SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+        [$table,$column])->fetchColumn();
+    if ($type === false) throw new RuntimeException('Required database column is missing.');
+    if (in_array(strtolower((string)$type),$acceptedTypes,true)) return true;
+    try {
+        q("ALTER TABLE " . $table . " MODIFY COLUMN " . $column . " " . $definition);
+    } catch (Throwable $e) {
+        $type = q('SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+            [$table,$column])->fetchColumn();
+        if (!in_array(strtolower((string)$type),$acceptedTypes,true)) throw $e;
+    }
+    return true;
+}
+
 function now() { return (int) round(microtime(true) * 1000); }
 function liveKitBase64Url($value) {
     return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
@@ -1756,7 +1797,7 @@ function ensureGroupDmTables($strict = false) {
         return false;
     }
     try {
-        q("ALTER TABLE messages MODIFY COLUMN text TEXT NOT NULL");
+        ensureDbColumnType('messages','text',['text','mediumtext','longtext'],'TEXT NOT NULL');
         q("CREATE TABLE IF NOT EXISTS dm_group_conversations (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             title VARCHAR(80) NOT NULL,
@@ -1785,7 +1826,7 @@ function ensureGroupDmTables($strict = false) {
             KEY idx_dm_group_messages_page (group_id,id),
             KEY idx_dm_group_messages_sender (sender_id,created)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        q("ALTER TABLE dm_group_messages MODIFY COLUMN text MEDIUMTEXT NOT NULL");
+        ensureDbColumnType('dm_group_messages','text',['mediumtext','longtext'],'MEDIUMTEXT NOT NULL');
         q("CREATE TABLE IF NOT EXISTS dm_group_message_reactions (
             message_id BIGINT UNSIGNED NOT NULL,
             user_id BIGINT UNSIGNED NOT NULL,
@@ -1861,12 +1902,12 @@ function ensureParityManagementTables($strict = false) {
         return false;
     }
     try {
-        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS mic_enabled TINYINT(1) NOT NULL DEFAULT 0");
-        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS mic_muted TINYINT(1) NOT NULL DEFAULT 0");
-        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS anonymous TINYINT(1) NOT NULL DEFAULT 0");
-        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS mic_requested_at BIGINT NULL");
-        q("ALTER TABLE live_session_members ADD COLUMN IF NOT EXISTS space_role ENUM('listener','speaker','cohost') NOT NULL DEFAULT 'listener'");
-        q("ALTER TABLE communities ADD COLUMN IF NOT EXISTS join_approval TINYINT(1) NOT NULL DEFAULT 0");
+        ensureDbColumn('live_session_members','mic_enabled',"TINYINT(1) NOT NULL DEFAULT 0");
+        ensureDbColumn('live_session_members','mic_muted',"TINYINT(1) NOT NULL DEFAULT 0");
+        ensureDbColumn('live_session_members','anonymous',"TINYINT(1) NOT NULL DEFAULT 0");
+        ensureDbColumn('live_session_members','mic_requested_at',"BIGINT NULL");
+        ensureDbColumn('live_session_members','space_role',"ENUM('listener','speaker','cohost') NOT NULL DEFAULT 'listener'");
+        ensureDbColumn('communities','join_approval',"TINYINT(1) NOT NULL DEFAULT 0");
         q("CREATE TABLE IF NOT EXISTS live_session_reactions (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             session_id INT UNSIGNED NOT NULL,
@@ -1922,7 +1963,7 @@ function ensurePostViewsColumn($strict = false) {
         return false;
     }
     try {
-        q("ALTER TABLE posts ADD COLUMN IF NOT EXISTS views INT UNSIGNED NOT NULL DEFAULT 0");
+        ensureDbColumn('posts','views',"INT UNSIGNED NOT NULL DEFAULT 0");
         $state = true;
         return true;
     } catch (Throwable $e) {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image/image.dart' as img;
 import 'api_client.dart';
 
 class CreatorDashboardPage extends StatefulWidget {
@@ -43,21 +44,55 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
     }
   }
 
+  Future<String> _compressReceipt(XFile file) async {
+    final sourceBytes = await file.readAsBytes();
+    if (sourceBytes.isEmpty) throw const ApiException('د رسید انځور تش دی.');
+    final decoded = img.decodeImage(sourceBytes);
+    if (decoded == null) throw const ApiException('د رسید انځور د لوستلو وړ نه دی.');
+    img.Image image = decoded;
+    if (image.width > 1440 || image.height > 1440) {
+      image = img.copyResize(
+        image,
+        width: image.width >= image.height ? 1440 : null,
+        height: image.height > image.width ? 1440 : null,
+        interpolation: img.Interpolation.average,
+      );
+    }
+    var quality = 82;
+    var output = img.encodeJpg(image, quality: quality);
+    while (output.length > 300000 && quality > 38) {
+      quality = (quality - 7).clamp(38, 100);
+      output = img.encodeJpg(image, quality: quality);
+    }
+    while (output.length > 300000 && image.width > 480 && image.height > 480) {
+      image = img.copyResize(
+        image,
+        width: (image.width * .82).round(),
+        height: (image.height * .82).round(),
+        interpolation: img.Interpolation.average,
+      );
+      output = img.encodeJpg(image, quality: 48);
+    }
+    if (output.length > 360000) {
+      throw const ApiException('د رسید انځور نه شو کوچنی کېدای؛ یو بل انځور وټاکئ.');
+    }
+    final dataUri = 'data:image/jpeg;base64,' + base64Encode(output);
+    if (dataUri.length > 900000) {
+      throw const ApiException('د رسید انځور د سرور له ټاکلي حد څخه لوی دی.');
+    }
+    return dataUri;
+  }
+
   Future<void> pickReceipt() async {
     try {
       final file = await picker.pickImage(
         source: ImageSource.gallery,
-        imageQuality: 58,
-        maxWidth: 850,
-        maxHeight: 850,
+        imageQuality: 90,
+        maxWidth: 1440,
+        maxHeight: 1440,
       );
       if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) throw const ApiException('د رسید انځور تش دی.');
-      final dataUri = 'data:image/jpeg;base64,' + base64Encode(bytes);
-      if (dataUri.length > 900000) {
-        throw const ApiException('د رسید انځور لا هم لوی دی؛ مهرباني وکړئ یو کوچنی انځور وټاکئ.');
-      }
+      final dataUri = await _compressReceipt(file);
       if (mounted) setState(() => receipt = dataUri);
     } catch (e) { toast(e); }
   }

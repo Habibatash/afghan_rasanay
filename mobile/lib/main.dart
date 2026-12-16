@@ -17902,9 +17902,175 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
     catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
     finally { if (mounted) setState(() => sending = false); }
   }
+  bool get _isManager => ['owner','moderator'].contains(txt(community['my_role']));
+  bool get _isOwner => txt(community['my_role']) == 'owner';
+
+  Future<void> _editRules() async {
+    final controller = TextEditingController(text: txt(community['rules']));
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('د انجمن اصول سمول'),
+        content: TextField(controller: controller, maxLines: 7, maxLength: 3000,
+          decoration: const InputDecoration(hintText: 'د انجمن اصول ولیکئ')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خوندي کول')),
+        ],
+      ),
+    );
+    if (result == true) {
+      try {
+        await widget.api.updateCommunityRules(widget.communityId, controller.text.trim());
+        await load();
+      } catch (e) {
+        if (mounted) showAppSnackBar(context, '$e');
+      }
+    }
+    controller.dispose();
+  }
+
+  Future<void> _manageCommunity() async {
+    if (!_isManager) return;
+    List<dynamic> members = [];
+    List<dynamic> requests = [];
+    try {
+      members = await widget.api.communityMembers(widget.communityId);
+      requests = await widget.api.communityJoinRequests(widget.communityId);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+      return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) {
+          Future<void> refresh() async {
+            try {
+              members = await widget.api.communityMembers(widget.communityId);
+              requests = await widget.api.communityJoinRequests(widget.communityId);
+              await load();
+              updateSheet(() {});
+            } catch (e) {
+              if (mounted) showAppSnackBar(context, '$e');
+            }
+          }
+          Future<void> review(Map<String, dynamic> person, String decision) async {
+            try {
+              await widget.api.reviewCommunityJoinRequest(widget.communityId, txt(person['id']), decision);
+              await refresh();
+            } catch (e) {
+              if (mounted) showAppSnackBar(context, '$e');
+            }
+          }
+          Future<void> memberAction(Map<String, dynamic> person, String action) async {
+            try {
+              final userId = txt(person['id']);
+              if (action == 'ban') {
+                await widget.api.banCommunityMember(widget.communityId, userId);
+              } else if (action == 'moderator' || action == 'member') {
+                await widget.api.setCommunityRole(widget.communityId, userId, action);
+              }
+              await refresh();
+            } catch (e) {
+              if (mounted) showAppSnackBar(context, '$e');
+            }
+          }
+          return SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .82,
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+              const Text('د انجمن مدیریت', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              if (_isOwner)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('د ګډون غوښتنې تاییدول'),
+                  subtitle: const Text('غړي به د مدیر له تایید وروسته شاملېږي.'),
+                  value: yes(community['join_approval']),
+                  onChanged: (enabled) async {
+                    try {
+                      await widget.api.setCommunityJoinApproval(widget.communityId, enabled);
+                      await load();
+                      updateSheet(() {});
+                    } catch (e) {
+                      if (mounted) showAppSnackBar(context, '$e');
+                    }
+                  },
+                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.rule_outlined),
+                title: const Text('د انجمن اصول بدلول'),
+                onTap: () { Navigator.pop(sheetContext); _editRules(); },
+              ),
+              const Divider(),
+              Text('د ګډون غوښتنې (' + requests.length.toString() + ')',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (requests.isEmpty) const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('اوس مهال د ګډون نوې غوښتنه نشته.'),
+              ),
+              ...requests.map((raw) {
+                final person = obj(raw);
+                return ListTile(
+                  dense: true,
+                  leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                  title: Text(txt(person['n'])),
+                  subtitle: Text('@' + txt(person['h'])),
+                  trailing: Wrap(spacing: 0, children: [
+                    IconButton(tooltip: 'منل', onPressed: () => review(person, 'approve'),
+                      icon: const Icon(Icons.check_circle_outline, color: Colors.green)),
+                    IconButton(tooltip: 'ردول', onPressed: () => review(person, 'reject'),
+                      icon: const Icon(Icons.cancel_outlined, color: Colors.red)),
+                  ]),
+                );
+              }),
+              const Divider(),
+              Text('غړي (' + members.length.toString() + ')',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+              ...members.map((raw) {
+                final person = obj(raw);
+                final id = txt(person['id']);
+                final role = txt(person['role']);
+                final canChange = id != txt(widget.me?['id']) && role != 'owner' &&
+                    (_isOwner || role != 'moderator');
+                return ListTile(
+                  dense: true,
+                  leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                  title: Text(txt(person['n'])),
+                  subtitle: Text('@' + txt(person['h']) + ' · ' + role),
+                  trailing: canChange ? PopupMenuButton<String>(
+                    tooltip: 'د غړي اداره',
+                    onSelected: (action) => memberAction(person, action),
+                    itemBuilder: (_) => [
+                      if (_isOwner && role != 'moderator')
+                        const PopupMenuItem(value: 'moderator', child: Text('مدیر ټاکل')),
+                      if (_isOwner && role == 'moderator')
+                        const PopupMenuItem(value: 'member', child: Text('عادي غړی کول')),
+                      const PopupMenuItem(value: 'ban', child: Text('غړی منع کول')),
+                    ],
+                  ) : Text(role, style: Theme.of(context).textTheme.bodySmall),
+                );
+              }),
+            ]),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(txt(community['name'], tr('انجمن')))),
+    appBar: AppBar(
+      title: Text(txt(community['name'], tr('انجمن'))),
+      actions: [
+        if (_isManager)
+          IconButton(tooltip: 'د انجمن مدیریت', onPressed: _manageCommunity,
+            icon: const Icon(Icons.admin_panel_settings_outlined)),
+      ],
+    ),
     body: loading ? const Center(child: CircularProgressIndicator())
       : error != null ? _ErrorPanel(message: error!, retry: load)
       : Column(children: [
@@ -17921,7 +18087,14 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
             Row(children: [
               Text(shortCount(community['member_count']) + ' ' + tr('غړي')),
               const Spacer(),
-              OutlinedButton(onPressed: joinLeave, child: Text(yes(community['joined']) ? tr('انجمن پرېښودل') : tr('ګډون کول'))),
+              OutlinedButton(
+                onPressed: joinLeave,
+                child: Text(yes(community['joined'])
+                    ? tr('انجمن پرېښودل')
+                    : yes(community['join_requested'])
+                        ? tr('غوښتنه د تایید په تمه ده')
+                        : tr('ګډون کول')),
+              ),
             ]),
             if (yes(community['joined'])) Row(children: [
               Expanded(child: TextField(controller: text, minLines: 1, maxLines: 3,
@@ -17939,10 +18112,40 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
               itemCount: posts.length,
               itemBuilder: (context, i) {
                 final post = obj(posts[i]); final user = obj(post['user']);
+                final isMine = txt(user['id']) == txt(widget.me?['id']);
                 return Card(child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(txt(user['n']) + '  @' + txt(user['h']), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Row(children: [
+                      Expanded(child: Text(txt(user['n']) + '  @' + txt(user['h']),
+                        style: const TextStyle(fontWeight: FontWeight.bold))),
+                      if (_isManager || isMine)
+                        PopupMenuButton<String>(
+                          onSelected: (action) async {
+                            try {
+                              if (action == 'pin' || action == 'unpin') {
+                                await widget.api.pinCommunityPost(widget.communityId,
+                                  txt(post['id']), action == 'pin');
+                              } else if (action == 'delete') {
+                                await widget.api.deleteCommunityPost(widget.communityId, txt(post['id']));
+                              }
+                              await load();
+                            } catch (e) {
+                              if (mounted) showAppSnackBar(context, '$e');
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            if (_isManager)
+                              PopupMenuItem(value: yes(post['community_pinned']) ? 'unpin' : 'pin',
+                                child: Text(yes(post['community_pinned']) ? 'سنجاق لرې کول' : 'پوسټ سنجاقول')),
+                            if (_isManager || isMine)
+                              const PopupMenuItem(value: 'delete', child: Text('پوسټ حذف کول')),
+                          ],
+                        ),
+                    ]),
+                    if (yes(post['community_pinned']))
+                      const Padding(padding: EdgeInsets.only(top: 5),
+                        child: Text('سنجاق شوی پوسټ', style: TextStyle(color: brand, fontSize: 12))),
                     const SizedBox(height: 7), Text(txt(post['text']), style: const TextStyle(height: 1.7)),
                   ]),
                 ));

@@ -287,20 +287,11 @@ Future<String> compressImage(XFile file) async {
 
   var quality = 82;
   var out = img.encodeJpg(image, quality: quality);
-  while (out.length > 300000 && quality > 38) {
-    quality -= 7;
+  while (out.length > 680000 && quality > 76) {
+    quality -= 2;
     out = img.encodeJpg(image, quality: quality);
   }
-  while (out.length > 300000 && image.width > 480 && image.height > 480) {
-    image = img.copyResize(
-      image,
-      width: (image.width * .82).round(),
-      height: (image.height * .82).round(),
-      interpolation: img.Interpolation.average,
-    );
-    out = img.encodeJpg(image, quality: 48);
-  }
-  if (out.length > 360000) {
+  if (out.length > 700000) {
     throw const ApiException('انځور لا هم ډېر لوی دی؛ کوچنی انځور وټاکئ.');
   }
   return 'data:image/jpeg;base64,${base64Encode(out)}';
@@ -387,7 +378,9 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                 curve: Curves.easeInOut,
                 child: ColoredBox(
                   color: const Color(0xFF000000),
-                  child: Center(
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -467,6 +460,7 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                           ),
                         ),
                       ],
+                    ),
                     ),
                   ),
                 ),

@@ -10551,7 +10551,14 @@ class _ProfilePageState extends State<ProfilePage> {
     final id = txt(user['id']);
     final link = 'https://afghanrasanay.kesug.com/@${txt(user['h'])}';
     try {
-      if (action == 'copy') {
+      if (action == 'creator-support') {
+        if (widget.me == null) { await widget.onLogin(); return; }
+        await Navigator.push(context, MaterialPageRoute(
+          builder: (_) => CreatorDashboardPage(
+            api: widget.api, currentUser: widget.me!, creator: user,
+          ),
+        ));
+      } else if (action == 'copy') {
         await Clipboard.setData(ClipboardData(text: link));
         if (mounted) showAppSnackBar(context, 'د پروفایل لینک کاپي شو.');
       } else if (action == 'share') {
@@ -11184,6 +11191,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             PopupMenuItem(value: 'about', child: Text('د حساب په اړه')),
                           ]
                         : const [
+                            PopupMenuItem(value: 'creator-support', child: Text('له جوړوونکي ملاتړ کول')),
                             PopupMenuItem(value: 'follow', child: Text('تعقیبول / لغوه کول')),
                             PopupMenuItem(value: 'mute', child: Text('خاموشول')),
                             PopupMenuItem(value: 'block', child: Text('بلاک کول')),
@@ -16484,6 +16492,7 @@ class _AdminPageState extends State<AdminPage> {
   List<dynamic> deletions = [];
   List<dynamic> sponsoredAds = [];
   List<dynamic> audit = [];
+  Map<String, dynamic> creatorQueue = {};
   Map<String, dynamic> appUpdateSettings = {};
   final minVersionController = TextEditingController();
   final latestVersionController = TextEditingController();
@@ -16509,6 +16518,7 @@ class _AdminPageState extends State<AdminPage> {
       case 'sponsored': return sponsoredAds.isNotEmpty;
       case 'audit': return audit.isNotEmpty;
       case 'app_update': return appUpdateSettings.isNotEmpty;
+      case 'creator_payments': return creatorQueue.isNotEmpty;
       default: return false;
     }
   }
@@ -16536,6 +16546,8 @@ class _AdminPageState extends State<AdminPage> {
         sponsoredAds = await widget.api.adminSponsoredAds();
       } else if (tab == 'audit' && isAdmin) {
         audit = await widget.api.adminAudit();
+      } else if (tab == 'creator_payments' && isAdmin) {
+        creatorQueue = await widget.api.adminCreatorQueue();
       } else if (tab == 'app_update' && isAdmin) {
         appUpdateSettings = await widget.api.adminAppUpdate();
         minVersionController.text = txt(appUpdateSettings['min_version_code']);
@@ -16551,6 +16563,131 @@ class _AdminPageState extends State<AdminPage> {
         error = e.toString();
       });
     }
+  }
+
+  Future<void> _creatorPaymentAction(Map<String, dynamic> item, String type, String decision) async {
+    final note = await _reasonDialog(decision == 'approve' ? 'د Creator رسید تایید' : 'د Creator رسید ردول');
+    if (note == null) return;
+    try {
+      await widget.api.reviewCreatorPayment(
+        type: type,
+        id: txt(item['id']),
+        decision: decision,
+        note: note,
+      );
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _creatorPayoutAction(Map<String, dynamic> item, String action) async {
+    final note = await _reasonDialog(
+      action == 'paid' ? 'د پیسو ورکړه ثبتول' : (action == 'approve' ? 'د پیسو ایستل تایید' : 'د پیسو ایستل ردول'),
+    );
+    if (note == null) return;
+    try {
+      await widget.api.reviewCreatorPayout(
+        id: txt(item['id']),
+        action: action,
+        note: note,
+      );
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Widget _creatorPaymentCard(Map<String, dynamic> item, String type) {
+    final supporter = obj(item['supporter']);
+    final creator = obj(item['creator']);
+    final label = type == 'tip' ? 'یو ځل ملاتړ' : 'Creator ګډون';
+    final receiptType = type == 'tip' ? 'creator_tip' : 'creator_subscription';
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label + ' · ' + txt(item['amount_afn']) + ' افغانۍ',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 5),
+          Text('له: ' + txt(supporter['name']) + ' (@' + txt(supporter['handle']) + ')'),
+          Text('ته: ' + txt(creator['name']) + ' (@' + txt(creator['handle']) + ')'),
+          if (type == 'subscription')
+            Text('د ګډون موده: ' + (txt(item['plan']) == 'year' ? 'کلنی' : 'میاشتنی')),
+          if (txt(item['note']).isNotEmpty) Text('یادونه: ' + txt(item['note'])),
+          Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
+          if (yes(item['has_receipt']))
+            TextButton.icon(
+              onPressed: () => _showPaymentReceipt(txt(item['id']), type: receiptType),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: const Text('د تادیې رسید کتل'),
+            ),
+          Wrap(children: [
+            TextButton(
+              onPressed: () => _creatorPaymentAction(item, type, 'reject'),
+              child: const Text('ردول'),
+            ),
+            FilledButton.tonal(
+              onPressed: () => _creatorPaymentAction(item, type, 'approve'),
+              child: const Text('رسید تاییدول'),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Widget _creatorPaymentsBody() {
+    if (!isAdmin) return const _EmptyPanel('دا برخه یوازې عمومي مدیر لیدلی شي.');
+    final tips = RasanayApi.list(creatorQueue['tips']).map(obj).toList();
+    final subscriptions = RasanayApi.list(creatorQueue['subscriptions']).map(obj).toList();
+    final payouts = RasanayApi.list(creatorQueue['payouts']).map(obj).toList();
+    if (tips.isEmpty && subscriptions.isEmpty && payouts.isEmpty) {
+      return const _EmptyPanel('د Creator د تایید نوې غوښتنه نشته.');
+    }
+    return ListView(
+      children: [
+        if (tips.isNotEmpty) ...[
+          const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 4),
+            child: Text('د ملاتړ رسیدونه', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+          ...tips.map((item) => _creatorPaymentCard(item, 'tip')),
+        ],
+        if (subscriptions.isNotEmpty) ...[
+          const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 4),
+            child: Text('د Creator ګډون رسیدونه', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+          ...subscriptions.map((item) => _creatorPaymentCard(item, 'subscription')),
+        ],
+        if (payouts.isNotEmpty) ...[
+          const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 4),
+            child: Text('د پیسو ایستلو غوښتنې', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+          ...payouts.map((item) {
+            final creator = obj(item['creator']);
+            return Card(
+              margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(txt(item['amount_afn']) + ' افغانۍ · ' + txt(creator['name']),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('@' + txt(creator['handle']) + ' · ' + txt(item['method'])),
+                  Text(txt(item['destination_details'])),
+                  Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
+                  Wrap(children: [
+                    if (txt(item['status']) == 'pending') ...[
+                      TextButton(onPressed: () => _creatorPayoutAction(item, 'reject'), child: const Text('ردول')),
+                      FilledButton.tonal(onPressed: () => _creatorPayoutAction(item, 'approve'), child: const Text('تایید')),
+                    ],
+                    if (txt(item['status']) == 'approved')
+                      FilledButton.tonal(onPressed: () => _creatorPayoutAction(item, 'paid'), child: const Text('ورکړه وشوه')),
+                  ]),
+                ]),
+              ),
+            );
+          }),
+        ],
+      ],
+    );
   }
 
   Future<void> _saveAppUpdate() async {
@@ -16889,6 +17026,7 @@ class _AdminPageState extends State<AdminPage> {
                 if (isAdmin) _AdminTab(label: 'حذف غوښتنې', selected: tab == 'deletions', onTap: () { setState(() => tab = 'deletions'); load(); }),
                 if (isAdmin) _AdminTab(label: 'سپانسر شوي', selected: tab == 'sponsored', onTap: () { setState(() => tab = 'sponsored'); load(); }),
                 if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
+                if (isAdmin) _AdminTab(label: 'د Creator پیسې', selected: tab == 'creator_payments', onTap: () { setState(() => tab = 'creator_payments'); load(); }),
                 if (isAdmin) _AdminTab(label: 'د اپ تازه کول', selected: tab == 'app_update', onTap: () { setState(() => tab = 'app_update'); load(); }),
               ],
             ),
@@ -16984,6 +17122,7 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Widget _body() {
+    if (tab == 'creator_payments') return _creatorPaymentsBody();
     if (tab == 'app_update' && isAdmin) return _appUpdateBody();
     if (tab == 'appeals') {
       if (appeals.isEmpty) return const _EmptyPanel('اوس د بیا غوښتنې پرانیستې موضوع نشته.');

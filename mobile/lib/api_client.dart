@@ -301,7 +301,7 @@ class RasanayApi {
 
   Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone', int? durationSeconds, void Function(int sent, int total)? onProgress, CancelToken? cancelToken}) async {
     try {
-      final sign = await _post('videoUploadSign', <String, dynamic>{});
+      final sign = await send('videoUploadSign', <String, dynamic>{});
       if (sign['configured'] == true && sign['cloud_name'] != null) {
         final cloudName = sign['cloud_name'].toString();
         final form = FormData.fromMap({
@@ -321,7 +321,7 @@ class RasanayApi {
         final cldMap = map(decodeResponse(cldRes.data));
         final secureUrl = (cldMap['secure_url'] ?? '').toString();
         if (secureUrl.isNotEmpty) {
-          return await _post('postVideoUrl', <String, dynamic>{
+          return await send('postVideoUrl', <String, dynamic>{
             'video_url': secureUrl,
             'text': text,
             'reply_policy': replyPolicy,

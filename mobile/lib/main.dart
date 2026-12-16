@@ -44,29 +44,29 @@ import 'x_pages.dart';
 import 'settings_extra.dart';
 
 const brand = Color(0xFF0088FF);
-final TextTheme _cachedLightTextTheme = GoogleFonts.vazirmatnTextTheme().copyWith(
-  bodyLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
-  bodyMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
-  bodySmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
-  titleLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
-  titleMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
-  titleSmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
-  headlineLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
-  headlineMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
-  headlineSmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+final TextTheme _cachedLightTextTheme = GoogleFonts.ibmPlexSansArabicTextTheme().copyWith(
+  bodyLarge: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
+  bodyMedium: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
+  bodySmall: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
+  titleLarge: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  titleMedium: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  titleSmall: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  headlineLarge: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  headlineMedium: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
+  headlineSmall: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45),
 );
-final TextTheme _cachedDarkTextTheme = GoogleFonts.vazirmatnTextTheme(
+final TextTheme _cachedDarkTextTheme = GoogleFonts.ibmPlexSansArabicTextTheme(
   ThemeData.dark().textTheme,
 ).copyWith(
-  bodyLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-  bodyMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
-  bodySmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
-  titleLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  titleMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  titleSmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineLarge: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineMedium: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
-  headlineSmall: GoogleFonts.vazirmatn(textStyle: const TextStyle(fontFamilyFallback: ['Vazirmatn', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  bodyLarge: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+  bodyMedium: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white),
+  bodySmall: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45, color: Colors.white70),
+  titleLarge: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  titleMedium: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  titleSmall: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineLarge: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineMedium: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
+  headlineSmall: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w700, height: 1.45, color: Colors.white),
 );
 // One client-side limit, kept in sync with api.php.
 // ignore: constant_identifier_names
@@ -1757,7 +1757,7 @@ class _AppShellState extends State<AppShell> {
       );
       if (!mounted) return;
       await Navigator.push(context, _spacePageRoute<void>(LiveSessionPage(
-        api: widget.api, sessionId: txt(created['id']), me: widget.me!, isHost: true,
+        api: widget.api, session: created, me: widget.me!,
       )));
       if (mounted) await feedKey.currentState?.loadFollowedLiveSessions();
     } catch (e) {
@@ -3898,19 +3898,31 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       await widget.onLogin();
       return;
     }
-    if (busy || items.isEmpty) return;
+    if (items.isEmpty) return;
     final postId = txt(currentPost['id']);
     final at = index;
-    setState(() => busy = true);
+    final before = Map<String, dynamic>.from(items[at]);
+    setState(() {
+      if (kind == 'like') {
+        items[at]['liked'] = !yes(items[at]['liked']);
+        items[at]['likes'] = numOf(items[at]['likes']) + (yes(items[at]['liked']) ? 1 : -1);
+      } else if (kind == 'rt') {
+        items[at]['rted'] = !yes(items[at]['rted']);
+        items[at]['rts'] = numOf(items[at]['rts']) + (yes(items[at]['rted']) ? 1 : -1);
+      } else {
+        items[at]['bm'] = !yes(items[at]['bm']);
+      }
+    });
     try {
       final value = await widget.api.react(postId, kind);
       if (mounted && at < items.length && txt(items[at]['id']) == postId) {
         setState(() => items[at] = value);
       }
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
-    } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && at < items.length && txt(items[at]['id']) == postId) {
+        setState(() => items[at] = before);
+        showAppSnackBar(context, '$e');
+      }
     }
   }
 
@@ -6060,7 +6072,6 @@ class _PostCardState extends State<PostCard> {
 
   Future<void> react(String kind) async {
     if (widget.me == null) { await widget.onLogin(); return; }
-    if (busy) return;
     final before = Map<String, dynamic>.from(post);
     setState(() {
       if (kind == 'like') {
@@ -6432,7 +6443,7 @@ class _PostCardState extends State<PostCard> {
             _buildPostText(txt(post['text'])),
           _linkPreviewCard(),
           if (post['quote'] != null)
-            _QuoteCard(quote: obj(post['quote'])),
+            _QuoteCard(api: widget.api, quote: obj(post['quote'])),
           if (videoPath.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
@@ -7181,11 +7192,50 @@ class _Avatar extends StatelessWidget {
 }
 
 class _QuoteCard extends StatelessWidget {
-  const _QuoteCard({required this.quote});
+  const _QuoteCard({required this.api, required this.quote});
+  final RasanayApi api;
   final Map<String, dynamic> quote;
   @override
   Widget build(BuildContext context) {
     final user = obj(quote['user']);
+    final qVideo = txt(quote['video'], txt(quote['video_path']));
+    if (!yes(quote['deleted']) && qVideo.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 9),
+        child: Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: VideoPostPlayer(
+                api: api,
+                url: qVideo,
+                postId: 'quote-${txt(quote['id'])}',
+                autoPlayOnWifi: true,
+              ),
+            ),
+            PositionedDirectional(
+              bottom: 10,
+              start: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.68),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _Avatar(api: api, user: user, size: 18),
+                  const SizedBox(width: 6),
+                  Text(
+                    txt(user['n'], txt(user['h'])),
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 9),
@@ -8411,7 +8461,7 @@ class _ComposePageState extends State<ComposePage> {
       final Result res = await compressor.compressVideo(
         path: picked.path,
         videoQuality: VideoQuality.medium,
-        isMinBitrateCheckEnabled: !needsCompress,
+        isMinBitrateCheckEnabled: false,
         video: Video(
           videoName: 'nawa_${DateTime.now().millisecondsSinceEpoch}.mp4',
           targetSizeMb: needsCompress ? 28 : null,
@@ -9323,7 +9373,7 @@ class _ComposePageState extends State<ComposePage> {
 
     final snapApi = widget.api;
     final snapScheduledAt = scheduledAt;
-    final snapImages = List<String>.from(images);
+    final snapImages = List<XFile>.from(images);
     final snapReplyPolicy = replyPolicy;
     final snapLocation = locationName.isEmpty ? null : locationName;
     final snapTaggedIds = taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList();
@@ -9331,7 +9381,7 @@ class _ComposePageState extends State<ComposePage> {
       if (paidPartnership) 'paid_partnership': true,
       if (aiGenerated) 'ai_generated': true,
     };
-    final snapAlt = List<String>.from(imageAltTexts);
+    final snapAlt = Map<String, String>.from(imageAltTexts);
     final snapAudience = audience;
     final snapCommunityId = communityId;
     final snapQuoteId = quote != null ? txt(quote!['id']) : null;
@@ -9669,12 +9719,67 @@ class _ComposePageState extends State<ComposePage> {
               ]),
             ),
           if (quote != null)
-            Card(child: ListTile(
-              leading: const Icon(Icons.format_quote_rounded),
-              title: Text(txt(obj(quote!['user'])['n'], 'اصلي پوسټ')),
-              subtitle: Text(txt(quote!['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
-              trailing: IconButton(onPressed: busy ? null : () => setState(() => quote = null),
-                icon: const Icon(Icons.close)))),
+            Builder(builder: (ctx) {
+              final qUser = obj(quote!['user']);
+              final qVideo = txt(quote!['video'], txt(quote!['video_path']));
+              if (qVideo.isNotEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: VideoPostPlayer(
+                          api: widget.api,
+                          url: qVideo,
+                          postId: 'compose-quote-${txt(quote!['id'])}',
+                          autoPlayOnWifi: false,
+                        ),
+                      ),
+                      PositionedDirectional(
+                        top: 8,
+                        end: 8,
+                        child: Material(
+                          color: Colors.black54,
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                            onPressed: busy ? null : () => setState(() => quote = null),
+                          ),
+                        ),
+                      ),
+                      PositionedDirectional(
+                        bottom: 10,
+                        start: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.68),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            _Avatar(api: widget.api, user: qUser, size: 18),
+                            const SizedBox(width: 6),
+                            Text(
+                              txt(qUser['n'], txt(qUser['h'])),
+                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Card(child: ListTile(
+                leading: const Icon(Icons.format_quote_rounded),
+                title: Text(txt(qUser['n'], 'اصلي پوسټ')),
+                subtitle: Text(txt(quote!['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
+                trailing: IconButton(onPressed: busy ? null : () => setState(() => quote = null),
+                  icon: const Icon(Icons.close))));
+            }),
           ...List.generate(threadParts.length, (index) => Padding(
             padding: const EdgeInsetsDirectional.only(start: 6, top: 8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -10543,22 +10648,67 @@ class _CommentTile extends StatelessWidget {
             ],
           ),
           Text(txt(comment['text']), style: const TextStyle(height: 1.7)),
-          Wrap(spacing: 3, children: [
-            TextButton(
-              onPressed: () => onReply(txt(comment['id']), txt(user['h'])),
-              child: const Text('ځواب'),
-            ),
-            if (!mine)
-              TextButton(
-                onPressed: () => onReport(txt(comment['id'])),
-                child: const Text('راپور'),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              InkWell(
+                onTap: () => onReply(txt(comment['id']), txt(user['h'])),
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.chat_bubble_outline_rounded, size: 16, color: Theme.of(context).hintColor),
+                    if (numOf(comment['replies_count']) > 0) ...[
+                      const SizedBox(width: 4),
+                      Text(shortCount(comment['replies_count']), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                    ],
+                  ]),
+                ),
               ),
-            if (mine && me != null)
-              TextButton(
-                onPressed: () => onDelete(txt(comment['id'])),
-                child: const Text('تبصره حذفول'),
+              InkWell(
+                onTap: () => onReply(txt(comment['id']), txt(user['h'])),
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  child: Icon(Icons.repeat_rounded, size: 17, color: Theme.of(context).hintColor),
+                ),
               ),
-          ]),
+              InkWell(
+                onTap: () {},
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.favorite_border_rounded, size: 16, color: Theme.of(context).hintColor),
+                    if (numOf(comment['likes']) > 0) ...[
+                      const SizedBox(width: 4),
+                      Text(shortCount(comment['likes']), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                    ],
+                  ]),
+                ),
+              ),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.bar_chart_rounded, size: 16, color: Theme.of(context).hintColor),
+                if (numOf(comment['views']) > 0) ...[
+                  const SizedBox(width: 3),
+                  Text(shortCount(comment['views']), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                ],
+              ]),
+              PopupMenuButton<String>(
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.more_horiz_rounded, size: 17, color: Theme.of(context).hintColor),
+                onSelected: (v) {
+                  if (v == 'report') onReport(txt(comment['id']));
+                  if (v == 'delete') onDelete(txt(comment['id']));
+                },
+                itemBuilder: (_) => [
+                  if (!mine) const PopupMenuItem(value: 'report', child: Text('راپور')),
+                  if (mine && me != null) const PopupMenuItem(value: 'delete', child: Text('تبصره حذفول')),
+                ],
+              ),
+            ],
+          ),
         ])),
       ]),
     );
@@ -11024,8 +11174,8 @@ class _ProfilePageState extends State<ProfilePage> {
       data = cached[0];
       posts = cached[1];
       loading = false;
-    } else if (widget.api.swr['user:${widget.handle}'] != null) {
-      data = Map<String, dynamic>.from(widget.api.swr['user:${widget.handle}']);
+    } else if (widget.api.swr['profile:${widget.handle}:posts'] != null) {
+      data = widget.api.swr['profile:${widget.handle}:posts'][0];
       loading = false;
     }
     try {

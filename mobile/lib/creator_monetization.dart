@@ -1,0 +1,199 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'api_client.dart';
+
+class CreatorDashboardPage extends StatefulWidget {
+  const CreatorDashboardPage({super.key, required this.api, required this.currentUser, this.creator});
+  final RasanayApi api;
+  final Map<String, dynamic> currentUser;
+  final Map<String, dynamic>? creator;
+  @override
+  State<CreatorDashboardPage> createState() => _CreatorDashboardPageState();
+}
+
+class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
+  final amount = TextEditingController();
+  final note = TextEditingController();
+  final payoutDetails = TextEditingController();
+  final picker = ImagePicker();
+  Map<String, dynamic> dashboard = {};
+  String receipt = '', plan = 'month', payoutMethod = 'bank';
+  bool subscription = false, loading = true, busy = false;
+  String? error;
+
+  bool get isOwner => widget.creator == null ||
+      RasanayApi.str(widget.creator?['id']) == RasanayApi.str(widget.currentUser['id']);
+  String get creatorId => RasanayApi.str(widget.creator?['id'], RasanayApi.str(widget.currentUser['id']));
+  String get creatorName => RasanayApi.str(widget.creator?['n'], RasanayApi.str(widget.creator?['name'], 'جوړوونکی'));
+
+  @override
+  void initState() { super.initState(); if (isOwner) load(); }
+
+  void toast(Object value) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$value')));
+  }
+
+  Future<void> load() async {
+    try {
+      final value = await widget.api.creatorDashboard();
+      if (mounted) setState(() { dashboard = value; loading = false; error = null; });
+    } catch (e) {
+      if (mounted) setState(() { loading = false; error = '$e'; });
+    }
+  }
+
+  Future<void> pickReceipt() async {
+    try {
+      final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 75, maxWidth: 1600, maxHeight: 1600);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) throw const ApiException('د رسید انځور باید تر ۴ مېګابایټ کم وي.');
+      if (mounted) setState(() => receipt = 'data:image/jpeg;base64,' + base64Encode(bytes));
+    } catch (e) { toast(e); }
+  }
+
+  Future<void> sendSupport() async {
+    final value = int.tryParse(amount.text.trim());
+    if (value == null || value < 50 || receipt.isEmpty) { toast('اندازه او د بانکي رسید انځور وټاکئ.'); return; }
+    setState(() => busy = true);
+    try {
+      if (subscription) {
+        await widget.api.creatorSubscribe(creatorId: creatorId, plan: plan, amountAfN: value, receiptDataUri: receipt);
+      } else {
+        await widget.api.creatorTip(creatorId: creatorId, amountAfN: value, receiptDataUri: receipt, note: note.text.trim());
+      }
+      amount.clear(); note.clear();
+      if (mounted) setState(() => receipt = '');
+      toast('غوښتنه ثبت شوه؛ د ادارې د رسید تایید ته په تمه ده.');
+    } catch (e) { toast(e); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+
+  Future<void> requestPayout() async {
+    final value = int.tryParse(amount.text.trim());
+    if (value == null || value < 500 || payoutDetails.text.trim().length < 5) { toast('د پیسو اندازه او د ترلاسه کولو معلومات سم ولیکئ.'); return; }
+    setState(() => busy = true);
+    try {
+      await widget.api.creatorPayoutRequest(amountAfN: value, method: payoutMethod, destinationDetails: payoutDetails.text.trim());
+      amount.clear(); payoutDetails.clear(); await load();
+      toast('د پیسو ایستلو غوښتنه ثبت شوه.');
+    } catch (e) { toast(e); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+
+  Widget metric(String label, Object value, IconData icon) => Card(
+    child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+      Icon(icon), const SizedBox(width: 10), Expanded(child: Text(label)),
+      Text('$value', style: const TextStyle(fontWeight: FontWeight.bold)),
+    ])),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isOwner) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('د جوړوونکي ملاتړ')),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          const Icon(Icons.favorite_outline, size: 48),
+          const SizedBox(height: 8),
+          Text(creatorName + ' ته ملاتړ', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+          const SizedBox(height: 15),
+          TextField(controller: amount, keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'اندازه په افغانیو', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          SegmentedButton<bool>(
+            segments: const [ButtonSegment(value: false, label: Text('یو ځل ملاتړ')), ButtonSegment(value: true, label: Text('Creator ګډون'))],
+            selected: <bool>{subscription},
+            onSelectionChanged: busy ? null : (v) => setState(() => subscription = v.first),
+          ),
+          if (subscription)
+            DropdownButtonFormField<String>(
+              value: plan, decoration: const InputDecoration(labelText: 'د ګډون موده'),
+              items: const [DropdownMenuItem(value: 'month', child: Text('میاشتنی')), DropdownMenuItem(value: 'year', child: Text('کلنی'))],
+              onChanged: busy ? null : (v) { if (v != null) setState(() => plan = v); },
+            )
+          else
+            TextField(controller: note, maxLength: 240, decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: busy ? null : pickReceipt,
+            icon: Icon(receipt.isEmpty ? Icons.receipt_long_outlined : Icons.check_circle_outline),
+            label: Text(receipt.isEmpty ? 'د بانکي رسید انځور وټاکئ' : 'رسید ټاکل شوی')),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: busy ? null : sendSupport, child: Text(busy ? 'لږ صبر وکړئ...' : 'د تایید لپاره غوښتنه ولېږئ')),
+          const SizedBox(height: 12),
+          const Text('رسید به د ادارې له خوا په لاس وکتل شي. تر تایید مخکې پیسې عاید نه ګڼل کېږي.', textAlign: TextAlign.center),
+        ]),
+      );
+    }
+    final metrics = RasanayApi.map(dashboard['metrics']);
+    final eligibility = RasanayApi.map(dashboard['eligibility']);
+    final earnings = RasanayApi.map(dashboard['earnings']);
+    final eligible = eligibility['eligible'] == true;
+    return Scaffold(
+      appBar: AppBar(title: const Text('د جوړوونکي ډشبورډ'),
+        actions: [IconButton(onPressed: loading ? null : load, icon: const Icon(Icons.refresh))]),
+      body: loading ? const Center(child: CircularProgressIndicator())
+        : error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(error!, textAlign: TextAlign.center),
+            FilledButton.tonal(onPressed: load, child: const Text('بیا هڅه')),
+          ]))
+        : RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(14), children: [
+            Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(eligible ? Icons.check_circle : Icons.hourglass_bottom, color: eligible ? Colors.green : null),
+                const SizedBox(width: 8),
+                Expanded(child: Text(eligible ? 'د عاید شرایط پوره دي' : 'د عاید شرایط لا نه دي پوره', style: const TextStyle(fontWeight: FontWeight.bold))),
+              ]),
+              const SizedBox(height: 8),
+              Text('اړین: ' + RasanayApi.str(eligibility['followers_required']) + ' تعقیبوونکي، ' +
+                RasanayApi.str(eligibility['posts_30d_required']) + ' پوسټونه او ' +
+                RasanayApi.str(eligibility['views_30d_required']) + ' لیدنې په ۳۰ ورځو کې.'),
+            ]))),
+            metric('تعقیبوونکي', metrics['followers'] ?? 0, Icons.people_outline),
+            metric('پوسټونه (۳۰ ورځې)', metrics['posts_30d'] ?? 0, Icons.post_add),
+            metric('لیدنې (۳۰ ورځې)', metrics['views_30d'] ?? 0, Icons.visibility_outlined),
+            metric('تعاملات', metrics['engagement'] ?? 0, Icons.insights_outlined),
+            const SizedBox(height: 8),
+            const Text('عاید او پیسې', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            metric('ټول تایید شوی عاید', RasanayApi.str(earnings['gross_approved']) + ' افغانۍ', Icons.account_balance_wallet_outlined),
+            metric('د ایستلو وړ اندازه', RasanayApi.str(earnings['available_afn']) + ' افغانۍ', Icons.payments_outlined),
+            metric('فعال ګډونوال', earnings['active_subscribers'] ?? 0, Icons.card_membership),
+            const Divider(height: 28),
+            const Text('د پیسو ایستلو غوښتنه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+            TextField(controller: amount, keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'اندازه په افغانیو', border: OutlineInputBorder())),
+            const SizedBox(height: 9),
+            DropdownButtonFormField<String>(
+              value: payoutMethod, decoration: const InputDecoration(labelText: 'د ترلاسه کولو لاره'),
+              items: const [
+                DropdownMenuItem(value: 'bank', child: Text('بانکي حساب')),
+                DropdownMenuItem(value: 'hawala', child: Text('حواله')),
+                DropdownMenuItem(value: 'mobile_money', child: Text('موبایل پیسې')),
+                DropdownMenuItem(value: 'other', child: Text('بله لاره')),
+              ],
+              onChanged: busy ? null : (v) { if (v != null) setState(() => payoutMethod = v); },
+            ),
+            const SizedBox(height: 9),
+            TextField(controller: payoutDetails, maxLines: 2,
+              decoration: const InputDecoration(labelText: 'د ترلاسه کولو معلومات', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            FilledButton(onPressed: busy ? null : requestPayout,
+              child: Text(busy ? 'لږ صبر وکړئ...' : 'د پیسو ایستلو غوښتنه ولېږئ')),
+            const SizedBox(height: 18),
+            const Text('د پیسو ایستلو تاریخچه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+            ...RasanayApi.list(dashboard['payout_requests']).map((raw) {
+              final payout = RasanayApi.map(raw);
+              return ListTile(contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: Text(RasanayApi.str(payout['amount_afn']) + ' افغانۍ'),
+                subtitle: Text('حالت: ' + RasanayApi.str(payout['status']) + ' · ' + RasanayApi.str(payout['method'])),
+              );
+            }),
+          ])),
+    );
+  }
+
+  @override
+  void dispose() { amount.dispose(); note.dispose(); payoutDetails.dispose(); super.dispose(); }
+}

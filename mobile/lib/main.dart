@@ -28,6 +28,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api_client.dart';
+import 'creator_monetization.dart';
 import 'group_dm.dart';
 import 'dm_e2ee.dart';
 import 'poll_widget.dart';
@@ -14729,6 +14730,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   
                 ],
+                if (visible('جوړوونکي عاید creator monetization dashboard tips subscriptions payout'))
+                  _settingsRow('د جوړوونکي ډشبورډ', Icons.insights_outlined,
+                    () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me))),
                 if (visible('تایید / پریمیم verification verified premium')) ...[
                   _settingsRow(
                     'اشتراک (بلوټیک)',

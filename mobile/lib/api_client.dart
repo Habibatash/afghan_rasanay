@@ -928,6 +928,47 @@ class RasanayApi {
     });
   }
 
+
+  Future<Map<String, dynamic>> creatorDashboard() async =>
+      map(await get('creatorDashboard'));
+
+  Future<Map<String, dynamic>> creatorTip({
+    required String creatorId, required int amountAfN,
+    required String receiptDataUri, String note = '',
+  }) async => map(await send('creatorTip', {
+    'creator_id': creatorId, 'amount_afn': amountAfN,
+    'payment_receipt': receiptDataUri, 'note': note,
+  }));
+
+  Future<Map<String, dynamic>> creatorSubscribe({
+    required String creatorId, required String plan, required int amountAfN,
+    required String receiptDataUri,
+  }) async => map(await send('creatorSubscribe', {
+    'creator_id': creatorId, 'plan': plan, 'amount_afn': amountAfN,
+    'payment_receipt': receiptDataUri,
+  }));
+
+  Future<Map<String, dynamic>> creatorPayoutRequest({
+    required int amountAfN, required String method, required String destinationDetails,
+  }) async => map(await send('creatorPayoutRequest', {
+    'amount_afn': amountAfN, 'method': method, 'destination_details': destinationDetails,
+  }));
+
+  Future<Map<String, dynamic>> adminCreatorQueue() async =>
+      map(await get('adminCreatorQueue'));
+
+  Future<void> reviewCreatorPayment({
+    required String type, required String id, required String decision, String note = '',
+  }) async => send('creatorPaymentReview', {
+    'type': type, 'id': id, 'decision': decision, 'note': note,
+  });
+
+  Future<void> reviewCreatorPayout({
+    required String id, required String action, String note = '',
+  }) async => send('creatorPayoutReview', {
+    'id': id, 'action': action, 'note': note,
+  });
+
   Future<dynamic> verificationStatus() => get('verificationStatus');
 
   Future<Map<String, dynamic>> myAppeal() async => map(await get('myAppeal'));

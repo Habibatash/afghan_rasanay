@@ -2189,7 +2189,7 @@ function startChatPolling(){
 function showImage(src){var old=$('#image-lightbox');if(old)old.remove();var box=document.createElement('div');box.id='image-lightbox';box.className='lightbox';box.innerHTML='<button class="lightbox-close" aria-label="بندول">×</button><img src="'+esc(src)+'" alt="لوی انځور">';box.addEventListener('click',function(){box.remove()});document.body.appendChild(box)}
 async function saveThemeToggle(){var cfg=S.settings||await api.settings();cfg.theme=cfg.theme==='dark'?'light':'dark';await api.saveSettings({private_account:!!cfg.private_account,hide_search:!!cfg.hide_search,message_privacy:cfg.message_privacy,theme:cfg.theme,language:cfg.language,notifications:cfg.notifications});S.settings=cfg;applySettings(cfg)}
 async function processImage(file,kind){
- if(!file||!/^image\\//.test(file.type))throw new Error('یوازې د انځور فایل وټاکئ');
+ if(!file||!/^image\//.test(file.type))throw new Error('یوازې د انځور فایل وټاکئ');
  if(file.size>12*1024*1024)throw new Error('انځور باید تر ۱۲ مېګابایټ کوچنی وي');
  return new Promise(function(resolve,reject){
   var rd=new FileReader();

@@ -1707,6 +1707,27 @@ function ensureGroupDmTables($strict = false) {
             PRIMARY KEY (message_id,user_id),
             KEY idx_dm_group_reactions_user (user_id,message_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        q("CREATE TABLE IF NOT EXISTS dm_public_keys (
+            user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+            public_key VARCHAR(128) NOT NULL,
+            fingerprint CHAR(64) NOT NULL,
+            updated BIGINT UNSIGNED NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS dm_encrypted_pairs (
+            user_low BIGINT UNSIGNED NOT NULL,
+            user_high BIGINT UNSIGNED NOT NULL,
+            enabled TINYINT(1) NOT NULL DEFAULT 0,
+            changed_by BIGINT UNSIGNED NOT NULL,
+            updated BIGINT UNSIGNED NOT NULL,
+            PRIMARY KEY (user_low,user_high)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS dm_group_encryption (
+            group_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+            enabled TINYINT(1) NOT NULL DEFAULT 0,
+            changed_by BIGINT UNSIGNED NOT NULL,
+            updated BIGINT UNSIGNED NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $state = true;
         return true;
     } catch (Throwable $e) {
@@ -2202,7 +2223,7 @@ $POSTS = [
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','dmPublicKeySave','dmE2eeSet','groupE2eeSet'
 ];
 if (in_array($route, $POSTS, true)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
@@ -4038,6 +4059,90 @@ try {
         out(['notifications'=>$n,'messages'=>$m,'last_notification_id'=>$n ? (int)end($n)['id'] : (int)$afterNotification,'last_message_id'=>$m ? (int)end($m)['id'] : (int)$afterMessage]);
     }
 
+    case 'dmPublicKeySave': {
+        $meId = need(); $b = body(); ensureGroupDmTables(true);
+        $key = isset($b['public_key']) && is_string($b['public_key']) ? trim($b['public_key']) : '';
+        $decoded = base64_decode($key,true);
+        if ($key==='' || $decoded===false || strlen($decoded)!==32 || strlen($key)>128) fail('د کوډولو عامه کیلي ناسم شکل لري.');
+        $fingerprint = hash('sha256',$decoded);
+        $old = q('SELECT fingerprint FROM dm_public_keys WHERE user_id=?',[$meId])->fetchColumn();
+        q('INSERT INTO dm_public_keys (user_id,public_key,fingerprint,updated) VALUES (?,?,?,?)
+           ON DUPLICATE KEY UPDATE public_key=VALUES(public_key),fingerprint=VALUES(fingerprint),updated=VALUES(updated)',
+          [$meId,$key,$fingerprint,now()]);
+        if ($old !== false && is_string($old) && !hash_equals($old,$fingerprint)) {
+            audit($meId,'dm_e2ee_key_rotated','dm_key',$meId,'د پیغامونو د کوډولو کیلي بدله شوه.');
+        }
+        out(['saved'=>true,'public_key'=>$key,'fingerprint'=>$fingerprint]);
+    }
+
+    case 'dmE2eeStatus': {
+        $meId = need(); ensureGroupDmTables(true);
+        $other = filter_var($_GET['uid'] ?? null,FILTER_VALIDATE_INT);
+        if (!$other || $other===$meId || isBlockedPair($meId,$other)) fail('د خبرو اترو حساب ناسم دی.',404);
+        if (!q('SELECT 1 FROM messages WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) LIMIT 1',
+            [$meId,$other,$other,$meId])->fetchColumn()) fail('د دې کارن سره خبرې اترې ونه موندل شوې.',404);
+        $low=min($meId,$other); $high=max($meId,$other);
+        $pair=q('SELECT enabled FROM dm_encrypted_pairs WHERE user_low=? AND user_high=?',[$low,$high])->fetchColumn();
+        $keys=q('SELECT user_id,public_key,fingerprint FROM dm_public_keys WHERE user_id IN (?,?)',[$meId,$other])->fetchAll();
+        $keyMap=[]; foreach($keys as $keyRow) $keyMap[(int)$keyRow['user_id']]=[
+            'public_key'=>$keyRow['public_key'],'fingerprint'=>$keyRow['fingerprint']];
+        out(['enabled'=>(bool)$pair,'can_enable'=>isset($keyMap[$meId],$keyMap[$other]),
+            'self_key'=>$keyMap[$meId] ?? null,'peer_key'=>$keyMap[$other] ?? null]);
+    }
+
+    case 'dmE2eeSet': {
+        $meId = need(); $b = body(); ensureGroupDmTables(true);
+        $other = filter_var($b['uid'] ?? null,FILTER_VALIDATE_INT);
+        $enabled = !empty($b['enabled']) ? 1 : 0;
+        if (!$other || $other===$meId || isBlockedPair($meId,$other)) fail('د خبرو اترو حساب ناسم دی.',404);
+        if (!q('SELECT 1 FROM messages WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) LIMIT 1',
+            [$meId,$other,$other,$meId])->fetchColumn()) fail('د دې کارن سره خبرې اترې ونه موندل شوې.',404);
+        if ($enabled) {
+            $keyCount=(int)q('SELECT COUNT(*) FROM dm_public_keys WHERE user_id IN (?,?)',[$meId,$other])->fetchColumn();
+            if ($keyCount!==2) fail('د دواړو حسابونو د کوډولو عامه کیلي باید ثبت وي.',409);
+        }
+        $low=min($meId,$other); $high=max($meId,$other);
+        q('INSERT INTO dm_encrypted_pairs (user_low,user_high,enabled,changed_by,updated) VALUES (?,?,?,?,?)
+           ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),changed_by=VALUES(changed_by),updated=VALUES(updated)',
+          [$low,$high,$enabled,$meId,now()]);
+        audit($meId,$enabled?'dm_e2ee_enabled':'dm_e2ee_disabled','dm_pair',$low.'-'.$high,'د مستقیمو پیغامونو کوډول حالت بدل شو.');
+        out(['saved'=>true,'enabled'=>(bool)$enabled]);
+    }
+
+    case 'groupE2eeStatus': {
+        $meId = need(); ensureGroupDmTables(true);
+        $groupId=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$groupId) fail('ګروپ ونه موندل شو.',404);
+        requireGroupMember($groupId,$meId);
+        $enabled=(bool)q('SELECT enabled FROM dm_group_encryption WHERE group_id=?',[$groupId])->fetchColumn();
+        $members=q('SELECT m.user_id,u.name,u.handle,k.public_key,k.fingerprint
+                    FROM dm_group_members m JOIN users u ON u.id=m.user_id
+                    LEFT JOIN dm_public_keys k ON k.user_id=m.user_id
+                    WHERE m.group_id=? ORDER BY m.joined',[$groupId])->fetchAll();
+        out(['enabled'=>$enabled,'members'=>array_map(static function($r) {
+            return ['id'=>(string)$r['user_id'],'name'=>$r['name'],'handle'=>$r['handle'],
+                'public_key'=>$r['public_key'] ?: null,'fingerprint'=>$r['fingerprint'] ?: null];
+        },$members)]);
+    }
+
+    case 'groupE2eeSet': {
+        $meId = need(); $b = body(); ensureGroupDmTables(true);
+        $groupId=filter_var($b['group_id'] ?? null,FILTER_VALIDATE_INT);
+        $enabled=!empty($b['enabled'])?1:0;
+        if (!$groupId) fail('ګروپ ونه موندل شو.',404);
+        $member=requireGroupMember($groupId,$meId);
+        if (!in_array($member['member_role'],['owner','admin'],true)) fail('یوازې د ګروپ خاوند یا مدیر د کوډولو حالت بدلولای شي.',403);
+        if ($enabled) {
+            $total=(int)q('SELECT COUNT(*) FROM dm_group_members WHERE group_id=?',[$groupId])->fetchColumn();
+            $keys=(int)q('SELECT COUNT(*) FROM dm_public_keys k JOIN dm_group_members m ON m.user_id=k.user_id WHERE m.group_id=?',[$groupId])->fetchColumn();
+            if ($total<2 || $total!==$keys) fail('د ګروپ د ټولو غړو د کوډولو عامه کیلي باید ثبت وي.',409);
+        }
+        q('INSERT INTO dm_group_encryption (group_id,enabled,changed_by,updated) VALUES (?,?,?,?)
+           ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),changed_by=VALUES(changed_by),updated=VALUES(updated)',
+          [$groupId,$enabled,$meId,now()]);
+        out(['saved'=>true,'enabled'=>(bool)$enabled]);
+    }
+
     case 'groupChats': {
         $meId = need(); ensureGroupDmTables(true);
         $rows = q("SELECT g.id FROM dm_group_conversations g
@@ -4200,8 +4305,26 @@ try {
         $groupId = filter_var($b['group_id'] ?? null,FILTER_VALIDATE_INT);
         if (!$groupId) fail('ګروپ ونه موندل شو.',404);
         requireGroupMember($groupId,$meId);
-        $text = validText($b['text'] ?? null,1,2000,'پیغام باید له ۱ تر ۲۰۰۰ تورو وي.');
-        moderateUserText($meId,$text,true);
+        $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
+        $groupEncrypted = (bool)q('SELECT enabled FROM dm_group_encryption WHERE group_id=?',[$groupId])->fetchColumn();
+        if ($groupEncrypted) {
+            $payloads = $b['encrypted_for'] ?? null;
+            if (!is_array($payloads) || !$payloads || count($payloads)>50) fail('د ګروپ کوډ شوی پیغام ناسم دی.',400);
+            $members = q('SELECT user_id FROM dm_group_members WHERE group_id=?',[$groupId])->fetchAll();
+            $memberIds = array_map(static function($r){return (string)$r['user_id'];},$members);
+            foreach ($memberIds as $memberId) {
+                $cipher = $payloads[$memberId] ?? null;
+                if (!is_string($cipher) || !preg_match('/^E2EE1:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+$/D',$cipher)) {
+                    fail('د ګروپ د هر غړي لپاره کوډ شوی پیغام اړین دی.',400);
+                }
+            }
+            if (count($payloads)!==count($memberIds)) fail('د کوډ شوي پیغام د ترلاسه کوونکو لېست ناسم دی.',400);
+            $text = 'E2EEG1:'.json_encode($payloads,JSON_UNESCAPED_SLASHES);
+            if (strlen($text)>24000) fail('کوډ شوی پیغام ډېر اوږد دی.',413);
+        } else {
+            $text = validText($text,1,2000,'پیغام باید له ۱ تر ۲۰۰۰ تورو وي.');
+            moderateUserText($meId,$text,true);
+        }
         throttle('group-send:'.$meId,90,60);
         $replyId = isset($b['reply_to_id']) ? filter_var($b['reply_to_id'],FILTER_VALIDATE_INT) : null;
         if ($replyId && !q('SELECT 1 FROM dm_group_messages WHERE id=? AND group_id=? AND is_deleted=0',[$replyId,$groupId])->fetchColumn()) {
@@ -4375,7 +4498,18 @@ try {
         if ($privacy === 'nobody' || ($privacy === 'followers' && !q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $o])->fetchColumn())) {
             fail('دا کارن اوس ستاسې پیغامونه نه مني', 403);
         }
-        if ($text !== '') moderateUserText($meId, $text, true);
+        $encryptedMode = false;
+        if (ensureGroupDmTables(false)) {
+            $low = min($meId,(int)$o); $high = max($meId,(int)$o);
+            $encryptedMode = (bool)q('SELECT enabled FROM dm_encrypted_pairs WHERE user_low=? AND user_high=?',[$low,$high])->fetchColumn();
+        }
+        if ($encryptedMode) {
+            if (!preg_match('/^E2EE1:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+$/D',$text) || strlen($text)>12000) {
+                fail('دا خبرې اترې کوډ شوې دي؛ یوازې کوډ شوی پیغام لېږل کېدای شي.',409);
+            }
+        } elseif ($text !== '') {
+            moderateUserText($meId, $text, true);
+        }
         throttle('send:' . $meId, 60, 60);
         // Private messages are intentionally not inserted into the Notifications table.
         // Chats/unreadCounts and the Android notificationPoll endpoint handle DMs separately.

@@ -4011,6 +4011,8 @@ try {
         $optionId = filter_var($b['option_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$postId || !$optionId) fail('د رایې معلومات ناسم دي.');
         ensurePollTables(true);
+        $visiblePost = postOne((int)$postId);
+        if (!$visiblePost || empty($visiblePost['poll'])) fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
         throttle('poll-vote:'.$meId,30,60);
         $poll = q('SELECT ends_at FROM post_polls WHERE post_id=?', [(int)$postId])->fetch();
         if (!$poll) fail('نظرپوښتنه ونه موندل شوه.', 404);
@@ -4025,6 +4027,15 @@ try {
             fail('تاسې په دې نظرپوښتنه کې خپله رایه مخکې کارولې ده.', 409);
         }
         out(['poll'=>pollSummaryForPost((int)$postId, $meId)]);
+    }
+
+    case 'pollResults': {
+        $postId = filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$postId) fail('د نظرپوښتنې شمېره ناسمه ده.');
+        ensurePollTables(true);
+        $post = postOne((int)$postId);
+        if (!$post || empty($post['poll'])) fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
+        out(['poll'=>$post['poll']]);
     }
 
     case 'react': {

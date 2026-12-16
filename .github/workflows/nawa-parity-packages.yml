@@ -1,0 +1,102 @@
+name: Nawa Parity Verification and ZIP Packages
+
+on:
+  push:
+    branches: [fix/focused-mobile-items]
+    paths:
+      - "api.php"
+      - "index.html"
+      - "mobile/**"
+      - ".github/workflows/nawa-parity-packages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: PHP syntax check
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+      - name: Run php -l api.php
+        run: php -l api.php
+
+      - name: Check all inline JavaScript blocks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          tags = re.findall(r"<script\b([^>]*)>(.*?)</script\s*>", html, flags=re.I | re.S)
+          checked = 0
+          for number, (attrs, source) in enumerate(tags, 1):
+              if re.search(r"\bsrc\s*=", attrs, flags=re.I):
+                  continue
+              mime = re.search(r"\btype\s*=\s*['\"]?([^'\"\s>]+)", attrs, flags=re.I)
+              if mime and mime.group(1).lower() not in ("text/javascript", "application/javascript", "module"):
+                  continue
+              if not source.strip():
+                  continue
+              result = subprocess.run(
+                  ["node", "--check", "--input-type=commonjs", "-"],
+                  input=source,
+                  text=True,
+                  capture_output=True,
+              )
+              if result.returncode:
+                  print(f"Inline script block {number} failed:")
+                  print(result.stdout)
+                  print(result.stderr)
+                  raise SystemExit(result.returncode)
+              checked += 1
+          if checked == 0:
+              raise SystemExit("No inline JavaScript blocks were checked.")
+          print(f"Node syntax check passed for {checked} inline script block(s).")
+          PY
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter pub get, analyze, and test
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+
+      - name: Create InfinityFree htdocs ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p package-out/htdocs
+          cp api.php index.html package-out/htdocs/
+          (cd package-out/htdocs && zip -q ../htdocs-upload-final.zip api.php index.html)
+
+      - name: Create full repository ZIP
+        run: git archive --format=zip --output=package-out/nawa-github-updates-final.zip HEAD
+
+      - name: Upload ZIP packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: nawa-parity-packages
+          path: |
+            package-out/htdocs-upload-final.zip
+            package-out/nawa-github-updates-final.zip
+          if-no-files-found: error
+          retention-days: 30

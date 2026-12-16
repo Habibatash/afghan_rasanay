@@ -1835,6 +1835,7 @@ function ensureCreatorMonetizationTables($strict = false) {
         return false;
     }
     try {
+        q("ALTER TABLE posts ADD COLUMN IF NOT EXISTS views INT UNSIGNED NOT NULL DEFAULT 0");
         q("CREATE TABLE IF NOT EXISTS creator_tips (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             supporter_id BIGINT UNSIGNED NOT NULL,
@@ -3538,6 +3539,14 @@ try {
         out(array_map(static function($r){return ['id'=>(string)$r['id'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar'],'role'=>$r['member_role'],'joined'=>(int)$r['joined']];},$rows));
     }
 
+    case 'communityBannedMembers': {
+        ensureParityManagementTables(true);
+        $uid=need(); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id || !communityCanModerate($id,$uid)) fail('یوازې د انجمن مدیران منع شوي غړي لیدلای شي',403);
+        $rows=q('SELECT b.user_id,b.reason,b.created,u.handle,u.name,u.avatar FROM community_bans b JOIN users u ON u.id=b.user_id WHERE b.community_id=? ORDER BY b.created DESC LIMIT 200',[$id])->fetchAll();
+        out(array_map(static function($r){return ['id'=>(string)$r['user_id'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar'],'reason'=>$r['reason'],'created'=>(int)$r['created'];},$rows));
+    }
+
     case 'communityJoinRequests': {
         ensureParityManagementTables(true);
         $uid=need(); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
@@ -3911,6 +3920,7 @@ try {
         $optionId = filter_var($b['option_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$postId || !$optionId) fail('د رایې معلومات ناسم دي.');
         ensurePollTables(true);
+        throttle('poll-vote:'.$meId,30,60);
         $poll = q('SELECT ends_at FROM post_polls WHERE post_id=?', [(int)$postId])->fetch();
         if (!$poll) fail('نظرپوښتنه ونه موندل شوه.', 404);
         if ((int)$poll['ends_at'] <= now()) fail('د دې نظرپوښتنې وخت پای ته رسېدلی دی.', 409);
@@ -4437,8 +4447,7 @@ try {
         $meId = need(); ensureGroupDmTables(true);
         $other = filter_var($_GET['uid'] ?? null,FILTER_VALIDATE_INT);
         if (!$other || $other===$meId || isBlockedPair($meId,$other)) fail('د خبرو اترو حساب ناسم دی.',404);
-        if (!q('SELECT 1 FROM messages WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) LIMIT 1',
-            [$meId,$other,$other,$meId])->fetchColumn()) fail('د دې کارن سره خبرې اترې ونه موندل شوې.',404);
+        if (!getUser((int)$other)) fail('دا کارن ونه موندل شو.',404);
         $low=min($meId,$other); $high=max($meId,$other);
         $pair=q('SELECT enabled FROM dm_encrypted_pairs WHERE user_low=? AND user_high=?',[$low,$high])->fetchColumn();
         $keys=q('SELECT user_id,public_key,fingerprint FROM dm_public_keys WHERE user_id IN (?,?)',[$meId,$other])->fetchAll();
@@ -4453,8 +4462,7 @@ try {
         $other = filter_var($b['uid'] ?? null,FILTER_VALIDATE_INT);
         $enabled = !empty($b['enabled']) ? 1 : 0;
         if (!$other || $other===$meId || isBlockedPair($meId,$other)) fail('د خبرو اترو حساب ناسم دی.',404);
-        if (!q('SELECT 1 FROM messages WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) LIMIT 1',
-            [$meId,$other,$other,$meId])->fetchColumn()) fail('د دې کارن سره خبرې اترې ونه موندل شوې.',404);
+        if (!getUser((int)$other)) fail('دا کارن ونه موندل شو.',404);
         if ($enabled) {
             $keyCount=(int)q('SELECT COUNT(*) FROM dm_public_keys WHERE user_id IN (?,?)',[$meId,$other])->fetchColumn();
             if ($keyCount!==2) fail('د دواړو حسابونو د کوډولو عامه کیلي باید ثبت وي.',409);
@@ -4593,10 +4601,27 @@ try {
     case 'groupLeave': {
         $meId = need(); $b = body(); $groupId = filter_var($b['group_id'] ?? null,FILTER_VALIDATE_INT);
         if (!$groupId) fail('ګروپ ونه موندل شو.',404);
-        requireGroupMember($groupId,$meId);
-        q('DELETE FROM dm_group_members WHERE group_id=? AND user_id=? AND member_role<>?',[$groupId,$meId,'owner']);
-        if (q('SELECT 1 FROM dm_group_members WHERE group_id=? AND user_id=?',[$groupId,$meId])->fetchColumn()) {
-            fail('د ګروپ خاوند باید لومړی د بل غړي لپاره د خاوند رول وسپاري.',409);
+        db()->beginTransaction();
+        try {
+            $member=requireGroupMember($groupId,$meId,true);
+            if ($member['member_role']==='owner') {
+                $successor=q("SELECT user_id FROM dm_group_members WHERE group_id=? AND user_id<>? ORDER BY FIELD(member_role,'admin','member'),joined,user_id LIMIT 1 FOR UPDATE",
+                    [$groupId,$meId])->fetchColumn();
+                if (!$successor) {
+                    q('DELETE FROM dm_group_conversations WHERE id=?',[$groupId]);
+                } else {
+                    q("UPDATE dm_group_members SET member_role='member' WHERE group_id=? AND user_id=?",[$groupId,$meId]);
+                    q("UPDATE dm_group_members SET member_role='owner' WHERE group_id=? AND user_id=?",[$groupId,(int)$successor]);
+                    q('UPDATE dm_group_conversations SET owner_id=?,updated=? WHERE id=?',[(int)$successor,now(),$groupId]);
+                    q('DELETE FROM dm_group_members WHERE group_id=? AND user_id=?',[$groupId,$meId]);
+                }
+            } else {
+                q('DELETE FROM dm_group_members WHERE group_id=? AND user_id=?',[$groupId,$meId]);
+            }
+            db()->commit();
+        } catch(Throwable $e) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $e;
         }
         out(['left'=>true]);
     }

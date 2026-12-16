@@ -1825,6 +1825,72 @@ function ensureParityManagementTables($strict = false) {
         return false;
     }
 }
+
+/* ---------- Creator monetization: manual receipt workflow ---------- */
+function ensureCreatorMonetizationTables($strict = false) {
+    static $state = null;
+    if ($state === true) return true;
+    if ($state === false) {
+        if ($strict) fail('د Creator تادیاتو جدولونه اوس چمتو نه دي.',503);
+        return false;
+    }
+    try {
+        q("CREATE TABLE IF NOT EXISTS creator_tips (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            supporter_id BIGINT UNSIGNED NOT NULL,
+            creator_id BIGINT UNSIGNED NOT NULL,
+            amount_afn INT UNSIGNED NOT NULL,
+            note VARCHAR(240) NOT NULL DEFAULT '',
+            payment_receipt VARCHAR(80) NOT NULL,
+            status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+            created BIGINT UNSIGNED NOT NULL,
+            reviewed BIGINT UNSIGNED NULL,
+            reviewed_by BIGINT UNSIGNED NULL,
+            staff_note VARCHAR(500) NOT NULL DEFAULT '',
+            KEY idx_creator_tips_creator (creator_id,status,created),
+            KEY idx_creator_tips_supporter (supporter_id,created)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS creator_subscriptions (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            subscriber_id BIGINT UNSIGNED NOT NULL,
+            creator_id BIGINT UNSIGNED NOT NULL,
+            plan ENUM('month','year') NOT NULL,
+            amount_afn INT UNSIGNED NOT NULL,
+            payment_receipt VARCHAR(80) NOT NULL,
+            status ENUM('pending','approved','rejected','expired') NOT NULL DEFAULT 'pending',
+            created BIGINT UNSIGNED NOT NULL,
+            starts_at BIGINT UNSIGNED NULL,
+            ends_at BIGINT UNSIGNED NULL,
+            reviewed BIGINT UNSIGNED NULL,
+            reviewed_by BIGINT UNSIGNED NULL,
+            staff_note VARCHAR(500) NOT NULL DEFAULT '',
+            KEY idx_creator_subscriptions_creator (creator_id,status,ends_at),
+            KEY idx_creator_subscriptions_subscriber (subscriber_id,creator_id,status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS creator_payout_requests (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            creator_id BIGINT UNSIGNED NOT NULL,
+            amount_afn INT UNSIGNED NOT NULL,
+            payout_method ENUM('bank','hawala','mobile_money','other') NOT NULL,
+            destination_details VARCHAR(500) NOT NULL,
+            status ENUM('pending','approved','rejected','paid') NOT NULL DEFAULT 'pending',
+            created BIGINT UNSIGNED NOT NULL,
+            reviewed BIGINT UNSIGNED NULL,
+            reviewed_by BIGINT UNSIGNED NULL,
+            paid_at BIGINT UNSIGNED NULL,
+            staff_note VARCHAR(500) NOT NULL DEFAULT '',
+            KEY idx_creator_payouts_creator (creator_id,status,created)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $state = true;
+        return true;
+    } catch (Throwable $e) {
+        $state = false;
+        error_log('[afghan-rasanay] Creator monetization schema initialization failed.');
+        if ($strict) fail('د Creator تادیاتو جدولونه نه شول چمتو کېدای.',503);
+        return false;
+    }
+}
+
 function communityCanModerate($communityId, $userId) {
     $role = q('SELECT member_role FROM community_members WHERE community_id=? AND user_id=?',
         [(int)$communityId,(int)$userId])->fetchColumn();
@@ -2290,7 +2356,7 @@ $POSTS = [
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview'
 ];
 if (in_array($route, $POSTS, true)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
@@ -5373,6 +5439,116 @@ try {
         out(['submitted'=>true]);
     }
 
+    case 'creatorDashboard': {
+        ensureCreatorMonetizationTables(true);
+        $uid=need(); $since=now()-2592000;
+        $followers=(int)q('SELECT COUNT(*) FROM follows WHERE followee_id=?',[$uid])->fetchColumn();
+        $metrics=q("SELECT COUNT(*) AS posts_total,
+                    SUM(CASE WHEN created>=? THEN 1 ELSE 0 END) AS posts_30d,
+                    COALESCE(SUM(views),0) AS views_total,
+                    COALESCE(SUM(CASE WHEN created>=? THEN views ELSE 0 END),0) AS views_30d
+                    FROM posts WHERE user_id=?",[$since,$since,$uid])->fetch();
+        $likes=(int)q('SELECT COUNT(*) FROM likes l JOIN posts p ON p.id=l.post_id WHERE p.user_id=?',[$uid])->fetchColumn();
+        $reposts=(int)q('SELECT COUNT(*) FROM reposts r JOIN posts p ON p.id=r.post_id WHERE p.user_id=?',[$uid])->fetchColumn();
+        $comments=(int)q('SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.user_id=?',[$uid])->fetchColumn();
+        $tips=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_tips WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
+        $subscriptions=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_subscriptions WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
+        $payouts=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_payout_requests WHERE creator_id=? AND status IN ('pending','approved','paid')",[$uid])->fetchColumn();
+        $paidOut=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_payout_requests WHERE creator_id=? AND status='paid'",[$uid])->fetchColumn();
+        $activeSubs=(int)q("SELECT COUNT(*) FROM creator_subscriptions WHERE creator_id=? AND status='approved' AND ends_at>?",[$uid,now()])->fetchColumn();
+        $gross=$tips+$subscriptions;
+        $available=max(0,$gross-$payouts);
+        $eligible=$followers>=500 && (int)($metrics['posts_30d'] ?? 0)>=5 && (int)($metrics['views_30d'] ?? 0)>=10000;
+        $recentTips=q("SELECT t.id,t.amount_afn,t.status,t.created,u.name,u.handle FROM creator_tips t JOIN users u ON u.id=t.supporter_id WHERE t.creator_id=? ORDER BY t.created DESC LIMIT 10",[$uid])->fetchAll();
+        $recentSubs=q("SELECT s.id,s.amount_afn,s.plan,s.status,s.created,u.name,u.handle FROM creator_subscriptions s JOIN users u ON u.id=s.subscriber_id WHERE s.creator_id=? ORDER BY s.created DESC LIMIT 10",[$uid])->fetchAll();
+        $recentPayouts=q("SELECT id,amount_afn,payout_method,status,created,staff_note FROM creator_payout_requests WHERE creator_id=? ORDER BY created DESC LIMIT 10",[$uid])->fetchAll();
+        out([
+            'metrics'=>[
+                'followers'=>$followers,'posts_total'=>(int)($metrics['posts_total'] ?? 0),
+                'posts_30d'=>(int)($metrics['posts_30d'] ?? 0),
+                'views_total'=>(int)($metrics['views_total'] ?? 0),
+                'views_30d'=>(int)($metrics['views_30d'] ?? 0),
+                'likes'=>$likes,'reposts'=>$reposts,'comments'=>$comments,
+                'engagement'=>$likes+$reposts+$comments,
+            ],
+            'eligibility'=>[
+                'eligible'=>$eligible,'status'=>$eligible?'eligible':'building',
+                'followers_required'=>500,'posts_30d_required'=>5,'views_30d_required'=>10000,
+            ],
+            'earnings'=>[
+                'tips_approved'=>$tips,'subscriptions_approved'=>$subscriptions,
+                'gross_approved'=>$gross,'payouts_reserved'=>$payouts,'paid_out'=>$paidOut,
+                'available_afn'=>$available,'active_subscribers'=>$activeSubs,
+            ],
+            'recent_tips'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'status'=>$r['status'],'created'=>(int)$r['created'],'supporter'=>['name'=>$r['name'],'handle'=>$r['handle']]];},$recentTips),
+            'recent_subscriptions'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'plan'=>$r['plan'],'status'=>$r['status'],'created'=>(int)$r['created'],'supporter'=>['name'=>$r['name'],'handle'=>$r['handle']]];},$recentSubs),
+            'payout_requests'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'method'=>$r['payout_method'],'status'=>$r['status'],'created'=>(int)$r['created'],'staff_note'=>$r['staff_note']];},$recentPayouts),
+        ]);
+    }
+
+    case 'creatorTip': {
+        ensureCreatorMonetizationTables(true);
+        $uid=need(); requireCurrentTerms($uid); $b=body();
+        throttle('creator-tip:'.$uid,8,86400);
+        $creator=filter_var($b['creator_id'] ?? null,FILTER_VALIDATE_INT);
+        $amount=filter_var($b['amount_afn'] ?? null,FILTER_VALIDATE_INT);
+        $note=s($b['note'] ?? '');
+        if (!$creator || $creator===$uid || !$amount || $amount<50 || $amount>50000 || len($note)>240) fail('د ملاتړ معلومات ناسم دي');
+        $target=q("SELECT id FROM users WHERE id=? AND deactivated_at IS NULL AND (account_status='active' OR account_status IS NULL OR account_status='')",[$creator])->fetchColumn();
+        if (!$target) fail('دا جوړوونکی حساب ونه موندل شو',404);
+        if (empty($b['payment_receipt'])) fail('د ملاتړ د بانکي رسيد انځور اړین دی');
+        $receipt=privateImage($b['payment_receipt'],'receipt_');
+        try {
+            q("INSERT INTO creator_tips (supporter_id,creator_id,amount_afn,note,payment_receipt,status,created)
+               VALUES (?,?,?,?,?,'pending',?)",[$uid,$creator,$amount,$note,$receipt,now()]);
+        } catch(Throwable $e) {
+            deletePrivateImage($receipt);
+            throw $e;
+        }
+        out(['submitted'=>true,'status'=>'pending','amount_afn'=>$amount]);
+    }
+
+    case 'creatorSubscribe': {
+        ensureCreatorMonetizationTables(true);
+        $uid=need(); requireCurrentTerms($uid); $b=body();
+        throttle('creator-subscribe:'.$uid,5,86400);
+        $creator=filter_var($b['creator_id'] ?? null,FILTER_VALIDATE_INT);
+        $amount=filter_var($b['amount_afn'] ?? null,FILTER_VALIDATE_INT);
+        $plan=s($b['plan'] ?? 'month');
+        if (!$creator || $creator===$uid || !$amount || $amount<50 || $amount>50000 || !in_array($plan,['month','year'],true)) fail('د ګډون معلومات ناسم دي');
+        $target=q("SELECT id FROM users WHERE id=? AND deactivated_at IS NULL AND (account_status='active' OR account_status IS NULL OR account_status='')",[$creator])->fetchColumn();
+        if (!$target) fail('دا جوړوونکی حساب ونه موندل شو',404);
+        if (q("SELECT 1 FROM creator_subscriptions WHERE subscriber_id=? AND creator_id=? AND status='pending' LIMIT 1",[$uid,$creator])->fetchColumn()) fail('ستاسې د دې جوړوونکي ګډون لا د تایید په تمه دی',409);
+        if (empty($b['payment_receipt'])) fail('د ګډون د بانکي رسید انځور اړین دی');
+        $receipt=privateImage($b['payment_receipt'],'receipt_');
+        try {
+            q("INSERT INTO creator_subscriptions (subscriber_id,creator_id,plan,amount_afn,payment_receipt,status,created)
+               VALUES (?,?,?,?,?,'pending',?)",[$uid,$creator,$plan,$amount,$receipt,now()]);
+        } catch(Throwable $e) {
+            deletePrivateImage($receipt);
+            throw $e;
+        }
+        out(['submitted'=>true,'status'=>'pending','plan'=>$plan,'amount_afn'=>$amount]);
+    }
+
+    case 'creatorPayoutRequest': {
+        ensureCreatorMonetizationTables(true);
+        $uid=need(); requireCurrentTerms($uid); $b=body();
+        throttle('creator-payout:'.$uid,3,86400);
+        $amount=filter_var($b['amount_afn'] ?? null,FILTER_VALIDATE_INT);
+        $method=s($b['method'] ?? '');
+        $details=validText($b['destination_details'] ?? null,5,500,'د پیسو ترلاسه کولو معلومات ولیکئ');
+        if (!$amount || $amount<500 || $amount>10000000 || !in_array($method,['bank','hawala','mobile_money','other'],true)) fail('د پیسو ایستلو معلومات ناسم دي');
+        $tips=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_tips WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
+        $subs=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_subscriptions WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
+        $reserved=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_payout_requests WHERE creator_id=? AND status IN ('pending','approved','paid')",[$uid])->fetchColumn();
+        $available=max(0,$tips+$subs-$reserved);
+        if ($amount>$available) fail('د ایستلو موجوده اندازه کافي نه ده. موجوده اندازه: '.$available.' افغانۍ',409);
+        q("INSERT INTO creator_payout_requests (creator_id,amount_afn,payout_method,destination_details,status,created)
+           VALUES (?,?,?,?, 'pending',?)",[$uid,$amount,$method,$details,now()]);
+        out(['submitted'=>true,'status'=>'pending','amount_afn'=>$amount,'available_afn'=>$available-$amount]);
+    }
+
     case 'verificationStatus': {
         $meId=need();
         $r=q('SELECT id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_status,status,staff_note,created,updated FROM verification_requests WHERE user_id=? ORDER BY created DESC LIMIT 1',[$meId])->fetch();
@@ -5536,6 +5712,91 @@ try {
         out(['saved'=>true,'force_update'=>$force,'min_version_code'=>(int)$minCode,'latest_version_name'=>$versionName]);
     }
 
+    case 'adminCreatorQueue': {
+        ensureCreatorMonetizationTables(true);
+        needStaff(['admin']);
+        $tips=q("SELECT t.id,t.amount_afn,t.note,t.status,t.payment_receipt,t.created,s.name AS supporter_name,s.handle AS supporter_handle,c.name AS creator_name,c.handle AS creator_handle
+                 FROM creator_tips t JOIN users s ON s.id=t.supporter_id JOIN users c ON c.id=t.creator_id
+                 WHERE t.status='pending' ORDER BY t.created ASC LIMIT 100")->fetchAll();
+        $subs=q("SELECT x.id,x.amount_afn,x.plan,x.status,x.payment_receipt,x.created,s.name AS supporter_name,s.handle AS supporter_handle,c.name AS creator_name,c.handle AS creator_handle
+                 FROM creator_subscriptions x JOIN users s ON s.id=x.subscriber_id JOIN users c ON c.id=x.creator_id
+                 WHERE x.status='pending' ORDER BY x.created ASC LIMIT 100")->fetchAll();
+        $payouts=q("SELECT p.id,p.amount_afn,p.payout_method,p.destination_details,p.status,p.created,c.name AS creator_name,c.handle AS creator_handle
+                    FROM creator_payout_requests p JOIN users c ON c.id=p.creator_id
+                    WHERE p.status IN ('pending','approved') ORDER BY p.created ASC LIMIT 100")->fetchAll();
+        out([
+            'tips'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'note'=>$r['note'],'status'=>$r['status'],'has_receipt'=>!empty($r['payment_receipt']),'created'=>(int)$r['created'],'supporter'=>['name'=>$r['supporter_name'],'handle'=>$r['supporter_handle']],'creator'=>['name'=>$r['creator_name'],'handle'=>$r['creator_handle']]];},$tips),
+            'subscriptions'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'plan'=>$r['plan'],'status'=>$r['status'],'has_receipt'=>!empty($r['payment_receipt']),'created'=>(int)$r['created'],'supporter'=>['name'=>$r['supporter_name'],'handle'=>$r['supporter_handle']],'creator'=>['name'=>$r['creator_name'],'handle'=>$r['creator_handle']]];},$subs),
+            'payouts'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'method'=>$r['payout_method'],'destination_details'=>$r['destination_details'],'status'=>$r['status'],'created'=>(int)$r['created'],'creator'=>['name'=>$r['creator_name'],'handle'=>$r['creator_handle']]];},$payouts),
+        ]);
+    }
+
+    case 'adminCreatorPaymentReceipt': {
+        needStaff(['admin']); ensureCreatorMonetizationTables(true);
+        throttle('admin-creator-receipt',60,600);
+        $type=s($_GET['type'] ?? 'tip'); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id || !in_array($type,['tip','subscription'],true)) fail('د Creator رسید غوښتنه ناسمه ده');
+        $name=$type==='tip'
+            ? q('SELECT payment_receipt FROM creator_tips WHERE id=?',[$id])->fetchColumn()
+            : q('SELECT payment_receipt FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn();
+        if (!$name || !preg_match('/^receipt_[a-f0-9]{24}\.jpg$/',(string)$name)) fail('د رسید انځور ونه موندل شو',404);
+        $file=__DIR__.'/private_uploads/'.$name;
+        if (!is_file($file)) fail('د رسید انځور نور موجود نه دی',404);
+        while (ob_get_level() > 0) { @ob_end_clean(); }
+        header_remove('Content-Encoding'); header_remove('Content-Type');
+        header('Content-Type: image/jpeg'); header('Content-Length: '.filesize($file));
+        header('Content-Disposition: inline; filename="creator-payment-receipt.jpg"');
+        header('Cache-Control: no-store, private'); readfile($file); exit;
+    }
+
+    case 'creatorPaymentReview': {
+        ensureCreatorMonetizationTables(true);
+        $staff=needStaff(['admin']); $b=body();
+        $type=s($b['type'] ?? 'tip'); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $decision=s($b['decision'] ?? '');
+        $note=s($b['note'] ?? '');
+        if (!$id || !in_array($type,['tip','subscription'],true) || !in_array($decision,['approve','reject'],true) || len($note)>500) fail('د Creator تادیې د ارزونې معلومات ناسم دي');
+        $table=$type==='tip'?'creator_tips':'creator_subscriptions';
+        $row=q("SELECT creator_id,status FROM $table WHERE id=?",[$id])->fetch();
+        if (!$row || $row['status']!=='pending') fail('دا تادیه نور د ارزونې په حالت کې نه ده',409);
+        $status=$decision==='approve'?'approved':'rejected';
+        $starts=$decision==='approve' && $type==='subscription' ? now() : null;
+        $ends=$decision==='approve' && $type==='subscription'
+            ? now() + (s(q('SELECT plan FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn())==='year'?31536000:2592000)
+            : null;
+        if ($type==='tip') {
+            q('UPDATE creator_tips SET status=?,reviewed=?,reviewed_by=?,staff_note=? WHERE id=? AND status=?',
+              [$status,now(),$staff['id'],$note,$id,'pending']);
+        } else {
+            q('UPDATE creator_subscriptions SET status=?,starts_at=?,ends_at=?,reviewed=?,reviewed_by=?,staff_note=? WHERE id=? AND status=?',
+              [$status,$starts,$ends,now(),$staff['id'],$note,$id,'pending']);
+        }
+        audit($staff['id'],'creator_payment_'.$status,$type,(string)$id,'د Creator تادیې غوښتنه وڅېړل شوه.');
+        out(['updated'=>true,'status'=>$status]);
+    }
+
+    case 'creatorPayoutReview': {
+        ensureCreatorMonetizationTables(true);
+        $staff=needStaff(['admin']); $b=body();
+        $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
+        $action=s($b['action'] ?? '');
+        $note=s($b['note'] ?? '');
+        if (!$id || !in_array($action,['approve','reject','paid'],true) || len($note)>500) fail('د ایستلو د غوښتنې د ارزونې معلومات ناسم دي');
+        $row=q('SELECT creator_id,status FROM creator_payout_requests WHERE id=?',[$id])->fetch();
+        if (!$row) fail('د پیسو ایستلو غوښتنه ونه موندل شوه',404);
+        if ($action==='paid') {
+            if ($row['status']!=='approved') fail('یوازې تایید شوې غوښتنه د ورکړل شوې په توګه نښه کېدای شي',409);
+            q("UPDATE creator_payout_requests SET status='paid',paid_at=?,reviewed=?,reviewed_by=?,staff_note=? WHERE id=? AND status='approved'",
+              [now(),now(),$staff['id'],$note,$id]);
+        } else {
+            if ($row['status']!=='pending') fail('دا غوښتنه نور د ارزونې په حالت کې نه ده',409);
+            q('UPDATE creator_payout_requests SET status=?,reviewed=?,reviewed_by=?,staff_note=? WHERE id=? AND status=?',
+              [$action==='approve'?'approved':'rejected',now(),$staff['id'],$note,$id,'pending']);
+        }
+        audit($staff['id'],'creator_payout_'.$action,'creator_payout',(string)$id,'د Creator د پیسو ایستلو غوښتنه ارزول شوه.');
+        out(['updated'=>true,'status'=>$action==='paid'?'paid':($action==='approve'?'approved':'rejected')]);
+    }
+
     case 'adminReports': {
         needStaff(); $rows=q('SELECT r.*,u.name AS reporter_name,u.handle AS reporter_handle FROM reports r JOIN users u ON u.id=r.reporter_id ORDER BY FIELD(r.status,\'open\',\'reviewed\',\'action_taken\',\'dismissed\'),CASE WHEN r.reason=\'child_safety\' THEN 0 ELSE 1 END,r.created ASC LIMIT 100')->fetchAll();
         $res=[];
@@ -5579,10 +5840,14 @@ try {
     case 'adminPaymentReceipt': {
         $staff=needStaff(['admin']); throttle('admin-payment-file:'.$staff['id'],40,600);
         $type=s($_GET['type'] ?? 'verification'); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
-        if (!$id || !in_array($type,['verification','sponsored'],true)) fail('د رسید غوښتنه ناسم ده');
-        $name=$type==='verification'
+        if (!$id || !in_array($type,['verification','sponsored','creator_tip','creator_subscription'],true)) fail('د رسید غوښتنه ناسم ده');
+        $name = $type==='verification'
             ? q('SELECT payment_receipt FROM verification_requests WHERE id=?',[$id])->fetchColumn()
-            : q('SELECT payment_receipt FROM sponsored_ads WHERE id=?',[$id])->fetchColumn();
+            : ($type==='sponsored'
+                ? q('SELECT payment_receipt FROM sponsored_ads WHERE id=?',[$id])->fetchColumn()
+                : ($type==='creator_tip'
+                    ? (ensureCreatorMonetizationTables(true) ? q('SELECT payment_receipt FROM creator_tips WHERE id=?',[$id])->fetchColumn() : false)
+                    : (ensureCreatorMonetizationTables(true) ? q('SELECT payment_receipt FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn() : false)));
         if (!$name || !preg_match('/^receipt_[a-f0-9]{24}\.jpg$/',(string)$name)) fail('د تادیې رسید ونه موندل شو',404);
         $file=__DIR__.'/private_uploads/'.$name;
         if (!is_file($file)) fail('د تادیې رسید نور موجود نه دی',404);

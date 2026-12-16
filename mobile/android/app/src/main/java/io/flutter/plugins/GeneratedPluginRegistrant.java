@@ -76,6 +76,11 @@ public final class GeneratedPluginRegistrant {
       Log.e(TAG, "Error registering plugin jni_flutter, com.github.dart_lang.jni_flutter.JniFlutterPlugin", e);
     }
     try {
+      flutterEngine.getPlugins().add(new com.gurfdev.light_compressor_v2.LightCompressorPlugin());
+    } catch (Exception e) {
+      Log.e(TAG, "Error registering plugin light_compressor_v2, com.gurfdev.light_compressor_v2.LightCompressorPlugin", e);
+    }
+    try {
       flutterEngine.getPlugins().add(new io.livekit.plugin.LiveKitPlugin());
     } catch (Exception e) {
       Log.e(TAG, "Error registering plugin livekit_client, io.livekit.plugin.LiveKitPlugin", e);

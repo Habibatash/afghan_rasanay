@@ -289,16 +289,19 @@ function appBaseUrl() {
     $dir = isset($_SERVER['SCRIPT_NAME']) ? rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') : '';
     return $scheme . '://' . $host . ($dir === '.' ? '' : $dir);
 }
-function optimizeMediaUrl($url, $maxWidth = 1080) {
+function optimizeMediaUrl($url, $maxWidth = 720) {
     $url = trim((string)$url);
     if ($url === '') return '';
     if (preg_match('#^(https://res\.cloudinary\.com/[^/]+/(image|video)/upload/)(?!.*?(?:q_auto|f_auto))(.+)$#i', $url, $m)) {
-        $transform = 'q_auto,f_auto/';
-        if (strtolower($m[2]) === 'image' && (int)$maxWidth > 0) {
-            // Responsive width cap (c_limit never up-scales small images). Skipped when the URL already carries its own size.
-            $firstSegment = explode('/', $m[3], 2)[0];
-            if (!preg_match('/(^|,)(w|c|h)_/', $firstSegment)) {
-                $transform = 'c_limit,w_' . (int)$maxWidth . ',q_auto,f_auto/';
+        $kind = strtolower($m[2]);
+        $transform = 'q_auto:eco,f_auto/';
+        $firstSegment = explode('/', $m[3], 2)[0];
+        if (!preg_match('/(^|,)(w|c|h)_/', $firstSegment)) {
+            if ($kind === 'image' && (int)$maxWidth > 0) {
+                $transform = 'c_limit,w_' . (int)$maxWidth . ',q_auto:eco,f_auto/';
+            } elseif ($kind === 'video') {
+                $videoW = ((int)$maxWidth > 0 && (int)$maxWidth <= 720) ? (int)$maxWidth : 720;
+                $transform = 'c_limit,w_' . $videoW . ',q_auto:eco,f_auto/';
             }
         }
         return $m[1] . $transform . $m[3];
@@ -536,7 +539,7 @@ function userJ($r) {
     if ($org !== null && !empty($org['logo_path'])) {
         $logoPath = (string)$org['logo_path'];
         $orgLogo = preg_match('#^https?://#i', $logoPath)
-            ? optimizeMediaUrl($logoPath, 256)
+            ? optimizeMediaUrl($logoPath, 160)
             : appBaseUrl() . '/' . ltrim($logoPath, '/');
     }
     return [
@@ -546,8 +549,8 @@ function userJ($r) {
         'bio' => isset($r['bio']) ? $r['bio'] : '',
         'c' => 'c' . (1 + ((int) $r['id']) % 5),
         'v' => $tier !== 'none' ? 1 : 0,
-        'avatar' => !empty($r['avatar']) ? optimizeMediaUrl($r['avatar'], 256) : null,
-        'cover' => !empty($r['cover']) ? optimizeMediaUrl($r['cover'], 1500) : null,
+        'avatar' => !empty($r['avatar']) ? optimizeMediaUrl($r['avatar'], 160) : null,
+        'cover' => !empty($r['cover']) ? optimizeMediaUrl($r['cover'], 1080) : null,
         'website' => isset($r['website']) ? $r['website'] : '',
         'location' => isset($r['location']) ? $r['location'] : '',
         'created' => isset($r['created']) ? (int)$r['created'] : null,
@@ -2519,7 +2522,7 @@ $POSTS = [
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction',
     'submitAppeal','adminAppealAction','submitSponsoredAd','boostPost','adminSponsoredAction',
     'markNotifsRead','createStory','deleteStory','editPost','quotePost','pinPost','deleteComment','deleteMessage','reactMessage',
-    'setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash','sendDmPinResetCode','resetDmPinWithCode',
+    'videoUploadSign','postVideoUrl','setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash','sendDmPinResetCode','resetDmPinWithCode',
     'acceptTerms','publicDeletionRequest','set2fa','folderCreate','folderSet','adminDeletionAction',
     'sendEmailCode','verifyEmailCode','forgotPassword','resetPassword','uploadVideo','adminAppUpdateSave','savePushToken','removePushToken',
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
@@ -3036,6 +3039,57 @@ try {
         out(['items'=>$items, 'max_video_seconds'=>MAX_VIDEO_SECONDS, 'verified_max_video_seconds'=>VERIFIED_MAX_VIDEO_SECONDS, 'max_video_bytes'=>hostVideoLimitBytes()]);
     }
 
+    case 'videoUploadSign': {
+        $meId = need();
+        requireCurrentTerms($meId);
+        $cfg = cloudinaryConfig();
+        if (!$cfg) {
+            out(['configured' => false, 'max_bytes' => hostVideoLimitBytes()]);
+        }
+        $ts = time();
+        $folder = 'afghan_rasanay_videos';
+        $sigStr = 'folder=' . $folder . '&timestamp=' . $ts . $cfg['CLOUDINARY_API_SECRET'];
+        $sig = sha1($sigStr);
+        out([
+            'configured' => true,
+            'cloud_name' => $cfg['CLOUDINARY_CLOUD_NAME'],
+            'api_key' => $cfg['CLOUDINARY_API_KEY'],
+            'timestamp' => $ts,
+            'folder' => $folder,
+            'signature' => $sig,
+            'max_bytes' => 50 * 1024 * 1024,
+        ]);
+    }
+
+    case 'postVideoUrl': {
+        $meId = need();
+        ensurePostVideoDurationColumn(true);
+        requireCurrentTerms($meId);
+        throttle('video-upload:' . $meId, 12, 3600);
+        $b = body();
+        $text = isset($b['text']) && is_string($b['text']) ? trim($b['text']) : '';
+        $maxLen = postLimit($meId);
+        if (len($text) > $maxLen) fail('د ویډیو متن تر ' . $maxLen . ' تورو اوږد نه شي');
+        if ($text !== '') { guardSpammyText($text); moderateUserText($meId, $text, true); }
+        $videoUrl = isset($b['video_url']) && is_string($b['video_url']) ? trim($b['video_url']) : '';
+        $cfg = cloudinaryConfig();
+        if (!$cfg || !preg_match('#^https://res\.cloudinary\.com/' . preg_quote($cfg['CLOUDINARY_CLOUD_NAME'], '#') . '/video/upload/#i', $videoUrl)) {
+            fail('د ویډیو لینک ناسم دی');
+        }
+        $duration = isset($b['duration']) ? (int)$b['duration'] : 0;
+        $uploadTier = userTier($meId);
+        $maxSecs = ($uploadTier !== 'none' && $uploadTier !== '') ? 600 : 180;
+        if ($duration < 0 || $duration > $maxSecs) fail('د ویډیو موده له ټاکلي حد څخه زیاته ده');
+        $replyPolicy = isset($b['reply_policy']) && is_string($b['reply_policy']) ? $b['reply_policy'] : 'everyone';
+        if (!in_array($replyPolicy, ['everyone', 'following', 'verified', 'mentioned'], true)) $replyPolicy = 'everyone';
+        $t = now();
+        q('INSERT INTO posts(user_id,text,img,video,video_duration,reply_policy,created) VALUES(?,?,NULL,?,?,?,?)',
+          [$meId, $text, $videoUrl, $duration > 0 ? $duration : null, $replyPolicy, $t]);
+        $pid = (int)db()->lastInsertId();
+        $row = q('SELECT * FROM posts WHERE id=?', [$pid])->fetch();
+        out(postJ($row, $meId));
+    }
+
     case 'uploadVideo': {
         $meId = need();
         ensurePostVideoDurationColumn(true);
@@ -3120,7 +3174,7 @@ try {
         $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
-        $page = feedUnionPage($meId, $tab, $cursor === '' ? null : $cursor, $tab === 'fy' ? 30 : 20);
+        $page = feedUnionPage($meId, $tab, $cursor === '' ? null : $cursor, 15);
         if ($tab === 'fy') $page['items'] = rankForYou($page['items'], $meId, $meId ? parseFeedTopics() : []);
         if ($cursor === null || $cursor === '') {
             $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? ORDER BY a.id ASC LIMIT 20",[now(),now()])->fetchAll();

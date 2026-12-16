@@ -31,6 +31,7 @@ dependencies:
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
   video_player: ^2.9.2
+  light_compressor_v2: ^1.15.0
   connectivity_plus: ^7.3.2
   livekit_client: ^2.15.0
   permission_handler: ^13.1.1

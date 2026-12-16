@@ -6,9 +6,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:dio/dio.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'disk_image_cache.dart';
@@ -23,6 +23,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
+import 'package:light_compressor_v2/light_compressor_v2.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:permission_handler/permission_handler.dart';
@@ -1756,7 +1757,7 @@ class _AppShellState extends State<AppShell> {
       );
       if (!mounted) return;
       await Navigator.push(context, _spacePageRoute<void>(LiveSessionPage(
-        api: widget.api, sessionId: txt(created['id']), me: widget.me!,
+        api: widget.api, session: created, me: widget.me!,
       )));
       if (mounted) await feedKey.currentState?.loadFollowedLiveSessions();
     } catch (e) {
@@ -1773,10 +1774,17 @@ class _AppShellState extends State<AppShell> {
       showAppSnackBar(context, 'ستاسې حساب محدود شوی دی؛ اوس پوسټ نه شئ خپرولی.');
       return;
     }
+    BackgroundPostUploader.onCompleted = () async {
+      if (!mounted) return;
+      await feedKey.currentState?.reload();
+    };
     final done = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => ComposePage(api: widget.api, user: widget.me!)),
     );
+    if (mounted && BackgroundPostUploader.state.value.active) {
+      setState(() => index = 0);
+    }
     if (mounted) {
       final feed = feedKey.currentState;
       if (feed != null) await feed.loadFollowedLiveSessions();
@@ -2220,6 +2228,17 @@ class _AppShellState extends State<AppShell> {
                         title: const Text('خوندي شوي', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                         onTap: () { Navigator.pop(context); _openBookmarks(user); },
                       ),
+                      if (txt(user['verified_tier']).toLowerCase() == 'gold' ||
+                          txt(user['verified_tier']).toLowerCase() == 'gray' ||
+                          yes(user['can_download_video']))
+                        ListTile(
+                          leading: const Icon(Icons.download_for_offline_outlined),
+                          title: const Text('آفلاین ویډیوګانې', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                          onTap: () {
+                            Navigator.pop(context);
+                            _pushDrawerPage(const OfflineVideosPage());
+                          },
+                        ),
                       ListTile(
                         leading: const Icon(Icons.list_alt_outlined),
                         title: const Text('لېستونه', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
@@ -2320,7 +2339,99 @@ class _AppShellState extends State<AppShell> {
                 child: const Icon(Icons.add_rounded, size: 30),
               )
             : null,
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ValueListenableBuilder<BackgroundUploadState>(
+              valueListenable: BackgroundPostUploader.state,
+              builder: (context, upState, _) {
+                if (!upState.active && !upState.done && upState.error == null) {
+                  return const SizedBox.shrink();
+                }
+                final isErr = upState.error != null;
+                return Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: _xTimelineBackground(context),
+                    border: Border(
+                      top: BorderSide(
+                        color: Theme.of(context).dividerColor.withOpacity(0.55),
+                        width: 0.6,
+                      ),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                upState.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: isErr ? Colors.redAccent : null,
+                                ),
+                              ),
+                            ),
+                            if (upState.active)
+                              InkWell(
+                                onTap: BackgroundPostUploader.cancel,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  child: Text(
+                                    'لغو',
+                                    style: TextStyle(
+                                      color: brand,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else if (isErr)
+                              InkWell(
+                                onTap: BackgroundPostUploader.dismiss,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  child: Text(
+                                    'بندول',
+                                    style: TextStyle(
+                                      color: brand,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (upState.active)
+                        LinearProgressIndicator(
+                          minHeight: 2.5,
+                          value: upState.progress,
+                          color: brand,
+                          backgroundColor: brand.withOpacity(0.18),
+                        )
+                      else if (upState.done)
+                        LinearProgressIndicator(
+                          minHeight: 2.5,
+                          value: 1.0,
+                          color: Colors.green,
+                          backgroundColor: Colors.green.withOpacity(0.18),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            NavigationBar(
           height: 52,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
           backgroundColor: _xTimelineBackground(context),
@@ -2373,7 +2484,7 @@ class _AppShellState extends State<AppShell> {
             ),
             NavigationDestination(
               icon: const Icon(Icons.search_rounded, size: 26),
-              selectedIcon: const Icon(Icons.travel_explore_rounded, size: 26),
+              selectedIcon: const Icon(Icons.search_rounded, size: 26),
               label: tr('کشف'),
             ),
             NavigationDestination(
@@ -2394,6 +2505,8 @@ class _AppShellState extends State<AppShell> {
               selectedIcon: _BadgeIcon(icon: Icons.mail_outlined,
                 count: numOf(counts['messages']), size: 26),
               label: tr('پیغامونه'),
+            ),
+          ],
             ),
           ],
         ),
@@ -3059,15 +3172,127 @@ class _ReelsPageState extends State<ReelsPage> {
 }
 
 
+class BackgroundUploadState {
+  final bool active;
+  final double? progress;
+  final String label;
+  final String? error;
+  final bool done;
+  const BackgroundUploadState({
+    this.active = false,
+    this.progress,
+    this.label = '',
+    this.error,
+    this.done = false,
+  });
+}
+
+class BackgroundPostUploader {
+  BackgroundPostUploader._();
+  static final ValueNotifier<BackgroundUploadState> state =
+      ValueNotifier<BackgroundUploadState>(const BackgroundUploadState());
+  static CancelToken? _cancelToken;
+  static Future<void> Function()? onCompleted;
+  static int _jobId = 0;
+
+  static void cancel() {
+    _jobId++;
+    try {
+      _cancelToken?.cancel('user_cancelled');
+    } catch (_) {}
+    _cancelToken = null;
+    state.value = const BackgroundUploadState();
+  }
+
+  static void dismiss() {
+    if (!state.value.active) {
+      state.value = const BackgroundUploadState();
+    }
+  }
+
+  static void startUpload(
+    Future<void> Function(
+      CancelToken token,
+      void Function(double? progress, String label) onProgress,
+    ) task,
+  ) {
+    _jobId++;
+    final myJob = _jobId;
+    try {
+      _cancelToken?.cancel('superseded');
+    } catch (_) {}
+    final token = CancelToken();
+    _cancelToken = token;
+    state.value = const BackgroundUploadState(
+      active: true,
+      progress: null,
+      label: 'پوسټ لېږل کېږي...',
+    );
+    unawaited(() async {
+      try {
+        await task(token, (p, lbl) {
+          if (myJob != _jobId || token.isCancelled) return;
+          state.value = BackgroundUploadState(
+            active: true,
+            progress: p,
+            label: lbl,
+          );
+        });
+        if (myJob != _jobId || token.isCancelled) return;
+        _cancelToken = null;
+        state.value = const BackgroundUploadState(
+          active: false,
+          progress: 1.0,
+          label: 'پوسټ خپور شو',
+          done: true,
+        );
+        try {
+          await onCompleted?.call();
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(seconds: 2));
+        if (myJob == _jobId && state.value.done) {
+          state.value = const BackgroundUploadState();
+        }
+      } on DioException catch (e) {
+        if (CancelToken.isCancel(e) || myJob != _jobId) {
+          if (myJob == _jobId) state.value = const BackgroundUploadState();
+          return;
+        }
+        state.value = BackgroundUploadState(
+          active: false,
+          label: 'اپلوډ ناکام شو',
+          error: e.message ?? '$e',
+        );
+      } catch (e) {
+        if (myJob != _jobId || token.isCancelled) return;
+        state.value = BackgroundUploadState(
+          active: false,
+          label: 'اپلوډ ناکام شو',
+          error: '$e',
+        );
+      }
+    }());
+  }
+}
+
 class VideoAutoplayPolicy {
   VideoAutoplayPolicy._();
   static final ValueNotifier<bool> wifi = ValueNotifier<bool>(false);
   static final ValueNotifier<bool> cellular = ValueNotifier<bool>(false);
   static final ValueNotifier<bool> cellularAllowed = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> dataSaver = ValueNotifier<bool>(false);
   static StreamSubscription<List<ConnectivityResult>>? _subscription;
 
   static bool get canAutoplay =>
-      wifi.value || (cellular.value && cellularAllowed.value);
+      !dataSaver.value && (wifi.value || (cellular.value && cellularAllowed.value));
+
+  static Future<void> setDataSaver(bool value) async {
+    dataSaver.value = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('nawa_data_saver', value);
+    } catch (_) {}
+  }
 
   static void _update(List<ConnectivityResult> results) {
     wifi.value = results.contains(ConnectivityResult.wifi);
@@ -3079,6 +3304,12 @@ class VideoAutoplayPolicy {
       cellularAllowed.value = await VideoAutoplayPreference.read();
     } catch (_) {
       cellularAllowed.value = false;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      dataSaver.value = prefs.getBool('nawa_data_saver') ?? false;
+    } catch (_) {
+      dataSaver.value = false;
     }
     try {
       _update(await Connectivity().checkConnectivity());
@@ -3121,7 +3352,7 @@ class VideoPostPlayer extends StatefulWidget {
 class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingObserver {
   VideoPlayerController? controller;
   bool failed = false, visible = false, userPaused = false, manualPlay = false, _initStarted = false;
-  bool muted = true;
+  bool muted = false;
   double speed = 1;
   int loadVersion = 0;
 
@@ -3514,7 +3745,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                     visualDensity:VisualDensity.compact,
                     constraints:const BoxConstraints.tightFor(width:34,height:34),
                     padding:EdgeInsets.zero,
-                    tooltip:muted?'غږ فعالول':'غږ غلی کول',
+                    tooltip:tr(muted?'غږ فعالول':'غږ غلی کول'),
                     color:Colors.white,
                     onPressed:(){
                       muted=!muted;unawaited(player.setVolume(muted?0:1));setState((){});
@@ -3526,8 +3757,15 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                   decoration:const BoxDecoration(color:Colors.black54,borderRadius:BorderRadius.all(Radius.circular(20))),
                   child:Padding(
                     padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),
-                    child:Text(_videoClock(player.value.duration),
-                      style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w700)),
+                    child:ValueListenableBuilder<VideoPlayerValue>(
+                      valueListenable:player,
+                      builder:(context,val,_){
+                        final rem=val.duration-val.position;
+                        final show=val.isPlaying&&rem>Duration.zero?rem:val.duration;
+                        return Text(_videoClock(show),
+                          style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w700));
+                      },
+                    ),
                   ),
                 )),
                 if(widget.autoPlayOnWifi&&!VideoAutoplayPolicy.canAutoplay&&!player.value.isPlaying)
@@ -3571,7 +3809,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   int index = 0;
   bool busy = false;
   bool followBusy = false;
-  bool muted = true;
+  bool muted = false;
   bool landscape = false;
   bool autoAdvance = true;
   bool _holdingFor2x = false;
@@ -3631,7 +3869,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       _bindAutoAdvancePlayer(player);
       setState(() {
         _activePlayer = player;
-        muted = true;
+        muted = false;
         speed = 1;
       });
     }
@@ -4020,7 +4258,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             setState(() {
               index = value;
               _activePlayer = _players[value];
-              muted = true;
+              muted = false;
               _holdingFor2x = false;
               _holdSpeedLocked = false;
               speed = 1;
@@ -4029,7 +4267,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             _bindAutoAdvancePlayer(_players[value]);
             final player = _players[value];
             if (player != null) {
-              unawaited(player.setVolume(0));
+              unawaited(player.setVolume(1.0));
               unawaited(player.setPlaybackSpeed(1));
             }
           },
@@ -7323,6 +7561,8 @@ class _ComposePageState extends State<ComposePage> {
   Map<String, dynamic>? quote;
   XFile? videoFile;
   Duration? videoDuration;
+  bool _videoPreparing = false;
+  double _videoPrepProgress = 0;
   bool busy = false;
   bool draftsBusy = false;
   DateTime? scheduledAt;
@@ -8117,43 +8357,96 @@ class _ComposePageState extends State<ComposePage> {
       showAppSnackBar(context, 'د ویډیو لپاره نورې رسنۍ، ټولنه، نقل قول او لړۍ لرې کړئ.');
       return;
     }
+    StreamSubscription<double>? progSub;
     try {
-      final userTier = txt(widget.user['verified_tier'], 'none').toLowerCase();
-      final isUnlimitedVideo = userTier == 'gold' || userTier == 'gray';
-      final isVerifiedVideo = userTier != 'none' && userTier.isNotEmpty;
-      // InfinityFree accepts at most 20 MB per upload, whatever the account tier.
-      const hostVideoLimitBytes = 20 * 1024 * 1024;
-      final tierVideoBytes = isUnlimitedVideo ? null : (userTier == 'blue' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
-      final maxVideoBytes = (tierVideoBytes == null || tierVideoBytes > hostVideoLimitBytes) ? hostVideoLimitBytes : tierVideoBytes;
-      final maxVideoSecs = isVerifiedVideo ? VERIFIED_MAX_VIDEO_SECONDS : MAX_VIDEO_SECONDS;
-      final picked = await picker.pickVideo(
-        source: source,
-        maxDuration: maxVideoSecs == null ? null : Duration(seconds: maxVideoSecs),
-      );
+      const maxTrimMs = 140000; // 2:20
+      const maxVideoBytes = 30 * 1024 * 1024; // 30 MB
+      final picked = await picker.pickVideo(source: source);
       if (picked == null) return;
       final lower = picked.path.toLowerCase();
-      if (!lower.endsWith('.mp4') && !lower.endsWith('.mov')) throw ApiException('یوازې MP4 او MOV ویډیوګانې منل کېږي.');
+      if (!lower.endsWith('.mp4') && !lower.endsWith('.mov')) {
+        throw ApiException('یوازې MP4 او MOV ویډیوګانې منل کېږي.');
+      }
       final file = File(picked.path);
       final length = await file.length();
-      if (length < 1 || length > maxVideoBytes) {
-        throw ApiException('ویډیو باید تر ${maxVideoBytes ~/ (1024 * 1024)} MB کوچنۍ وي (د هاستینګ حد).');
-      }
+      if (length < 1) throw ApiException('ویډیو فایل خالي دی.');
+
       final probe = VideoPlayerController.file(file);
       await probe.initialize();
       final duration = probe.value.duration;
       await probe.dispose();
-      if (duration <= Duration.zero || (maxVideoSecs != null && duration > Duration(seconds: maxVideoSecs))) {
-        throw ApiException(isVerifiedVideo
-            ? 'د تایید شوي حساب لپاره د ویډیو اعظمي موده ۱۰ دقیقې ده.'
-            : 'د ویډیو اعظمي موده ۳ دقیقې ده.');
+      if (duration <= Duration.zero) {
+        throw ApiException('د ویډیو موده ونه لوستل شوه.');
       }
-      if (mounted) setState(() {
-        videoFile = picked;
-        videoDuration = duration;
-        error = null;
+
+      final needsTrim = duration.inMilliseconds > maxTrimMs;
+      final needsCompress = length > maxVideoBytes;
+      if (!needsTrim && !needsCompress) {
+        if (mounted) {
+          setState(() {
+            videoFile = picked;
+            videoDuration = duration;
+            error = null;
+          });
+        }
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _videoPreparing = true;
+          _videoPrepProgress = 0;
+          error = null;
+        });
+      }
+      final compressor = LightCompressor();
+      progSub = compressor.onProgressUpdated.listen((p) {
+        if (mounted) {
+          setState(() => _videoPrepProgress = (p / 100.0).clamp(0.0, 1.0));
+        }
       });
+
+      final Result res = await compressor.compressVideo(
+        path: picked.path,
+        videoQuality: VideoQuality.medium,
+        isMinBitrateCheckEnabled: !needsCompress,
+        video: Video(
+          videoName: 'nawa_${DateTime.now().millisecondsSinceEpoch}.mp4',
+          targetSizeMb: needsCompress ? 28 : null,
+          twoPass: needsCompress,
+          faststart: true,
+        ),
+        edit: needsTrim
+            ? const VideoEdit(trimStartMs: 0, trimEndMs: maxTrimMs)
+            : null,
+        android: AndroidConfig(isSharedStorage: false),
+        ios: IOSConfig(saveInGallery: false),
+      );
+      await progSub.cancel();
+      progSub = null;
+
+      if (res is OnSuccess) {
+        final outFile = File(res.destinationPath);
+        final outProbe = VideoPlayerController.file(outFile);
+        await outProbe.initialize();
+        final outDur = outProbe.value.duration;
+        await outProbe.dispose();
+        if (mounted) {
+          setState(() {
+            _videoPreparing = false;
+            videoFile = XFile(res.destinationPath);
+            videoDuration = outDur;
+            error = null;
+          });
+        }
+      } else if (res is OnFailure) {
+        throw ApiException('د ویډیو کمپرس/کټ کولو تېروتنه: ${res.message}');
+      } else if (res is OnCancelled) {
+        if (mounted) setState(() => _videoPreparing = false);
+      }
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      await progSub?.cancel();
+      if (mounted) setState(() { _videoPreparing = false; error = '$e'; });
     }
   }
 
@@ -9026,70 +9319,85 @@ class _ComposePageState extends State<ComposePage> {
       return;
     }
 
-    setState(() { busy = true; error = null; });
-    var rootPublished = false;
-    try {
-      if (scheduledAt != null) {
-        await widget.api.schedulePost(
+    final snapApi = widget.api;
+    final snapScheduledAt = scheduledAt;
+    final snapImages = List<XFile>.from(images);
+    final snapReplyPolicy = replyPolicy;
+    final snapLocation = locationName.isEmpty ? null : locationName;
+    final snapTaggedIds = taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList();
+    final snapDisclosure = <String, dynamic>{
+      if (paidPartnership) 'paid_partnership': true,
+      if (aiGenerated) 'ai_generated': true,
+    };
+    final snapAlt = Map<String, String>.from(imageAltTexts);
+    final snapAudience = audience;
+    final snapCommunityId = communityId;
+    final snapQuoteId = quote != null ? txt(quote!['id']) : null;
+    final snapVideoPath = videoFile?.path;
+    final snapVideoDur = videoDuration?.inSeconds;
+    final snapPollOptions = pollEnabled ? List<String>.from(pollOptions) : null;
+    final snapPollDur = pollDurationSeconds;
+    final snapParts = List<String>.from(parts);
+
+    BackgroundPostUploader.startUpload((cancelToken, onProgress) async {
+      if (snapScheduledAt != null) {
+        onProgress(null, 'مهال‌وېش پوسټ خوندي کېږي...');
+        await snapApi.schedulePost(
           text: rootText,
-          images: images,
-          scheduledAt: scheduledAt!,
-          replyPolicy: replyPolicy,
-          locationName: locationName.isEmpty ? null : locationName,
-          taggedUserIds: taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList(),
-          contentDisclosure: {
-            if (paidPartnership) 'paid_partnership': true,
-            if (aiGenerated) 'ai_generated': true,
-          },
-          altText: imageAltTexts,
+          images: snapImages,
+          scheduledAt: snapScheduledAt,
+          replyPolicy: snapReplyPolicy,
+          locationName: snapLocation,
+          taggedUserIds: snapTaggedIds,
+          contentDisclosure: snapDisclosure,
+          altText: snapAlt,
         );
-        if (mounted) {
-          showAppSnackBar(context, 'پوسټ د ټاکلي وخت لپاره خوندي شو.');
-          Navigator.pop(context, true);
-        }
-      } else if (audience == 'community') {
-        await widget.api.communityPost(communityId!, rootText);
-      } else if (quote != null) {
-        await widget.api.quotePost(txt(quote!['id']), rootText);
-      } else if (videoFile != null) {
-        await widget.api.uploadVideo(videoFile!.path, rootText, replyPolicy: replyPolicy);
-      } else {
-        final created = await widget.api.createPost(
+      } else if (snapAudience == 'community') {
+        onProgress(null, 'ټولنې ته پوسټ لېږل کېږي...');
+        await snapApi.communityPost(snapCommunityId!, rootText);
+      } else if (snapQuoteId != null) {
+        onProgress(null, 'نقل قول لېږل کېږي...');
+        await snapApi.quotePost(snapQuoteId, rootText);
+      } else if (snapVideoPath != null) {
+        onProgress(0.02, 'ویډیو اپلوډېږي...');
+        await snapApi.uploadVideo(
+          snapVideoPath,
           rootText,
-          images,
-          replyPolicy: replyPolicy,
-          locationName: locationName.isEmpty ? null : locationName,
-          contentDisclosure: {
-            if (paidPartnership) 'paid_partnership': true,
-            if (aiGenerated) 'ai_generated': true,
+          replyPolicy: snapReplyPolicy,
+          durationSeconds: snapVideoDur,
+          cancelToken: cancelToken,
+          onProgress: (sent, total) {
+            if (total > 0) {
+              final frac = (sent / total).clamp(0.0, 1.0);
+              final pct = (frac * 100).round();
+              onProgress(frac, 'ویډیو اپلوډېږي... \$pct%');
+            }
           },
-          altText: imageAltTexts,
-          taggedUserIds: taggedPeople
-              .map((person) => txt(person['id']))
-              .where((id) => id.isNotEmpty)
-              .toList(),
-          pollOptions: pollEnabled ? pollOptions : null,
-          pollDurationSeconds: pollDurationSeconds,
         );
-        rootPublished = true;
+      } else {
+        onProgress(null, snapImages.isNotEmpty ? 'انځورونه او پوسټ لېږل کېږي...' : 'پوسټ لېږل کېږي...');
+        final created = await snapApi.createPost(
+          rootText,
+          snapImages,
+          replyPolicy: snapReplyPolicy,
+          locationName: snapLocation,
+          contentDisclosure: snapDisclosure,
+          altText: snapAlt,
+          taggedUserIds: snapTaggedIds,
+          pollOptions: snapPollOptions,
+          pollDurationSeconds: snapPollDur,
+        );
         final postId = txt(created['id']);
-        if (postId.isNotEmpty && parts.isNotEmpty) {
+        if (postId.isNotEmpty && snapParts.isNotEmpty) {
           String? parentId;
-          for (final part in parts) {
-            final response = await widget.api.comment(postId, part, parentId: parentId);
+          for (final part in snapParts) {
+            final response = await snapApi.comment(postId, part, parentId: parentId);
             parentId = txt(response['id']);
           }
         }
       }
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted && rootPublished) {
-        showAppSnackBar(context, 'اصلي پوسټ خپور شو، خو د لړۍ یوه برخه ونه لېږل شوه: $e');
-        Navigator.pop(context, true);
-      } else if (mounted) {
-        setState(() { error = '$e'; busy = false; });
-      }
-    }
+    });
+    if (mounted) Navigator.pop(context, false);
   }
 
   Widget _counterRing() {
@@ -9162,7 +9470,7 @@ class _ComposePageState extends State<ComposePage> {
         Padding(
           padding: const EdgeInsetsDirectional.only(end: 12),
           child: FilledButton(
-            onPressed: busy || !hasContent ? null : _submit,
+            onPressed: busy || _videoPreparing || !hasContent ? null : _submit,
             style: FilledButton.styleFrom(
               backgroundColor: brand,
               foregroundColor: Colors.white,
@@ -9182,6 +9490,28 @@ class _ComposePageState extends State<ComposePage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
         children: [
+          if (_videoPreparing) Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: brand.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: brand.withOpacity(0.25)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'ویډیو د ۲:۲۰ او ۳۰ MB معیار ته چمتو کېږي... ${(_videoPrepProgress * 100).round()}٪',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(value: _videoPrepProgress > 0 ? _videoPrepProgress : null),
+                ],
+              ),
+            ),
+          ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -11752,31 +12082,28 @@ class _ProfilePageState extends State<ProfilePage> {
                       bottom: BorderSide(color: _xTimelineDivider(context), width: .6),
                     ),
                   ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: tabs.entries.map((entry) {
-                        final iconData = entry.key == 'posts'
-                            ? Icons.article_outlined
-                            : entry.key == 'replies'
-                                ? Icons.chat_bubble_outline_rounded
-                                : entry.key == 'reposts'
-                                    ? Icons.repeat_rounded
-                                    : entry.key == 'media'
-                                        ? Icons.play_circle_outline_rounded
-                                        : Icons.favorite_border_rounded;
-                        final isActiveTab = tab == entry.key;
-                        return InkWell(
-                        onTap: () async {
-                          if (isActiveTab) return;
-                          setState(() { tab = entry.key; loading = true; });
-                          await load();
-                        },
-                        child: SizedBox(
-                          height: 48,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: tabs.entries.map((entry) {
+                      final iconData = entry.key == 'posts'
+                          ? Icons.article_outlined
+                          : entry.key == 'replies'
+                              ? Icons.chat_bubble_outline_rounded
+                              : entry.key == 'reposts'
+                                  ? Icons.repeat_rounded
+                                  : entry.key == 'media'
+                                      ? Icons.play_circle_outline_rounded
+                                      : Icons.favorite_border_rounded;
+                      final isActiveTab = tab == entry.key;
+                      return Expanded(
+                        flex: isActiveTab ? 2 : 1,
+                        child: InkWell(
+                          onTap: () async {
+                            if (isActiveTab) return;
+                            setState(() { tab = entry.key; loading = true; });
+                            await load();
+                          },
+                          child: SizedBox(
+                            height: 50,
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
@@ -11787,22 +12114,24 @@ class _ProfilePageState extends State<ProfilePage> {
                                       children: [
                                         Icon(
                                           iconData,
-                                          size: 18,
+                                          size: 21,
                                           color: isActiveTab
                                               ? verifiedBlue
                                               : Theme.of(context).hintColor,
                                         ),
                                         if (isActiveTab) ...[
-                                          const SizedBox(width: 5),
-                                          Text(
-                                            entry.value,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            softWrap: false,
-                                            style: TextStyle(
-                                              color: Theme.of(context).colorScheme.onSurface,
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 13.5,
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              entry.value,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              softWrap: false,
+                                              style: TextStyle(
+                                                color: Theme.of(context).colorScheme.onSurface,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 14.5,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -11811,7 +12140,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                   ),
                                 ),
                                 Container(
-                                  height: 3, width: isActiveTab ? 44 : 0,
+                                  height: 3, width: isActiveTab ? 54 : 0,
                                   decoration: BoxDecoration(
                                     color: isActiveTab ? brand : Colors.transparent,
                                     borderRadius: BorderRadius.circular(3),
@@ -11822,8 +12151,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         ),
                       );
-                      }).toList(),
-                    ),
+                    }).toList(),
                   ),
                 ),
               ),
@@ -14796,6 +15124,17 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openDataUsage() => openSection(
         'حافظه او ډېټا',
         (refresh) => [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: VideoAutoplayPolicy.dataSaver.value,
+            title: Text(tr('د ام‌بي سپمول (Data Saver)')),
+            subtitle: Text(tr('په مبایل ډېټا کې د ویډیو اتومات چلېدل بندوي او انټرنېټ سپموي.')),
+            onChanged: (value) {
+              unawaited(VideoAutoplayPolicy.setDataSaver(value));
+              refresh(() {});
+            },
+          ),
+          const Divider(height: 20),
           _SettingsHeading(tr('د ویډیو اتومات چلېدل')),
           RadioListTile<bool>(
             contentPadding: EdgeInsets.zero,
@@ -20051,5 +20390,85 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
   void dispose() {
     search.dispose();
     super.dispose();
+  }
+}
+
+
+class OfflineVideosPage extends StatefulWidget {
+  const OfflineVideosPage({super.key});
+  @override
+  State<OfflineVideosPage> createState() => _OfflineVideosPageState();
+}
+
+class _OfflineVideosPageState extends State<OfflineVideosPage> {
+  List<String> files = <String>[];
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList('offline_videos_list') ?? <String>[];
+    final existing = <String>[];
+    for (final p in saved) {
+      if (await File(p).exists()) existing.add(p);
+    }
+    if (existing.length != saved.length) {
+      await prefs.setStringList('offline_videos_list', existing);
+    }
+    if (mounted) setState(() { files = existing; loading = false; });
+  }
+
+  Future<void> _remove(String path) async {
+    try {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+    final prefs = await SharedPreferences.getInstance();
+    final next = files.where((x) => x != path).toList();
+    await prefs.setStringList('offline_videos_list', next);
+    if (mounted) {
+      setState(() => files = next);
+      showAppSnackBar(context, 'آفلاین ویډیو حذف شوه');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('آفلاین ویډیوګانې')),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : files.isEmpty
+              ? const Center(child: Text('لا هېڅ آفلاین ویډیو نه ده خوندي شوې.'))
+              : ListView.separated(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: files.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (_, i) {
+                    final path = files[i];
+                    return Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          VideoPostPlayer(filePath: path),
+                          ListTile(
+                            title: Text(path.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                              onPressed: () => unawaited(_remove(path)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+    );
   }
 }

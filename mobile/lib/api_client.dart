@@ -299,7 +299,49 @@ class RasanayApi {
   Future<Map<String, dynamic>> reels() async =>
       map(await get('reels'));
 
-  Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone'}) async {
+  Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone', int? durationSeconds, void Function(int sent, int total)? onProgress, CancelToken? cancelToken}) async {
+    try {
+      final sign = await _post('videoUploadSign', <String, dynamic>{});
+      if (sign['configured'] == true && sign['cloud_name'] != null) {
+        final cloudName = sign['cloud_name'].toString();
+        final form = FormData.fromMap({
+          'file': await MultipartFile.fromFile(filePath, filename: filePath.split('/').last),
+          'api_key': sign['api_key'].toString(),
+          'timestamp': sign['timestamp'].toString(),
+          'folder': sign['folder'].toString(),
+          'signature': sign['signature'].toString(),
+        });
+        final cldRes = await Dio().post<dynamic>(
+          'https://api.cloudinary.com/v1_1/$cloudName/video/upload',
+          data: form,
+          cancelToken: cancelToken,
+          onSendProgress: onProgress,
+          options: Options(sendTimeout: const Duration(minutes: 5), receiveTimeout: const Duration(minutes: 5)),
+        );
+        final cldMap = map(decodeResponse(cldRes.data));
+        final secureUrl = (cldMap['secure_url'] ?? '').toString();
+        if (secureUrl.isNotEmpty) {
+          return await _post('postVideoUrl', <String, dynamic>{
+            'video_url': secureUrl,
+            'text': text,
+            'reply_policy': replyPolicy,
+            'duration': durationSeconds ?? ((cldMap['duration'] is num) ? (cldMap['duration'] as num).round() : 0),
+          });
+        }
+      } else if (sign['max_bytes'] is num) {
+        final maxB = (sign['max_bytes'] as num).toInt();
+        final fileLen = await File(filePath).length();
+        if (maxB > 0 && fileLen > maxB) {
+          throw ApiException('ویډیو تر ${maxB ~/ (1024 * 1024)} MB لویه ده (د سرور حد).');
+        }
+      }
+    } on ApiException {
+      rethrow;
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
+    } catch (_) {
+      // Fall back to standard PHP upload if direct Cloudinary signing fails
+    }
     for (var attempt = 0; attempt < 2; attempt++) {
       final token = await csrfToken();
       try {
@@ -314,6 +356,8 @@ class RasanayApi {
         final response = await _dio.postUri<dynamic>(
           _url('uploadVideo'),
           data: form,
+          cancelToken: cancelToken,
+          onSendProgress: onProgress,
           options: Options(
             sendTimeout: const Duration(minutes: 3),
             receiveTimeout: const Duration(minutes: 3),

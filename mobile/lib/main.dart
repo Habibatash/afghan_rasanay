@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
+import 'disk_image_cache.dart';
 import 'dm_features.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -98,7 +99,7 @@ ImageProvider<Object> cachedFeedImageProvider(String url) {
     _feedImageProviderCache[url] = cached;
     return cached;
   }
-  final provider = NetworkImage(url);
+  final provider = diskCachedImageProvider(url);
   _feedImageProviderCache[url] = provider;
   if (_feedImageProviderCache.length > 64) {
     _feedImageProviderCache.remove(_feedImageProviderCache.keys.first);
@@ -287,11 +288,20 @@ Future<String> compressImage(XFile file) async {
 
   var quality = 82;
   var out = img.encodeJpg(image, quality: quality);
-  while (out.length > 680000 && quality > 76) {
-    quality -= 2;
+  while (out.length > 300000 && quality > 38) {
+    quality -= 7;
     out = img.encodeJpg(image, quality: quality);
   }
-  if (out.length > 700000) {
+  while (out.length > 300000 && image.width > 480 && image.height > 480) {
+    image = img.copyResize(
+      image,
+      width: (image.width * .82).round(),
+      height: (image.height * .82).round(),
+      interpolation: img.Interpolation.average,
+    );
+    out = img.encodeJpg(image, quality: 48);
+  }
+  if (out.length > 360000) {
     throw const ApiException('انځور لا هم ډېر لوی دی؛ کوچنی انځور وټاکئ.');
   }
   return 'data:image/jpeg;base64,${base64Encode(out)}';
@@ -352,22 +362,26 @@ class _NawaBootstrapState extends State<NawaBootstrap>
   }
 
   Future<void> _initializeServices() async {
-    try { await lk.LiveKitClient.initialize(); } catch (_) {}
-    try { await RasanayNotifications.initialize(); } catch (_) {}
-    try { await FirebasePushService.initialize(); } catch (_) {}
-    try { await AfghanRasanayNotificationScheduler.initialize(); } catch (_) {}
+    await Future.wait([
+      () async { try { await lk.LiveKitClient.initialize(); } catch (_) {} }(),
+      () async { try { await RasanayNotifications.initialize(); } catch (_) {} }(),
+      () async { try { await FirebasePushService.initialize(); } catch (_) {} }(),
+      () async { try { await AfghanRasanayNotificationScheduler.initialize(); } catch (_) {} }(),
+    ]);
     if (!mounted) return;
     setState(() => _ready = true);
-    await Future<void>.delayed(const Duration(milliseconds: 1850));
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted) return;
     setState(() => _fadeOut = true);
-    await Future<void>.delayed(const Duration(milliseconds: 520));
+    await Future<void>.delayed(const Duration(milliseconds: 420));
     if (mounted) setState(() => _showSplash = false);
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-        fit: StackFit.expand,
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          fit: StackFit.expand,
         children: [
           if (_ready) const RasanayApp(),
           if (_showSplash)
@@ -378,62 +392,84 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                 curve: Curves.easeInOut,
                 child: ColoredBox(
                   color: const Color(0xFF000000),
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Center(
+                  child: Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         SizedBox(
-                          width: 190,
-                          height: 190,
+                          width: 204,
+                          height: 204,
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
+                              AnimatedBuilder(
+                                animation: _pulse,
+                                builder: (context, _) => Container(
+                                  width: 170 + (_pulse.value * 14),
+                                  height: 170 + (_pulse.value * 14),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF0088FF).withOpacity(0.24 + (_pulse.value * 0.16)),
+                                        blurRadius: 34,
+                                        spreadRadius: 4,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                               RotationTransition(
                                 turns: _orbit,
                                 child: Container(
-                                  width: 186,
-                                  height: 186,
+                                  width: 194,
+                                  height: 194,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     gradient: SweepGradient(
                                       colors: [
-                                        const Color(0xFF1D9BF0).withOpacity(0.0),
-                                        const Color(0xFF1D9BF0).withOpacity(0.85),
-                                        const Color(0xFF38BDF8).withOpacity(0.95),
-                                        const Color(0xFF1D9BF0).withOpacity(0.0),
+                                        const Color(0xFF0088FF).withOpacity(0.0),
+                                        const Color(0xFF0088FF).withOpacity(0.85),
+                                        const Color(0xFF38BDF8),
+                                        Colors.white.withOpacity(0.92),
+                                        const Color(0xFF0088FF).withOpacity(0.0),
                                       ],
+                                      stops: const [0.0, 0.45, 0.72, 0.85, 1.0],
                                     ),
                                   ),
                                 ),
                               ),
                               Container(
-                                width: 176,
-                                height: 176,
+                                width: 182,
+                                height: 182,
                                 decoration: const BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: Color(0xFF000000),
                                 ),
                               ),
-                              AnimatedBuilder(
-                                animation: _pulse,
-                                builder: (context, child) => Transform.scale(
-                                  scale: .94 + (_pulse.value * .06),
-                                  child: child,
+                              ScaleTransition(
+                                scale: Tween<double>(begin: 0.76, end: 1.0).animate(
+                                  CurvedAnimation(parent: _intro, curve: Curves.easeOutBack),
                                 ),
-                                child: ClipOval(
-                                  child: Image.asset(
-                                    'assets/images/nawa_logo.png',
-                                    width: 148,
-                                    height: 148,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) => const Text(
-                                      'N',
-                                      style: TextStyle(
-                                        color: Color(0xFF1D9BF0),
-                                        fontSize: 64,
-                                        fontWeight: FontWeight.w900,
+                                child: AnimatedBuilder(
+                                  animation: _pulse,
+                                  builder: (context, child) => Transform.scale(
+                                    scale: 0.96 + (_pulse.value * 0.05),
+                                    child: child,
+                                  ),
+                                  child: ClipOval(
+                                    child: Image.asset(
+                                      'assets/images/nawa_logo.png',
+                                      width: 154,
+                                      height: 154,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) => const Text(
+                                        'N',
+                                        style: TextStyle(
+                                          color: Color(0xFF0088FF),
+                                          fontSize: 66,
+                                          fontWeight: FontWeight.w900,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -442,31 +478,46 @@ class _NawaBootstrapState extends State<NawaBootstrap>
                             ],
                           ),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 22),
                         SlideTransition(
                           position: _slideName,
                           child: FadeTransition(
                             opacity: _fadeName,
-                            child: const Text(
-                              'Nawa',
-                              textDirection: TextDirection.ltr,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 34,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 2.0,
-                              ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Text(
+                                  'Nawa',
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 35,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 2.5,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'نوا',
+                                  style: TextStyle(
+                                    color: Color(0xFF38BDF8),
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.0,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ],
-                    ),
                     ),
                   ),
                 ),
               ),
             ),
         ],
+        ),
       );
 
   @override
@@ -1439,9 +1490,12 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     parentalTimer = startParentalPing(widget.api);
-    callTimer = Timer.periodic(const Duration(seconds: 6), (_) => checkIncomingCall(context, widget.api));
+    callTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      checkIncomingCall(context, widget.api);
+    });
     refreshBadges();
-    badgeTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+    badgeTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         refreshBadges();
       }
@@ -1592,7 +1646,7 @@ class _AppShellState extends State<AppShell> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-              child: Image.network(
+              child: DiskCachedImage(
                 qrUrl,
                 width: 220,
                 height: 220,
@@ -1896,7 +1950,7 @@ class _AppShellState extends State<AppShell> {
                 radius: 17,
                 backgroundColor: brand.withOpacity(.16),
                 backgroundImage: txt(user['avatar']).isNotEmpty
-                    ? NetworkImage(widget.api.imageUrl(txt(user['avatar'])))
+                    ? diskCachedImageProvider(widget.api.imageUrl(txt(user['avatar'])))
                     : null,
                 child: txt(user['avatar']).isEmpty
                     ? Text(txt(user['n'], 'ر').substring(0, 1),
@@ -4080,27 +4134,27 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                     onTap: () => react('rt'),
                   ),
                   _videoAction(
-                    icon: Icons.bar_chart_outlined,
+                    icon: Icons.bar_chart_rounded,
                     label: 'لیدنې',
                     count: currentPost['views'],
                     onTap: comment,
                   ),
                   _videoAction(
-                    icon: yes(currentPost['liked']) ? Icons.favorite : Icons.favorite_border,
+                    icon: yes(currentPost['liked']) ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                     label: 'خوښول',
                     count: currentPost['likes'],
                     color: yes(currentPost['liked']) ? const Color(0xFFF91880) : Colors.white,
                     onTap: () => react('like'),
                   ),
                   _videoAction(
-                    icon: yes(currentPost['bm']) ? Icons.bookmark : Icons.bookmark_border,
+                    icon: yes(currentPost['bm']) ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                     label: 'خوندي',
                     count: null,
                     color: yes(currentPost['bm']) ? brand : Colors.white,
                     onTap: () => react('bm'),
                   ),
                   _videoAction(
-                    icon: Icons.share_outlined,
+                    icon: Icons.share_rounded,
                     label: 'شریکول',
                     count: null,
                     onTap: share,
@@ -4294,10 +4348,147 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     } catch (_) {}
   }
 
+  List<String> _onboardingTopics = [];
+
+  Future<List<String>> _loadSavedTopics() async {
+    final uid = txt(widget.me?['id'], txt(widget.me?['uid']));
+    if (uid.isEmpty) return [];
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ts = prefs.getInt('nawa_topics_ts_' + uid) ?? 0;
+      if (ts > 0 && DateTime.now().millisecondsSinceEpoch - ts > 14 * 86400000) {
+        return [];
+      }
+      return prefs.getStringList('nawa_topics_' + uid) ?? [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _maybeShowInterestOnboarding() async {
+    final uid = txt(widget.me?['id'], txt(widget.me?['uid']));
+    if (uid.isEmpty || !mounted || yes(widget.me?['restricted'])) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('nawa_onboarded_' + uid) == true) return;
+      await prefs.setBool('nawa_onboarded_' + uid, true);
+      if (!mounted) return;
+      final topicOptions = <Map<String, String>>[
+        {'id': 'news', 'label': 'خبرونه', 'kw': 'خبرونه,خبر,تازه,افغانستان,news'},
+        {'id': 'sports', 'label': 'سپورټ', 'kw': 'سپورټ,کرکټ,فوټبال,cricket,sport'},
+        {'id': 'tech', 'label': 'ټکنالوژي', 'kw': 'ټکنالوژي,سافټویر,موبایل,tech,ai'},
+        {'id': 'literature', 'label': 'ادب او کلتور', 'kw': 'شعر,ادب,تاریخ,کتاب,پښتو'},
+        {'id': 'business', 'label': 'سوداګري', 'kw': 'اقتصاد,سوداګري,بازار,تجارت,business'},
+        {'id': 'science', 'label': 'دین او علم', 'kw': 'دین,اسلام,علم,پوهنتون,زده‌کړه'},
+      ];
+      final picked = <String>{'news'};
+      final langs = <String>{'ps', 'fa', 'en'};
+      final saved = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: _xTimelineBackground(context),
+        builder: (sheetCtx) => StatefulBuilder(
+          builder: (sheetCtx, setSheet) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('ستاسې د خوښې موضوعګانې', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text('تر ۵ پورې موضوعګانې او ژبې وټاکئ ترڅو ستاسې فېډ هماغه ډول برابر شي.', style: Theme.of(sheetCtx).textTheme.bodySmall),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final opt in topicOptions)
+                        FilterChip(
+                          label: Text(opt['label']!),
+                          selected: picked.contains(opt['id']),
+                          onSelected: (v) => setSheet(() {
+                            if (v && picked.length < 5) {
+                              picked.add(opt['id']!);
+                            } else if (!v && picked.length > 1) {
+                              picked.remove(opt['id']!);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('د محتوا ژبې', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final l in const {'ps': 'پښتو', 'fa': 'دري', 'en': 'English', 'ar': 'العربية', 'ur': 'اردو'}.entries)
+                        FilterChip(
+                          label: Text(l.value),
+                          selected: langs.contains(l.key),
+                          onSelected: (v) => setSheet(() {
+                            if (v) {
+                              langs.add(l.key);
+                            } else if (langs.length > 1) {
+                              langs.remove(l.key);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(sheetCtx, false),
+                          child: const Text('تېرېدل'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton(
+                          onPressed: () => Navigator.pop(sheetCtx, true),
+                          child: const Text('پیل کول'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (saved == true) {
+        final kws = <String>[];
+        for (final opt in topicOptions) {
+          if (picked.contains(opt['id'])) {
+            kws.addAll(opt['kw']!.split(','));
+          }
+        }
+        await prefs.setStringList('nawa_topics_' + uid, kws);
+        await prefs.setInt('nawa_topics_ts_' + uid, DateTime.now().millisecondsSinceEpoch);
+        _onboardingTopics = kws;
+        try {
+          final cur = await widget.api.settings();
+          final next = Map<String, dynamic>.from(cur)..['content_languages'] = langs.toList();
+          await widget.api.saveSettings(next);
+        } catch (_) {}
+        if (mounted) unawaited(load(refresh: true));
+      }
+    } catch (_) {}
+  }
+
   Future<void> _loadAccountFeed() async {
+    _onboardingTopics = await _loadSavedTopics();
     unawaited(_restoreCachedFeed());
     await MutedWordsStore.loadFor(widget.api);
     if (mounted) await load(refresh: true);
+    if (mounted) unawaited(_maybeShowInterestOnboarding());
   }
 
   @override
@@ -4318,7 +4509,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   void _startLiveSpacePolling() {
     liveSpacePoll?.cancel();
     if (widget.me == null || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-    liveSpacePoll = Timer.periodic(const Duration(seconds: 3), (_) {
+    liveSpacePoll = Timer.periodic(const Duration(seconds: 25), (_) {
       if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         unawaited(loadFollowedLiveSessions());
       }
@@ -4471,7 +4662,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                           backgroundColor: Colors.white24,
                           backgroundImage: avatar.isEmpty
                               ? null
-                              : NetworkImage(widget.api.imageUrl(avatar)),
+                              : diskCachedImageProvider(widget.api.imageUrl(avatar)),
                           child: avatar.isEmpty
                               ? const Icon(Icons.person_outline, color: Colors.white)
                               : null,
@@ -4558,7 +4749,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
       error = null;
     });
     try {
-      final data = await widget.api.feed(tab: tab, cursor: refresh ? null : cursor);
+      final data = await widget.api.feed(tab: tab, cursor: refresh ? null : cursor, topics: tab == 'fy' ? _onboardingTopics : null);
       final values = RasanayApi.list(data['items']).map(obj).toList();
       if (!mounted) return;
       setState(() {
@@ -4594,7 +4785,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     if (!more || loadingMore || cursor == null) return;
     setState(() => loadingMore = true);
     try {
-      final data = await widget.api.feed(tab: tab, cursor: cursor);
+      final data = await widget.api.feed(tab: tab, cursor: cursor, topics: tab == 'fy' ? _onboardingTopics : null);
       final values = RasanayApi.list(data['items']).map(obj).toList();
       if (mounted) setState(() {
         items.addAll(values);
@@ -4611,7 +4802,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     poll?.cancel();
     if (widget.me == null || followingTab ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-    poll = Timer.periodic(const Duration(seconds: 30), (_) async {
+    poll = Timer.periodic(const Duration(seconds: 60), (_) async {
       unawaited(loadFollowedLiveSessions());
       try {
         final result = await widget.api.feedNew(tab: 'fy', since: since);
@@ -4704,7 +4895,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                   radius: 17,
                   backgroundColor: brand.withOpacity(.16),
                   backgroundImage: txt(widget.me?['avatar']).isNotEmpty
-                      ? NetworkImage(widget.api.imageUrl(txt(widget.me?['avatar'])))
+                      ? diskCachedImageProvider(widget.api.imageUrl(txt(widget.me?['avatar'])))
                       : null,
                   child: txt(widget.me?['avatar']).isEmpty
                       ? const Icon(Icons.person_outline, color: brand, size: 19)
@@ -4944,7 +5135,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                               child: CircleAvatar(
                                 radius: 14, backgroundColor: Colors.white,
                                 backgroundImage: txt(newAuthors[i]['avatar']).isNotEmpty
-                                    ? NetworkImage(widget.api.imageUrl(txt(newAuthors[i]['avatar'])))
+                                    ? diskCachedImageProvider(widget.api.imageUrl(txt(newAuthors[i]['avatar'])))
                                     : null,
                                 child: txt(newAuthors[i]['avatar']).isEmpty
                                     ? Text(txt(newAuthors[i]['n'], 'ر').substring(0, 1),
@@ -5122,7 +5313,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                       ),
                       child: CircleAvatar(
                         radius: 25,
-                        backgroundImage: url.isNotEmpty ? NetworkImage(url) : null,
+                        backgroundImage: url.isNotEmpty ? diskCachedImageProvider(url) : null,
                         backgroundColor: brand.withOpacity(.12),
                         child: url.isEmpty ? const Icon(Icons.image_outlined, color: brand) : null,
                       ),
@@ -5162,7 +5353,7 @@ class StoryViewerPage extends StatelessWidget {
       ),
       body: Center(
         child: InteractiveViewer(
-          child: Image.network(
+          child: DiskCachedImage(
             url,
             fit: BoxFit.contain,
             errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white, size: 50),
@@ -5420,7 +5611,7 @@ class _PostCardState extends State<PostCard> {
               child: Row(
                 children: [
                   if (image.isNotEmpty)
-                    Image.network(
+                    DiskCachedImage(
                       image, width: 96, height: 92, fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const SizedBox(width: 96, height: 92),
                     ),
@@ -5569,7 +5760,7 @@ class _PostCardState extends State<PostCard> {
                         borderRadius: BorderRadius.circular(3),
                         child: txt(user['organization_logo']).isEmpty
                             ? const Icon(Icons.apartment_outlined, size: 13, color: Color(0xFFD4AF37))
-                            : Image.network(
+                            : DiskCachedImage(
                                 txt(user['organization_logo']), width: 13, height: 13, fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) => const Icon(Icons.apartment_outlined, size: 13, color: Color(0xFFD4AF37)),
                               ),
@@ -5680,19 +5871,19 @@ class _PostCardState extends State<PostCard> {
             CommunityNotes(api: widget.api, post: post, signedIn: widget.me != null),
             const SizedBox(height: 7),
             Row(children: [
-              Expanded(child: _PostAction(icon: Icons.mode_comment_outlined, value: post['cm'], onTap: widget.onOpen)),
-              Expanded(child: _PostAction(icon: Icons.repeat, value: post['rts'], active: yes(post['rted']), activeColor: const Color(0xFF00BA7C), onTap: showRepostMenu)),
+              Expanded(child: _PostAction(icon: Icons.chat_bubble_outline_rounded, value: post['cm'], onTap: widget.onOpen)),
+              Expanded(child: _PostAction(icon: Icons.repeat_rounded, value: post['rts'], active: yes(post['rted']), activeColor: const Color(0xFF00BA7C), onTap: showRepostMenu)),
               Expanded(child: _PostAction(
-                icon: yes(post['liked']) ? Icons.favorite : Icons.favorite_border,
+                icon: yes(post['liked']) ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 value: post['likes'], active: yes(post['liked']),
                 activeColor: const Color(0xFFF91880), onTap: () => react('like'),
               )),
-              Expanded(child: _PostAction(icon: Icons.bar_chart_outlined, value: post['views'], onTap: widget.onOpen)),
+              Expanded(child: _PostAction(icon: Icons.bar_chart_rounded, value: post['views'], onTap: widget.onOpen)),
               Expanded(child: _PostAction(
-                icon: yes(post['bm']) ? Icons.bookmark : Icons.bookmark_border,
+                icon: yes(post['bm']) ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                 value: null, active: yes(post['bm']), onTap: () => react('bm'),
               )),
-              Expanded(child: _PostAction(icon: Icons.share_outlined, value: null, onTap: sharePost)),
+              Expanded(child: _PostAction(icon: Icons.share_rounded, value: null, onTap: sharePost)),
             ]),
           ]),
         ),
@@ -5785,7 +5976,7 @@ class _PostCardState extends State<PostCard> {
                                 child: const Icon(Icons.apartment_outlined,
                                   size: 11, color: Color(0xFFD4AF37)),
                               )
-                            : Image.network(
+                            : DiskCachedImage(
                                 txt(user['organization_logo']),
                                 width: 14, height: 14, fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) => const Icon(
@@ -6558,12 +6749,12 @@ class _Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = api.imageUrl(txt(user['avatar']));
     if (txt(user['verified_tier']) == 'gold' && url.isNotEmpty) {
-      return ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(url, width: size, height: size, fit: BoxFit.cover));
+      return ClipRRect(borderRadius: BorderRadius.circular(8), child: DiskCachedImage(url, width: size, height: size, fit: BoxFit.cover));
     }
     return CircleAvatar(
       radius: size / 2,
       backgroundColor: brand.withOpacity(.13),
-      backgroundImage: url.isEmpty ? null : NetworkImage(url),
+      backgroundImage: url.isEmpty ? null : diskCachedImageProvider(url),
       child: url.isEmpty
           ? Text(
               txt(user['n'], 'ر').isEmpty ? 'ر' : txt(user['n'], 'ر').substring(0, 1),
@@ -6838,7 +7029,7 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
             child: InteractiveViewer(
               minScale: .8,
               maxScale: 4,
-              child: Image.network(
+              child: DiskCachedImage(
                 widget.api.imageUrl(widget.paths[i]),
                 fit: BoxFit.contain,
                 errorBuilder: (_, __, ___) => const Icon(
@@ -7035,7 +7226,7 @@ class _ComposePageState extends State<ComposePage> {
               child: Row(
                 children: [
                   if (image.isNotEmpty)
-                    Image.network(
+                    DiskCachedImage(
                       image,
                       width: 92,
                       height: 88,
@@ -7725,13 +7916,13 @@ class _ComposePageState extends State<ComposePage> {
       final source = await chooseImageSource(context, title: 'انځورونه وټاکئ');
       if (source == null) return;
       if (source == ImageSource.camera) {
-        final file = await picker.pickImage(source: source, imageQuality: 90, maxWidth: 1440, maxHeight: 1440);
+        final file = await picker.pickImage(source: source, imageQuality: 78, maxWidth: 1280, maxHeight: 1280);
         if (file != null && images.length < 4) {
           images.add(await compressImage(file));
           imageAltTexts.add('');
         }
       } else {
-        final files = await picker.pickMultiImage(imageQuality: 90, maxWidth: 1440, maxHeight: 1440);
+        final files = await picker.pickMultiImage(imageQuality: 78, maxWidth: 1280, maxHeight: 1280);
         for (final file in files.take(4 - images.length)) {
           images.add(await compressImage(file));
           imageAltTexts.add('');
@@ -7751,7 +7942,10 @@ class _ComposePageState extends State<ComposePage> {
     try {
       final userTier = txt(widget.user['verified_tier'], 'none').toLowerCase();
       final isUnlimitedVideo = userTier == 'gold' || userTier == 'gray';
-      final maxVideoBytes = isUnlimitedVideo ? null : (userTier == 'blue' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
+      // InfinityFree accepts at most 20 MB per upload, whatever the account tier.
+      const hostVideoLimitBytes = 20 * 1024 * 1024;
+      final tierVideoBytes = isUnlimitedVideo ? null : (userTier == 'blue' ? 100 * 1024 * 1024 : 50 * 1024 * 1024);
+      final maxVideoBytes = (tierVideoBytes == null || tierVideoBytes > hostVideoLimitBytes) ? hostVideoLimitBytes : tierVideoBytes;
       final maxVideoSecs = isUnlimitedVideo ? null : (userTier == 'blue' ? 300 : MAX_VIDEO_SECONDS);
       final picked = await picker.pickVideo(
         source: source,
@@ -7762,10 +7956,8 @@ class _ComposePageState extends State<ComposePage> {
       if (!lower.endsWith('.mp4') && !lower.endsWith('.mov')) throw ApiException('یوازې MP4 او MOV ویډیوګانې منل کېږي.');
       final file = File(picked.path);
       final length = await file.length();
-      if (length < 1 || (maxVideoBytes != null && length > maxVideoBytes)) {
-        throw ApiException(userTier == 'blue'
-            ? 'د شنه بلوټیک لپاره ویډیو باید تر ۱۰۰ مېګابایټ کوچنۍ وي.'
-            : 'ویډیو باید تر ۵۰ مېګابایټ کوچنۍ وي.');
+      if (length < 1 || length > maxVideoBytes) {
+        throw ApiException('ویډیو باید تر ${maxVideoBytes ~/ (1024 * 1024)} MB کوچنۍ وي (د هاستینګ حد).');
       }
       final probe = VideoPlayerController.file(file);
       await probe.initialize();
@@ -7811,7 +8003,7 @@ class _ComposePageState extends State<ComposePage> {
           if (mounted) showAppSnackBar(context, 'د کمرې اجازه ورکړئ تر څو انځور واخیستل شي.');
           return;
         }
-        final file = await picker.pickImage(source: ImageSource.camera, imageQuality: 90, maxWidth: 1440, maxHeight: 1440);
+        final file = await picker.pickImage(source: ImageSource.camera, imageQuality: 78, maxWidth: 1280, maxHeight: 1280);
         if (file != null) {
           images.add(await compressImage(file));
           imageAltTexts.add('');
@@ -9031,6 +9223,12 @@ class _ComposePageState extends State<ComposePage> {
                               icon: const Icon(Icons.image_outlined, color: verifiedBlue, size: 22),
                             ),
                             IconButton(
+                              tooltip: 'GIF',
+                              onPressed: busy || images.length >= 4 || videoFile != null ||
+                                  audience == 'community' || quote != null ? null : _addImages,
+                              icon: const Icon(Icons.gif_box_outlined, color: verifiedBlue, size: 22),
+                            ),
+                            IconButton(
                               tooltip: 'ویډیو',
                               onPressed: busy || images.isNotEmpty || videoFile != null ||
                                   threadParts.isNotEmpty || quote != null || audience == 'community'
@@ -9208,43 +9406,48 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   void initState() {
     super.initState();
-    final userId = txt(widget.me?['id'], txt(widget.me?['uid']));
-    if (userId.isEmpty || DmPinLockScreen.isUnlockedFor(userId)) {
-      load();
-    }
+    load();
   }
 
   Future<void> load() async {
     try {
       final data = await widget.api.postDetail(widget.postId);
-      final page = await widget.api.comments(widget.postId);
       if (!mounted) return;
       final loadedPost = obj(data['post']);
-      var followLabel = 'تعقیب کړئ';
-      var followAvailable = false;
-      if (txt(loadedPost['id']).startsWith('ad-')) {
-        final sponsorHandle = txt(obj(loadedPost['user'])['h']);
-        if (sponsorHandle.isNotEmpty) {
-          try {
-            final sponsorProfile = await widget.api.profile(sponsorHandle);
-            followLabel = yes(sponsorProfile['following'])
-                ? 'تعقیب شوی'
-                : yes(sponsorProfile['requested']) ? 'غوښتنه لېږل شوې' : 'تعقیب کړئ';
-            followAvailable = true;
-          } catch (_) {}
-        }
-      }
+      final rawReplies = data['replies'];
+      final Map<String, dynamic> page = rawReplies is List
+          ? <String, dynamic>{
+              'items': rawReplies,
+              'next_cursor': data['comments_next_cursor'],
+              'has_more': data['comments_has_more'],
+            }
+          : await widget.api.comments(widget.postId);
       if (!mounted) return;
       setState(() {
         post = loadedPost;
-        sponsorFollowLabel = followLabel;
-        sponsorFollowAvailable = followAvailable;
         comments = RasanayApi.list(page['items']).map(obj).toList();
         cursor = page['next_cursor']?.toString();
         more = yes(page['has_more']);
         loading = false;
         error = null;
       });
+      if (txt(loadedPost['id']).startsWith('ad-')) {
+        final sponsorHandle = txt(obj(loadedPost['user'])['h']);
+        if (sponsorHandle.isNotEmpty) {
+          unawaited(() async {
+            try {
+              final sponsorProfile = await widget.api.profile(sponsorHandle);
+              if (!mounted) return;
+              setState(() {
+                sponsorFollowLabel = yes(sponsorProfile['following'])
+                    ? 'تعقیب شوی'
+                    : yes(sponsorProfile['requested']) ? 'غوښتنه لېږل شوې' : 'تعقیب کړئ';
+                sponsorFollowAvailable = true;
+              });
+            } catch (_) {}
+          }());
+        }
+      }
       unawaited(() async {
         try {
           final fy = await widget.api.feed(tab: 'fy');
@@ -10913,7 +11116,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       if (txt(user['cover']).isEmpty)
                         Container(color: Theme.of(context).colorScheme.primaryContainer)
                       else
-                        Image.network(
+                        DiskCachedImage(
                           widget.api.imageUrl(txt(user['cover'])),
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => Container(
@@ -11400,7 +11603,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           Container(
                             color: const Color(0xFF202327),
                             child: thumbnail.isNotEmpty
-                                ? Image.network(
+                                ? DiskCachedImage(
                                     widget.api.imageUrl(thumbnail),
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, __, ___) => const Center(
@@ -11879,7 +12082,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     if (cover != null) return Image.memory(cachedPreviewBytes(cover!), fit: BoxFit.cover);
     final path = txt(widget.user['cover']);
     if (path.isEmpty) return Container(color: Theme.of(context).colorScheme.surfaceContainerHighest);
-    return Image.network(widget.api.imageUrl(path), fit: BoxFit.cover,
+    return DiskCachedImage(widget.api.imageUrl(path), fit: BoxFit.cover,
       errorBuilder: (_, __, ___) => Container(color: Theme.of(context).colorScheme.surfaceContainerHighest));
   }
 
@@ -11887,7 +12090,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     if (avatar != null) return Image.memory(cachedPreviewBytes(avatar!), fit: BoxFit.cover);
     final path = txt(widget.user['avatar']);
     if (path.isEmpty) return const Center(child: Icon(Icons.person_outline, size: 42));
-    return Image.network(widget.api.imageUrl(path), fit: BoxFit.cover,
+    return DiskCachedImage(widget.api.imageUrl(path), fit: BoxFit.cover,
       errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.person_outline, size: 42)));
   }
 
@@ -12444,9 +12647,12 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   final text = TextEditingController();
   Timer? timer;
   List<dynamic> messages = [];
+  Map<String, dynamic>? replyToMsg;
   bool sending = false;
   bool readBadgeSynced = false;
-  bool _pinUnlocked = true;
+  static final Map<String, String> _pinUserIdCache = <String, String>{};
+  bool _pinUnlocked = false;
+  String _pinUserId = '';
   bool _loadedOnce = false;
   String? error;
 
@@ -12454,21 +12660,57 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_resolvePinGate());
+  }
+
+  // Global DM PIN: a thread opened directly (push, profile, deep link) must honour the same unlock state as the inbox.
+  Future<void> _resolvePinGate() async {
+    var id = _pinUserIdCache[widget.api.accountKey] ?? '';
+    if (id.isEmpty) {
+      try {
+        final sessionUser = extractUser(await widget.api.session());
+        if (sessionUser != null) id = txt(sessionUser['id'], txt(sessionUser['uid']));
+        if (id.isNotEmpty) _pinUserIdCache[widget.api.accountKey] = id;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    final unlocked = id.isEmpty || DmPinLockScreen.isUnlockedFor(id);
+    setState(() {
+      _pinUserId = id;
+      _pinUnlocked = unlocked;
+    });
+    if (unlocked) {
+      load();
+      startPolling();
+    }
   }
 
   void startPolling() {
     if (!_pinUnlocked) return;
     timer?.cancel();
-    timer = Timer.periodic(const Duration(seconds: 7), (_) {
-      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) load();
+    timer = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) load(poll: true);
     });
   }
 
-  Future<void> load() async {
+  Future<void> load({bool poll = false}) async {
     if (!_pinUnlocked) return;
     try {
-      final data = await widget.api.thread(txt(widget.user['id']));
-      if (mounted) setState(() { messages = RasanayApi.list(data['msgs']); error = null; _loadedOnce = true; });
+      // Background polls only ask for the latest 40 messages; the first load (and any gap) fetches the full thread.
+      final usePartial = poll && _loadedOnce && messages.isNotEmpty;
+      var data = await widget.api.thread(txt(widget.user['id']), limit: usePartial ? 40 : null);
+      var fresh = RasanayApi.list(data['msgs']);
+      if (usePartial && fresh.isNotEmpty) {
+        final firstId = txt(fresh.first['id']);
+        final at = messages.indexWhere((m) => txt(m['id']) == firstId);
+        if (at >= 0) {
+          fresh = [...messages.sublist(0, at), ...fresh];
+        } else {
+          data = await widget.api.thread(txt(widget.user['id']));
+          fresh = RasanayApi.list(data['msgs']);
+        }
+      }
+      if (mounted) setState(() { messages = fresh; error = null; _loadedOnce = true; });
       if (!readBadgeSynced && widget.onRead != null) {
         readBadgeSynced = true;
         await widget.onRead!();
@@ -12482,7 +12724,12 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     if (text.text.trim().isEmpty || sending) return;
     setState(() => sending = true);
     try {
-      await widget.api.sendMessage(txt(widget.user['id']), text.text.trim());
+      await widget.api.sendMessage(
+        txt(widget.user['id']),
+        text.text.trim(),
+        replyToId: replyToMsg == null ? null : txt(replyToMsg!['id']),
+      );
+      replyToMsg = null;
       text.clear();
       await load();
     } catch (e) {
@@ -12555,7 +12802,54 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _reactToMessage(Map<String, dynamic> message, String emoji) async {
+    try {
+      await widget.api.reactMessage(txt(message['id']), emoji);
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _showReactionPicker(Map<String, dynamic> message) async {
+    const emojis = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (final e in emojis)
+                InkWell(
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _reactToMessage(message, e);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Text(e, style: const TextStyle(fontSize: 26)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _messageAction(Map<String, dynamic> message, String action) async {
+    if (action == 'reply') {
+      setState(() => replyToMsg = message);
+      return;
+    }
+    if (action == 'react') {
+      await _showReactionPicker(message);
+      return;
+    }
     if (action == 'delete') {
       final ok = await showDialog<bool>(
         context: context,
@@ -12588,9 +12882,12 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (!_pinUnlocked) {
+      if (_pinUserId.isEmpty) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
       return DmPinLockScreen(
         api: widget.api,
-        userId: txt(widget.user['id']),
+        userId: _pinUserId,
         onUnlocked: () {
           if (!mounted) return;
           setState(() => _pinUnlocked = true);
@@ -12668,6 +12965,23 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
+                          if (m['reply_to'] is Map) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                              margin: const EdgeInsets.only(bottom: 5),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).dividerColor.withOpacity(.18),
+                                borderRadius: BorderRadius.circular(8),
+                                border: const Border(right: BorderSide(color: brand, width: 3)),
+                              ),
+                              child: Text(
+                                txt((m['reply_to'] as Map)['text']),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
                           if (txt(m['audio_url']).isNotEmpty)
                             DmVoiceMessagePlayer(
                               api: widget.api,
@@ -12676,6 +12990,26 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                             ),
                           if (txt(m['text']).isNotEmpty)
                             Text(txt(m['text']), style: const TextStyle(height: 1.45)),
+                          if (m['reactions'] is Map && (m['reactions'] as Map).isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Wrap(
+                              spacing: 4,
+                              children: [
+                                for (final entry in (m['reactions'] as Map).entries)
+                                  GestureDetector(
+                                    onTap: () => _reactToMessage(m, entry.key.toString()),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).dividerColor.withOpacity(.2),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text('${entry.key} ${entry.value}', style: const TextStyle(fontSize: 12)),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
                           if (mine)
                             Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
                               size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
@@ -12687,6 +13021,8 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                       iconSize: 18,
                       onSelected: (action) => _messageAction(m, action),
                       itemBuilder: (_) => [
+                        const PopupMenuItem(value: 'reply', child: Text('ځواب')),
+                        const PopupMenuItem(value: 'react', child: Text('غبرګون ❤️')),
                         if (mine)
                           const PopupMenuItem(value: 'delete', child: Text('زما پیغام حذفول'))
                         else
@@ -12702,6 +13038,32 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
       if (error != null)
         Padding(padding: const EdgeInsets.all(4), child: Text(error!, style: const TextStyle(color: Colors.red))),
+      if (replyToMsg != null)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          color: Theme.of(context).cardColor,
+          child: Row(
+            children: [
+              const Icon(Icons.reply, size: 16, color: brand),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  txt(replyToMsg!['text'], 'غږیز پیغام'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () => setState(() => replyToMsg = null),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+              ),
+            ],
+          ),
+        ),
       SafeArea(
         top: false,
         child: Padding(
@@ -13482,6 +13844,15 @@ class _SettingsPageState extends State<SettingsPage> {
             )),
             iconColor: Colors.red,
           ),
+          _settingsRow(
+            'له حسابه وتل',
+            Icons.logout_rounded,
+            () async {
+              Navigator.pop(context);
+              await widget.onLogout();
+            },
+            iconColor: Colors.red,
+          ),
         ],
         saveable: false,
       );
@@ -13546,6 +13917,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ...[
             ['discoverable_by_email', 'د ایمیل له لارې موندل کېدل'],
             ['discoverable_by_phone', 'د ټیلیفون له لارې موندل کېدل'],
+            ['sync_contacts', 'د اړیکو د کتابچې همغږي کول'],
             ['data_sharing', 'د معلوماتو شریکول'],
             ['personalization', 'شخصي اعلانونه او وړاندیزونه'],
             ['protect_videos', 'د ویډیوګانو ساتنه (د ډاونلوډ مخنیوی)'],
@@ -13571,6 +13943,33 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
             onChanged: (value) {
               setValue('message_privacy', value ?? 'everyone');
+              refresh(() {});
+            },
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: txt(settings['photo_tagging'], 'everyone'),
+            decoration: InputDecoration(labelText: tr('په انځورونو کې نښه کول (Tagging)')),
+            items: [
+              DropdownMenuItem(value: 'everyone', child: Text(tr('هر څوک'))),
+              DropdownMenuItem(value: 'following', child: Text(tr('یوازې تعقیبوونکي'))),
+              DropdownMenuItem(value: 'off', child: Text(tr('بند'))),
+            ],
+            onChanged: (value) {
+              setValue('photo_tagging', value ?? 'everyone');
+              refresh(() {});
+            },
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: txt(settings['location_display_mode'], 'country'),
+            decoration: InputDecoration(labelText: tr('په حساب کې د ځای ښودل')),
+            items: [
+              DropdownMenuItem(value: 'country', child: Text(tr('هېواد'))),
+              DropdownMenuItem(value: 'region', child: Text(tr('سیمه / قاره'))),
+            ],
+            onChanged: (value) {
+              setValue('location_display_mode', value ?? 'country');
               refresh(() {});
             },
           ),
@@ -14501,6 +14900,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
   late final name = TextEditingController(text: txt(widget.user['n']));
   late final handle = TextEditingController(text: txt(widget.user['h']));
   final email = TextEditingController();
+  final currentPassword = TextEditingController();
   bool clearEmail = false;
   bool busy = false;
   String birthDate = '';
@@ -14573,6 +14973,8 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       TextField(controller: handle, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('کارن نوم'))),
       TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
         decoration: InputDecoration(labelText: tr('نوی برېښنالیک'), helperText: tr('اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.'))),
+      TextField(controller: currentPassword, obscureText: true, textDirection: TextDirection.ltr,
+        decoration: InputDecoration(labelText: tr('اوسنی پټنوم'), helperText: tr('یوازې د برېښنالیک بدلولو یا لرې کولو لپاره اړین دی.'))),
       SwitchListTile(value: clearEmail, onChanged: (v) => setState(() => clearEmail = v), title: const Text('برېښنالیک له حسابه لرې کول')),
       const Text('کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ. د نوي برېښنالیک تایید به اړین وي.'),
       const SizedBox(height: 14),
@@ -14585,6 +14987,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
               handle: handle.text.trim(),
               email: email.text.trim().isEmpty ? null : email.text.trim(),
               clearEmail: clearEmail,
+              currentPassword: currentPassword.text,
             );
             widget.onMeChanged(obj(result['user']));
             if (mounted) Navigator.pop(context, true);
@@ -14612,7 +15015,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     ]),
   );
   @override
-  void dispose() { name.dispose(); handle.dispose(); email.dispose(); super.dispose(); }
+  void dispose() { name.dispose(); handle.dispose(); email.dispose(); currentPassword.dispose(); super.dispose(); }
 }
 
 class ChangePasswordPage extends StatefulWidget {
@@ -16487,7 +16890,7 @@ class _AdminPageState extends State<AdminPage> {
                                       const SizedBox(height: 8),
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(8),
-                                        child: Image.network(
+                                        child: DiskCachedImage(
                                           widget.api.imageUrl(targetImage),
                                           height: 160,
                                           width: double.infinity,
@@ -17144,7 +17547,7 @@ class _CommunitiesPageState extends State<CommunitiesPage> {
               final community = obj(items[i]);
               return Card(child: ListTile(
                 leading: CircleAvatar(
-                  backgroundImage: txt(community['avatar']).isNotEmpty ? NetworkImage(txt(community['avatar'])) : null,
+                  backgroundImage: txt(community['avatar']).isNotEmpty ? diskCachedImageProvider(txt(community['avatar'])) : null,
                   child: txt(community['avatar']).isEmpty ? const Icon(Icons.groups_outlined) : null,
                 ),
                 title: Text(txt(community['name'])),
@@ -17213,13 +17616,13 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
       : error != null ? _ErrorPanel(message: error!, retry: load)
       : Column(children: [
         if (txt(community['banner']).isNotEmpty)
-          Image.network(txt(community['banner']), width: double.infinity, height: 140, fit: BoxFit.cover,
+          DiskCachedImage(txt(community['banner']), width: double.infinity, height: 140, fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const SizedBox.shrink()),
         Padding(
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (txt(community['avatar']).isNotEmpty)
-              CircleAvatar(radius: 27, backgroundImage: NetworkImage(txt(community['avatar']))),
+              CircleAvatar(radius: 27, backgroundImage: diskCachedImageProvider(txt(community['avatar']))),
             Text(txt(community['description']), style: const TextStyle(height: 1.6)),
             if (txt(community['rules']).isNotEmpty) Text(tr('د انجمن اصول') + ': ' + txt(community['rules'])),
             Row(children: [
@@ -18356,7 +18759,7 @@ class SpaceParticipantsGrid extends StatelessWidget {
             CircleAvatar(
               radius: 29,
               backgroundColor: const Color(0xFF302B3D),
-              backgroundImage: avatar.isEmpty ? null : NetworkImage(api.imageUrl(avatar)),
+              backgroundImage: avatar.isEmpty ? null : diskCachedImageProvider(api.imageUrl(avatar)),
               child: avatar.isEmpty
                   ? Text(name.isEmpty ? '؟' : name.substring(0, 1),
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20))
@@ -18600,7 +19003,7 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
                                           radius: 27,
                                           backgroundColor: Colors.white24,
                                           backgroundImage: avatar.isNotEmpty
-                                              ? NetworkImage(widget.api.imageUrl(avatar))
+                                              ? diskCachedImageProvider(widget.api.imageUrl(avatar))
                                               : null,
                                           child: avatar.isEmpty
                                               ? const Icon(Icons.person_outline, color: Colors.white)
@@ -18677,4 +19080,3 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
     super.dispose();
   }
 }
-// Temporary ZIP-import trigger; overwritten by the uploaded archive in the import job.

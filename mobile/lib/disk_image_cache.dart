@@ -1,0 +1,160 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+
+class _DiskImageCacheStore {
+  static final Dio _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 20),
+    responseType: ResponseType.bytes,
+    followRedirects: true,
+  ));
+
+  static final Map<String, Future<Uint8List?>> _inflight = {};
+  static Directory? _cacheDir;
+
+  static Future<Directory> _dir() async {
+    if (_cacheDir != null) return _cacheDir!;
+    final tmp = await getTemporaryDirectory();
+    final d = Directory('${tmp.path}/nawa_img_cache');
+    if (!await d.exists()) await d.create(recursive: true);
+    _cacheDir = d;
+    return d;
+  }
+
+  static String _key(String url) =>
+      sha1.convert(utf8.encode(url)).toString();
+
+  static Future<Uint8List?> fetchBytes(
+    String url, {
+    Map<String, String>? headers,
+  }) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return Future.value(null);
+    return _inflight.putIfAbsent(trimmed, () async {
+      try {
+        final dir = await _dir();
+        final file = File('${dir.path}/${_key(trimmed)}.bin');
+        if (await file.exists()) {
+          final age = DateTime.now().difference(await file.lastModified());
+          if (age.inDays < 7) {
+            final cached = await file.readAsBytes();
+            if (cached.isNotEmpty) return cached;
+          }
+        }
+        final res = await _dio.get<List<int>>(
+          trimmed,
+          options: Options(headers: headers),
+        );
+        final data = res.data;
+        if (data == null || data.isEmpty) return null;
+        final bytes = Uint8List.fromList(data);
+        unawaited(file.writeAsBytes(bytes, flush: false).catchError((_) => file));
+        return bytes;
+      } catch (_) {
+        return null;
+      } finally {
+        _inflight.remove(trimmed);
+      }
+    });
+  }
+}
+
+class DiskCachedNetworkImageProvider
+    extends ImageProvider<DiskCachedNetworkImageProvider> {
+  const DiskCachedNetworkImageProvider(this.url, {this.headers});
+
+  final String url;
+  final Map<String, String>? headers;
+
+  @override
+  Future<DiskCachedNetworkImageProvider> obtainKey(
+    ImageConfiguration configuration,
+  ) =>
+      SynchronousFuture<DiskCachedNetworkImageProvider>(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    DiskCachedNetworkImageProvider key,
+    ImageDecoderCallback decode,
+  ) {
+    return MultiFrameImageStreamCompleter(
+      codec: _loadAsync(key, decode),
+      scale: 1.0,
+      informationCollector: () sync* {
+        yield ErrorDescription('URL: ${key.url}');
+      },
+    );
+  }
+
+  Future<ui.Codec> _loadAsync(
+    DiskCachedNetworkImageProvider key,
+    ImageDecoderCallback decode,
+  ) async {
+    final bytes = await _DiskImageCacheStore.fetchBytes(
+      key.url,
+      headers: key.headers,
+    );
+    if (bytes == null || bytes.isEmpty) {
+      throw StateError('Failed to load image: ${key.url}');
+    }
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    return decode(buffer);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiskCachedNetworkImageProvider &&
+          runtimeType == other.runtimeType &&
+          url == other.url;
+
+  @override
+  int get hashCode => url.hashCode;
+}
+
+ImageProvider diskCachedImageProvider(
+  String url, {
+  Map<String, String>? headers,
+}) =>
+    DiskCachedNetworkImageProvider(url, headers: headers);
+
+class DiskCachedImage extends StatelessWidget {
+  const DiskCachedImage(
+    this.url, {
+    super.key,
+    this.width,
+    this.height,
+    this.fit,
+    this.headers,
+    this.errorBuilder,
+    this.loadingBuilder,
+  });
+
+  final String url;
+  final double? width;
+  final double? height;
+  final BoxFit? fit;
+  final Map<String, String>? headers;
+  final ImageErrorWidgetBuilder? errorBuilder;
+  final ImageLoadingBuilder? loadingBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image(
+      image: DiskCachedNetworkImageProvider(url, headers: headers),
+      width: width,
+      height: height,
+      fit: fit,
+      errorBuilder: errorBuilder,
+      loadingBuilder: loadingBuilder,
+    );
+  }
+}

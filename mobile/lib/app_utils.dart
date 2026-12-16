@@ -352,6 +352,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'خړه دولتي نښه او ګرد انځور': {'fa': 'نشان دولتی خاکستری و تصویر گرد', 'en': 'Grey government badge and round avatar'},
   'په ځوابونو کې لومړیتوب': {'fa': 'اولویت در پاسخ‌ها', 'en': 'Priority in replies'},
   'د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)': {'fa': 'تبلیغ پست — ۵۰۰ افغانی / ماه (۳۰ روز)', 'en': 'Boost post — AFN 500 / month (30 days)'},
+  'یوازې د برېښنالیک بدلولو یا لرې کولو لپاره اړین دی.': {'fa': 'فقط برای تغییر یا حذف ایمیل لازم است.', 'en': 'Required only to change or remove your email.'},
   'ویډیو باید تر ۵۰ MB کوچنۍ وي.': {'fa': 'حجم ویدیو باید کمتر از ۵۰ مگابایت باشد.', 'en': 'The video must be smaller than 50 MB.'},
   'د لږ تر لږه Build څخه زړې نسخې به اپ ته دننه نه پرېږدي.': {'fa': 'نسخه‌های قدیمی‌تر از حداقل جوړښت اجازه ورود به برنامه را ندارند.', 'en': 'Versions below the minimum build will be blocked from the app.'},
   'لږ تر لږه Build نمبر (min_version_code)': {'fa': 'حداقل شماره ساخت (min_version_code)', 'en': 'Minimum build number (min_version_code)'},

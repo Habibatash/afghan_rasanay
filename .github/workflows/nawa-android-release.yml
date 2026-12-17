@@ -649,7 +649,7 @@ jobs:
                       rule = '\nallprojects { tasks.matching { it.name.contains("lintVital", ignoreCase = true) }.configureEach { enabled = false } }\n' if g.endswith('.kts') else '\nallprojects { tasks.matching { it.name.toLowerCase().contains("lintvital") }.configureEach { enabled = false } }\n'
                       gp.write_text(gp.read_text() + rule)
           PY
-          flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          flutter build apk --release --split-per-abi --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
           flutter build appbundle --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
           echo "built=true" >> "$GITHUB_OUTPUT"
 
@@ -657,9 +657,9 @@ jobs:
         if: steps.release.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: afghan-rasanay-android-release
+          name: afghan-rasanay-android-arm64-release
           path: |
-            mobile-build/build/app/outputs/flutter-apk/app-release.apk
+            mobile-build/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
             mobile-build/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
@@ -670,14 +670,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          flutter build apk --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          flutter build apk --release --split-per-abi --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
 
       - name: Save app-release.apk artifact
         if: steps.release.outputs.built != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: afghan-rasanay-android-release-apk
-          path: mobile-build/build/app/outputs/flutter-apk/app-release.apk
+          name: afghan-rasanay-android-arm64-release-apk
+          path: mobile-build/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
           retention-days: 14
 

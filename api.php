@@ -7120,12 +7120,12 @@ try {
         }
         $ts = now();
         if ($id) {
-            if ($imgPath === '' && $vidPath === '') {
+            if ($imgPath === '' || $vidPath === '') {
                 $prev = q('SELECT image_path, video_path, media_type FROM explore_ads WHERE id=?', [$id])->fetch();
                 if ($prev) {
-                    $imgPath = (string)$prev['image_path'];
-                    $vidPath = (string)($prev['video_path'] ?? '');
-                    $mediaType = (string)($prev['media_type'] ?? ($vidPath !== '' ? 'video' : 'image'));
+                    if ($imgPath === '') $imgPath = (string)$prev['image_path'];
+                    if ($vidPath === '') $vidPath = (string)($prev['video_path'] ?? '');
+                    $mediaType = $vidPath !== '' ? 'video' : (string)($prev['media_type'] ?? 'image');
                 }
             }
             try {

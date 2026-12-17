@@ -3968,7 +3968,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                           child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
                         ),
                 ),
-                if (!widget.fullScreen && (widget.durationSeconds ?? 0) > 0)
+                if ((widget.durationSeconds ?? 0) > 0)
                   Positioned(
                     top: 8,
                     right: 8,

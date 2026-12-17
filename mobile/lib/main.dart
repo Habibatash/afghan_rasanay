@@ -681,32 +681,18 @@ class _XBalancedScrollPhysics extends ClampingScrollPhysics {
       _XBalancedScrollPhysics(parent: buildParent(ancestor));
 
   @override
-  double get dragStartDistanceMotionThreshold => 3.5;
+  double get dragStartDistanceMotionThreshold => 2.5;
 
   @override
   Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
     final Tolerance tol = toleranceFor(position);
-    if (position.outOfRange) {
-      double? end;
-      if (position.pixels > position.maxScrollExtent) end = position.maxScrollExtent;
-      if (position.pixels < position.minScrollExtent) end = position.minScrollExtent;
-      if (end != null) {
-        return ScrollSpringSimulation(
-          spring,
-          position.pixels,
-          end,
-          math.min(0.0, velocity),
-          tolerance: tol,
-        );
-      }
-    }
     if (velocity.abs() < tol.velocity) return null;
     if (velocity > 0.0 && position.pixels >= position.maxScrollExtent) return null;
     if (velocity < 0.0 && position.pixels <= position.minScrollExtent) return null;
     return ClampingScrollSimulation(
       position: position.pixels,
       velocity: velocity,
-      friction: 0.022,
+      friction: 0.015,
       tolerance: tol,
     );
   }
@@ -2655,6 +2641,7 @@ class _AppShellState extends State<AppShell> {
             : null,
         bottomNavigationBar: SafeArea(
           top: false,
+          minimum: const EdgeInsets.only(bottom: 4),
           child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -3647,6 +3634,7 @@ class VideoAutoplayPolicy {
 class VideoPostPlayer extends StatefulWidget {
   const VideoPostPlayer({
     super.key, this.api, this.url, this.filePath, this.postId = '',
+    this.durationSeconds,
     this.autoPlayOnWifi = false, this.fullScreen = false,
     this.autoStart = false, this.onOpenFullscreen,
     this.showFullScreenControls = true, this.onControllerChanged,
@@ -3655,6 +3643,7 @@ class VideoPostPlayer extends StatefulWidget {
   final String? url;
   final String? filePath;
   final String postId;
+  final int? durationSeconds;
   final bool autoPlayOnWifi;
   final bool fullScreen;
   final bool autoStart;
@@ -3670,6 +3659,18 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   VideoPlayerController? controller;
   bool failed = false, visible = false, userPaused = false, manualPlay = false, _initStarted = false;
   bool muted = false;
+  Duration _lastKnownDuration = Duration.zero;
+
+  Duration _effectiveDuration(VideoPlayerValue value) {
+    if (value.duration > Duration.zero) {
+      _lastKnownDuration = value.duration;
+      return value.duration;
+    }
+    if (_lastKnownDuration > Duration.zero) return _lastKnownDuration;
+    final fallback = widget.durationSeconds ?? 0;
+    if (fallback > 0) return Duration(seconds: fallback);
+    return Duration.zero;
+  }
   double speed = 1;
   int loadVersion = 0;
 
@@ -3721,14 +3722,18 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     final player = controller;
     if (player == null || !player.value.isInitialized) return;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    final active = visible &&
-        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
-    if (!active) {
-      if (player.value.isPlaying) unawaited(player.pause());
+    final resumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (widget.fullScreen) {
+      if (resumed && widget.autoStart) {
+        if (!player.value.isPlaying) unawaited(player.play());
+      } else if (player.value.isPlaying) {
+        unawaited(player.pause());
+      }
       return;
     }
-    if (widget.fullScreen) {
-      if (widget.autoStart && !player.value.isPlaying) unawaited(player.play());
+    final active = visible && resumed;
+    if (!active) {
+      if (player.value.isPlaying) unawaited(player.pause());
       return;
     }
     final canAutoplay = VideoAutoplayPolicy.canAutoplay;
@@ -3831,7 +3836,11 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       if (!player.value.isInitialized) await player.initialize();
       await player.setVolume(muted ? 0.0 : 1.0);
       if (!mounted || version != loadVersion) return;
-      if (!player.value.isInitialized || player.value.duration <= Duration.zero) {
+      if (player.value.duration > Duration.zero) {
+        _lastKnownDuration = player.value.duration;
+      }
+      if (!player.value.isInitialized ||
+          (player.value.duration <= Duration.zero && (widget.durationSeconds ?? 0) <= 0)) {
         controller = null;
         widget.onControllerChanged?.call(null);
         await player.dispose();
@@ -3856,7 +3865,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url || oldWidget.filePath != widget.filePath || oldWidget.api != widget.api) {
       final old = controller;
-      controller = null; failed = false; userPaused = false; manualPlay = false; _initStarted = false;
+      controller = null; failed = false; userPaused = false; manualPlay = false; _initStarted = false; _lastKnownDuration = Duration.zero;
       if (old != null) {
         widget.onControllerChanged?.call(null);
         unawaited(old.dispose());
@@ -3943,7 +3952,10 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               aspectRatio: widget.fullScreen ? 9/16 : 16/9,
               child: VideoPosterBox(
             url: widget.url,
-            child: Center(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(
                   child: _initStarted
                       ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2))
                       : Container(
@@ -3956,6 +3968,23 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                           child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
                         ),
                 ),
+                if (!widget.fullScreen && (widget.durationSeconds ?? 0) > 0)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.all(Radius.circular(20))),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        child: Text(
+                          _videoClock(Duration(seconds: widget.durationSeconds!)),
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
               ),
             ),
           ),
@@ -4036,7 +4065,9 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                             icon: Icon(muted ? Icons.volume_off_outlined : Icons.volume_up_outlined),
                           ),
                           Text(
-                            '${_videoClock(player.value.position)} / ${_videoClock(player.value.duration)}',
+                            _effectiveDuration(player.value) > Duration.zero
+                                ? '${_videoClock(player.value.position)} / ${_videoClock(_effectiveDuration(player.value))}'
+                                : _videoClock(player.value.position),
                             style: const TextStyle(color: Colors.white, fontSize: 11),
                           ),
                           const Spacer(),
@@ -4087,20 +4118,22 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                     icon:Icon(muted?Icons.volume_off_outlined:Icons.volume_up_outlined,size:17),
                   ),
                 )),
-                Positioned(top:8,right:8,child:DecoratedBox(
-                  decoration:const BoxDecoration(color:Colors.black54,borderRadius:BorderRadius.all(Radius.circular(20))),
-                  child:Padding(
-                    padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),
-                    child:ValueListenableBuilder<VideoPlayerValue>(
-                      valueListenable:player,
-                      builder:(context,val,_){
-                        final rem=val.duration-val.position;
-                        final show=val.isPlaying&&rem>Duration.zero?rem:val.duration;
-                        return Text(_videoClock(show),
-                          style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w700));
-                      },
-                    ),
-                  ),
+                Positioned(top:8,right:8,child:ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable:player,
+                  builder:(context,val,_){
+                    final total=_effectiveDuration(val);
+                    if(total<=Duration.zero) return const SizedBox.shrink();
+                    final rem=total-val.position;
+                    final show=val.isPlaying&&rem>Duration.zero?rem:total;
+                    return DecoratedBox(
+                      decoration:const BoxDecoration(color:Colors.black54,borderRadius:BorderRadius.all(Radius.circular(20))),
+                      child:Padding(
+                        padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),
+                        child:Text(_videoClock(show),
+                          style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w700)),
+                      ),
+                    );
+                  },
                 )),
                 if(widget.autoPlayOnWifi&&!VideoAutoplayPolicy.canAutoplay&&!player.value.isPlaying)
                   const Positioned(top:8,left:8,child:DecoratedBox(
@@ -4267,6 +4300,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     }
     final authorId = txt(currentUser['id']);
     if (authorId.isEmpty || authorId == txt(widget.me?['id']) || followBusy) return;
+    unawaited(HapticFeedback.selectionClick());
     setState(() {
       followBusy = true;
       followedAuthors.add(authorId);
@@ -4601,8 +4635,13 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
         PageView.builder(
           controller: pages,
           scrollDirection: Axis.vertical,
+          allowImplicitScrolling: true,
           itemCount: items.length,
           onPageChanged: (value) {
+            final prevPlayer = _players[index];
+            if (prevPlayer != null && prevPlayer.value.isPlaying) {
+              unawaited(prevPlayer.pause());
+            }
             setState(() {
               index = value;
               _activePlayer = _players[value];
@@ -4617,6 +4656,9 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             if (player != null) {
               unawaited(player.setVolume(1.0));
               unawaited(player.setPlaybackSpeed(1));
+              if (player.value.isInitialized && !player.value.isPlaying) {
+                unawaited(player.play());
+              }
             }
           },
           itemBuilder: (context, pageIndex) {
@@ -4633,7 +4675,8 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                   api: widget.api,
                   url: widget.api.videoUrl(path),
                   postId: txt(post['id']),
-                  autoStart: true,
+                  durationSeconds: numOf(post['video_duration'] ?? post['duration']),
+                  autoStart: pageIndex == index,
                   fullScreen: true,
                   showFullScreenControls: false,
                   onControllerChanged: (player) => _playerChanged(pageIndex, player),
@@ -4828,6 +4871,13 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                     builder: (context, _) {
                       final player = _activePlayer!;
                       if (!player.value.isInitialized) return const SizedBox.shrink();
+                      final fallbackSecs = numOf(currentPost['video_duration'] ?? currentPost['duration']);
+                      final totalDur = player.value.duration > Duration.zero
+                          ? player.value.duration
+                          : (fallbackSecs > 0 ? Duration(seconds: fallbackSecs) : Duration.zero);
+                      final safeProgress = totalDur > Duration.zero
+                          ? (player.value.position.inMilliseconds / totalDur.inMilliseconds).clamp(0.0, 1.0)
+                          : 0.0;
                       return Padding(
                         padding: const EdgeInsets.only(top: 7),
                         child: Container(
@@ -4839,16 +4889,27 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              VideoProgressIndicator(
-                                player,
-                                allowScrubbing: true,
-                                padding: const EdgeInsets.symmetric(vertical: 5),
-                                colors: const VideoProgressColors(
-                                  playedColor: brand,
-                                  bufferedColor: Colors.white54,
-                                  backgroundColor: Colors.white24,
+                              if (player.value.duration > Duration.zero)
+                                VideoProgressIndicator(
+                                  player,
+                                  allowScrubbing: true,
+                                  padding: const EdgeInsets.symmetric(vertical: 5),
+                                  colors: const VideoProgressColors(
+                                    playedColor: brand,
+                                    bufferedColor: Colors.white54,
+                                    backgroundColor: Colors.white24,
+                                  ),
+                                )
+                              else
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 5),
+                                  child: LinearProgressIndicator(
+                                    value: safeProgress,
+                                    color: brand,
+                                    backgroundColor: Colors.white24,
+                                    minHeight: 3,
+                                  ),
                                 ),
-                              ),
                               Row(children: [
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
@@ -4867,7 +4928,9 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                                   icon: Icon(muted ? Icons.volume_off_outlined : Icons.volume_up_outlined),
                                 ),
                                 Text(
-                                  '${_clock(player.value.position)} / ${_clock(player.value.duration)}',
+                                  totalDur > Duration.zero
+                                      ? '${_clock(player.value.position)} / ${_clock(totalDur)}'
+                                      : _clock(player.value.position),
                                   style: const TextStyle(color: Colors.white, fontSize: 10),
                                 ),
                                 const Spacer(),
@@ -6698,6 +6761,7 @@ class _PostCardState extends State<PostCard> {
 
   Future<void> react(String kind) async {
     if (widget.me == null) { await widget.onLogin(); return; }
+    unawaited(HapticFeedback.selectionClick());
     final before = Map<String, dynamic>.from(post);
     setState(() {
       if (kind == 'like') {
@@ -6719,12 +6783,7 @@ class _PostCardState extends State<PostCard> {
         setState(() { post = updated; busy = false; });
       }
       if (seq == _reactSeq) widget.onUpdated(updated);
-      final message = kind == 'like'
-          ? (yes(updated['liked']) ? 'پوسټ خوښ شو.' : 'خوښونه بېرته واخیستل شوه.')
-          : kind == 'rt'
-              ? (yes(updated['rted']) ? 'پوسټ بیا خپور شو.' : 'بیاپوسټ بېرته واخیستل شو.')
-              : (yes(updated['bm']) ? 'پوسټ خوندي شو.' : 'له خوندي شوو لرې شو.');
-      if (mounted) showAppSnackBar(context, message);
+      // Instant X-style reaction: no blocking bottom SnackBar over navigation buttons.
     } catch (e) {
       if (mounted) {
         setState(() { post = before; busy = false; });
@@ -6879,6 +6938,7 @@ class _PostCardState extends State<PostCard> {
                     api: widget.api,
                     url: widget.api.videoUrl(videoPath),
                     postId: txt(post['id']),
+                    durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                     autoPlayOnWifi: true,
                     onOpenFullscreen: widget.onOpenVideo,
                   ),
@@ -7104,6 +7164,7 @@ class _PostCardState extends State<PostCard> {
                   api: widget.api,
                   url: widget.api.videoUrl(videoPath),
                   postId: txt(post['id']),
+                  durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                   autoPlayOnWifi: true,
                   onOpenFullscreen: widget.onOpenVideo,
                 ),
@@ -7313,26 +7374,39 @@ class _PostCardState extends State<PostCard> {
         return;
       }
       if (action == 'follow') {
-        await widget.api.follow(userId);
-        if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
+        unawaited(HapticFeedback.selectionClick());
+        unawaited(widget.api.follow(userId).catchError((e) {
+          if (mounted) showAppSnackBar(context, '$e');
+          return <String, dynamic>{};
+        }));
       } else if (action == 'report') {
         await _reportDialog();
         if (mounted) showAppSnackBar(context, 'راپور ولېږل شو.');
       } else if (action == 'mute') {
-        if (mounted) showAppSnackBar(context, 'حساب خاموش شو.');
-        await widget.api.relation('muteUser', userId);
+        unawaited(HapticFeedback.selectionClick());
         widget.onUpdated({'id': txt(post['id']), '_deleted': true});
+        unawaited(widget.api.relation('muteUser', userId).catchError((e) {
+          if (mounted) showAppSnackBar(context, '$e');
+          return <String, dynamic>{};
+        }));
         return;
       } else if (action == 'block') {
-        await widget.api.relation('blockUser', userId);
-        if (mounted) showAppSnackBar(context, 'حساب بلاک شو.');
+        unawaited(HapticFeedback.selectionClick());
         widget.onUpdated({'id': txt(post['id']), '_deleted': true});
+        unawaited(widget.api.relation('blockUser', userId).catchError((e) {
+          if (mounted) showAppSnackBar(context, '$e');
+          return <String, dynamic>{};
+        }));
         return;
       } else if (action == 'delete') {
         final ok = await _confirm('دا پوسټ ړنګ کړئ؟');
         if (ok) {
-          await widget.api.deletePost(txt(post['id']));
-          if (mounted) showAppSnackBar(context, 'پوسټ ړنګ شو.');
+          unawaited(HapticFeedback.selectionClick());
+          widget.onUpdated({'id': txt(post['id']), '_deleted': true});
+          unawaited(widget.api.deletePost(txt(post['id'])).catchError((e) {
+            if (mounted) showAppSnackBar(context, '$e');
+            return <String, dynamic>{};
+          }));
           widget.onUpdated({'id': txt(post['id']), '_deleted': true});
           return;
         }
@@ -9069,7 +9143,7 @@ class _ComposePageState extends State<ComposePage> {
     StreamSubscription<double>? progSub;
     try {
       const maxTrimMs = 140000; // 2:20
-      const maxVideoBytes = 30 * 1024 * 1024; // 30 MB
+      const maxVideoBytes = 50 * 1024 * 1024; // 50 MB direct original quality
       final picked = await picker.pickVideo(source: source);
       if (picked == null) return;
       final lower = picked.path.toLowerCase();
@@ -9111,7 +9185,7 @@ class _ComposePageState extends State<ComposePage> {
         }
       });
 
-      final quality = length > 45 * 1024 * 1024 ? VideoQuality.low : VideoQuality.medium;
+      final quality = length > 85 * 1024 * 1024 ? VideoQuality.medium : VideoQuality.high;
       final prepFuture = () async {
         try {
           final Result res = await compressor.compressVideo(
@@ -9120,7 +9194,7 @@ class _ComposePageState extends State<ComposePage> {
             isMinBitrateCheckEnabled: false,
             video: Video(
               videoName: 'nawa_${DateTime.now().millisecondsSinceEpoch}.mp4',
-              targetSizeMb: needsCompress ? 28 : null,
+              targetSizeMb: needsCompress ? 46 : null,
               twoPass: false,
               faststart: false,
             ),
@@ -11255,6 +11329,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     if (!sponsorFollowAvailable || sponsorFollowBusy || sponsorFollowLabel != 'تعقیب کړئ') return;
     final targetId = txt(obj(post?['user'])['id']);
     if (targetId.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
     final prevLabel = sponsorFollowLabel;
     setState(() {
       sponsorFollowBusy = true;
@@ -11292,6 +11367,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     }
     final idx = comments.indexWhere((c) => txt(c['id']) == id);
     if (idx == -1) return;
+    unawaited(HapticFeedback.selectionClick());
     final before = Map<String, dynamic>.from(comments[idx]);
     final next = Map<String, dynamic>.from(before);
     if (kind == 'rt') {
@@ -12090,6 +12166,7 @@ class _ExplorePageState extends State<ExplorePage> {
     final user = obj(item['user']);
     final uid = txt(user['id']);
     if (uid.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
     final idx = suggestions.indexOf(item);
     setState(() => suggestions.remove(item));
     try {
@@ -13158,6 +13235,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (u is! Map) return;
     final uid = txt(u['id']);
     if (uid.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
     final wasFollowing = yes(u['following']) || yes(u['followed_by_me']);
     final prevFollowers = numOf(u['followers']);
     setState(() {
@@ -14620,6 +14698,7 @@ class _FollowListPageState extends State<FollowListPage> {
     if (widget.me == null) { await widget.onLogin(); return; }
     final uid = txt(user['id']);
     if (txt(widget.me?['id'], txt(widget.me?['uid'])) == uid) return;
+    unawaited(HapticFeedback.selectionClick());
     final wasFollowing = yes(user['followed_by_me']);
     setState(() {
       user['followed_by_me'] = !wasFollowing;

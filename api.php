@@ -3444,12 +3444,12 @@ try {
         }
         $ts = time();
         $folder = 'afghan_rasanay_videos';
-        $sigStr = 'folder=' . $folder . '&timestamp=' . $ts . ($cfg['CLOUDINARY_API_SECRET'] ?? '');
+        $sigStr = 'folder=' . $folder . '&timestamp=' . $ts . ($cfg['api_secret'] ?? '');
         $sig = sha1($sigStr);
         out([
             'configured' => true,
-            'cloud_name' => $cfg['CLOUDINARY_CLOUD_NAME'],
-            'api_key' => $cfg['CLOUDINARY_API_KEY'],
+            'cloud_name' => $cfg['cloud_name'],
+            'api_key' => $cfg['api_key'],
             'timestamp' => $ts,
             'folder' => $folder,
             'signature' => $sig,
@@ -3469,7 +3469,7 @@ try {
         if ($text !== '') { guardSpammyText($text); moderateUserText($meId, $text, true); }
         $videoUrl = isset($b['video_url']) && is_string($b['video_url']) ? trim($b['video_url']) : '';
         $cfg = cloudinaryConfig();
-        if (!$cfg || !preg_match('#^https://res\.cloudinary\.com/' . preg_quote($cfg['CLOUDINARY_CLOUD_NAME'], '#') . '/video/upload/#i', $videoUrl)) {
+        if (!$cfg || !preg_match('#^https://res\.cloudinary\.com/' . preg_quote($cfg['cloud_name'], '#') . '/video/upload/#i', $videoUrl)) {
             fail('د ویډیو لینک ناسم دی');
         }
         $duration = isset($b['duration']) ? (int)$b['duration'] : 0;
@@ -3582,7 +3582,14 @@ try {
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
         $page = feedUnionPage($meId, $tab, null, 50);
-        if ($tab === 'fy') $page['items'] = rankForYou($page['items'], $meId, $meId ? parseFeedTopics() : []);
+        if ($tab === 'fy') {
+            $page['items'] = rankForYou($page['items'], $meId, $meId ? parseFeedTopics() : []);
+            usort($page['items'], function($a, $b) {
+                $ta = (int)($a['activity_t'] ?? $a['t'] ?? $a['created'] ?? 0);
+                $tb = (int)($b['activity_t'] ?? $b['t'] ?? $b['created'] ?? 0);
+                return $tb <=> $ta;
+            });
+        }
         out($page['items']);
     }
 
@@ -3593,7 +3600,14 @@ try {
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
         $page = feedUnionPage($meId, $tab, $cursor === '' ? null : $cursor, 15);
-        if ($tab === 'fy') $page['items'] = rankForYou($page['items'], $meId, $meId ? parseFeedTopics() : []);
+        if ($tab === 'fy') {
+            $page['items'] = rankForYou($page['items'], $meId, $meId ? parseFeedTopics() : []);
+            usort($page['items'], function($a, $b) {
+                $ta = (int)($a['activity_t'] ?? $a['t'] ?? $a['created'] ?? 0);
+                $tb = (int)($b['activity_t'] ?? $b['t'] ?? $b['created'] ?? 0);
+                return $tb <=> $ta;
+            });
+        }
         if ($cursor === null || $cursor === '') {
             $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? ORDER BY a.id ASC LIMIT 20",[now(),now()])->fetchAll();
             // Rotate between all active ads: the choice changes every 5 minutes and differs from user to user.

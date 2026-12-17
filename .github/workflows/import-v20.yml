@@ -154,7 +154,7 @@ jobs:
                   relative = "/".join(parts)
 
                   allowed = (
-                      relative in {"api.php", "index.html", "uploads/.htaccess"}
+                      relative in {"api.php", "index.html", "uploads/.htaccess", "docs/AI_CHECKPOINT.md"}
                       or relative.startswith(("mobile/", "backend/", ".well-known/", "database_migrations/"))
                   )
                   if not allowed:
@@ -190,7 +190,7 @@ jobs:
                       destination.chmod(file_mode)
                   applied.append(relative)
 
-          required = {"mobile/pubspec.yaml", "mobile/lib/main.dart", "api.php", "index.html"}
+          required = {"mobile/pubspec.yaml", "mobile/lib/main.dart", "api.php", "index.html", "docs/AI_CHECKPOINT.md"}
           missing = required - found
           if missing:
               raise SystemExit("ZIP is missing required files: " + ", ".join(sorted(missing)))
@@ -204,6 +204,14 @@ jobs:
           htaccess_path.write_bytes(original_htaccess)
           if hashlib.sha256(htaccess_path.read_bytes()).hexdigest() != original_htaccess_hash:
               raise SystemExit("uploads/.htaccess preservation check failed.")
+
+          # The audited v33 archive intentionally removes these unused/stale assets.
+          for relative in ("mobile/lib/push_notifications.dart", "mobile/assets/nawa_intro.mp4"):
+              if relative not in found:
+                  destination = Path(relative)
+                  if destination.is_file():
+                      destination.unlink()
+                      applied.append(f"deleted {relative}")
 
           archive.unlink()
           print(f"ZIP verified: {archive.name}")

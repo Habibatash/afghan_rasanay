@@ -3710,7 +3710,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       final player = controller;
       if (player?.value.isPlaying == true) unawaited(player!.pause());
     } else {
-      if (!_initStarted && !VideoAutoplayPolicy.dataSaver.value) {
+      if (!_initStarted && VideoAutoplayPolicy.canAutoplay) {
         _ensureInitialized();
       } else {
         _syncPlayback();
@@ -3764,13 +3764,14 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
-  Future<VideoPlayerController> _createNetworkVideoController(Uri uri) async {
+  Future<VideoPlayerController> _createNetworkVideoController(Uri uri, {bool isFastVariant = false}) async {
     final fast = cloudinaryPlayback(uri);
-    if (fast != uri) {
+    if (fast != uri && !isFastVariant) {
       try {
-        return await _createNetworkVideoController(fast);
+        return await _createNetworkVideoController(fast, isFastVariant: true)
+            .timeout(const Duration(seconds: 5));
       } catch (_) {
-        // Fall back to the original file below.
+        // Fall back to the original file immediately if q_auto is still transcoding.
       }
     }
     final headers = await widget.api?.videoHeaders(uri.toString()) ??
@@ -3968,7 +3969,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                           child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
                         ),
                 ),
-                if ((widget.durationSeconds ?? 0) > 0)
+                if (!widget.fullScreen && (widget.durationSeconds ?? 0) > 0)
                   Positioned(
                     top: 8,
                     right: 8,
@@ -10215,7 +10216,7 @@ class _ComposePageState extends State<ComposePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'ویډیو د ۲:۲۰ او ۳۰ MB معیار ته چمتو کېږي... ${(_videoPrepProgress * 100).round()}٪',
+                    'ویډیو د ۲:۲۰ او ۵۰ MB معیار ته چمتو کېږي... ${(_videoPrepProgress * 100).round()}٪',
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
@@ -13231,38 +13232,53 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> follow() async {
     if (widget.me == null) { await widget.onLogin(); return; }
-    final u = data?['user'];
-    if (u is! Map) return;
+    final profile = data;
+    final u = profile?['user'];
+    if (profile == null || u is! Map) return;
     final uid = txt(u['id']);
     if (uid.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
-    final wasFollowing = yes(u['following']) || yes(u['followed_by_me']);
-    final prevFollowers = numOf(u['followers']);
+    final wasFollowing = yes(profile['following']) || yes(u['following']) || yes(u['followed_by_me']);
+    final wasRequested = yes(profile['requested']);
+    final countsMap = profile['counts'] is Map
+        ? Map<String, dynamic>.from(profile['counts'] as Map)
+        : <String, dynamic>{};
+    final prevFollowers = numOf(countsMap['followers'] ?? u['followers']);
+    final nextFollowing = !wasFollowing;
     setState(() {
-      u['following'] = !wasFollowing;
-      u['followed_by_me'] = !wasFollowing;
-      u['followers'] = wasFollowing
-          ? (prevFollowers > 0 ? prevFollowers - 1 : 0)
-          : prevFollowers + 1;
+      profile['following'] = nextFollowing;
+      profile['requested'] = false;
+      u['following'] = nextFollowing;
+      u['followed_by_me'] = nextFollowing;
+      countsMap['followers'] = nextFollowing
+          ? prevFollowers + 1
+          : (prevFollowers > 0 ? prevFollowers - 1 : 0);
+      profile['counts'] = countsMap;
     });
     try {
       final result = await widget.api.follow(uid);
       final status = txt(obj(result)['status']);
       if (mounted && status == 'requested') {
         setState(() {
+          profile['following'] = false;
+          profile['requested'] = true;
           u['following'] = false;
           u['followed_by_me'] = false;
           u['follow_requested'] = true;
-          u['followers'] = prevFollowers;
+          countsMap['followers'] = prevFollowers;
+          profile['counts'] = countsMap;
         });
         showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
       }
     } catch (e) {
       if (mounted) {
         setState(() {
+          profile['following'] = wasFollowing;
+          profile['requested'] = wasRequested;
           u['following'] = wasFollowing;
           u['followed_by_me'] = wasFollowing;
-          u['followers'] = prevFollowers;
+          countsMap['followers'] = prevFollowers;
+          profile['counts'] = countsMap;
         });
         showAppSnackBar(context, '$e');
       }

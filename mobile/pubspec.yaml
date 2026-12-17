@@ -57,3 +57,4 @@ flutter_launcher_icons:
   adaptive_icon_background: "#000000"
   adaptive_icon_foreground: assets/images/nawa_logo.png
   remove_alpha_ios: true
+# Phase 3 verification trigger (comment-only; no app behavior changed).

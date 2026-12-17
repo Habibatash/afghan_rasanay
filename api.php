@@ -3,6 +3,32 @@ const MAX_VIDEO_SECONDS = 180;
 const VERIFIED_MAX_VIDEO_SECONDS = 600;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const HOST_VIDEO_UPLOAD_BYTES = 20 * 1024 * 1024; // InfinityFree free-hosting request-size cap
+ini_set('display_errors', '0');
+/* ---------- Top-level error safety: every failure ends as clean JSON, never a blank HTTP 500 ---------- */
+function apiLogThrowable($e, $where = '') {
+    // Class, code and location only: no SQL text, user data, credentials or session information.
+    error_log('[afghan-rasanay] ' . ($where !== '' ? $where . ': ' : '') . get_class($e) . ' code=' . $e->getCode() . ' at ' . basename((string)$e->getFile()) . ':' . (int)$e->getLine());
+}
+function apiEmitFatalJson($message = 'د سرور ستونزه ده', $code = 500) {
+    while (ob_get_level() > 0) { @ob_end_clean(); }
+    if (!headers_sent()) {
+        http_response_code($code);
+        header('Content-Type: application/json; charset=utf-8');
+    }
+    echo json_encode(['error' => $message], JSON_UNESCAPED_UNICODE);
+}
+set_exception_handler(function ($e) {
+    apiLogThrowable($e, 'uncaught');
+    apiEmitFatalJson();
+    exit;
+});
+register_shutdown_function(function () {
+    $err = error_get_last();
+    if ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR], true)) {
+        error_log('[afghan-rasanay] fatal: type=' . (int)$err['type'] . ' at ' . basename((string)$err['file']) . ':' . (int)$err['line']);
+        apiEmitFatalJson();
+    }
+});
 /*
  * نوا — د لومړي، دویم او درېیم پړاو API
  * Existing routes and response fields are retained. New routes are additive.
@@ -95,7 +121,8 @@ function ensureDbColumn($table, $column, $definition) {
     try {
         q("ALTER TABLE " . $table . " ADD COLUMN IF NOT EXISTS " . $column . " " . $definition);
     } catch (Throwable $e) {
-        // A simultaneous first request may have added the same column.
+        // MySQL has no ADD COLUMN IF NOT EXISTS; a simultaneous first request may also have added the column.
+        try { q("ALTER TABLE " . $table . " ADD COLUMN " . $column . " " . $definition); } catch (Throwable $e2) { /* re-checked below */ }
         $exists = q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
             [$table,$column])->fetchColumn();
         if (!$exists) throw $e;
@@ -1240,6 +1267,19 @@ function saveImg($data, $maxSide = 1200) {
         fail('انځور ناسم یا ډېر لوی دی');
     }
     $bin = base64_decode(substr($data, strlen($m[0])), true);
+    return saveImgBinary($bin, $maxSide);
+}
+/** Multipart image upload (e.g. admin explore ads) through the same validation/NSFW/Cloudinary pipeline as saveImg(). */
+function saveUploadedImageFile($file, $maxSide = 1400) {
+    if (!is_array($file) || (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) fail('د انځور اپلوډ ناکام شو');
+    $tmp = (string)($file['tmp_name'] ?? '');
+    $size = (int)($file['size'] ?? 0);
+    if ($tmp === '' || !is_uploaded_file($tmp) || $size < 1) fail('د اپلوډ شوي انځور فایل ناسم دی');
+    if ($size > 10 * 1024 * 1024) fail('انځور باید تر ۱۰ MB کوچنی وي', 413);
+    $bin = @file_get_contents($tmp);
+    return saveImgBinary($bin, $maxSide);
+}
+function saveImgBinary($bin, $maxSide = 1200) {
     if (!is_string($bin) || $bin === '' || !class_exists('finfo')) fail('د انځور MIME ډول نه شو تاییدولای', 503);
     $info = @getimagesizefromstring($bin);
     $magicMime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bin);
@@ -1344,8 +1384,13 @@ function needStaff($roles = ['admin', 'moderator']) {
     return ['id' => $uid, 'role' => $role];
 }
 function audit($actor, $action, $targetType, $targetId, $detail = '') {
-    q('INSERT INTO admin_audit (actor_id, action, target_type, target_id, detail, created) VALUES (?, ?, ?, ?, ?, ?)',
-      [(int)$actor, substr((string)$action,0,60), substr((string)$targetType,0,30), $targetId === null ? null : (int)$targetId, substr((string)$detail,0,1000), now()]);
+    // An audit-log failure must never turn a successful admin action into an HTTP 500.
+    try {
+        q('INSERT INTO admin_audit (actor_id, action, target_type, target_id, detail, created) VALUES (?, ?, ?, ?, ?, ?)',
+          [(int)$actor, substr((string)$action,0,60), substr((string)$targetType,0,30), $targetId === null ? null : (int)$targetId, substr((string)$detail,0,1000), now()]);
+    } catch (Throwable $e) {
+        apiLogThrowable($e, 'audit');
+    }
 }
 function privateImage($data, $prefix = 'verify_') {
     if (!is_string($data) || strlen($data) > 950000 || !preg_match('#^data:image/(jpeg|png|webp|gif);base64,#', $data, $m)) fail('د پېژندپاڼې انځور ناسم یا ډېر لوی دی');
@@ -2533,6 +2578,334 @@ function requireSecondStep($u, $code) {
     q('UPDATE user_2fa SET code_hash=NULL,expires=0 WHERE user_id=?', [(int)$u['id']]);
 }
 
+/* ---------- Self-healing schema (zero manual SQL) ----------
+ * Every table/column used by the app is created or migrated here, safely and idempotently.
+ * The version marker means the heavy work runs once per deployment; each later request costs one tiny SELECT.
+ */
+const CORE_SCHEMA_VERSION = '2026-12-17.1';
+
+function schemaReady($set = null): bool {
+    static $ready = false;
+    if ($set !== null) $ready = (bool)$set;
+    return $ready;
+}
+function schemaIdentifierOk($name): bool {
+    return is_string($name) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $name) === 1;
+}
+function schemaTableExists($table): bool {
+    if (!schemaIdentifierOk($table)) return false;
+    try {
+        return (bool) q('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? LIMIT 1', [$table])->fetchColumn();
+    } catch (Throwable $e) { return false; }
+}
+function schemaColumnExists($table, $column): bool {
+    if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column)) return false;
+    try {
+        return (bool) q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? LIMIT 1', [$table, $column])->fetchColumn();
+    } catch (Throwable $e) { return false; }
+}
+/** Adds a column when missing. Works on MySQL and MariaDB, never throws. */
+function safeAddColumn($table, $column, $definition): bool {
+    if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column)) return false;
+    if (schemaColumnExists($table, $column)) return true;
+    if (!schemaTableExists($table)) return false;
+    foreach (['ADD COLUMN IF NOT EXISTS', 'ADD COLUMN'] as $verb) {
+        try { q('ALTER TABLE ' . $table . ' ' . $verb . ' ' . $column . ' ' . $definition); } catch (Throwable $e) { /* try the next syntax */ }
+        if (schemaColumnExists($table, $column)) return true;
+    }
+    return false;
+}
+/** CREATE TABLE IF NOT EXISTS with an InnoDB/utf8mb4 attempt first and a plain fallback. Never throws. */
+function safeCreateTable($createSql): bool {
+    foreach ([' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4', ''] as $suffix) {
+        try { q($createSql . $suffix); return true; } catch (Throwable $e) { /* retry without table options */ }
+    }
+    return false;
+}
+/** Widens a VARCHAR column that is too short for Cloudinary/Google URLs. Never throws. */
+function safeWidenColumn($table, $column, $minLength, $definition): bool {
+    if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column)) return false;
+    try {
+        $len = q("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? AND DATA_TYPE IN ('varchar','char')", [$table, $column])->fetchColumn();
+        if ($len === false || $len === null || (int)$len >= (int)$minLength) return true;
+        q('ALTER TABLE ' . $table . ' MODIFY COLUMN ' . $column . ' ' . $definition);
+        return true;
+    } catch (Throwable $e) { return false; }
+}
+function coreSchemaColumns(): array {
+    return [
+        ['users', 'email', 'VARCHAR(254) NULL'],
+        ['users', 'avatar', 'VARCHAR(512) NULL'],
+        ['users', 'cover', 'VARCHAR(512) NULL'],
+        ['users', 'website', 'VARCHAR(200) NOT NULL DEFAULT \'\''],
+        ['users', 'location', 'VARCHAR(80) NOT NULL DEFAULT \'\''],
+        ['users', 'handle_changed', 'BIGINT NOT NULL DEFAULT 0'],
+        ['users', 'private_account', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'message_privacy', 'ENUM(\'everyone\',\'followers\',\'nobody\') NOT NULL DEFAULT \'everyone\''],
+        ['users', 'hide_search', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'notif_likes', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['users', 'notif_replies', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['users', 'notif_follows', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['users', 'notif_mentions', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['users', 'notif_messages', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['users', 'theme', 'ENUM(\'auto\',\'light\',\'dark\') NOT NULL DEFAULT \'auto\''],
+        ['users', 'language', 'VARCHAR(5) NOT NULL DEFAULT \'ps\''],
+        ['users', 'role', 'ENUM(\'user\',\'moderator\',\'admin\') NOT NULL DEFAULT \'user\''],
+        ['users', 'account_status', 'ENUM(\'active\',\'suspended\',\'banned\') NOT NULL DEFAULT \'active\''],
+        ['users', 'status_until', 'BIGINT NULL'],
+        ['users', 'moderation_reason', 'VARCHAR(500) NOT NULL DEFAULT \'\''],
+        ['notifications', 'detail', 'VARCHAR(500) NOT NULL DEFAULT \'\''],
+        ['notifications', 'is_read', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['posts', 'edited', 'BIGINT NULL'],
+        ['posts', 'is_pinned', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['posts', 'quote_post_id', 'INT UNSIGNED NULL'],
+        ['comments', 'parent_id', 'INT UNSIGNED NULL'],
+        ['comments', 'edited', 'BIGINT NULL'],
+        ['messages', 'read_at', 'BIGINT NULL'],
+        ['messages', 'is_deleted', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'terms_accepted_at', 'BIGINT NULL'],
+        ['users', 'terms_version', 'VARCHAR(20) NOT NULL DEFAULT \'\''],
+        ['users', 'email_verified', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'email_verify_code', 'VARCHAR(255) NULL'],
+        ['users', 'email_verify_expires', 'BIGINT NULL'],
+        ['users', 'reset_code', 'VARCHAR(255) NULL'],
+        ['users', 'reset_expires', 'BIGINT NULL'],
+        ['posts', 'video_path', 'VARCHAR(512) NULL'],
+        ['posts', 'video_duration', 'INT UNSIGNED NULL'],
+        ['reports', 'impersonated_user_id', 'INT UNSIGNED NULL'],
+        ['users', 'notif_reposts', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['posts', 'views', 'INT UNSIGNED NOT NULL DEFAULT 0'],
+        ['reposts', 'created', 'BIGINT NOT NULL DEFAULT 0'],
+        ['bookmarks', 'created', 'BIGINT NOT NULL DEFAULT 0'],
+        ['notifications', 'dedupe_key', 'VARCHAR(80) NULL'],
+        ['users', 'deactivated_at', 'BIGINT NULL DEFAULT NULL'],
+        ['users', 'phone_number', 'VARCHAR(32) NULL'],
+        ['users', 'phone_verified', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'notif_mute_unfollowed', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'notif_mute_not_following_back', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'notif_mute_new_accounts', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'notif_mute_default_avatar', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'notif_mute_unconfirmed_email', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'notif_mute_unconfirmed_phone', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'discoverable_by_email', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['users', 'discoverable_by_phone', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'data_sharing', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'personalization', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['users', 'read_receipts', 'TINYINT(1) NOT NULL DEFAULT 1'],
+        ['users', 'chat_data_quality', 'VARCHAR(16) NOT NULL DEFAULT \'auto\''],
+        ['users', 'chat_debug_logs', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'content_languages', 'VARCHAR(255) NOT NULL DEFAULT \'["ps","fa","en"]\''],
+        ['live_session_members', 'anonymous', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['live_session_members', 'mic_requested_at', 'BIGINT NULL'],
+        ['live_session_members', 'space_role', 'ENUM(\'listener\',\'speaker\',\'cohost\') NOT NULL DEFAULT \'listener\''],
+        ['live_session_members', 'mic_enabled', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['posts', 'reply_policy', 'VARCHAR(20) NULL DEFAULT NULL'],
+        ['posts', 'location_name', 'VARCHAR(120) NULL DEFAULT NULL'],
+        ['posts', 'tagged_user_ids', 'TEXT NULL'],
+        ['posts', 'content_disclosure', 'TEXT NULL'],
+        ['posts', 'alt_text', 'TEXT NULL'],
+        ['messages', 'audio_url', 'VARCHAR(255) NULL DEFAULT NULL'],
+        ['messages', 'audio_duration', 'SMALLINT UNSIGNED NULL DEFAULT NULL'],
+        ['users', 'dm_pin_hash', 'VARCHAR(110) NULL DEFAULT NULL'],
+        ['users', 'dob', 'DATE NULL'],
+        ['users', 'country', 'VARCHAR(100) NOT NULL DEFAULT \'\''],
+        ['users', 'calendar', 'VARCHAR(16) NOT NULL DEFAULT \'gregorian\''],
+        ['users', 'verified_tier', 'VARCHAR(16) NOT NULL DEFAULT \'none\''],
+        ['users', 'verified_until', 'BIGINT NULL'],
+        ['users', 'badge_expires_at', 'BIGINT NULL'],
+        ['users', 'organization_id', 'INT UNSIGNED NULL'],
+        ['users', 'badge_source', 'VARCHAR(20) NOT NULL DEFAULT \'none\''],
+        ['users', 'is_spokesperson', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'messages_seen_at', 'BIGINT NULL'],
+        ['comments', 'views', 'INT NOT NULL DEFAULT 0'],
+        ['comments', 'img', 'VARCHAR(512) NULL'],
+        ['posts', 'img', 'VARCHAR(512) NULL'],
+    ];
+}
+function ensureCoreSchema($force = false): void {
+    static $ran = false;
+    if ($ran && !$force) return;
+    $ran = true;
+    try {
+        if (!$force) {
+            try {
+                $v = q("SELECT v FROM app_schema_state WHERE k='core' LIMIT 1")->fetchColumn();
+                if ($v === CORE_SCHEMA_VERSION) { schemaReady(true); return; }
+            } catch (Throwable $e) { /* state table not created yet */ }
+        }
+        safeCreateTable("CREATE TABLE IF NOT EXISTS app_schema_state (k VARCHAR(40) NOT NULL PRIMARY KEY, v VARCHAR(40) NOT NULL DEFAULT '')");
+        foreach (coreSchemaColumns() as $col) { safeAddColumn($col[0], $col[1], $col[2]); }
+        foreach ([
+            ['posts', 'video_path', 'VARCHAR(512) NULL'], ['posts', 'img', 'VARCHAR(512) NULL'],
+            ['users', 'avatar', 'VARCHAR(512) NULL'], ['users', 'cover', 'VARCHAR(512) NULL'],
+            ['post_images', 'image_path', 'VARCHAR(512) NOT NULL'], ['stories', 'image_path', 'VARCHAR(512) NOT NULL'],
+            ['sponsored_ads', 'image_path', 'VARCHAR(512) NULL'], ['comments', 'img', 'VARCHAR(512) NULL'],
+        ] as $w) { safeWidenColumn($w[0], $w[1], 500, $w[2]); }
+        ensureCommentEngagementTables(true);
+        ensureExploreAdsTable(true);
+        ensureAppFontTable(true);
+        schemaReady(true);
+        q("INSERT INTO app_schema_state (k, v) VALUES ('core', ?) ON DUPLICATE KEY UPDATE v=VALUES(v)", [CORE_SCHEMA_VERSION]);
+    } catch (Throwable $e) {
+        apiLogThrowable($e, 'schema');
+    }
+}
+
+function ensureCommentEngagementTables($force = false) {
+    static $done = false;
+    if (!$force && ($done || schemaReady())) return;
+    $done = true;
+    safeAddColumn('comments', 'views', 'INT NOT NULL DEFAULT 0');
+    safeAddColumn('comments', 'img', 'VARCHAR(512) NULL');
+    safeAddColumn('comments', 'parent_id', 'INT UNSIGNED NULL');
+    safeAddColumn('comments', 'edited', 'BIGINT NULL');
+    safeCreateTable('CREATE TABLE IF NOT EXISTS comment_likes (comment_id INT NOT NULL, user_id INT NOT NULL, created BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (comment_id, user_id))');
+    safeCreateTable('CREATE TABLE IF NOT EXISTS comment_reposts (comment_id INT NOT NULL, user_id INT NOT NULL, created BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (comment_id, user_id))');
+}
+
+function enrichCommentsEngagement(array $items, int $meId): array {
+    if (!$items) return $items;
+    $cids = array_values(array_unique(array_filter(array_map(function ($i) { return (int)($i['id'] ?? 0); }, $items))));
+    if (!$cids) return $items;
+    $ph = implode(',', array_fill(0, count($cids), '?'));
+    try { q("UPDATE comments SET views = views + 1 WHERE id IN ($ph)", $cids); } catch (Throwable $ignored) {}
+    $likesMap = []; $likedMap = []; $rtsMap = []; $rtedMap = []; $repMap = [];
+    try {
+        foreach (q("SELECT comment_id, COUNT(*) AS c FROM comment_likes WHERE comment_id IN ($ph) GROUP BY comment_id", $cids)->fetchAll() as $r) {
+            $likesMap[(int)$r['comment_id']] = (int)$r['c'];
+        }
+        if ($meId > 0) {
+            foreach (q("SELECT comment_id FROM comment_likes WHERE user_id=? AND comment_id IN ($ph)", array_merge([$meId], $cids))->fetchAll() as $r) {
+                $likedMap[(int)$r['comment_id']] = true;
+            }
+        }
+    } catch (Throwable $ignored) {}
+    try {
+        foreach (q("SELECT comment_id, COUNT(*) AS c FROM comment_reposts WHERE comment_id IN ($ph) GROUP BY comment_id", $cids)->fetchAll() as $r) {
+            $rtsMap[(int)$r['comment_id']] = (int)$r['c'];
+        }
+        if ($meId > 0) {
+            foreach (q("SELECT comment_id FROM comment_reposts WHERE user_id=? AND comment_id IN ($ph)", array_merge([$meId], $cids))->fetchAll() as $r) {
+                $rtedMap[(int)$r['comment_id']] = true;
+            }
+        }
+    } catch (Throwable $ignored) {}
+    try {
+        foreach (q("SELECT parent_id, COUNT(*) AS c FROM comments WHERE parent_id IN ($ph) GROUP BY parent_id", $cids)->fetchAll() as $r) {
+            $repMap[(int)$r['parent_id']] = (int)$r['c'];
+        }
+    } catch (Throwable $ignored) {}
+    foreach ($items as &$item) {
+        $cid = (int)($item['id'] ?? 0);
+        $item['likes'] = $likesMap[$cid] ?? 0;
+        $item['liked'] = !empty($likedMap[$cid]);
+        $item['rts'] = $rtsMap[$cid] ?? 0;
+        $item['rted'] = !empty($rtedMap[$cid]);
+        $item['replies_count'] = $repMap[$cid] ?? 0;
+        $item['views'] = ((int)($item['views'] ?? 0)) + 1;
+    }
+    unset($item);
+    return $items;
+}
+
+function ensureExploreAdsTable($force = false) {
+    static $done = false;
+    if (!$force && ($done || schemaReady())) return;
+    $done = true;
+    safeCreateTable("CREATE TABLE IF NOT EXISTS explore_ads (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(160) NOT NULL DEFAULT '',
+        subtitle VARCHAR(280) NOT NULL DEFAULT '',
+        advertiser VARCHAR(120) NOT NULL DEFAULT '',
+        image_path VARCHAR(500) NOT NULL DEFAULT '',
+        video_path VARCHAR(500) NOT NULL DEFAULT '',
+        media_type VARCHAR(20) NOT NULL DEFAULT 'image',
+        link_url VARCHAR(500) NOT NULL DEFAULT '',
+        active TINYINT(1) NOT NULL DEFAULT 1,
+        created BIGINT NOT NULL DEFAULT 0,
+        updated BIGINT NOT NULL DEFAULT 0
+    )");
+    safeAddColumn('explore_ads', 'video_path', "VARCHAR(500) NOT NULL DEFAULT ''");
+    safeAddColumn('explore_ads', 'media_type', "VARCHAR(20) NOT NULL DEFAULT 'image'");
+}
+
+function ensureAppFontTable($force = false) {
+    static $done = false;
+    if (!$force && ($done || schemaReady())) return;
+    $done = true;
+    safeCreateTable('CREATE TABLE IF NOT EXISTS app_font_settings (lang VARCHAR(8) NOT NULL PRIMARY KEY, font_family VARCHAR(80) NOT NULL, updated_by INT NULL, updated_at BIGINT NOT NULL DEFAULT 0)');
+}
+
+function getAppFontsMap(): array {
+    ensureAppFontTable();
+    $defaults = [
+        'ps' => 'IBM Plex Sans Arabic',
+        'fa' => 'IBM Plex Sans Arabic',
+        'en' => 'IBM Plex Sans',
+        'ar' => 'IBM Plex Sans Arabic',
+        'ur' => 'IBM Plex Sans Arabic',
+    ];
+    try {
+        foreach (q('SELECT lang, font_family FROM app_font_settings')->fetchAll() as $r) {
+            $k = (string)($r['lang'] ?? '');
+            $v = trim((string)($r['font_family'] ?? ''));
+            if (isset($defaults[$k]) && $v !== '') $defaults[$k] = $v;
+        }
+    } catch (Throwable $ignored) {}
+    return $defaults;
+}
+
+/** posts columns used by video/media uploads and by posts(); safe to call repeatedly. */
+function ensurePostMetaColumns(): void {
+    static $done = false;
+    if ($done || schemaReady()) return;
+    $done = true;
+    safeAddColumn('posts', 'video_duration', 'INT UNSIGNED NULL');
+    safeAddColumn('posts', 'reply_policy', 'VARCHAR(20) NULL DEFAULT NULL');
+    safeAddColumn('posts', 'location_name', 'VARCHAR(120) NULL DEFAULT NULL');
+    safeAddColumn('posts', 'tagged_user_ids', 'TEXT NULL');
+    safeAddColumn('posts', 'content_disclosure', 'TEXT NULL');
+    safeAddColumn('posts', 'alt_text', 'TEXT NULL');
+}
+/** Inserts a video post, degrading gracefully when optional columns are unavailable. */
+function insertVideoPost($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created): int {
+    // DDL commits implicitly in MySQL: never run a migration inside the caller's open transaction.
+    if (!db()->inTransaction()) ensurePostMetaColumns();
+    $duration = ($duration !== null && (int)$duration > 0) ? (int)$duration : null;
+    $attempts = [
+        ['INSERT INTO posts (user_id,text,img,video_path,video_duration,reply_policy,tagged_user_ids,created) VALUES (?,?,NULL,?,?,?,?,?)',
+         [(int)$userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, (int)$created]],
+        ['INSERT INTO posts (user_id,text,img,video_path,video_duration,reply_policy,created) VALUES (?,?,NULL,?,?,?,?)',
+         [(int)$userId, $text, $videoPath, $duration, $replyPolicy, (int)$created]],
+        ['INSERT INTO posts (user_id,text,img,video_path,video_duration,created) VALUES (?,?,NULL,?,?,?)',
+         [(int)$userId, $text, $videoPath, $duration, (int)$created]],
+    ];
+    $last = null;
+    foreach ($attempts as $a) {
+        try { q($a[0], $a[1]); return (int)db()->lastInsertId(); } catch (Throwable $e) { $last = $e; }
+    }
+    throw $last;
+}
+
+/** Google Drive share links become direct media links; everything else must be a plain https URL. */
+function normalizeExternalMediaUrl($raw, $kind = 'image'): string {
+    $url = trim((string)$raw);
+    if ($url === '') return '';
+    if (!preg_match('#^[a-z][a-z0-9+.-]*://#i', $url)) $url = 'https://' . $url;
+    $url = preg_replace('#^http://#i', 'https://', $url);
+    if (strlen($url) > 500 || !filter_var($url, FILTER_VALIDATE_URL) || !preg_match('#^https://#i', $url)) {
+        fail('د میډیا لینک ناسم یا ډېر اوږد دی');
+    }
+    $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+    if ($host === 'drive.google.com' || $host === 'docs.google.com') {
+        $id = null;
+        if (preg_match('#/d/([A-Za-z0-9_-]{10,})#', $url, $m)) $id = $m[1];
+        elseif (preg_match('#[?&]id=([A-Za-z0-9_-]{10,})#', $url, $m)) $id = $m[1];
+        if ($id !== null) return 'https://drive.google.com/uc?export=' . ($kind === 'video' ? 'download' : 'view') . '&id=' . $id;
+    }
+    return $url;
+}
+
 /* ---------- HTTP guards ---------- */
 $route = isset($_GET['r']) ? (string) $_GET['r'] : '';
 $POSTS = [
@@ -2556,6 +2929,9 @@ if (in_array($route, $POSTS, true)) {
     if (empty($_SESSION['csrf']) || !isset($_SERVER['HTTP_X_CSRF_TOKEN']) || !hash_equals($_SESSION['csrf'], (string) $_SERVER['HTTP_X_CSRF_TOKEN'])) fail('د امنیت نښه ناسمه ده؛ پاڼه تازه کړئ', 403);
 }
 
+try { ensureCoreSchema(); } catch (Throwable $schemaGateError) { apiLogThrowable($schemaGateError, 'schema-gate'); }
+$schemaRetried = false;
+dispatch_route:
 try {
     parentalGate($route);
     switch ($route) {
@@ -3068,7 +3444,7 @@ try {
         }
         $ts = time();
         $folder = 'afghan_rasanay_videos';
-        $sigStr = 'folder=' . $folder . '&timestamp=' . $ts . $cfg['CLOUDINARY_API_SECRET'];
+        $sigStr = 'folder=' . $folder . '&timestamp=' . $ts . ($cfg['CLOUDINARY_API_SECRET'] ?? '');
         $sig = sha1($sigStr);
         out([
             'configured' => true,
@@ -3111,14 +3487,7 @@ try {
         }
         $taggedJson = $taggedUserIds ? json_encode(array_values($taggedUserIds), JSON_UNESCAPED_UNICODE) : null;
         $t = now();
-        try {
-            q('INSERT INTO posts(user_id,text,img,video_path,video_duration,reply_policy,tagged_user_ids,created) VALUES(?,?,NULL,?,?,?,?,?)',
-              [$meId, $text, $videoUrl, $duration > 0 ? $duration : null, $replyPolicy, $taggedJson, $t]);
-        } catch (Throwable $e) {
-            q('INSERT INTO posts(user_id,text,img,video_path,video_duration,reply_policy,created) VALUES(?,?,NULL,?,?,?,?)',
-              [$meId, $text, $videoUrl, $duration > 0 ? $duration : null, $replyPolicy, $t]);
-        }
-        $pid = (int)db()->lastInsertId();
+        $pid = insertVideoPost($meId, $text, $videoUrl, $duration, $replyPolicy, $taggedJson, $t);
         try { registerPostEntities($text, $meId, $pid); } catch (Throwable $ignored) {}
         try { if (!empty($taggedUserIds)) notifyTaggedUsers($taggedUserIds, $meId, $pid); } catch (Throwable $ignored) {}
         try { notifyAccountSubscribers($meId, 'post', $pid, 'نوې ویډیو خپره شوه'); } catch (Throwable $ignored) {}
@@ -3192,8 +3561,7 @@ try {
                 }
             }
             $taggedJson = $taggedUserIds ? json_encode(array_values($taggedUserIds), JSON_UNESCAPED_UNICODE) : null;
-            q('INSERT INTO posts (user_id,text,img,video_path,video_duration,created,reply_policy,tagged_user_ids) VALUES (?,?,NULL,?,?,?,?,?)', [$meId,$text,$videoPath,(int)ceil($duration),now(),$rp,$taggedJson]);
-            $postId = (int)db()->lastInsertId();
+            $postId = insertVideoPost($meId, $text, $videoPath, (int)ceil($duration), $rp, $taggedJson, now());
             q('INSERT INTO reels (post_id,user_id,created) VALUES (?,?,?)', [$postId,$meId,now()]);
             db()->commit();
         } catch (Throwable $e) {
@@ -3201,9 +3569,10 @@ try {
             deleteStoredVideo($videoPath);
             throw $e;
         }
-        registerPostEntities($text, $meId, $postId);
-        if (!empty($taggedUserIds)) notifyTaggedUsers($taggedUserIds, $meId, $postId);
-        notifyAccountSubscribers($meId,'post',$postId,'نوې ویډیو خپره شوه');
+        // The video is already saved: follow-up notifications must never turn a success into an error.
+        try { registerPostEntities($text, $meId, $postId); } catch (Throwable $ignored) {}
+        try { if (!empty($taggedUserIds)) notifyTaggedUsers($taggedUserIds, $meId, $postId); } catch (Throwable $ignored) {}
+        try { notifyAccountSubscribers($meId,'post',$postId,'نوې ویډیو خپره شوه'); } catch (Throwable $ignored) {}
         out(postOne($postId));
     }
 
@@ -4680,7 +5049,7 @@ try {
                      JOIN users u ON u.id = p.user_id
                      WHERE p.created >= ?
                        AND p.user_id <> ?
-                       AND p.community_id IS NULL
+                       AND NOT EXISTS(SELECT 1 FROM community_posts cpx WHERE cpx.post_id = p.id)
                        AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = p.user_id) OR (ub.blocker_id = p.user_id AND ub.blocked_id = ?))
                        AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = ? AND um.muted_id = p.user_id)
                      ORDER BY score DESC, p.created DESC
@@ -4728,6 +5097,13 @@ try {
         out(['saved'=>true]);
     }
 
+    case 'markMessagesRead': {
+        $meId = need();
+        safeAddColumn('users', 'messages_seen_at', 'BIGINT NULL');
+        q('UPDATE users SET messages_seen_at=? WHERE id=?', [now(), $meId]);
+        out(['saved' => true]);
+    }
+
     case 'unreadCounts': {
         $meId=need();
         $prefs=q('SELECT notif_likes,notif_reposts,notif_replies,notif_follows,notif_mentions FROM users WHERE id=?',[$meId])->fetch()?:[];
@@ -4739,7 +5115,10 @@ try {
         if(isset($prefs['notif_mentions'])&&!(int)$prefs['notif_mentions'])$dis[]="'mention'";
         $typeFilter="n.type NOT IN ('welcome','message')".($dis?(" AND n.type NOT IN (".implode(',',$dis).")"):'');
         $notifs=(int)q("SELECT COUNT(*) FROM notifications n LEFT JOIN posts p ON p.id=n.post_id WHERE n.to_id=? AND n.is_read=0 AND $typeFilter AND (n.post_id IS NULL OR p.id IS NOT NULL) AND (n.from_id IS NULL OR (NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=n.from_id) OR (ub.blocker_id=n.from_id AND ub.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=n.from_id)))",[$meId,$meId,$meId,$meId])->fetchColumn();
-        $messages=(int)q('SELECT COUNT(*) FROM messages m WHERE m.to_id=? AND m.read_at IS NULL AND m.is_deleted=0 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id))',[$meId])->fetchColumn();
+        // Opening the Chats tab clears the tab badge (markMessagesRead) without sending read receipts.
+        $seenAt = 0;
+        try { $seenAt = (int)q('SELECT messages_seen_at FROM users WHERE id=?', [$meId])->fetchColumn(); } catch (Throwable $ignored) {}
+        $messages=(int)q('SELECT COUNT(*) FROM messages m WHERE m.to_id=? AND m.created>? AND m.read_at IS NULL AND m.is_deleted=0 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id))',[$meId,$seenAt])->fetchColumn();
         out(['notifications'=>$notifs,'messages'=>$messages]);
     }
 
@@ -5291,67 +5670,10 @@ try {
     }
 
 
-function ensureCommentEngagementTables() {
-    static $done = false;
-    if ($done) return;
-    $done = true;
-    try { q('ALTER TABLE comments ADD COLUMN views INT NOT NULL DEFAULT 0'); } catch (Throwable $ignored) {}
-    try { q('ALTER TABLE comments ADD COLUMN img VARCHAR(500) NULL'); } catch (Throwable $ignored) {}
-    try { q('ALTER TABLE comments ADD COLUMN parent_id INT NULL'); } catch (Throwable $ignored) {}
-    try { q('ALTER TABLE comments ADD COLUMN edited TINYINT(1) NOT NULL DEFAULT 0'); } catch (Throwable $ignored) {}
-    try { q('CREATE TABLE IF NOT EXISTS comment_likes (comment_id INT NOT NULL, user_id INT NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (comment_id, user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'); } catch (Throwable $ignored) {}
-    try { q('CREATE TABLE IF NOT EXISTS comment_reposts (comment_id INT NOT NULL, user_id INT NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (comment_id, user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'); } catch (Throwable $ignored) {}
-}
-
-function enrichCommentsEngagement(array $items, int $meId): array {
-    if (!$items) return $items;
-        $cids = array_values(array_unique(array_filter(array_map(function($i) { return (int)($i['id'] ?? 0); }, $items))));
-    if (!$cids) return $items;
-    $ph = implode(',', array_fill(0, count($cids), '?'));
-    try { q("UPDATE comments SET views = views + 1 WHERE id IN ($ph)", $cids); } catch (Throwable $ignored) {}
-    $likesMap = []; $likedMap = []; $rtsMap = []; $rtedMap = []; $repMap = [];
-    try {
-        foreach (q("SELECT comment_id, COUNT(*) AS c FROM comment_likes WHERE comment_id IN ($ph) GROUP BY comment_id", $cids)->fetchAll() as $r) {
-            $likesMap[(int)$r['comment_id']] = (int)$r['c'];
-        }
-        if ($meId > 0) {
-            foreach (q("SELECT comment_id FROM comment_likes WHERE user_id=? AND comment_id IN ($ph)", array_merge([$meId], $cids))->fetchAll() as $r) {
-                $likedMap[(int)$r['comment_id']] = true;
-            }
-        }
-    } catch (Throwable $ignored) {}
-    try {
-        foreach (q("SELECT comment_id, COUNT(*) AS c FROM comment_reposts WHERE comment_id IN ($ph) GROUP BY comment_id", $cids)->fetchAll() as $r) {
-            $rtsMap[(int)$r['comment_id']] = (int)$r['c'];
-        }
-        if ($meId > 0) {
-            foreach (q("SELECT comment_id FROM comment_reposts WHERE user_id=? AND comment_id IN ($ph)", array_merge([$meId], $cids))->fetchAll() as $r) {
-                $rtedMap[(int)$r['comment_id']] = true;
-            }
-        }
-    } catch (Throwable $ignored) {}
-    try {
-        foreach (q("SELECT parent_id, COUNT(*) AS c FROM comments WHERE parent_id IN ($ph) GROUP BY parent_id", $cids)->fetchAll() as $r) {
-            $repMap[(int)$r['parent_id']] = (int)$r['c'];
-        }
-    } catch (Throwable $ignored) {}
-    foreach ($items as &$item) {
-        $cid = (int)($item['id'] ?? 0);
-        $item['likes'] = $likesMap[$cid] ?? 0;
-        $item['liked'] = !empty($likedMap[$cid]);
-        $item['rts'] = $rtsMap[$cid] ?? 0;
-        $item['rted'] = !empty($rtedMap[$cid]);
-        $item['replies_count'] = $repMap[$cid] ?? 0;
-        $item['views'] = ((int)($item['views'] ?? 0)) + 1;
-    }
-    unset($item);
-    return $items;
-}
-
     case 'commentsPage': {
         ensureCommentEngagementTables();
         $meId=me();$pid=filter_var($_GET['pid']??null,FILTER_VALIDATE_INT);$rawCur=isset($_GET['cursor'])?trim((string)$_GET['cursor']):'';$cursor=$rawCur!==''?filter_var($rawCur,FILTER_VALIDATE_INT):null;$p=$pid?postOne($pid):null;if(!$p)fail('پوسټ ونه موندل شو',404);if($cursor===false)fail('د پاڼې نښه ناسمه ده');
-        $sql="SELECT c.id,c.parent_id,c.text,c.img,c.created,c.edited,COALESCE(c.views,0) AS views,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))";$args=[$pid,$meId,$meId];if($cursor){$sql.=' AND c.id<?';$args[]=$cursor;}$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();$more=count($rows)>20;if($more)array_pop($rows);$items=[];foreach($rows as $r){$items[]=['id'=>(string)$r['id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'text'=>$r['text'],'t'=>(int)$r['created'],'edited'=>!empty($r['edited']),'views'=>(int)($r['views']??0),'mine'=>(int)$r['uid']===$meId,'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}usort($items,function($x,$y){$r=function($i){$u=$i['user'];return (($u['verified_tier']??'none')!=='none'||!empty($u['v']))?1:0;};return $r($y)<=>$r($x);});$items=enrichCommentsEngagement($items,$meId);out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
+        $sql="SELECT c.id,c.parent_id,c.text,c.img,c.created,c.edited,COALESCE(c.views,0) AS views,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))";$args=[$pid,$meId,$meId];if($cursor){$sql.=' AND c.id<?';$args[]=$cursor;}try{$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}catch(Throwable $eCommentsPage){ensureCommentEngagementTables(true);try{$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}catch(Throwable $eCommentsPage2){$sqlFallback=str_replace(['c.parent_id,','c.img,','c.edited,','COALESCE(c.views,0) AS views,'],['NULL AS parent_id,','NULL AS img,','0 AS edited,','0 AS views,'],$sql);$rows=q($sqlFallback.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}}$more=count($rows)>20;if($more)array_pop($rows);$items=[];foreach($rows as $r){$items[]=['id'=>(string)$r['id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'text'=>$r['text'],'img'=>!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null,'t'=>(int)$r['created'],'edited'=>!empty($r['edited']),'views'=>(int)($r['views']??0),'mine'=>(int)$r['uid']===$meId,'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}usort($items,function($x,$y){$r=function($i){$u=$i['user'];return (($u['verified_tier']??'none')!=='none'||!empty($u['v']))?1:0;};return $r($y)<=>$r($x);});$items=enrichCommentsEngagement($items,$meId);out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
     }
 
     case 'reactComment': {
@@ -5363,7 +5685,12 @@ function enrichCommentsEngagement(array $items, int $meId): array {
         $exists = q('SELECT id FROM comments WHERE id=?', [$cid])->fetchColumn();
         if (!$exists) fail('تبصره ونه موندل شوه', 404);
         $table = $kind === 'rt' ? 'comment_reposts' : 'comment_likes';
-        $has = q("SELECT 1 FROM $table WHERE comment_id=? AND user_id=?", [$cid, $meId])->fetchColumn();
+        try {
+            $has = q("SELECT 1 FROM $table WHERE comment_id=? AND user_id=?", [$cid, $meId])->fetchColumn();
+        } catch (Throwable $eReact) {
+            ensureCommentEngagementTables(true);
+            $has = q("SELECT 1 FROM $table WHERE comment_id=? AND user_id=?", [$cid, $meId])->fetchColumn();
+        }
         if ($has) {
             q("DELETE FROM $table WHERE comment_id=? AND user_id=?", [$cid, $meId]);
         } else {
@@ -5460,7 +5787,17 @@ function enrichCommentsEngagement(array $items, int $meId): array {
         moderateUserText($meId, $text, true);
         throttle('comment:' . $meId, 30, 600);
         throttleDuplicateContent('comment', $meId, (string)$pid . "\0" . $text, 5);
-        q('INSERT INTO comments (post_id,parent_id,user_id,text,img,created) VALUES (?,?,?,?,?,?)', [$pid,$parent,$meId,$text,$imgPath,now()]);
+        try {
+            q('INSERT INTO comments (post_id,parent_id,user_id,text,img,created) VALUES (?,?,?,?,?,?)', [$pid,$parent,$meId,$text,$imgPath,now()]);
+        } catch (Throwable $eCommentInsert) {
+            ensureCommentEngagementTables(true);
+            try {
+                q('INSERT INTO comments (post_id,parent_id,user_id,text,img,created) VALUES (?,?,?,?,?,?)', [$pid,$parent,$meId,$text,$imgPath,now()]);
+            } catch (Throwable $eCommentInsert2) {
+                if ($parent || $imgPath !== null) throw $eCommentInsert2;
+                q('INSERT INTO comments (post_id,user_id,text,created) VALUES (?,?,?,?)', [$pid,$meId,$text,now()]);
+            }
+        }
         $cid=(int)db()->lastInsertId();
         $replyTargets=[(int)$p['user']['id']];
         if ($parentOwner) $replyTargets[]=(int)$parentOwner;
@@ -6172,77 +6509,6 @@ function enrichCommentsEngagement(array $items, int $meId): array {
     }
 
 
-function ensureExploreAdsTable() {
-    static $done = false;
-    if ($done) return;
-    $done = true;
-    try {
-        q("CREATE TABLE IF NOT EXISTS explore_ads (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            title VARCHAR(160) NOT NULL DEFAULT '',
-            subtitle VARCHAR(280) NOT NULL DEFAULT '',
-            advertiser VARCHAR(120) NOT NULL DEFAULT '',
-            image_path VARCHAR(500) NOT NULL DEFAULT '',
-            video_path VARCHAR(500) NOT NULL DEFAULT '',
-            media_type VARCHAR(20) NOT NULL DEFAULT 'image',
-            link_url VARCHAR(500) NOT NULL DEFAULT '',
-            active TINYINT(1) NOT NULL DEFAULT 1,
-            created BIGINT NOT NULL DEFAULT 0,
-            updated BIGINT NOT NULL DEFAULT 0
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    } catch (Throwable $e) {
-        try {
-            q("CREATE TABLE IF NOT EXISTS explore_ads (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                title VARCHAR(160) NOT NULL DEFAULT '',
-                subtitle VARCHAR(280) NOT NULL DEFAULT '',
-                advertiser VARCHAR(120) NOT NULL DEFAULT '',
-                image_path VARCHAR(500) NOT NULL DEFAULT '',
-                video_path VARCHAR(500) NOT NULL DEFAULT '',
-                media_type VARCHAR(20) NOT NULL DEFAULT 'image',
-                link_url VARCHAR(500) NOT NULL DEFAULT '',
-                active TINYINT(1) NOT NULL DEFAULT 1,
-                created BIGINT NOT NULL DEFAULT 0,
-                updated BIGINT NOT NULL DEFAULT 0
-            )");
-        } catch (Throwable $ignored) {}
-    }
-    try { q("ALTER TABLE explore_ads ADD COLUMN video_path VARCHAR(500) NOT NULL DEFAULT ''"); } catch (Throwable $ignored) {}
-    try { q("ALTER TABLE explore_ads ADD COLUMN media_type VARCHAR(20) NOT NULL DEFAULT 'image'"); } catch (Throwable $ignored) {}
-}
-
-function ensureAppFontTable() {
-    static $done = false;
-    if ($done) return;
-    $done = true;
-    try {
-        q("CREATE TABLE IF NOT EXISTS app_font_settings (lang VARCHAR(8) PRIMARY KEY, font_family VARCHAR(80) NOT NULL, updated_by INT NULL, updated_at BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    } catch (Throwable $e) {
-        try {
-            q("CREATE TABLE IF NOT EXISTS app_font_settings (lang VARCHAR(8) PRIMARY KEY, font_family VARCHAR(80) NOT NULL, updated_by INT NULL, updated_at BIGINT NOT NULL)");
-        } catch (Throwable $ignored) {}
-    }
-}
-
-function getAppFontsMap(): array {
-    ensureAppFontTable();
-    $defaults = [
-        'ps' => 'IBM Plex Sans Arabic',
-        'fa' => 'IBM Plex Sans Arabic',
-        'en' => 'IBM Plex Sans',
-        'ar' => 'IBM Plex Sans Arabic',
-        'ur' => 'IBM Plex Sans Arabic',
-    ];
-    try {
-        foreach (q('SELECT lang, font_family FROM app_font_settings')->fetchAll() as $r) {
-            $k = (string)($r['lang'] ?? '');
-            $v = trim((string)($r['font_family'] ?? ''));
-            if (isset($defaults[$k]) && $v !== '') $defaults[$k] = $v;
-        }
-    } catch (Throwable $ignored) {}
-    return $defaults;
-}
-
     case 'appFonts': {
         out(['fonts' => getAppFontsMap()]);
     }
@@ -6264,7 +6530,17 @@ function getAppFontsMap(): array {
                 ]);
             }
         } catch (Throwable $e) {
-            fail('فونټ خوندي نه شو: ' . $e->getMessage(), 500);
+            apiLogThrowable($e, 'adminSaveAppFont');
+            ensureAppFontTable(true);
+            try {
+                foreach ($targets as $tLang) {
+                    q("INSERT INTO app_font_settings (lang, font_family, updated_by, updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE font_family=VALUES(font_family), updated_by=VALUES(updated_by), updated_at=VALUES(updated_at)", [
+                        $tLang, $font, (int)$staff['id'], $ts
+                    ]);
+                }
+            } catch (Throwable $e2) {
+                fail('فونټ خوندي نه شو؛ مهرباني وکړئ یو ځل بیا هڅه وکړئ.', 503);
+            }
         }
         try {
             audit($staff['id'], 'app_font_saved', 'app_font', 1, "lang=$lang; font=$font");
@@ -6745,8 +7021,8 @@ function getAppFontsMap(): array {
             'title' => (string)$row['title'],
             'subtitle' => (string)$row['subtitle'],
             'advertiser' => (string)$row['advertiser'],
-            'img' => (string)$row['image_path'],
-            'video' => (string)($row['video_path'] ?? ''),
+            'img' => mediaPublicUrl($row['image_path'] ?? ''),
+            'video' => mediaPublicUrl($row['video_path'] ?? ''),
             'media_type' => (string)($row['media_type'] ?? 'image'),
             'link_url' => (string)$row['link_url'],
             'active' => (bool)$row['active'],
@@ -6774,8 +7050,8 @@ function getAppFontsMap(): array {
                 'title' => (string)$row['title'],
                 'subtitle' => (string)$row['subtitle'],
                 'advertiser' => (string)$row['advertiser'],
-                'img' => (string)$row['image_path'],
-                'video' => (string)($row['video_path'] ?? ''),
+                'img' => mediaPublicUrl($row['image_path'] ?? ''),
+                'video' => mediaPublicUrl($row['video_path'] ?? ''),
                 'media_type' => (string)($row['media_type'] ?? 'image'),
                 'link_url' => (string)$row['link_url'],
                 'active' => (bool)$row['active'],
@@ -6789,7 +7065,9 @@ function getAppFontsMap(): array {
     case 'adminSaveExploreAd': {
         $staff = needStaff(['admin']);
         ensureExploreAdsTable();
-        $b = body();
+        // Multipart uploads (image/video) carry no JSON body and may be far larger than body()'s 5 MB JSON cap.
+        $isMultipartAd = stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data') === 0;
+        $b = $isMultipartAd ? [] : body();
         $id = filter_var($b['id'] ?? ($_POST['id'] ?? null), FILTER_VALIDATE_INT);
         $title = s($b['title'] ?? ($_POST['title'] ?? ''), 160);
         $subtitle = s($b['subtitle'] ?? ($_POST['subtitle'] ?? ''), 280);
@@ -6800,17 +7078,30 @@ function getAppFontsMap(): array {
         }
         $activeRaw = $b['active'] ?? ($_POST['active'] ?? 1);
         $active = ($activeRaw === true || $activeRaw === 1 || $activeRaw === '1' || $activeRaw === 'true') ? 1 : 0;
-        $imgPath = trim((string)($b['image_url'] ?? ($_POST['image_url'] ?? '')));
-        $vidPath = trim((string)($b['video_url'] ?? ($_POST['video_url'] ?? '')));
+        // External links (including Google Drive share links) are normalised to direct https media URLs.
+        $imgPath = normalizeExternalMediaUrl($b['image_url'] ?? ($_POST['image_url'] ?? ''), 'image');
+        $vidPath = normalizeExternalMediaUrl($b['video_url'] ?? ($_POST['video_url'] ?? ''), 'video');
+        foreach (['image', 'video'] as $adFileKey) {
+            $adErr = isset($_FILES[$adFileKey]) ? (int)($_FILES[$adFileKey]['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
+            if ($adErr === UPLOAD_ERR_INI_SIZE || $adErr === UPLOAD_ERR_FORM_SIZE) {
+                fail('فایل د هاست له اپلوډ حد څخه لوی دی؛ کوچنی فایل وټاکئ یا د ویډیو لینک وکاروئ.', 413);
+            }
+        }
         if (isset($_FILES['image']) && !empty($_FILES['image']['tmp_name'])) {
-            $savedImg = saveImg($_FILES['image'], 'explore_ad');
+            $savedImg = saveUploadedImageFile($_FILES['image'], 1600);
             if ($savedImg) $imgPath = $savedImg;
         }
         if (isset($_FILES['video']) && !empty($_FILES['video']['tmp_name'])) {
             $tmp = (string)$_FILES['video']['tmp_name'];
+            $adVideoSize = (int)($_FILES['video']['size'] ?? 0);
+            if (!is_uploaded_file($tmp) || $adVideoSize < 1) fail('د اپلوډ شوي ویډیو فایل ناسم دی');
+            if ($adVideoSize > hostVideoLimitBytes()) {
+                fail('ویډیو باید تر ' . (int)floor(hostVideoLimitBytes() / 1048576) . ' MB کوچنۍ وي (د هاستینګ حد)؛ یا د ویډیو لینک وکاروئ.', 413);
+            }
             $ext = strtolower(pathinfo((string)($_FILES['video']['name'] ?? 'mp4'), PATHINFO_EXTENSION) ?: 'mp4');
             if (!in_array($ext, ['mp4','mov','webm','m4v'], true)) $ext = 'mp4';
-            $mime = mime_content_type($tmp) ?: 'video/mp4';
+            $mime = class_exists('finfo') ? ((new finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: 'video/mp4') : 'video/mp4';
+            if (strpos($mime, 'video/') !== 0 && $mime !== 'application/octet-stream' && $mime !== 'application/mp4') fail('د فایل ډول د ویډیو سره سمون نه لري');
             $cloudVid = cloudinaryUploadFile($tmp, $mime, $ext, 'video');
             if ($cloudVid !== null) {
                 $vidPath = $cloudVid;
@@ -6818,10 +7109,9 @@ function getAppFontsMap(): array {
                 $dir = __DIR__ . '/uploads/videos';
                 ensureUploadsDirectory($dir);
                 $fname = 'ad_' . bin2hex(random_bytes(8)) . '.' . $ext;
-                if (@move_uploaded_file($tmp, $dir . '/' . $fname)) {
-                    @chmod($dir . '/' . $fname, 0644);
-                    $vidPath = 'uploads/videos/' . $fname;
-                }
+                if (!@move_uploaded_file($tmp, $dir . '/' . $fname)) fail('ویډیو په سرور کې نه شوه ساتل کېدای', 500);
+                @chmod($dir . '/' . $fname, 0644);
+                $vidPath = 'uploads/videos/' . $fname;
             }
         }
         $mediaType = $vidPath !== '' ? 'video' : 'image';
@@ -6838,22 +7128,38 @@ function getAppFontsMap(): array {
                     $mediaType = (string)($prev['media_type'] ?? ($vidPath !== '' ? 'video' : 'image'));
                 }
             }
-            q('UPDATE explore_ads SET title=?, subtitle=?, advertiser=?, image_path=?, video_path=?, media_type=?, link_url=?, active=?, updated=? WHERE id=?',
-              [$title, $subtitle, $advertiser, $imgPath, $vidPath, $mediaType, $linkUrl, $active, $ts, $id]);
+            try {
+                q('UPDATE explore_ads SET title=?, subtitle=?, advertiser=?, image_path=?, video_path=?, media_type=?, link_url=?, active=?, updated=? WHERE id=?',
+                  [$title, $subtitle, $advertiser, $imgPath, $vidPath, $mediaType, $linkUrl, $active, $ts, $id]);
+            } catch (Throwable $eAdUp) {
+                ensureExploreAdsTable(true);
+                q('UPDATE explore_ads SET title=?, subtitle=?, advertiser=?, image_path=?, link_url=?, active=?, updated=? WHERE id=?',
+                  [$title, $subtitle, $advertiser, $imgPath, $linkUrl, $active, $ts, $id]);
+            }
         } else {
-            q('INSERT INTO explore_ads (title, subtitle, advertiser, image_path, video_path, media_type, link_url, active, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)',
-              [$title, $subtitle, $advertiser, $imgPath, $vidPath, $mediaType, $linkUrl, $active, $ts, $ts]);
+            try {
+                q('INSERT INTO explore_ads (title, subtitle, advertiser, image_path, video_path, media_type, link_url, active, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                  [$title, $subtitle, $advertiser, $imgPath, $vidPath, $mediaType, $linkUrl, $active, $ts, $ts]);
+            } catch (Throwable $eAdIns) {
+                ensureExploreAdsTable(true);
+                q('INSERT INTO explore_ads (title, subtitle, advertiser, image_path, link_url, active, created, updated) VALUES (?,?,?,?,?,?,?,?)',
+                  [$title, $subtitle, $advertiser, $imgPath, $linkUrl, $active, $ts, $ts]);
+            }
             $id = (int) db()->lastInsertId();
         }
         audit($staff['id'], 'explore_ad_saved', 'explore_ad', $id, $title ?: $advertiser);
-        $row = q('SELECT id,title,subtitle,advertiser,image_path,video_path,media_type,link_url,active,created,updated FROM explore_ads WHERE id=?', [$id])->fetch();
+        try {
+            $row = q('SELECT id,title,subtitle,advertiser,image_path,video_path,media_type,link_url,active,created,updated FROM explore_ads WHERE id=?', [$id])->fetch();
+        } catch (Throwable $eAdRow) {
+            $row = q("SELECT id,title,subtitle,advertiser,image_path,'' AS video_path,'image' AS media_type,link_url,active,created,updated FROM explore_ads WHERE id=?", [$id])->fetch();
+        }
         out(['ok' => true, 'ad' => $row ? [
             'id' => (int)$row['id'],
             'title' => (string)$row['title'],
             'subtitle' => (string)$row['subtitle'],
             'advertiser' => (string)$row['advertiser'],
-            'img' => (string)$row['image_path'],
-            'video' => (string)($row['video_path'] ?? ''),
+            'img' => mediaPublicUrl($row['image_path'] ?? ''),
+            'video' => mediaPublicUrl($row['video_path'] ?? ''),
             'media_type' => (string)($row['media_type'] ?? 'image'),
             'link_url' => (string)$row['link_url'],
             'active' => (bool)$row['active'],
@@ -6981,9 +7287,25 @@ function getAppFontsMap(): array {
 } catch (Throwable $e) {
     try { if (db()->inTransaction()) db()->rollBack(); } catch (Throwable $ignored) {}
     // Do not write SQL details, user data, credentials or session information to logs.
-    error_log('[afghan-rasanay] Unhandled API error');
-    if ($e instanceof PDOException && strpos($e->getMessage(), 'Unknown column') !== false) {
-        fail('ډیټابیس لا اپډېټ شوی نه دی؛ مهرباني وکړئ migration.sql په phpMyAdmin کې اجرا کړئ', 500);
+    apiLogThrowable($e, 'route=' . preg_replace('/[^A-Za-z0-9_]/', '', (string)$route));
+    if ($e instanceof PDOException) {
+        $sqlState = (string)$e->getCode();
+        $sqlMsg = (string)$e->getMessage();
+        if (in_array($sqlState, ['42S02', '42S22'], true) || strpos($sqlMsg, 'Unknown column') !== false || strpos($sqlMsg, "doesn't exist") !== false) {
+            // A table/column is missing: create it now, then replay safe (GET) requests once.
+            ensureCoreSchema(true);
+            if (!$schemaRetried && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+                $schemaRetried = true;
+                goto dispatch_route;
+            }
+            fail('ډیټابیس په اتومات ډول اپډېټ شو؛ مهرباني وکړئ یو ځل بیا هڅه وکړئ.', 503);
+        }
+        if (strpos($sqlMsg, 'Data too long') !== false || strpos($sqlMsg, 'Incorrect string value') !== false) {
+            fail('ورکړل شوی متن یا لینک ډېر اوږد یا ناسم دی.', 400);
+        }
+        if (strpos($sqlMsg, 'Deadlock') !== false || strpos($sqlMsg, 'Lock wait timeout') !== false || strpos($sqlMsg, 'server has gone away') !== false) {
+            fail('سرور بوخت دی؛ مهرباني وکړئ یو ځل بیا هڅه وکړئ.', 503);
+        }
     }
     fail('د سرور ستونزه ده', 500);
 }

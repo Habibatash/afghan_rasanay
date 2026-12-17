@@ -190,4 +190,33 @@ void main() {
     AppLanguage.set('en');
     expect(localizeDigits('4000'), '4000');
   });
+
+  test('notification verbs and push action labels are translated in fa, en, ar and ur', () {
+    const keys = [
+      'ځواب',
+      'بیا پوسټ',
+      'خوښول',
+      'تعقیب کړئ',
+      'ستاسې پوسټ یې خوښ کړ',
+      'ستاسې پوسټ یې بیا خپور کړ',
+      'ستاسې پوسټ ته یې ځواب ورکړ',
+      'تاسې یې تعقیب کړل',
+      'ستاسې د تعقیب غوښتنه ومنل شوه',
+      'تاسې یې یاد کړي یاست',
+      'او',
+      'نور',
+      'یو کارن',
+    ];
+    for (final language in ['fa', 'en', 'ar', 'ur']) {
+      AppLanguage.set(language);
+      for (final key in keys) {
+        expect(tr(key).trim(), isNotEmpty, reason: '$language translation empty: $key');
+        expect(tr(key), isNot(key), reason: '$language translation missing: $key');
+      }
+    }
+    AppLanguage.set('ps');
+    for (final key in keys) {
+      expect(tr(key), key);
+    }
+  });
 }

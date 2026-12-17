@@ -2261,7 +2261,7 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     final now = DateTime.now();
-    if (_lastBack != null && now.difference(_lastBack!) < const Duration(milliseconds: 2500)) {
+    if (_lastBack != null && now.difference(_lastBack!) < const Duration(milliseconds: 2000)) {
       SystemNavigator.pop();
       return;
     }
@@ -3680,7 +3680,12 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     VideoAutoplayPolicy.wifi.addListener(_networkChanged);
     VideoAutoplayPolicy.cellular.addListener(_networkChanged);
     VideoAutoplayPolicy.cellularAllowed.addListener(_networkChanged);
-    if (widget.fullScreen || widget.autoStart || (widget.filePath?.isNotEmpty ?? false)) {
+    // Pre-initialize inline feed videos on Wi-Fi as soon as they are built (within the feed cache extent),
+    // so playback starts instantly. On mobile data they initialize on the first tap / when visible.
+    final preInitOnWifi = !widget.fullScreen &&
+        VideoAutoplayPolicy.wifi.value &&
+        !VideoAutoplayPolicy.dataSaver.value;
+    if (widget.fullScreen || widget.autoStart || (widget.filePath?.isNotEmpty ?? false) || preInitOnWifi) {
       _initStarted = true;
       _initialize();
     }
@@ -20074,7 +20079,7 @@ class _AdminPageState extends State<AdminPage> {
 
   @override
   Widget build(BuildContext context) {
-    if ((tab == 'audit' || tab == 'deletions' || tab == 'sponsored') && !isAdmin) {
+    if ((tab == 'audit' || tab == 'deletions' || tab == 'sponsored' || tab == 'explore_ads' || tab == 'creator_payments' || tab == 'app_update') && !isAdmin) {
       return Scaffold(
         appBar: AppBar(title: const Text('اداري برخه')),
         body: const _EmptyPanel('د پلټنې ثبت یوازې عمومي مدیر لیدلی شي.'),

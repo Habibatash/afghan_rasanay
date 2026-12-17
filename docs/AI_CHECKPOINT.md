@@ -38,3 +38,44 @@
 - [ ] د وروستي SHA `cd9aedb8cbd406930f4e2f99b433d816a92631a4` د Android APK او unsigned iOS ZIP وروستۍ پایله لا د Actions د بشپړېدو په تمه ده؛ APK تر بریالي Upload مخکې نه شي اعلانېدای.
 
 **وروستی حالت:** د PART 2 شپږ موارد (۷–۱۲) په `fix/focused-mobile-items` کې commit شوي. د PART 1 اړتیاوې او مخکیني FCM، ویډیو/Reels او Force Update فیچرونه د API/Flutter کوډ کې ساتل شوي؛ د وروستي Android/iOS Build وروستۍ نتیجه پورته د CI په برخه کې ثبتېږي.
+
+## v32 — HTTP 500 audit (branch fix/focused-mobile-items)
+
+Backend (`api.php`)
+- Root cause of the recurring `د سرور ستونزه ده`: `ensureCommentEngagementTables`, `enrichCommentsEngagement`, `ensureExploreAdsTable`,
+  `ensureAppFontTable` and `getAppFontsMap` were declared *inside* the route `switch` (after a case that always exits), so PHP never defined them.
+  They are now top-level functions.
+- Zero manual SQL: `ensureCoreSchema()` creates/migrates every table and column the app uses (including the badge columns
+  `verified_tier`, `badge_source`, … that no migration file defined). It is version-gated (`CORE_SCHEMA_VERSION`, table `app_schema_state`),
+  works on MySQL and MariaDB (`safeAddColumn`, `safeCreateTable` with/without ENGINE), and is re-run automatically when a request hits a
+  missing table/column (GET requests are replayed once; others get a 503 "try again").
+- Top-level `set_exception_handler` + shutdown handler return JSON instead of an empty 500; DB error text is never sent to clients.
+- Explore ads: uploaded images go through `saveUploadedImageFile()` (was passing `$_FILES` to `saveImg()`), multipart bodies bypass the 5 MB JSON cap,
+  Google Drive links are converted to direct links, ad media is returned as absolute URLs.
+- `markMessagesRead` had no handler (404). It now stores `users.messages_seen_at`; `unreadCounts` ignores older messages (no read receipts are sent).
+- `notifs` highlights used a non-existent `posts.community_id`; now filtered through `community_posts`.
+- Video posts: `insertVideoPost()` degrades gracefully if optional columns are missing; follow-up notifications cannot fail a saved post.
+
+Mobile
+- Video: inline feed players pre-initialise on Wi-Fi when built; double-back window is 2 s.
+- `tr()` falls back to English (not Pashto) for ar/ur; added ar/ur strings for in-app notification verbs and labels; new unit test for push/in-app notification strings.
+- Removed stale `mobile/lib/pubspec.yaml` (outdated copy; the real one is `mobile/pubspec.yaml`).
+
+NOT verified in the authoring environment (no PHP/Flutter available): run `php -l api.php`, `flutter pub get`, `flutter analyze`, `flutter test`.
+
+## v33 — Independent Full-Architecture Audit (branch fix/focused-mobile-items)
+
+Audit verified (zero issues found):
+- `api.php`: 142 functions, 0 duplicates, 0 functions declared inside `switch ($route)`.
+- Route alignment: 0 GET routes missing, 0 POST routes missing, 0 POST routes missing from `$POSTS`, 0 overlapping GET/POST names.
+- `mobile/lib/app_utils.dart`: 0 duplicate keys in `_translations` (492), `_extraTranslations` (621), `_arUrTranslations` (356), and 0 cross-map overlap.
+- `mobile/lib/`: 0 `api.mediaUrl` calls, `_post()` and `send([dynamic body])` with `FormData` Content-Type guard present, `LiveSessionPage(sessionId: ...)` consistent everywhere, `nawa_intro.mp4` removed.
+- No `config.php` or `.mp4` files in either archive.
+
+Fixes applied in v33:
+- `api.php` (`adminSaveExploreAd`): Editing an existing Explore ad now preserves the existing `image_path` when only a new video is uploaded (and preserves `video_path` when only a new image is uploaded).
+- Removed obsolete unused `mobile/lib/push_notifications.dart` (263 lines, zero references; superseded by `notifications_service.dart` + `firebase_push_service.dart`).
+
+Still needs runtime verification (no PHP/Flutter in sandbox):
+- `php -l api.php`
+- `flutter pub get`, `flutter analyze --no-fatal-infos --no-fatal-warnings`, `flutter test`, and Android APK build via GitHub Actions.

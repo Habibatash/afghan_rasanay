@@ -951,3 +951,4 @@ jobs:
           path: dist/afghan-rasanay-backend-combined.zip
           if-no-files-found: error
           retention-days: 30
+# Phase 3 verification run trigger (comment-only; no build behavior changed).

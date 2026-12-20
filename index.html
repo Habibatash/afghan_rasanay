@@ -522,6 +522,7 @@ var webPostSubmitting=false;
 var webCommentSubmitting=false;
 var webReactionLocks=Object.create(null);
 var webVideoPreviewUrl=null;
+var webVideoPreviewOwner=null;
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
 var D="۰۱۲۳۴۵۶۷۸۹";
 var fa=function(n){return String(n).replace(/\d/g,function(d){return D[d]})};
@@ -1178,7 +1179,9 @@ function sugH(a){return (a||[]).map(function(x){var u=x.user;var label=x.followi
 function closePop(){var m=$('#pop-menu');if(m)m.remove();var b=$('#pop-backdrop');if(b)b.remove()}
 function closeModal(){
  var m=$('#modal-root');if(m)m.remove();
- if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+ if(webVideoPreviewOwner==='modal'&&webVideoPreviewUrl){
+  URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null;webVideoPreviewOwner=null;
+ }
  closeLiveSessionOnModalClose()
 }
 function closeDrawer(){var d=$('#mob-drawer');if(d)d.remove()}
@@ -2573,7 +2576,7 @@ async function act(el,e){
   }
   if(a==='remove-video'){
    var inModal=!!(el.closest&&el.closest('#modal-video-prev'));S.videoFile=null;
-   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null;webVideoPreviewOwner=null}
    var vbox=$(inModal?'#modal-video-prev':'#video-prev');if(vbox)vbox.innerHTML='';
    var fi=$(inModal?'#modal-vf':'#vf');if(fi)fi.value='';
    var tx=$(inModal?'#modal-t':'#t'),gb=$(inModal?'#modal-go':'#go');
@@ -3049,6 +3052,7 @@ document.addEventListener('change',async function(e){
     var pp=$(vPicSel);if(pp)pp.innerHTML='';
     if(webVideoPreviewUrl)URL.revokeObjectURL(webVideoPreviewUrl);
    webVideoPreviewUrl=URL.createObjectURL(vf);
+   webVideoPreviewOwner=isMf?'modal':'inline';
    var vp=$(vPrevSel);if(vp)vp.innerHTML='<video class="compose-preview-video" controls playsinline src="'+webVideoPreviewUrl+'"></video><button class="fol" type="button" data-act="remove-video">ویډیو لرې کول</button>';
     var goV=$(vGoSel);if(goV)goV.disabled=false;
    };

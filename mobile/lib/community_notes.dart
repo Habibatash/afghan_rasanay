@@ -13,7 +13,7 @@ class CommunityNotes extends StatelessWidget {
     final note = post['communityNote'];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (note != null)
-        Card(child: Padding(padding: const EdgeInsets.all(10), child: Text('👥 لوستونکو اضافي معلومات ورزیات کړي\n$note'))),
+        Card(child: Padding(padding: const EdgeInsets.all(10), child: Text('${tr('👥 لوستونکو اضافي معلومات ورزیات کړي')}\n$note'))),
       if (signedIn)
         TextButton(
           onPressed: () => showModalBottomSheet<void>(

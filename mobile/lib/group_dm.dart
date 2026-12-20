@@ -418,7 +418,7 @@ class _GroupDmPageState extends State<GroupDmPage> {
                                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                                   ),
                                 if (message['reply_to'] is Map)
-                                  Text('ځواب: ${RasanayApi.str(RasanayApi.map(message['reply_to'])['text'])}',
+                                  Text('${tr('ځواب')}: ${RasanayApi.str(RasanayApi.map(message['reply_to'])['text'])}',
                                     maxLines: 1, overflow: TextOverflow.ellipsis,
                                     style: Theme.of(context).textTheme.bodySmall),
                                 Text(RasanayApi.str(message['text'])),
@@ -440,7 +440,7 @@ class _GroupDmPageState extends State<GroupDmPage> {
                 if (reply != null)
                   ListTile(
                     dense: true,
-                    title: Text('ځواب: ${RasanayApi.str(reply!['text'])}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text('${tr('ځواب')}: ${RasanayApi.str(reply!['text'])}', maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: IconButton(onPressed: () => setState(() => reply = null), icon: const Icon(Icons.close)),
                   ),
                 SafeArea(

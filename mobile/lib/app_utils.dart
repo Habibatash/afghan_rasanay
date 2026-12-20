@@ -31,6 +31,19 @@ class AppLanguage {
 }
 
 const Map<String, Map<String, String>> _translations = {
+  '👥 لوستونکو اضافي معلومات ورزیات کړي': {'en': '👥 Readers added extra context'},
+  'نن': {'en': 'Today'},
+  'رایې': {'en': 'votes'},
+  'پای ته رسېدلې': {'en': 'Closed'},
+  'ستاسې رایه ثبت شوه': {'en': 'Your vote was submitted'},
+  'د رایې ورکولو لپاره انتخاب وټاکئ': {'en': 'Choose an option to vote'},
+  'د ګډون غوښتنې (': {'en': 'Join requests ('},
+  'منع شوي غړي (': {'en': 'Banned members ('},
+  'غړي (': {'en': 'Members ('},
+  'مېلمانه / ګډونوال (': {'en': 'Guests / participants ('},
+  'ژوندۍ • ': {'en': 'LIVE • '},
+  'اورېدونکي': {'en': 'listeners'},
+  'ویډیو د ۲:۲۰ او ۵۰ MB معیار ته چمتو کېږي... ': {'en': 'Preparing video for the 2:20 / 50 MB limit... '},
   'تعقیب کوونکي': {'en': 'Followers'},
   'تعقیب کوم': {'en': 'Follow'},
   'تایید شوي تعقیبوونکي': {'en': 'Verified followers'},

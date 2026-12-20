@@ -10216,7 +10216,7 @@ class _ComposePageState extends State<ComposePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'ویډیو د ۲:۲۰ او ۵۰ MB معیار ته چمتو کېږي... ${(_videoPrepProgress * 100).round()}٪',
+                    '${tr('ویډیو د ۲:۲۰ او ۵۰ MB معیار ته چمتو کېږي... ')}${(_videoPrepProgress * 100).round()}٪',
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
@@ -18706,7 +18706,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
                   style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
                 ),
                 if (status != null && txt(obj(status)['status']).isNotEmpty)
-                  Text('د غوښتنې حالت: ${verificationStatusLabel(obj(status)['status'])}',
+                  Text(tr('د غوښتنې حالت: ') + verificationStatusLabel(obj(status)['status']),
                     style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
               ])),
               const SizedBox(width: 8),
@@ -18793,7 +18793,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
           ),
           const SizedBox(height: 18),
           if (status != null && txt(obj(status)['staff_note']).isNotEmpty)
-            Text('د ادارې یادونه: ${txt(obj(status)['staff_note'])}',
+            Text(tr('د ادارې یادونه: ') + txt(obj(status)['staff_note']),
               style: TextStyle(color: Theme.of(context).hintColor)),
         ],
       ),
@@ -21600,7 +21600,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                 onTap: () { Navigator.pop(sheetContext); _editRules(); },
               ),
               const Divider(),
-              Text('د ګډون غوښتنې (' + requests.length.toString() + ')',
+              Text(tr('د ګډون غوښتنې (') + requests.length.toString() + ')',
                 style: const TextStyle(fontWeight: FontWeight.bold)),
               if (requests.isEmpty) const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
@@ -21622,7 +21622,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                 );
               }),
               const Divider(),
-              Text('منع شوي غړي (' + bannedMembers.length.toString() + ')',
+              Text(tr('منع شوي غړي (') + bannedMembers.length.toString() + ')',
                 style: const TextStyle(fontWeight: FontWeight.bold)),
               if (bannedMembers.isEmpty)
                 const Padding(
@@ -21651,7 +21651,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                 );
               }),
               const Divider(),
-              Text('غړي (' + members.length.toString() + ')',
+              Text(tr('غړي (') + members.length.toString() + ')',
                 style: const TextStyle(fontWeight: FontWeight.bold)),
               ...members.map((raw) {
                 final person = obj(raw);
@@ -22101,7 +22101,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                   decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8))),
                 const SizedBox(height: 15),
                 Row(children: [
-                  Expanded(child: Text('مېلمانه / ګډونوال (${allMembers.length})',
+                  Expanded(child: Text(tr('مېلمانه / ګډونوال (') + allMembers.length.toString() + ')',
                     style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
                   IconButton(onPressed: () => Navigator.pop(sheetContext),
                     icon: const Icon(Icons.close, color: Colors.white70)),
@@ -22288,7 +22288,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                     children: [
                       Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                      Text('ژوندۍ • ${shortCount(session['member_count'])} اورېدونکي',
+                      Text(tr('ژوندۍ • ') + shortCount(session['member_count']) + ' ' + tr('اورېدونکي'),
                         style: const TextStyle(color: Colors.white70, fontSize: 11)),
                     ],
                   )),
@@ -22443,7 +22443,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               child: Center(child: Text(_lastSpaceReaction!, style: const TextStyle(fontSize: 38))),
             ),
           if (_spaceReactionCount > 0)
-            Center(child: Text('${shortCount(_spaceReactionCount)} غبرګونونه',
+            Center(child: Text(shortCount(_spaceReactionCount) + ' ' + tr('غبرګونونه'),
               style: const TextStyle(color: Colors.white60, fontSize: 11))),
         ]),
       )),
@@ -22574,7 +22574,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                           Text(txt(session['title'], 'د خبرو خونه'),
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                          Text('ژوندۍ • ${shortCount(session['member_count'])} اورېدونکي',
+                          Text(tr('ژوندۍ • ') + shortCount(session['member_count']) + ' ' + tr('اورېدونکي'),
                             style: const TextStyle(color: Colors.white70, fontSize: 11)),
                         ],
                       ),

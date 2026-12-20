@@ -59,7 +59,7 @@ class _ParentalPageState extends State<ParentalPage> {
 
   Widget child(Map<String, dynamic> k) => Card(
         child: Column(children: [
-          ListTile(title: Text('${k['name']}'), subtitle: Text('نن ${k['used_minutes']} دقیقې')),
+          ListTile(title: Text('${k['name']}'), subtitle: Text('${tr('نن')} ${k['used_minutes']} ${tr('دقیقې')}')),
           TextFormField(
             initialValue: '${k['daily_minutes']}',
             keyboardType: TextInputType.number,

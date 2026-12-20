@@ -157,9 +157,9 @@ class _PollWidgetState extends State<PollWidget> {
             );
           }),
           Row(children: [
-            Expanded(child: Text('$total رایې',
+            Expanded(child: Text('$total ${tr('رایې')}',
               style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))),
-            Text(closed ? 'پای ته رسېدلې' : (voted ? 'ستاسې رایه ثبت شوه' : 'د رایې ورکولو لپاره انتخاب وټاکئ'),
+            Text(tr(closed ? 'پای ته رسېدلې' : (voted ? 'ستاسې رایه ثبت شوه' : 'د رایې ورکولو لپاره انتخاب وټاکئ')),
               style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
           ]),
           if (busy) const Padding(

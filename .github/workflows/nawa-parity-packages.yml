@@ -88,9 +88,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p package-out/htdocs
-          cp api.php index.html share.php package-out/htdocs/
-          (cd package-out/htdocs && zip -q ../htdocs-upload-final.zip api.php index.html share.php)
+          mkdir -p package-out/htdocs/uploads
+          cp api.php share.php package-out/htdocs/
+          cp uploads/.htaccess package-out/htdocs/uploads/.htaccess
+          (cd package-out/htdocs && zip -q -r ../htdocs-security-hardening.zip api.php share.php uploads/.htaccess)
+          if unzip -l package-out/htdocs-security-hardening.zip | grep -qi 'config\\.php'; then
+            echo "Refusing to package protected config.php" >&2
+            exit 1
+          fi
+          unzip -l package-out/htdocs-security-hardening.zip
 
       - name: Create full repository ZIP
         run: git archive --format=zip --output=package-out/nawa-github-updates-final.zip HEAD
@@ -100,7 +106,7 @@ jobs:
         with:
           name: nawa-parity-packages
           path: |
-            package-out/htdocs-upload-final.zip
+            package-out/htdocs-security-hardening.zip
             package-out/nawa-github-updates-final.zip
           if-no-files-found: error
           retention-days: 30

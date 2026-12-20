@@ -1,4 +1,4 @@
-import 'app_utils.dart' show Text, tr, showAppSnackBar;
+import 'app_utils.dart' show Text, tr, showAppSnackBar, AppLanguage, localizeDigits;
 
 import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
@@ -104,7 +104,10 @@ class _GroupDmPageState extends State<GroupDmPage> {
             final m = RasanayApi.map(v);
             return RasanayApi.str(m['name'], RasanayApi.str(m['handle']));
           }).join('، ');
-          throw ApiException('دا غړي باید لومړی اپ پرانیزي څو د خوندي پیغام کیلي یې ثبت شي: $names');
+          final note = AppLanguage.current == 'en'
+    ? 'These members need to open the app once to register their secure messaging keys: $names'
+    : 'دا غړي باید لومړی اپ پرانیزي څو د خوندي پیغام کیلي یې ثبت شي: $names';
+throw ApiException(note);
         }
         await widget.api.groupSetE2ee(widget.groupId, true);
         identity = nextIdentity;
@@ -159,6 +162,12 @@ class _GroupDmPageState extends State<GroupDmPage> {
   }
 
   bool get _canManage => _myRole == 'owner' || _myRole == 'admin';
+
+  String _roleLabel(String role) => switch (role) {
+        'owner' => tr('مالک'),
+        'admin' => tr('مدیر'),
+        _ => tr('غړی'),
+      };
 
   Future<void> _addMember() async {
     if (!_canManage) return;
@@ -257,9 +266,18 @@ class _GroupDmPageState extends State<GroupDmPage> {
             return ListTile(
               leading: const CircleAvatar(child: Icon(Icons.person_outline)),
               title: Text(RasanayApi.str(member['n'])),
-              subtitle: Text('@${RasanayApi.str(member['h'])} · $targetRole'),
+              subtitle: Row(
+                children: [
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text('@${RasanayApi.str(member['h'])}'),
+                  ),
+                  const SizedBox(width: 4),
+                  Text('· ${_roleLabel(targetRole)}'),
+                ],
+              ),
               trailing: (canRemove || canTransfer) ? PopupMenuButton<String>(
-                tooltip: 'د غړي اداره',
+                tooltip: tr('د غړي اداره'),
                 onSelected: (action) async {
                   Navigator.pop(ctx);
                   try {
@@ -338,17 +356,24 @@ class _GroupDmPageState extends State<GroupDmPage> {
     appBar: AppBar(
       title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(RasanayApi.str(group['title'], widget.title)),
-        Text('${RasanayApi.integer(group['member_count'])} غړي', style: Theme.of(context).textTheme.bodySmall),
+        Builder(builder: (context) {
+          final memberCount = RasanayApi.integer(group['member_count']);
+          final count = localizeDigits('$memberCount');
+          final label = AppLanguage.current == 'en'
+              ? (memberCount == 1 ? 'member' : 'members')
+              : (memberCount == 1 ? 'غړی' : 'غړي');
+          return Text('$count $label', style: Theme.of(context).textTheme.bodySmall);
+        }),
       ]),
       actions: [
         if (_canManage)
           IconButton(
-            tooltip: 'نوی غړی ورزیاتول',
+            tooltip: tr('نوی غړی ورزیاتول'),
             onPressed: _addMember,
             icon: const Icon(Icons.person_add_alt_1_outlined),
           ),
         PopupMenuButton<String>(
-          tooltip: 'د ګروپ نور انتخابونه',
+          tooltip: tr('د ګروپ نور انتخابونه'),
           onSelected: (action) {
             if (action == 'rename') _renameGroup();
             if (action == 'leave') _leaveGroup();
@@ -360,13 +385,13 @@ class _GroupDmPageState extends State<GroupDmPage> {
           ],
         ),
         IconButton(
-          tooltip: encrypted ? 'خوندي پیغامونه بندول' : 'خوندي پیغامونه فعالول',
+          tooltip: tr(encrypted ? 'خوندي پیغامونه بندول' : 'خوندي پیغامونه فعالول'),
           onPressed: busySecurity ? null : toggleEncryption,
           icon: busySecurity
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
               : Icon(encrypted ? Icons.lock : Icons.lock_open_outlined),
         ),
-        IconButton(tooltip: 'غړي', onPressed: showMembers, icon: const Icon(Icons.groups_outlined)),
+        IconButton(tooltip: tr('غړي'), onPressed: showMembers, icon: const Icon(Icons.groups_outlined)),
       ],
     ),
     body: loading && messages.isEmpty
@@ -453,7 +478,7 @@ class _GroupDmPageState extends State<GroupDmPage> {
                           controller: composer,
                           minLines: 1,
                           maxLines: 5,
-                          decoration: const InputDecoration(hintText: 'پیغام ولیکئ…', border: OutlineInputBorder()),
+                          decoration: InputDecoration(hintText: tr('پیغام ولیکئ…'), border: const OutlineInputBorder()),
                           onSubmitted: (_) => sendMessage(),
                         ),
                       ),

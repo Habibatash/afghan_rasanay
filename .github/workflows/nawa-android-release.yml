@@ -4,6 +4,7 @@ name: Nawa Android Release — Standalone
 # Include the final GIF and live tooltip localization changes.
 # Re-run after correcting localized IconButton tooltip expressions.
 # Include the complete LTR account-handle pass in final verification.
+# Verify the final styled LTR wrappers after syntax cleanup.
 
 on:
   push:

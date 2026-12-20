@@ -1,4 +1,5 @@
 name: Nawa Android Release — Standalone
+# Re-run final Flutter localization and safe-area verification on this branch.
 
 on:
   push:

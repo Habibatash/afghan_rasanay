@@ -40,6 +40,54 @@ void main() {
     expect(tr('پوسټ'), 'Post');
   });
 
+  test('toast labels stay synced with Pashto, Dari/Persian and English', () {
+    AppLanguage.set('ps');
+    expect(localizeToastText('ستا پوسټ خپور شو'), 'ستا پوسټ خپور شو');
+    expect(localizeToastText('View post'), 'پوسټ وګورئ');
+
+    AppLanguage.set('fa');
+    expect(localizeToastText('ستا پوسټ خپور شو'), 'پست شما ارسال شد');
+    expect(localizeToastText('Your reply was sent'), 'پاسخ شما ارسال شد');
+    expect(localizeToastText('View post'), 'مشاهده پست');
+    expect(localizeToastText('Add to folder'), 'افزودن به پوشه');
+
+    AppLanguage.set('prs');
+    expect(AppLanguage.current, 'fa');
+    expect(localizeToastText('Reposted'), 'بازنشر شد');
+
+    AppLanguage.set('en');
+    expect(localizeToastText('ستا پوسټ خپور شو'), 'Your post was sent');
+    expect(localizeToastText('View post'), 'View post');
+  });
+
+  test('relative timestamps use compact locale-specific X formats', () {
+    final now = DateTime(2026, 12, 21, 12);
+    DateTime ago(Duration duration) => now.subtract(duration);
+
+    AppLanguage.set('en');
+    expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '20s');
+    expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '5m');
+    expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '3h');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '2d');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '1w');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), 'Nov 11');
+
+    AppLanguage.set('ps');
+    expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '۲۰ ث');
+    expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '۵ د');
+    expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ س');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ و');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '۱ هفته');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '۱۱ نوامبر');
+
+    AppLanguage.set('fa');
+    expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '۲۰ ث');
+    expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '۵ د');
+    expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ س');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ ر');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '۱ هفته');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '۱۱ نوامبر');
+  });
   test('notification opt-in prompt strings are localized exactly in Pashto and English', () {
     const prompts = {
       'خبرتیاوې فعالې کړئ': 'Enable Notifications',

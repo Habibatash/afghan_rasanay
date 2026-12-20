@@ -30,6 +30,20 @@ class _DiskImageCacheStore {
     return d;
   }
 
+  static Future<void> _writeAtomically(File file, Uint8List bytes) async {
+    final temp = File('${file.path}.${pid}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+    try {
+      await temp.writeAsBytes(bytes, flush: true);
+      await temp.rename(file.path);
+    } finally {
+      try {
+        if (await temp.exists()) await temp.delete();
+      } on FileSystemException catch (error) {
+        if (error.osError?.errorCode != 2) rethrow;
+      }
+    }
+  }
+
   static String _key(String url) =>
       sha1.convert(utf8.encode(url)).toString();
 
@@ -71,7 +85,8 @@ class _DiskImageCacheStore {
         final data = res.data;
         if (data == null || data.isEmpty) return null;
         final bytes = Uint8List.fromList(data);
-        unawaited(file.writeAsBytes(bytes, flush: false).catchError((_) => file));
+        // Atomically publish complete bytes; no concurrent reader sees a partial image.
+        unawaited(_writeAtomically(file, bytes).catchError((_) {}));
         return bytes;
       } catch (_) {
         return null;

@@ -10625,10 +10625,10 @@ class _ComposePageState extends State<ComposePage> {
           snapScheduledAt != null
               ? (AppLanguage.current == 'en' ? 'Post scheduled' : 'پوسټ مهال‌وېش شو')
               : (AppLanguage.current == 'en' ? 'Your post was sent' : 'ستا پوسټ خپور شو'),
-          actionLabel: snapScheduledAt == null && postIdOrEmpty(publishedPostId)
+          actionLabel: snapScheduledAt == null && publishedPostId != null && publishedPostId.isNotEmpty
               ? (AppLanguage.current == 'en' ? 'View post' : 'پوسټ وګورئ')
               : null,
-          onAction: snapScheduledAt == null && postIdOrEmpty(publishedPostId)
+          onAction: snapScheduledAt == null && publishedPostId != null && publishedPostId.isNotEmpty
               ? openPublishedPost
               : null,
         );

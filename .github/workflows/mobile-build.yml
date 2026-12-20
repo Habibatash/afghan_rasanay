@@ -233,6 +233,11 @@ jobs:
                   '<uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" tools:node="remove"/>\n    <application',
                   1,
               )
+          # The app uses Android Photo Picker and never needs broad filesystem/media access.
+          for permission in ["android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO","android.permission.READ_MEDIA_AUDIO","android.permission.READ_MEDIA_VISUAL_USER_SELECTED","android.permission.READ_EXTERNAL_STORAGE","android.permission.WRITE_EXTERNAL_STORAGE","android.permission.MANAGE_EXTERNAL_STORAGE","android.permission.ACCESS_MEDIA_LOCATION"]:
+              tag = '<uses-permission android:name="' + permission + '" tools:node="remove"/>'
+              if tag not in m:
+                  m = m.replace('<application', tag + chr(10) + '    <application', 1)
           # The legacy Bluetooth permission is needed only through Android 11.
           m = re.sub(
               r'<uses-permission android:name="android\.permission\.BLUETOOTH"(?![^>]*maxSdkVersion)([^>]*)/>',

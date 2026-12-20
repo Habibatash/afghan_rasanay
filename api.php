@@ -3453,13 +3453,16 @@ try {
         if (!isset($mimeMap[$extension]) || !class_exists('finfo')) fail('د غږ فایل ډول نه منل کېږي');
         $finfo=new finfo(FILEINFO_MIME_TYPE); $mime=$finfo->file($tmp);
         if (!in_array($mime,$mimeMap[$extension],true)) fail('د فایل ډول د غږیز ثبت سره سمون نه لري');
-        $directory=__DIR__.'/uploads/audio';
-        ensureUploadsDirectory($directory);
-        $filename='u'.$meId.'_'.bin2hex(random_bytes(12)).'.'.$extension;
-        $destination=$directory.'/'.$filename;
-        if (!@move_uploaded_file($tmp,$destination)) fail('غږ په سرور کې نه شو ساتل کېدای',500);
-        @chmod($destination,0644);
-        out(['audio_url'=>'uploads/audio/'.$filename,'audio_duration'=>(int)$duration]);
+        if (!cloudinaryConfig()) fail('د غږیزو پیغامونو بهرنی Cloudinary ذخیره فعاله نه ده.', 503);
+        $audioUrl = cloudinaryUploadFile($tmp, $mime, $extension, 'video', 'afghan_rasanay_audio');
+        if ($audioUrl === null) fail('د غږیز فایل Cloudinary اپلوډ ناکام شو؛ بیا هڅه وکړئ.', 503);
+        if (session_status() !== PHP_SESSION_ACTIVE) fail('د اپلوډ امنیتي ناسته فعاله نه ده.', 503);
+        if (!isset($_SESSION['cloudinary_dm_audio_pending']) || !is_array($_SESSION['cloudinary_dm_audio_pending'])) {
+            $_SESSION['cloudinary_dm_audio_pending'] = [];
+        }
+        $audioKey = hash('sha256', $audioUrl);
+        $_SESSION['cloudinary_dm_audio_pending'][$audioKey] = ['user_id'=>$meId, 'expires'=>time()+900];
+        out(['audio_url'=>$audioUrl,'audio_duration'=>(int)$duration]);
     }
 
     case 'reels': {
@@ -3472,20 +3475,31 @@ try {
         $meId = need();
         requireCurrentTerms($meId);
         $cfg = cloudinaryConfig();
-        if (!$cfg) {
-            out(['configured' => false, 'max_bytes' => hostVideoLimitBytes()]);
-        }
+        if (!$cfg) fail('د ویډیو لپاره بهرنی Cloudinary ذخیره فعاله نه ده.', 503);
+        if (session_status() !== PHP_SESSION_ACTIVE) fail('د اپلوډ امنیتي ناسته فعاله نه ده.', 503);
         $ts = time();
         $folder = 'afghan_rasanay_videos';
-        $sigStr = 'folder=' . $folder . '&timestamp=' . $ts . ($cfg['api_secret'] ?? '');
-        $sig = sha1($sigStr);
+        $publicId = 'video_' . bin2hex(random_bytes(12));
+        $signature = cloudinarySignParameters([
+            'folder' => $folder,
+            'public_id' => $publicId,
+            'timestamp' => $ts,
+        ], $cfg['api_secret']);
+        if (!isset($_SESSION['cloudinary_video_uploads']) || !is_array($_SESSION['cloudinary_video_uploads'])) {
+            $_SESSION['cloudinary_video_uploads'] = [];
+        }
+        $_SESSION['cloudinary_video_uploads'][$folder . '/' . $publicId] = [
+            'user_id'=>$meId,
+            'expires'=>$ts+900,
+        ];
         out([
             'configured' => true,
             'cloud_name' => $cfg['cloud_name'],
             'api_key' => $cfg['api_key'],
             'timestamp' => $ts,
             'folder' => $folder,
-            'signature' => $sig,
+            'public_id' => $publicId,
+            'signature' => $signature,
             'max_bytes' => 50 * 1024 * 1024,
         ]);
     }
@@ -3501,9 +3515,15 @@ try {
         if (len($text) > $maxLen) fail('د ویډیو متن تر ' . $maxLen . ' تورو اوږد نه شي');
         if ($text !== '') { guardSpammyText($text); moderateUserText($meId, $text, true); }
         $videoUrl = isset($b['video_url']) && is_string($b['video_url']) ? trim($b['video_url']) : '';
-        $cfg = cloudinaryConfig();
-        if (!$cfg || !preg_match('#^https://res\.cloudinary\.com/' . preg_quote($cfg['cloud_name'], '#') . '/video/upload/#i', $videoUrl)) {
-            fail('د ویډیو لینک ناسم دی');
+        $uploadedPublicId = cloudinaryPublicIdFromUrl($videoUrl, 'video', 'afghan_rasanay_videos');
+        $videoPending = is_string($uploadedPublicId)
+            ? ($_SESSION['cloudinary_video_uploads'][$uploadedPublicId] ?? null)
+            : null;
+        if (!is_array($videoPending) ||
+            (int)($videoPending['user_id'] ?? 0) !== $meId ||
+            (int)($videoPending['expires'] ?? 0) < time() ||
+            !preg_match('#^afghan_rasanay_videos/video_[a-f0-9]{24}$#D', (string)$uploadedPublicId)) {
+            fail('د ویډیو Cloudinary اپلوډ د دې حساب لپاره نه دی تایید شوی؛ بیا یې پورته کړئ.', 403);
         }
         $duration = isset($b['duration']) ? (int)$b['duration'] : 0;
         $uploadTier = userTier($meId);
@@ -3521,6 +3541,7 @@ try {
         $taggedJson = $taggedUserIds ? json_encode(array_values($taggedUserIds), JSON_UNESCAPED_UNICODE) : null;
         $t = now();
         $pid = insertVideoPost($meId, $text, $videoUrl, $duration, $replyPolicy, $taggedJson, $t);
+        unset($_SESSION['cloudinary_video_uploads'][$uploadedPublicId]);
         try { registerPostEntities($text, $meId, $pid); } catch (Throwable $ignored) {}
         try { if (!empty($taggedUserIds)) notifyTaggedUsers($taggedUserIds, $meId, $pid); } catch (Throwable $ignored) {}
         try { notifyAccountSubscribers($meId, 'post', $pid, 'نوې ویډیو خپره شوه'); } catch (Throwable $ignored) {}
@@ -3568,16 +3589,8 @@ try {
         if ($maxVideoSecs !== null && $duration > $maxVideoSecs) {
             fail($uploadTier !== 'none' ? 'د تایید شوي حساب لپاره د ویډیو اعظمي موده ۱۰ دقیقې ده.' : 'د ویډیو اعظمي موده ۳ دقیقې ده.');
         }
-        $filename = bin2hex(random_bytes(12)) . '.' . $extension;
         $videoPath = cloudinaryUploadFile($tmp, $mime, $extension, 'video');
-        if ($videoPath === null) {
-            $dir = __DIR__ . '/uploads/videos';
-            ensureUploadsDirectory($dir);
-            $destination = $dir . '/' . $filename;
-            if (!@move_uploaded_file($tmp, $destination)) fail('ویډیو په سرور کې نه شوه ساتل کېدای', 500);
-            @chmod($destination, 0644);
-            $videoPath = 'uploads/videos/' . $filename;
-        }
+        if ($videoPath === null) fail('د ویډیو بهرني Cloudinary ذخیرې ته اپلوډ ناکام شو؛ بیا هڅه وکړئ.', 503);
         try {
             db()->beginTransaction();
             $rp = in_array($_POST['reply_policy'] ?? '', ['everyone','following','verified','mentioned'], true) ? $_POST['reply_policy'] : 'everyone';
@@ -5653,9 +5666,19 @@ try {
         $audioUrl = isset($b['audio_url']) && is_string($b['audio_url']) ? trim($b['audio_url']) : '';
         $audioDuration = isset($b['audio_duration']) ? filter_var($b['audio_duration'],FILTER_VALIDATE_INT) : null;
         if ($text !== '' && strlen($text)>12000) fail('پیغام ډېر اوږد دی.');
+        $audioPendingKey = null;
         if ($audioUrl !== '') {
-            if (!preg_match('#^uploads/audio/u'.(int)$meId.'_([a-f0-9]{24})\\.(?:m4a|aac|mp4|3gp|mp3|ogg|wav|webm)$#D',$audioUrl) ||
-                !is_file(__DIR__.'/'.$audioUrl) || $audioDuration===false || $audioDuration<1 || $audioDuration>120) {
+            $audioPendingKey = hash('sha256', $audioUrl);
+            $audioPending = $_SESSION['cloudinary_dm_audio_pending'][$audioPendingKey] ?? null;
+            $cloudAudioId = cloudinaryPublicIdFromUrl($audioUrl, 'video', 'afghan_rasanay_audio');
+            $validCloudAudio = is_array($audioPending) &&
+                (int)($audioPending['user_id'] ?? 0) === $meId &&
+                (int)($audioPending['expires'] ?? 0) >= time() &&
+                is_string($cloudAudioId) &&
+                preg_match('#^afghan_rasanay_audio/asset_[a-f0-9]{24}$#D', $cloudAudioId);
+            $legacyAudio = preg_match('#^uploads/audio/u'.(int)$meId.'_([a-f0-9]{24})\\.(?:m4a|aac|mp4|3gp|mp3|ogg|wav|webm)$#D',$audioUrl) &&
+                is_file(__DIR__.'/'.$audioUrl);
+            if ((!$validCloudAudio && !$legacyAudio) || $audioDuration===false || $audioDuration<1 || $audioDuration>120) {
                 fail('غږیز پیغام ناسم دی');
             }
         } elseif ($text === '') {
@@ -5708,6 +5731,9 @@ try {
               [$meId,$o,$text,now(),$audioUrl !== '' ? $audioUrl : null,$audioUrl !== '' ? (int)$audioDuration : null]);
         }
         $messageId = (int)db()->lastInsertId();
+        if ($audioPendingKey !== null && isset($_SESSION['cloudinary_dm_audio_pending'][$audioPendingKey])) {
+            unset($_SESSION['cloudinary_dm_audio_pending'][$audioPendingKey]);
+        }
         $pushEnabled = (int)q('SELECT notif_messages FROM users WHERE id=?', [$o])->fetchColumn();
         if ($pushEnabled === 1) {
             $pushPreview = $encryptedMode ? '🔒 خوندي پیغام' : ($text !== '' ? $text : 'غږیز پیغام');
@@ -6958,14 +6984,15 @@ try {
                 if (!empty($privateFile)) {
                     $srcPriv = __DIR__ . '/private_uploads/' . basename((string)$privateFile);
                     if (is_file($srcPriv)) {
-                        $logoDir = __DIR__ . '/uploads/org_logos';
-                        ensureUploadsDirectory($logoDir);
                         $extLogo = strtolower(pathinfo($srcPriv, PATHINFO_EXTENSION)) ?: 'jpg';
-                        $logoName = 'org_' . (int)$r['user_id'] . '_' . bin2hex(random_bytes(4)) . '.' . $extLogo;
-                        if (@copy($srcPriv, $logoDir . '/' . $logoName)) {
-                            @chmod($logoDir . '/' . $logoName, 0644);
-                            $submittedLogo = 'uploads/org_logos/' . $logoName;
-                        }
+                        $logoMime = class_exists('finfo') ? ((new finfo(FILEINFO_MIME_TYPE))->file($srcPriv) ?: 'image/jpeg') : 'image/jpeg';
+                        $submittedLogo = cloudinaryUploadFile(
+                            $srcPriv,
+                            $logoMime,
+                            $extLogo,
+                            'image',
+                            'afghan_rasanay_org_logos'
+                        );
                     }
                 }
                 $org = q('SELECT id FROM organizations WHERE owner_user_id=? LIMIT 1',[(int)$r['user_id']])->fetchColumn();
@@ -7152,16 +7179,8 @@ try {
             $mime = class_exists('finfo') ? ((new finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: 'video/mp4') : 'video/mp4';
             if (strpos($mime, 'video/') !== 0 && $mime !== 'application/octet-stream' && $mime !== 'application/mp4') fail('د فایل ډول د ویډیو سره سمون نه لري');
             $cloudVid = cloudinaryUploadFile($tmp, $mime, $ext, 'video');
-            if ($cloudVid !== null) {
-                $vidPath = $cloudVid;
-            } else {
-                $dir = __DIR__ . '/uploads/videos';
-                ensureUploadsDirectory($dir);
-                $fname = 'ad_' . bin2hex(random_bytes(8)) . '.' . $ext;
-                if (!@move_uploaded_file($tmp, $dir . '/' . $fname)) fail('ویډیو په سرور کې نه شوه ساتل کېدای', 500);
-                @chmod($dir . '/' . $fname, 0644);
-                $vidPath = 'uploads/videos/' . $fname;
-            }
+            if ($cloudVid === null) fail('د اعلان ویډیو بهرني Cloudinary ذخیرې ته اپلوډ نه شوه.', 503);
+            $vidPath = $cloudVid;
         }
         $mediaType = $vidPath !== '' ? 'video' : 'image';
         if ($title === '' && $advertiser === '' && $imgPath === '' && $vidPath === '') {

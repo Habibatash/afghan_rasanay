@@ -7311,7 +7311,7 @@ class _PostCardState extends State<PostCard> {
           if (pics.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
-              child: _PhotoGrid(api: widget.api, paths: pics.take(4).toList()),
+              child: _PhotoGrid(api: widget.api, paths: pics.take(4).toList(), postId: txt(post['id'])),
             ),
           const SizedBox(height: 7),
           Row(children: [
@@ -8131,9 +8131,10 @@ class _QuoteCard extends StatelessWidget {
 }
 
 class _PhotoGrid extends StatelessWidget {
-  const _PhotoGrid({required this.api, required this.paths});
+  const _PhotoGrid({required this.api, required this.paths, this.postId});
   final RasanayApi api;
   final List<String> paths;
+  final String? postId;
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(12),
@@ -8149,7 +8150,7 @@ class _PhotoGrid extends StatelessWidget {
       itemCount: paths.length,
       itemBuilder: (context, i) => GestureDetector(
         onTap: () => Navigator.push(context, MaterialPageRoute(
-          builder: (_) => PhotoViewerPage(api: api, paths: paths, initialIndex: i),
+          builder: (_) => PhotoViewerPage(api: api, paths: paths, initialIndex: i, postId: postId),
         )),
         child: Image(
            image: cachedFeedImageProvider(api.imageUrl(paths[i])),
@@ -8171,10 +8172,12 @@ class PhotoViewerPage extends StatefulWidget {
     required this.api,
     required this.paths,
     this.initialIndex = 0,
+    this.postId,
   });
   final RasanayApi api;
   final List<String> paths;
   final int initialIndex;
+  final String? postId;
 
   @override
   State<PhotoViewerPage> createState() => _PhotoViewerPageState();
@@ -8212,6 +8215,9 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
   }
 
   String get _currentUrl => widget.api.imageUrl(widget.paths[index]);
+  String get _shareUrl => (widget.postId ?? '').trim().isNotEmpty
+      ? nawaPostShareUrl(widget.postId)
+      : _currentUrl;
 
   Future<void> _showPhotoOptions() async {
     final choice = await showModalBottomSheet<String>(
@@ -8256,10 +8262,16 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
     );
     if (!mounted || choice == null) return;
     if (choice == 'copy') {
-      await Clipboard.setData(ClipboardData(text: _currentUrl));
-      if (mounted) showAppSnackBar(context, 'د عکس لینک کاپي شو.');
+      await Clipboard.setData(ClipboardData(text: _shareUrl));
+      if (mounted) showAppSnackBar(
+        context,
+        (widget.postId ?? '').trim().isNotEmpty ? 'د پوسټ لینک کاپي شو.' : 'د عکس لینک کاپي شو.',
+      );
     } else if (choice == 'share') {
-      await Share.share(_currentUrl, subject: 'نوا — عکس');
+      await Share.share(
+        _shareUrl,
+        subject: (widget.postId ?? '').trim().isNotEmpty ? 'نوا — پوسټ' : 'نوا — عکس',
+      );
     } else if (choice == 'save') {
       await _savePhotoForDevice();
     }
@@ -14583,7 +14595,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             }
                           } else if (images.isNotEmpty) {
                             Navigator.push(context, MaterialPageRoute(
-                              builder: (_) => PhotoViewerPage(api: widget.api, paths: images),
+                              builder: (_) => PhotoViewerPage(api: widget.api, paths: images, postId: txt(mediaPost['id'])),
                             ));
                           } else {
                             Navigator.push(context, MaterialPageRoute(
@@ -14743,7 +14755,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                         if (parentPics.isNotEmpty)
                                           Padding(
                                             padding: const EdgeInsets.only(top: 8),
-                                            child: _PhotoGrid(api: widget.api, paths: parentPics.take(4).toList()),
+                                            child: _PhotoGrid(api: widget.api, paths: parentPics.take(4).toList(), postId: txt(parentPost['id'])),
                                           ),
                                       ],
                                     ),
@@ -16193,7 +16205,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         await widget.api.report('account', txt(widget.user['id']), 'other', 'د خبرو اترو له برخې څخه راپور');
       } else if (action == 'copy') {
         await Clipboard.setData(ClipboardData(
-          text: 'https://afghanrasanay.kesug.com/@${txt(widget.user['h'])}',
+          text: nawaProfileShareUrl(widget.user['h']),
         ));
       }
       if (mounted) showAppSnackBar(context, 'غوښتنه ثبت شوه.');

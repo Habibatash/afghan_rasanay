@@ -1358,7 +1358,7 @@ class _AppealPageState extends State<AppealPage> {
       appBar: AppBar(
         title: const Text('د حساب د بیاکتنې غوښتنه'),
         actions: [
-          IconButton(tooltip: 'حالت تازه کول', onPressed: load, icon: const Icon(Icons.refresh)),
+          IconButton(tooltip: tr('حالت تازه کول', onPressed: load, icon: const Icon(Icons.refresh))),
           IconButton(
             tooltip: tr('له حسابه وتل'),
             onPressed: () async {
@@ -9034,7 +9034,7 @@ class _ComposePageState extends State<ComposePage> {
                               maxLines: 2, overflow: TextOverflow.ellipsis),
                             subtitle: Text(_scheduledDateLabel(date)),
                             trailing: IconButton(
-                              tooltip: 'مهال‌وېش ړنګول',
+                              tooltip: tr('مهال‌وېش ړنګول'),
                               icon: const Icon(Icons.delete_outline_rounded),
                               onPressed: () async {
                                 try {
@@ -9181,7 +9181,7 @@ class _ComposePageState extends State<ComposePage> {
                                   trailing: editMode
                                       ? null
                                       : IconButton(
-                                          tooltip: 'حذفول',
+                                          tooltip: tr('حذفول'),
                                           icon: const Icon(Icons.delete_outline),
                                           onPressed: () async {
                                             final removed = drafts.removeAt(index);
@@ -9220,7 +9220,7 @@ class _ComposePageState extends State<ComposePage> {
                                     maxLines: 2, overflow: TextOverflow.ellipsis),
                                   subtitle: Text(_scheduledDateLabel(date)),
                                   trailing: IconButton(
-                                    tooltip: 'مهال‌وېش ړنګول',
+                                    tooltip: tr('مهال‌وېش ړنګول'),
                                     icon: const Icon(Icons.delete_outline_rounded),
                                     onPressed: () async {
                                       try {
@@ -10915,7 +10915,7 @@ class _ComposePageState extends State<ComposePage> {
                 Expanded(child: Text(locationName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'ځای لرې کول',
+                  tooltip: tr('ځای لرې کول'),
                   onPressed: busy ? null : () => setState(() => locationName = ''),
                   icon: const Icon(Icons.close, size: 16),
                 ),
@@ -11161,7 +11161,7 @@ class _ComposePageState extends State<ComposePage> {
                               icon: const Icon(Icons.gif_box_outlined, color: verifiedBlue, size: 22),
                             ),
                             IconButton(
-                              tooltip: 'نظرپوښتنه',
+                              tooltip: tr('نظرپوښتنه'),
                               onPressed: busy || images.isNotEmpty || videoFile != null ||
                                   threadParts.isNotEmpty || quote != null || audience == 'community'
                                   ? null : () => setState(() => pollEnabled = !pollEnabled),
@@ -11175,7 +11175,7 @@ class _ComposePageState extends State<ComposePage> {
                               icon: const Icon(Icons.video_library_outlined, color: verifiedBlue, size: 22),
                             ),
                             IconButton(
-                              tooltip: 'کمره',
+                              tooltip: tr('کمره'),
                               onPressed: busy || images.length >= 4 || audience == 'community' || quote != null
                                   ? null : _cameraMenu,
                               icon: const Icon(Icons.camera_alt_outlined, color: verifiedBlue, size: 22),
@@ -11222,17 +11222,17 @@ class _ComposePageState extends State<ComposePage> {
                               icon: const Icon(Icons.live_tv_outlined, color: verifiedBlue, size: 22),
                             ),
                             IconButton(
-                              tooltip: 'مهال‌وېش',
+                              tooltip: tr('مهال‌وېش'),
                               onPressed: busy ? null : _pickScheduledTime,
                               icon: const Icon(Icons.calendar_today_outlined, color: verifiedBlue, size: 20),
                             ),
                             IconButton(
-                              tooltip: 'ځای',
+                              tooltip: tr('ځای'),
                               onPressed: busy ? null : _setLocation,
                               icon: const Icon(Icons.location_on_outlined, color: verifiedBlue, size: 21),
                             ),
                             IconButton(
-                              tooltip: 'نقل قول',
+                              tooltip: tr('نقل قول'),
                               onPressed: busy ? null : _quotePicker,
                               icon: const Icon(Icons.format_quote_rounded, color: verifiedBlue, size: 21),
                             ),
@@ -11242,7 +11242,7 @@ class _ComposePageState extends State<ComposePage> {
                     ),
                     _counterRing(),
                     IconButton(
-                      tooltip: 'د لړۍ بله برخه زیاتول',
+                      tooltip: tr('د لړۍ بله برخه زیاتول'),
                       onPressed: busy || audience == 'community' || quote != null || videoFile != null
                           ? null : () => setState(() => threadParts.add(TextEditingController())),
                       icon: const Icon(Icons.add_circle_outline_rounded, color: verifiedBlue, size: 22),
@@ -14594,12 +14594,12 @@ class _ProfilePageState extends State<ProfilePage> {
                         children: [
                           _profileActionIcon(
                             icon: Icons.link_outlined,
-                            tooltip: 'شېر',
+                            tooltip: tr('شېر'),
                             onPressed: () => profileMenu('share', user, false),
                           ),
                           const SizedBox(width: 8),
                           _profileBellButton(
-                            tooltip: 'د حساب خبرتیاوې',
+                            tooltip: tr('د حساب خبرتیاوې'),
                             onPressed: () => unawaited(_showAccountNotificationSheet(user)),
                           ),
                         ],
@@ -16293,7 +16293,7 @@ class _ChatsPageState extends State<ChatsPage> {
       ),
       PositionedDirectional(end: 16, bottom: 16,
         child: FloatingActionButton(
-          heroTag: 'create-group-dm', tooltip: 'ګروپي چټ جوړول',
+          heroTag: 'create-group-dm', tooltip: tr('ګروپي چټ جوړول'),
           onPressed: _createGroup, child: const Icon(Icons.group_add_outlined),
         )),
     ]);
@@ -16725,7 +16725,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ]),
       actions: [
         IconButton(
-          tooltip: _e2eeEnabled ? 'خوندي کوډول بندول' : 'خوندي کوډول فعالول',
+          tooltip: tr(_e2eeEnabled ? 'خوندي کوډول بندول' : 'خوندي کوډول فعالول'),
           onPressed: _e2eeBusy ? null : _toggleE2ee,
           icon: _e2eeBusy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
@@ -18535,7 +18535,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      hintText: 'په امستنو کې لټون',
+                      hintText: tr('په امستنو کې لټون'),
                       prefixIcon: const Icon(Icons.search_rounded, size: 19),
                       filled: true,
                       border: OutlineInputBorder(
@@ -20278,11 +20278,11 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
             ),
           const SizedBox(height: 12),
           TextField(controller: text, minLines: 3, maxLines: 6, maxLength: 1000,
-            decoration: const InputDecoration(labelText: 'د اعلان متن', border: OutlineInputBorder())),
+            decoration: InputDecoration(labelText: tr('د اعلان متن'), border: OutlineInputBorder())),
           const SizedBox(height: 10),
           TextField(controller: link, keyboardType: TextInputType.url,
             textDirection: AppLanguage.direction,
-            decoration: const InputDecoration(labelText: 'د اعلان لینک (اختیاري)', border: OutlineInputBorder())),
+            decoration: InputDecoration(labelText: tr('د اعلان لینک (اختیاري)'), border: OutlineInputBorder())),
           const SizedBox(height: 10),
           OutlinedButton.icon(onPressed: submitting ? null : pickAdImage,
             icon: const Icon(Icons.image_outlined),
@@ -22487,9 +22487,9 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                   title: Text(txt(person['n'])),
                   subtitle: Text('@' + txt(person['h'])),
                   trailing: Wrap(spacing: 0, children: [
-                    IconButton(tooltip: 'منل', onPressed: () => review(person, 'approve'),
+                    IconButton(tooltip: tr('منل', onPressed: () => review(person, 'approve')),
                       icon: const Icon(Icons.check_circle_outline, color: Colors.green)),
-                    IconButton(tooltip: 'ردول', onPressed: () => review(person, 'reject'),
+                    IconButton(tooltip: tr('ردول', onPressed: () => review(person, 'reject')),
                       icon: const Icon(Icons.cancel_outlined, color: Colors.red)),
                   ]),
                 );
@@ -22538,7 +22538,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                   title: Text(txt(person['n'])),
                   subtitle: Text('@' + txt(person['h']) + ' · ' + role),
                   trailing: canChange ? PopupMenuButton<String>(
-                    tooltip: 'د غړي اداره',
+                    tooltip: tr('د غړي اداره'),
                     onSelected: (action) => memberAction(person, action),
                     itemBuilder: (_) => [
                       if (_isOwner && role != 'moderator')
@@ -22563,7 +22563,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
       title: Text(txt(community['name'], tr('انجمن'))),
       actions: [
         if (_isManager)
-          IconButton(tooltip: 'د انجمن مدیریت', onPressed: _manageCommunity,
+          IconButton(tooltip: tr('د انجمن مدیریت', onPressed: _manageCommunity),
             icon: const Icon(Icons.admin_panel_settings_outlined)),
       ],
     ),
@@ -23190,7 +23190,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                     icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white),
                   ),
                   IconButton(
-                    tooltip: host ? 'بندول' : 'وتل',
+                    tooltip: tr(host ? 'بندول' : 'وتل'),
                     onPressed: busy ? null : () => runAction(host ? 'end' : 'leave'),
                     icon: const Icon(Icons.close_rounded, color: Color(0xFFFF6B76)),
                   ),
@@ -23207,13 +23207,13 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
         padding: const EdgeInsetsDirectional.fromSTEB(8, 5, 10, 8),
         child: Row(children: [
           IconButton(
-            tooltip: 'کوچنی کول',
+            tooltip: tr('کوچنی کول'),
             onPressed: () => setState(() => _spaceCollapsed = true),
             icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 30),
           ),
           Expanded(child: Text('ژوندۍ خبرې',
             style: TextStyle(color: Colors.white.withOpacity(.78), fontWeight: FontWeight.w700))),
-          IconButton(tooltip: 'شریکول', onPressed: _shareSpace,
+          IconButton(tooltip: tr('شریکول', onPressed: _shareSpace),
             icon: const Icon(Icons.ios_share_rounded, color: Colors.white)),
           PopupMenuButton<String>(
             color: const Color(0xFF211D2C),
@@ -23473,12 +23473,12 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                       ),
                     )),
                     IconButton(
-                      tooltip: 'بېرته خونې ته',
+                      tooltip: tr('بېرته خونې ته'),
                       onPressed: () => setState(() => _spaceCollapsed = false),
                       icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white),
                     ),
                     IconButton(
-                      tooltip: host ? 'بندول' : 'وتل',
+                      tooltip: tr(host ? 'بندول' : 'وتل'),
                       onPressed: busy ? null : () => runAction(host ? 'end' : 'leave'),
                       icon: const Icon(Icons.close_rounded, color: Color(0xFFFF6B76)),
                     ),
@@ -24165,7 +24165,7 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
         onPressed: creating ? null : createSpace,
         backgroundColor: const Color(0xFF7856FF),
         foregroundColor: Colors.white,
-        tooltip: 'د خبرو خونه جوړول',
+        tooltip: tr('د خبرو خونه جوړول'),
         child: creating
             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
             : const Icon(Icons.mic_rounded),

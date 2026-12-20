@@ -31,6 +31,9 @@ class AppLanguage {
 }
 
 const Map<String, Map<String, String>> _translations = {
+  'دا د دواړو لورو د کیلي د پېژند نښې دي. د بل لوري سره یې له بلې خوندي لارې پرتله کړئ.': {'en': 'These are both parties’ key fingerprints. Compare them with the other person using a separate secure channel.'},
+  'LIVE': {'ps': 'ژوندۍ', 'en': 'LIVE'},
+  'Live': {'ps': 'ژوندۍ', 'en': 'Live'},
   '👥 لوستونکو اضافي معلومات ورزیات کړي': {'en': '👥 Readers added extra context'},
   'نن': {'en': 'Today'},
   'رایې': {'en': 'votes'},
@@ -197,10 +200,10 @@ const Map<String, Map<String, String>> _translations = {
   'د امنیت نښه تازه نه شوه؛ بیا هڅه وکړئ.': {'en': 'The security token could not be refreshed. Please try again.'},
   'پروفایل تازه شو': {'en': 'Profile updated'},
   'پروفایل تازه کول ونه شول': {'en': 'Profile update failed'},
-  'Go to @handle': {'fa': 'رفتن به @handle', 'en': 'Go to @handle'},
-  'Is this post relevant?': {'fa': 'آیا این پست مرتبط است؟', 'en': 'Is this post relevant?'},
-  'Yes': {'fa': 'بله', 'en': 'Yes'},
-  'No': {'fa': 'خیر', 'en': 'No'},
+  'Go to @handle': {'fa': 'رفتن به @handle', 'en': 'Go to @handle', 'ps': '@handle ته ورشئ'},
+  'Is this post relevant?': {'fa': 'آیا این پست مرتبط است؟', 'en': 'Is this post relevant?', 'ps': 'ایا دا پوسټ اړوند دی؟'},
+  'Yes': {'fa': 'بله', 'en': 'Yes', 'ps': 'هو'},
+  'No': {'fa': 'خیر', 'en': 'No', 'ps': 'نه'},
   'ستاسو وروستي حسابونه': {'fa': 'حساب‌های اخیر شما', 'en': 'Your recent accounts'},
   'د ایمیل له لارې موندل کېدل': {'fa': 'پیدا شدن از طریق ایمیل', 'en': 'Find you by email'},
   'د ټیلیفون له لارې موندل کېدل': {'fa': 'پیدا شدن از طریق تلفن', 'en': 'Find you by phone'},
@@ -236,11 +239,11 @@ const Map<String, Map<String, String>> _translations = {
   'د اپ ملاتړ فایلونه': {'fa': 'فایل‌های پشتیبانی برنامه', 'en': 'App support files'},
   'پايلې ونه موندل شوې.': {'fa': 'نتیجه‌ای پیدا نشد.', 'en': 'No results found.'},
   'دا حساب شتون نه لري یا غیرفعال شوی دی.': {'fa': 'این حساب وجود ندارد یا غیرفعال شده است.', 'en': 'This account is unavailable or deactivated.'},
-  'Creator Studio': {'fa': 'استودیوی تولیدکننده', 'en': 'Creator Studio'},
-  'Money': {'fa': 'امور مالی', 'en': 'Money'},
-  'Spaces': {'fa': 'فضاهای زنده', 'en': 'Spaces'},
+  'Creator Studio': {'fa': 'استودیوی تولیدکننده', 'en': 'Creator Studio', 'ps': 'د منځپانګې جوړوونکي سټوډیو'},
+  'Money': {'fa': 'امور مالی', 'en': 'Money', 'ps': 'مالي چارې'},
+  'Spaces': {'fa': 'فضاهای زنده', 'en': 'Spaces', 'ps': 'ژوندۍ خونې'},
   'مخکتنه بندول': {'fa': 'بستن پیش‌نمایش', 'en': 'Dismiss preview'},
-  '+ Live / Space': {'fa': '+ پخش زنده / فضا', 'en': '+ Live / Space'},
+  '+ Live / Space': {'fa': '+ پخش زنده / فضا', 'en': '+ Live / Space', 'ps': '+ ژوندۍ خپرونه / خونه'},
 
   'نوا': {'fa': 'نوا', 'en': 'Nawa'},
   'کمره': {'fa': 'دوربین', 'en': 'Camera'},
@@ -476,11 +479,11 @@ const Map<String, Map<String, String>> _translations = {
   'درول شوی': {'fa': 'متوقف شده', 'en': 'Paused'},
   'رد شوی': {'fa': 'رد شده', 'en': 'Rejected'},
   'مهلت پای ته رسېدلی': {'fa': 'مدت آن پایان یافته', 'en': 'Expired'},
-  'pending': {'fa': 'در انتظار بررسی', 'en': 'Pending'},
-  'active': {'fa': 'فعال', 'en': 'Active'},
-  'paused': {'fa': 'متوقف', 'en': 'Paused'},
-  'rejected': {'fa': 'رد شده', 'en': 'Rejected'},
-  'expired': {'fa': 'منقضی شده', 'en': 'Expired'},
+  'pending': {'fa': 'در انتظار بررسی', 'en': 'Pending', 'ps': 'تر ارزونې لاندې'},
+  'active': {'fa': 'فعال', 'en': 'Active', 'ps': 'فعال'},
+  'paused': {'fa': 'متوقف', 'en': 'Paused', 'ps': 'ځنډول شوی'},
+  'rejected': {'fa': 'رد شده', 'en': 'Rejected', 'ps': 'رد شوی'},
+  'expired': {'fa': 'منقضی شده', 'en': 'Expired', 'ps': 'پای ته رسېدلی'},
   'د اعلان ارزونه': {'fa': 'بررسی آگهی', 'en': 'Review ad'},
   'اعلان فعالول': {'fa': 'فعال‌سازی آگهی', 'en': 'Activate ad'},
   'د ۵۰۰ افغانۍ د یوې میاشتې فیس له اعلان ورکوونکي څخه په بهرني ډول تایید کړئ؛ د اپ دننه تادیه نه ترسره کېږي. ایا تادیه تایید ده؟': {'fa': 'هزینه ۵۰۰ افغانی برای یک ماه را خارج از برنامه تأیید کنید؛ پرداخت درون‌برنامه‌ای وجود ندارد. آیا پرداخت تأیید شده است؟', 'en': 'Verify the AFN 500 monthly fee outside the app. In-app payment is not available. Has payment been confirmed?'},
@@ -1040,7 +1043,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'ورځې؛ ۳۰ میاشت او ۳۶۵ کال': {'fa': 'روز؛ ۳۰ روز ماه و ۳۶۵ روز سال', 'en': 'Days; 30 for a month and 365 for a year'},
   'د اعتبار ورځې باید له ۱ تر ۳۶۵۰ وي.': {'fa': 'روزهای اعتبار باید بین ۱ و ۳۶۵۰ باشد.', 'en': 'Validity must be between 1 and 3,650 days.'},
   'د زرین سازمان پېژندشمېره': {'fa': 'شناسه سازمان زرین', 'en': 'Gold organization ID'},
-  'Organization ID': {'fa': 'شناسه سازمان', 'en': 'Organization ID'},
+  'Organization ID': {'fa': 'شناسه سازمان', 'en': 'Organization ID', 'ps': 'د سازمان پېژندشمېره'},
   'خبریال / رسنۍ': {'fa': 'خبرنگار / رسانه', 'en': 'Journalist / media'},
   'سازمان / شرکت': {'fa': 'سازمان / شرکت', 'en': 'Organization / company'},
   'دولتي چارواکی': {'fa': 'مقام دولتی', 'en': 'Government official'},
@@ -1058,13 +1061,13 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'د اعلان د بانک رسید اپلوډ کړئ (حتمي)': {'fa': 'رسید بانکی آگهی را بارگذاری کنید (الزامی)', 'en': 'Upload ad bank receipt (required)'},
   'د اعلان لپاره د بانک د تادیې رسید اړین دی.': {'fa': 'رسید پرداخت بانکی برای آگهی الزامی است.', 'en': 'A bank payment receipt is required for ads.'},
   'بانکي تادیه': {'fa': 'پرداخت بانکی', 'en': 'Bank payment'},
-  'blue': {'fa': 'آبی', 'en': 'Blue'},
-  'gold': {'fa': 'طلایی', 'en': 'Gold'},
-  'gray': {'fa': 'خاکستری', 'en': 'Gray'},
-  'none': {'fa': 'بدون نشان', 'en': 'No badge'},
-  'not_required': {'fa': 'نیازی نیست', 'en': 'Not required'},
-  'organization': {'fa': 'سازمان', 'en': 'Organization'},
-  'government_official': {'fa': 'مقام دولتی', 'en': 'Government official'},
+  'blue': {'fa': 'آبی', 'en': 'Blue', 'ps': 'آبي'},
+  'gold': {'fa': 'طلایی', 'en': 'Gold', 'ps': 'طلایي'},
+  'gray': {'fa': 'خاکستری', 'en': 'Gray', 'ps': 'خړه'},
+  'none': {'fa': 'بدون نشان', 'en': 'No badge', 'ps': 'هېڅ'},
+  'not_required': {'fa': 'نیازی نیست', 'en': 'Not required', 'ps': 'اړین نه دی'},
+  'organization': {'fa': 'سازمان', 'en': 'Organization', 'ps': 'سازمان'},
+  'government_official': {'fa': 'مقام دولتی', 'en': 'Government official', 'ps': 'دولتي چارواکی'},
   'د تایید کچه': {'fa': 'سطح تأیید', 'en': 'Verification tier'},
   'رسید ټاکل شوی؛ بدلول': {'fa': 'رسید انتخاب شده؛ تغییر', 'en': 'Receipt selected; change'},
   'د ۵۰۰ افغانیو د تادیې رسید اپلوډ کړئ (حتمي)': {'fa': 'رسید پرداخت ۵۰۰ افغانی را بارگذاری کنید (الزامی)', 'en': 'Upload AFN 500 payment receipt (required)'},
@@ -1726,7 +1729,9 @@ const Map<String, Map<String, String>> _arUrTranslations = {
 
 String tr(String source, [String? language]) {
   final lang = language ?? AppLanguage.current;
-  if (lang == 'ps') return source;
+  if (lang == 'ps') {
+    return _translations[source]?['ps'] ?? _extraTranslations[source]?['ps'] ?? source;
+  }
   if (lang == 'ar' || lang == 'ur') {
     final au = _arUrTranslations[source]?[lang];
     if (au != null && au.isNotEmpty) return au;
@@ -2138,7 +2143,7 @@ String formatCalendarDate(
 OverlayEntry? _appToast;
 
 /// Light, non-blocking notice at the top of the screen.
-String _localizedToastMessage(String message) {
+String localizeErrorMessage(String message) {
   final value = message.trim();
   final translated = tr(value);
   if (translated != value) return translated;
@@ -2152,6 +2157,8 @@ String _localizedToastMessage(String message) {
   }
   return message;
 }
+
+String _localizedToastMessage(String message) => localizeErrorMessage(message);
 
 void showAppSnackBar(BuildContext context, String message) {
   final displayMessage = _localizedToastMessage(message);

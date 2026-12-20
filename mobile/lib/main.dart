@@ -21076,7 +21076,7 @@ class _ErrorPanel extends StatelessWidget {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.cloud_off_outlined, size: 42),
         const SizedBox(height: 10),
-        Text(message, textAlign: TextAlign.center),
+        Text(localizeErrorMessage(message), textAlign: TextAlign.center),
         const SizedBox(height: 12),
         FilledButton.tonal(onPressed: retry, child: const Text('بیا هڅه وکړئ')),
       ]),

@@ -136,14 +136,14 @@ try {
         } elseif ($type === 'profile') {
             $handle = isset($_GET['handle']) ? trim((string)$_GET['handle']) : '';
             $handle = ltrim($handle, '@');
-            if ($handle !== '' && preg_match('/^[A-Za-z0-9_.]{1,30}$/D', $handle)) {
+            if ($handle !== '' && preg_match('/^[A-Za-z0-9_]{3,20}$/D', $handle)) {
                 $query = $pdo->prepare('SELECT * FROM users WHERE handle = :handle LIMIT 1');
                 $query->execute([':handle' => $handle]);
                 $profile = $query->fetch();
                 if (is_array($profile)) {
                     $name = trim((string)($profile['name'] ?? ''));
                     $handle = trim((string)($profile['handle'] ?? $handle));
-                    $destination = NAWA_SHARE_BASE . '/@' . rawurlencode($handle);
+                    $destination = NAWA_SHARE_BASE . '/' . rawurlencode($handle);
                     $title = ($name !== '' ? $name . ' ' : '') . '(@' . $handle . ') on Nawa';
                     $bio = nawaShareText($profile['bio'] ?? '', 220);
                     $description = $bio !== '' ? $bio : 'View posts and updates from @' . $handle . ' on Nawa.';

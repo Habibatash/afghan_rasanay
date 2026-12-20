@@ -68,14 +68,16 @@ class _DiskImageCacheStore {
     final trimmed = url.trim();
     if (trimmed.isEmpty) return Future.value(null);
     return _inflight.putIfAbsent(trimmed, () async {
+      Uint8List? staleCachedBytes;
       try {
         final dir = await _dir();
         final file = File('${dir.path}/${_key(trimmed)}.bin');
         if (await file.exists()) {
-          final age = DateTime.now().difference(await file.lastModified());
-          if (age.inDays < 7) {
-            final cached = await file.readAsBytes();
-            if (cached.isNotEmpty) return cached;
+          final cached = await file.readAsBytes();
+          if (cached.isNotEmpty) {
+            staleCachedBytes = cached;
+            final age = DateTime.now().difference(await file.lastModified());
+            if (age.inDays < 7) return cached;
           }
         }
         final res = await _dio.get<List<int>>(
@@ -83,13 +85,14 @@ class _DiskImageCacheStore {
           options: Options(headers: headers),
         );
         final data = res.data;
-        if (data == null || data.isEmpty) return null;
+        if (data == null || data.isEmpty) return staleCachedBytes;
         final bytes = Uint8List.fromList(data);
         // Atomically publish complete bytes; no concurrent reader sees a partial image.
         unawaited(_writeAtomically(file, bytes).catchError((_) {}));
         return bytes;
       } catch (_) {
-        return null;
+        // Expired cache is still preferable to a broken/blank image offline.
+        return staleCachedBytes;
       } finally {
         _inflight.remove(trimmed);
       }

@@ -1,21 +1,8 @@
 name: Nawa Mobile Builds
 
+# The standalone Nawa Android Release workflow owns automatic release builds.
+# Keep this broader mobile workflow available for deliberate manual builds only.
 on:
-  push:
-    branches: [main, fix/focused-mobile-items]
-    paths:
-      - "mobile/**"
-      - ".github/workflows/mobile-build.yml"
-      - "1797311860995.jpg"
-      - "assets/**"
-      - "scripts/**"
-      - "api.php"
-      - "share.php"
-      - "index.html"
-      - "backend/schema.sql"
-      - "backend/vendor/PHPMailer/**"
-      - "database_migrations/**"
-      - "uploads/**"
   workflow_dispatch:
     inputs:
       build_ios:

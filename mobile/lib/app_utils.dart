@@ -2454,19 +2454,20 @@ String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
   }
   final number = (int value) => localizeDigits('$value', language);
   if (elapsed.inSeconds < 60) {
-    final unit = language == 'en' ? 's' : 'ث';
-    return '${number(elapsed.inSeconds)} $unit';
+    if (language == 'en') return '${number(elapsed.inSeconds)}s';
+    return '${number(elapsed.inSeconds)} ث';
   }
   if (elapsed.inMinutes < 60) {
-    final unit = language == 'en' ? 'm' : 'د';
-    return '${number(elapsed.inMinutes)} $unit';
+    if (language == 'en') return '${number(elapsed.inMinutes)}m';
+    return '${number(elapsed.inMinutes)} د';
   }
   if (elapsed.inHours < 24) {
-    final unit = language == 'en' ? 'h' : 'س';
-    return '${number(elapsed.inHours)} $unit';
+    if (language == 'en') return '${number(elapsed.inHours)}h';
+    return '${number(elapsed.inHours)} س';
   }
   if (elapsed.inDays < 7) {
-    final unit = language == 'en' ? 'd' : language == 'fa' ? 'ر' : 'و';
+    if (language == 'en') return '${number(elapsed.inDays)}d';
+    final unit = language == 'fa' ? 'ر' : 'و';
     return '${number(elapsed.inDays)} $unit';
   }
   if (elapsed.inDays < 30) {

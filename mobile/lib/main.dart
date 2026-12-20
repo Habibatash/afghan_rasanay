@@ -8483,6 +8483,7 @@ class _ComposePageState extends State<ComposePage> {
   bool _videoPreparing = false;
   double _videoPrepProgress = 0;
   Future<String>? _videoPrepFuture;
+  int _videoPreparationGeneration = 0;
   bool busy = false;
   bool draftsBusy = false;
   DateTime? scheduledAt;
@@ -9027,6 +9028,7 @@ class _ComposePageState extends State<ComposePage> {
     imageAltTexts
       ..clear()
       ..addAll(RasanayApi.list(selected['alt_texts']).map((value) => txt(value)));
+    _videoPreparationGeneration++;
     videoFile = null;
     videoDuration = null;
     _videoPrepFuture = null;
@@ -9388,6 +9390,7 @@ class _ComposePageState extends State<ComposePage> {
 
       final needsTrim = duration.inMilliseconds > maxTrimMs;
       final needsCompress = length > maxVideoBytes;
+      final preparationGeneration = ++_videoPreparationGeneration;
       if (mounted) {
         setState(() {
           videoFile = picked;
@@ -9404,7 +9407,8 @@ class _ComposePageState extends State<ComposePage> {
 
       final compressor = LightCompressor();
       progSub = compressor.onProgressUpdated.listen((p) {
-        if (mounted) {
+        if (mounted && preparationGeneration == _videoPreparationGeneration &&
+            videoFile?.path == picked.path) {
           setState(() => _videoPrepProgress = (p / 100.0).clamp(0.0, 1.0));
         }
       });
@@ -9431,12 +9435,20 @@ class _ComposePageState extends State<ComposePage> {
           await progSub?.cancel();
           progSub = null;
           if (res is OnSuccess) {
-            if (mounted) {
+            final stillSelected = preparationGeneration == _videoPreparationGeneration &&
+                videoFile?.path == picked.path;
+            if (stillSelected && mounted) {
               setState(() {
                 _videoPreparing = false;
                 videoFile = XFile(res.destinationPath);
+                _videoPrepProgress = 1;
                 error = null;
               });
+            } else if (!stillSelected && res.destinationPath != picked.path) {
+              try {
+                final staleOutput = File(res.destinationPath);
+                if (await staleOutput.exists()) await staleOutput.delete();
+              } catch (_) {}
             }
             return res.destinationPath;
           } else if (res is OnFailure) {
@@ -9446,7 +9458,9 @@ class _ComposePageState extends State<ComposePage> {
         } catch (e) {
           await progSub?.cancel();
           progSub = null;
-          if (mounted) setState(() => _videoPreparing = false);
+          if (mounted && preparationGeneration == _videoPreparationGeneration) {
+            setState(() => _videoPreparing = false);
+          }
           rethrow;
         }
       }();
@@ -10712,8 +10726,13 @@ class _ComposePageState extends State<ComposePage> {
                         padding: EdgeInsets.zero,
                       ),
                       onPressed: busy ? null : () => setState(() {
+                        _videoPreparationGeneration++;
+                        _videoPrepFuture = null;
+                        _videoPreparing = false;
+                        _videoPrepProgress = 0;
                         videoFile = null;
                         videoDuration = null;
+                        error = null;
                       }),
                       icon: const Icon(Icons.close_rounded, size: 18),
                     ),

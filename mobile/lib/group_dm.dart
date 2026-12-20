@@ -180,7 +180,7 @@ throw ApiException(note);
           controller: controller,
           autofocus: true,
           decoration: const InputDecoration(
-            labelText: 'د کارن نوم',
+            labelText: tr('د کارن نوم'),
             hintText: '@username',
           ),
         ),
@@ -214,7 +214,7 @@ throw ApiException(note);
       builder: (ctx) => AlertDialog(
         title: const Text('د ګروپ نوم بدلول'),
         content: TextField(controller: controller, maxLength: 80,
-          decoration: const InputDecoration(labelText: 'نوی نوم')),
+          decoration: const InputDecoration(labelText: tr('نوی نوم'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ثبتول')),

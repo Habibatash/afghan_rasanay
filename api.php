@@ -227,10 +227,10 @@ function liveKitRoomAdminCall($sessionId, $method, $payload) {
     ]);
     $response = curl_exec($ch);
     $status = (int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
-    $error = curl_error($ch);
     curl_close($ch);
     if ($response===false || $status<200 || $status>=300) {
-        error_log('[afghan-rasanay] LiveKit moderation request failed: '.$method.' HTTP '.$status.' '.$error);
+        // Never log request headers, bearer tokens, response bodies or raw transport diagnostics.
+        error_log('[afghan-rasanay] LiveKit moderation request failed: '.$method.' HTTP '.$status);
         throw new RuntimeException('د ژوندۍ خونې د سرور کنټرول ناکام شو؛ بیا هڅه وکړئ.');
     }
     $decoded = json_decode((string)$response,true);
@@ -430,14 +430,9 @@ function sendMailCode($toEmail, $subject, $bodyText) {
         }
         return ['ok' => true, 'error' => ''];
     } catch (\Throwable $e) {
-        $detail = trim((string)(($mail && $mail->ErrorInfo) ? $mail->ErrorInfo : $e->getMessage()));
-        $detail = preg_replace('/[\\r\\n\\t]+/', ' ', $detail);
-        foreach ([$pass, $user] as $secret) {
-            if ($secret !== '') $detail = str_replace($secret, '[پټ شوی]', $detail);
-        }
-        $detail = trim(substr($detail, 0, 240));
-        error_log('[afghan-rasanay] SMTP delivery failed: ' . ($detail !== '' ? $detail : 'unknown SMTP error'));
-        return ['ok' => false, 'error' => 'SMTP برېښنالیک ونه لېږه. ' . ($detail !== '' ? $detail : 'د SMTP سرور اړیکه یا تصدیق ناکام شو.')];
+        // Keep SMTP diagnostics generic: never log credentials, recipients or transport details.
+        error_log('[afghan-rasanay] SMTP delivery failed.');
+        return ['ok' => false, 'error' => 'SMTP برېښنالیک ونه لېږل شو؛ لږ وروسته بیا هڅه وکړئ.'];
     }
 }
 function requireMailSent($result) {

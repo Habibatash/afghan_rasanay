@@ -303,6 +303,8 @@ jobs:
           if action_receiver not in m:
               m = m.replace("</application>", "    " + action_receiver + chr(10) + "</application>", 1)
           manifest.write_text(m)
+          if 'android:usesCleartextTraffic="false"' not in m:
+              raise RuntimeError('The generated Android manifest must disable cleartext traffic.')
 
           # A static black native splash covers the short interval before Flutter
           # displays the animated logo-only Nawa screen.
@@ -818,6 +820,12 @@ jobs:
             fi
           done
           echo "Final APK has no broad media/storage or CHANGE_NETWORK_STATE permissions." >> "$GITHUB_STEP_SUMMARY"
+          "$aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/nawa-release-apk-manifest.txt"
+          if ! grep -Eq 'usesCleartextTraffic.*\\(type 0x12\\)0x0([[:space:]]|$)' "$RUNNER_TEMP/nawa-release-apk-manifest.txt"; then
+            echo "Release APK must explicitly set android:usesCleartextTraffic=false." >&2
+            exit 1
+          fi
+          echo "Release APK manifest is HTTPS-only (cleartext traffic disabled)." >> "$GITHUB_STEP_SUMMARY"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/nawa-release-certificate.txt"
@@ -861,6 +869,12 @@ jobs:
             fi
           done
           echo "Fallback APK has no broad media/storage or CHANGE_NETWORK_STATE permissions." >> "$GITHUB_STEP_SUMMARY"
+          "$aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/nawa-fallback-apk-manifest.txt"
+          if ! grep -Eq 'usesCleartextTraffic.*\\(type 0x12\\)0x0([[:space:]]|$)' "$RUNNER_TEMP/nawa-fallback-apk-manifest.txt"; then
+            echo "Fallback APK must explicitly set android:usesCleartextTraffic=false." >&2
+            exit 1
+          fi
+          echo "Fallback APK manifest is HTTPS-only (cleartext traffic disabled)." >> "$GITHUB_STEP_SUMMARY"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/nawa-fallback-certificate.txt"
           echo "WARNING: no Android release keystore secrets are configured; this APK uses the fallback debug signing identity and is not a Play Store release." | tee -a "$GITHUB_STEP_SUMMARY"

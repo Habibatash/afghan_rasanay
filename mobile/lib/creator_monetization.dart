@@ -298,6 +298,14 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
 
   @override
   void dispose() {
-    if (_epoch == widget.api.swrEpoch) { if (dashboard != null) widget.api.swr['creator'] = dashboard; }
- amount.dispose(); note.dispose(); payoutDetails.dispose(); super.dispose(); }
+    // Only the signed-in creator's dashboard belongs in this account cache.
+    // A public creator-support form must never overwrite the owner's dashboard.
+    if (isOwner && _epoch == widget.api.swrEpoch && dashboard.isNotEmpty) {
+      widget.api.swr['creator'] = dashboard;
+    }
+    amount.dispose();
+    note.dispose();
+    payoutDetails.dispose();
+    super.dispose();
+  }
 }

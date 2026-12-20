@@ -6438,6 +6438,7 @@ class PostCard extends StatefulWidget {
 class _PostCardState extends State<PostCard> {
   late Map<String, dynamic> post;
   bool busy = false;
+  bool reacting = false;
   bool expandedText = false;
   static final Map<String, Map<String, dynamic>?> _linkPreviewCache = {};
 
@@ -6791,34 +6792,35 @@ class _PostCardState extends State<PostCard> {
 
   Future<void> react(String kind) async {
     if (widget.me == null) { await widget.onLogin(); return; }
+    if (reacting) return;
     unawaited(HapticFeedback.selectionClick());
     final before = Map<String, dynamic>.from(post);
     setState(() {
+      reacting = true;
       if (kind == 'like') {
         post['liked'] = !yes(post['liked']);
-        post['likes'] = numOf(post['likes']) + (yes(post['liked']) ? 1 : -1);
+        post['likes'] = (numOf(post['likes']) + (yes(post['liked']) ? 1 : -1)).clamp(0, 999999999);
       } else if (kind == 'rt') {
         post['rted'] = !yes(post['rted']);
-        post['rts'] = numOf(post['rts']) + (yes(post['rted']) ? 1 : -1);
+        post['rts'] = (numOf(post['rts']) + (yes(post['rted']) ? 1 : -1)).clamp(0, 999999999);
       } else {
         post['bm'] = !yes(post['bm']);
       }
-      busy = false;
     });
     widget.onUpdated(Map<String, dynamic>.from(post));
     final seq = ++_reactSeq;
     try {
       final updated = await widget.api.react(txt(post['id']), kind);
-      if (mounted && seq == _reactSeq) {
-        setState(() { post = updated; busy = false; });
-      }
+      if (mounted && seq == _reactSeq) setState(() => post = updated);
       if (seq == _reactSeq) widget.onUpdated(updated);
-      // Instant X-style reaction: no blocking bottom SnackBar over navigation buttons.
     } catch (e) {
       if (mounted) {
-        setState(() { post = before; busy = false; });
+        setState(() => post = before);
+        widget.onUpdated(Map<String, dynamic>.from(before));
         showAppSnackBar(context, '$e');
       }
+    } finally {
+      if (mounted) setState(() => reacting = false);
     }
   }
 
@@ -11429,6 +11431,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
 
   Future<void> sendReply() async {
     if (widget.me == null) { await widget.onLogin(); return; }
+    if (sending) return;
     final textBody = reply.text.trim();
     final imgData = _replyImageDataUrl;
     if (textBody.isEmpty && imgData == null) return;
@@ -11454,6 +11457,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     reply.clear();
     _replyFocus.unfocus();
     setState(() {
+      sending = true;
       replyParentId = null;
       replyParentHandle = null;
       _replyImageDataUrl = null;
@@ -11493,6 +11497,8 @@ class _PostDetailPageState extends State<PostDetailPage> {
         _replyImageDataUrl = imgData;
       });
       showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => sending = false);
     }
   }
 

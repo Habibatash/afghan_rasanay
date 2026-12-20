@@ -518,6 +518,9 @@ video.post-video{background:var(--card)}
 <script>
 /* نوا — Phase 6 UI (vanilla JS, event delegation, hash routes, single state S, i18n) */
 var $=function(s){return document.querySelector(s)};
+var webPostSubmitting=false;
+var webCommentSubmitting=false;
+var webReactionLocks=Object.create(null);
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
 var D="۰۱۲۳۴۵۶۷۸۹";
 var fa=function(n){return String(n).replace(/\d/g,function(d){return D[d]})};
@@ -1138,7 +1141,15 @@ function postH(p){
  var u=p.user,imgs=p.images&&p.images.length?p.images:(p.img?[p.img]:[]);
  var gallery=imgs.length?'<div class="post-gallery n'+Math.min(imgs.length,4)+'">'+imgs.map(function(src,i){return '<button class="gallery-item" data-act="image" data-src="'+esc(src)+'" aria-label="د پوسټ انځور '+fa(i+1)+'"><img src="'+esc(src)+'" alt="د پوسټ انځور '+fa(i+1)+'" loading="lazy"></button>'}).join('')+'</div>':'';
  var canDlVideo=!!(S.me&&(S.me.verified_tier==='gold'||S.me.verified_tier==='gray'));var video=p.video?'<div style="position:relative"><video class="post-video" controls '+(canDlVideo?'':'controlsList="nodownload" oncontextmenu="return false;" ')+'playsinline preload="metadata" '+vsrc(p.video)+''+(p.video_duration?' aria-label="ویډیو، '+fa(p.video_duration)+' ثانیې"':'')+'></video><button type="button" class="fol" style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,.55);color:#fff;border:none;padding:3px 9px;font-size:12px" data-act="video-menu" data-id="'+esc(p.id)+'" data-url="'+esc(p.video)+'">⋯</button></div>':'';
- var quoted=p.quote?'<div class="quoted" data-act="open" data-id="'+esc(p.quote.id)+'"><div class="who"><b>'+esc(p.quote.user.n)+'</b>'+ver(p.quote.user)+' <small>'+bidiHandle(p.quote.user.h)+'</small></div><p>'+richText(p.quote.text||'')+'</p>'+(p.quote.img?'<img src="'+esc(p.quote.img)+'" alt="د اقتباس انځور" loading="lazy">':'')+'</div>':'';
+ var quoted='';
+ if(p.quote){
+  var quoteUser=p.quote.user||{},quoteImgs=Array.isArray(p.quote.images)?p.quote.images.slice(0,4):[];
+  if(!quoteImgs.length&&p.quote.img)quoteImgs=[p.quote.img];
+  var quoteVideo=p.quote.video||p.quote.video_path||'';
+  var quoteMedia=quoteVideo?'<video class="post-video quoted-video" controls playsinline preload="metadata" '+vsrc(quoteVideo)+'></video>':'';
+  if(quoteImgs.length)quoteMedia+='<div class="post-gallery n'+Math.min(quoteImgs.length,4)+'">'+quoteImgs.map(function(src,i){return '<button type="button" class="gallery-item" data-act="image" data-src="'+esc(src)+'" aria-label="د اقتباس انځور '+fa(i+1)+'"><img src="'+esc(src)+'" alt="د اقتباس انځور '+fa(i+1)+'" loading="lazy"></button>'}).join('')+'</div>';
+  quoted='<div class="quoted"><div class="who"><b data-act="user" data-h="'+esc(quoteUser.h||'')+'">'+esc(quoteUser.n||quoteUser.h||'اصلي پوسټ')+'</b>'+ver(quoteUser)+' <small>'+bidiHandle(quoteUser.h||'')+'</small></div><p>'+richText(p.quote.text||'')+'</p>'+quoteMedia+'<button type="button" class="fol" data-act="open" data-id="'+esc(p.quote.id)+'">اصلي پوسټ وګورئ</button></div>';
+ }
  var rtHead=p.sponsored?'<div class="post-rt-head"><span>سپانسر</span></div>':p.reposted_by?'<div class="post-rt-head">'+ic('rt')+'<span>'+(S.me&&p.reposted_by.id===S.me.id?i18n.repostedYou:esc(p.reposted_by.n)+' '+i18n.repostedBy)+'</span></div>':'';
  var communityPostActions=(S.view==='community'&&S.communityInfo&&['owner','moderator'].indexOf(String(S.communityInfo.my_role||''))>=0)
   ?'<div class="mod-actions"><button data-act="community-pin" data-id="'+esc(p.id)+'" data-choice="'+(p.community_pinned?'unpin':'pin')+'">'+(p.community_pinned?'سنجاق لرې کول':'پوسټ سنجاقول')+'</button><button class="danger" data-act="community-post-delete" data-id="'+esc(p.id)+'">پوسټ حذف کول</button></div>':'';
@@ -1218,14 +1229,16 @@ function replacePostInPlace(p){
  });
 }
 async function optimisticReact(pid,kind){
- var p=S.postsById[pid];
- if(!p){var fresh=await api.react(pid,kind);replacePostInPlace(fresh);return}
- var snap=JSON.parse(JSON.stringify(p));
- if(kind==='like'){p.liked=!p.liked;p.likes=Math.max(0,(p.likes||0)+(p.liked?1:-1))}
- if(kind==='rt'){p.rted=!p.rted;p.rts=Math.max(0,(p.rts||0)+(p.rted?1:-1))}
- if(kind==='bm'){p.bm=!p.bm}
- replacePostInPlace(p);
+ var lockKey=String(pid)+':'+String(kind);
+ if(webReactionLocks[lockKey])return;
+ webReactionLocks[lockKey]=true;
+ var p=S.postsById[pid],snap=p?JSON.parse(JSON.stringify(p)):null;
  try{
+  if(!p){var fresh=await api.react(pid,kind);replacePostInPlace(fresh);return}
+  if(kind==='like'){p.liked=!p.liked;p.likes=Math.max(0,(p.likes||0)+(p.liked?1:-1))}
+  if(kind==='rt'){p.rted=!p.rted;p.rts=Math.max(0,(p.rts||0)+(p.rted?1:-1))}
+  if(kind==='bm'){p.bm=!p.bm}
+  replacePostInPlace(p);
   var updated=await api.react(pid,kind);
   replacePostInPlace(updated);
   if(kind==='bm'){
@@ -1233,8 +1246,10 @@ async function optimisticReact(pid,kind){
    if(S.view==='bookmarks'&&!updated.bm){var node=document.querySelector('article.post[data-id="'+CSS.escape(String(pid))+'"]');if(node)node.remove()}
   }
  }catch(e){
-  replacePostInPlace(snap);
+  if(snap)replacePostInPlace(snap);
   showToast(e.message);
+ }finally{
+  delete webReactionLocks[lockKey];
  }
 }
 
@@ -2854,7 +2869,14 @@ async function act(el,e){
   if(a==='open'||a==='cm'){return goPost(el.dataset.id||p.dataset.id)}
   if(a==='edit'){closePop();S.edit=true;S.err='';S.profileImages={avatar:null,cover:null};S.removeAvatar=false;S.removeCover=false;return render()}
   if(a==='editx'){e.preventDefault();S.edit=false;S.profileImages={avatar:null,cover:null};return render()}
-  if(a==='comment'){var c=$('#c');try{await api.comment(S.pid,c.value,S.replyTo);S.replyTo=null;return render()}catch(x){$('#cerr').textContent=x.message;return}}
+  if(a==='comment'){
+   if(webCommentSubmitting)return;
+   var c=$('#c');if(!c||!c.value.trim())return;
+   webCommentSubmitting=true;var commentButton=$('#cgo');if(commentButton)commentButton.disabled=true;
+   try{await api.comment(S.pid,c.value,S.replyTo);S.replyTo=null;return render()}
+   catch(x){var commentError=$('#cerr');if(commentError)commentError.textContent=x.message;return}
+   finally{webCommentSubmitting=false;var sendButton=$('#cgo'),replyInput=$('#c');if(sendButton)sendButton.disabled=!(replyInput&&replyInput.value.trim())}
+  }
   if(a==='poll-vote'){
    if(!S.me){return go('login')}
    el.disabled=true;el.style.fontWeight='800';var voteResult=await api.pollVote(el.dataset.id,el.dataset.option).catch(function(e){el.disabled=false;el.style.fontWeight='';showToast(e.message);throw e}),votePost=S.postsById[el.dataset.id];
@@ -2865,18 +2887,29 @@ async function act(el,e){
    var pollBox=document.getElementById(el.dataset.target);if(pollBox)pollBox.hidden=!pollBox.hidden;return;
   }
   if(a==='post'){
+   if(webPostSubmitting)return;
    var t=$('#t');
    if(!t||(!t.value.trim()&&!(S.images&&S.images.length)&&!S.videoFile))return;
+   webPostSubmitting=true;
+   var goButton=$('#go');if(goButton)goButton.disabled=true;
    try{
-    var uploadedVideo=!!S.videoFile,pollOpts=selectedPollOptions('poll-fields');if(pollOpts!==null&&(pollOpts.length<2||pollOpts.length>4)){throw new Error('نظرپوښتنه باید له ۲ تر ۴ انتخابونو ولري.')}if(uploadedVideo&&pollOpts!==null){throw new Error('نظرپوښتنه د ویډیو پوسټ سره نه شي خپرېدای.')}var createdPost=uploadedVideo?await api.uploadVideo(S.videoFile,t.value):await api.post(t.value,S.images||[],null,pollOpts,$('#poll-fields-duration')?Number($('#poll-fields-duration').value):86400);
-    S.images=[];S.img=null;S.videoFile=null;t.value='';$('#prev').innerHTML='';if($('#video-prev'))$('#video-prev').innerHTML='';if($('#f'))$('#f').value='';if($('#vf'))$('#vf').value='';$('#go').disabled=true;
+    var uploadedVideo=!!S.videoFile,pollOpts=selectedPollOptions('poll-fields');
+    if(pollOpts!==null&&(pollOpts.length<2||pollOpts.length>4))throw new Error('نظرپوښتنه باید له ۲ تر ۴ انتخابونو ولري.');
+    if(uploadedVideo&&pollOpts!==null)throw new Error('نظرپوښتنه د ویډیو پوسټ سره نه شي خپرېدای.');
+    var createdPost=uploadedVideo?await api.uploadVideo(S.videoFile,t.value):await api.post(t.value,S.images||[],null,pollOpts,$('#poll-fields-duration')?Number($('#poll-fields-duration').value):86400);
+    S.images=[];S.img=null;S.videoFile=null;t.value='';
+    var prev=$('#prev');if(prev)prev.innerHTML='';
+    var videoPrev=$('#video-prev');if(videoPrev)videoPrev.innerHTML='';
+    var imageInput=$('#f');if(imageInput)imageInput.value='';
+    var videoInput=$('#vf');if(videoInput)videoInput.value='';
     var nEl=$('#n');if(nEl){nEl.hidden=true;nEl.textContent=''}
     S.newestFeedT=Math.max(S.newestFeedT,Number(createdPost.t)||Date.now());
     var fl=$('#feed-list');
     if(fl){var emp=fl.querySelector('.empty');if(emp)emp.remove();fl.insertAdjacentHTML('afterbegin',postH(createdPost))}
     else return render();
     showToast(uploadedVideo?'ویډیو خپره شوه':'پوسټ خپور شو');
-   }catch(x){$('#perr').textContent=x.message}
+   }catch(x){var err=$('#perr');if(err)err.textContent=x.message}
+   finally{webPostSubmitting=false;var button=$('#go');if(button)button.disabled=!(($('#t')&&$('#t').value.trim())||(S.images&&S.images.length)||S.videoFile)}
    return;
   }
   if(a==='send'){
@@ -2986,6 +3019,8 @@ document.addEventListener('change',async function(e){
 document.addEventListener('submit',async function(e){
  e.preventDefault();var form=e.target,f=form.elements;
  if(form.dataset.form==='compose-modal'){
+  if(form.dataset.sending==='1')return;
+  form.dataset.sending='1';
   var errCm=form.querySelector('[data-error="compose-modal"]');
   try{
    form.insertAdjacentHTML('afterbegin','<progress class="up-bar" aria-label="اپلوډ روان دی"></progress>');var goCm=$('#modal-go');if(goCm)goCm.disabled=true;var hasVidCm=!!S.videoFile,modalPollOpts=selectedPollOptions('modal-poll-fields');if(modalPollOpts!==null&&(modalPollOpts.length<2||modalPollOpts.length>4)){throw new Error('نظرپوښتنه باید له ۲ تر ۴ انتخابونو ولري.')}if(hasVidCm&&modalPollOpts!==null){throw new Error('نظرپوښتنه د ویډیو پوسټ سره نه شي خپرېدای.')}var created=hasVidCm?await api.uploadVideo(S.videoFile,f.text.value,f.reply_policy&&f.reply_policy.value):await api.post(f.text.value,S.images||[],f.reply_policy&&f.reply_policy.value,modalPollOpts,$('#modal-poll-fields-duration')?Number($('#modal-poll-fields-duration').value):86400);
@@ -2996,6 +3031,7 @@ document.addEventListener('submit',async function(e){
    else await go('home');
    showToast('ستاسې پوسټ خپور شو — تر ۱ ساعت پورې یې سمولی شئ','وګورئ',function(){var el=document.querySelector('[data-id="'+created.id+'"]');if(el)el.scrollIntoView({behavior:'smooth'})});
   }catch(x){var ub=form.querySelector('.up-bar');if(ub)ub.remove();errCm.textContent=x.message;var goCe=$('#modal-go');if(goCe)goCe.disabled=false}
+  finally{delete form.dataset.sending;var modalGo=$('#modal-go');if(modalGo&&form.isConnected)modalGo.disabled=!((f.text&&f.text.value.trim())||(S.images&&S.images.length)||S.videoFile)}
   return;
  }
  if(form.dataset.form==='report-modal'){

@@ -1479,7 +1479,7 @@ class _AppealPageState extends State<AppealPage> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: username,
-                  textDirection: TextDirection.ltr,
+                  textDirection: AppLanguage.direction,
                   decoration: InputDecoration(
                     labelText: tr('کارن نوم (Username)'),
                     prefixText: '@',
@@ -1489,7 +1489,7 @@ class _AppealPageState extends State<AppealPage> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: email,
-                  textDirection: TextDirection.ltr,
+                  textDirection: AppLanguage.direction,
                   keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
                     labelText: tr('برېښنالیک (Email)'),
@@ -18123,7 +18123,7 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
           TextField(
             controller: code,
             keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
+            textDirection: AppLanguage.direction,
             maxLength: 6,
             decoration: InputDecoration(
               labelText: tr('۶ عددي کوډ'),
@@ -18255,10 +18255,10 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       ),
       const SizedBox(height: 12),
       TextField(controller: name, decoration: InputDecoration(labelText: tr('بشپړ نوم'))),
-      TextField(controller: handle, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('کارن نوم'))),
-      TextField(controller: email, textDirection: TextDirection.ltr, keyboardType: TextInputType.emailAddress,
+      TextField(controller: handle, textDirection: AppLanguage.direction, decoration: InputDecoration(labelText: tr('کارن نوم'))),
+      TextField(controller: email, textDirection: AppLanguage.direction, keyboardType: TextInputType.emailAddress,
         decoration: InputDecoration(labelText: tr('نوی برېښنالیک'), helperText: tr('اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.'))),
-      TextField(controller: currentPassword, obscureText: true, textDirection: TextDirection.ltr,
+      TextField(controller: currentPassword, obscureText: true, textDirection: AppLanguage.direction,
         decoration: InputDecoration(labelText: tr('اوسنی پټنوم'), helperText: tr('یوازې د برېښنالیک بدلولو یا لرې کولو لپاره اړین دی.'))),
       SwitchListTile(value: clearEmail, onChanged: (v) => setState(() => clearEmail = v), title: const Text('برېښنالیک له حسابه لرې کول')),
       const Text('کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ. د نوي برېښنالیک تایید به اړین وي.'),
@@ -19408,7 +19408,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
             decoration: const InputDecoration(labelText: 'د اعلان متن', border: OutlineInputBorder())),
           const SizedBox(height: 10),
           TextField(controller: link, keyboardType: TextInputType.url,
-            textDirection: TextDirection.ltr,
+            textDirection: AppLanguage.direction,
             decoration: const InputDecoration(labelText: 'د اعلان لینک (اختیاري)', border: OutlineInputBorder())),
           const SizedBox(height: 10),
           OutlinedButton.icon(onPressed: submitting ? null : pickAdImage,
@@ -20362,19 +20362,19 @@ class _AdminPageState extends State<AdminPage> {
         TextField(
           controller: exploreAdLinkController,
           keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
+          textDirection: AppLanguage.direction,
           decoration: InputDecoration(labelText: tr('لینک (URL)')),
         ),
         TextField(
           controller: exploreAdImgUrlController,
           keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
+          textDirection: AppLanguage.direction,
           decoration: InputDecoration(labelText: tr('د انځور لینک (ګوګل / بهرنی - اختیاري)')),
         ),
         TextField(
           controller: exploreAdVideoUrlController,
           keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
+          textDirection: AppLanguage.direction,
           decoration: InputDecoration(labelText: tr('د ویډیو لینک (ګوګل / بهرنی - اختیاري)')),
         ),
         const SizedBox(height: 10),
@@ -20544,7 +20544,7 @@ class _AdminPageState extends State<AdminPage> {
         TextField(
           controller: apkUrlController,
           keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
+          textDirection: AppLanguage.direction,
           decoration: InputDecoration(
             labelText: tr('مستقیم نصب فایل ډاونلوډ پته'),
             helperText: tr('لوی نصب فایل د مستقیم HTTPS لینک له لارې ورکړئ.'),
@@ -21167,7 +21167,7 @@ class _ListsPageState extends State<ListsPage> {
         padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.viewInsetsOf(ctx).bottom + 12),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(tr('د لېست غړي'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          TextField(controller: handle, textDirection: TextDirection.ltr,
+          TextField(controller: handle, textDirection: AppLanguage.direction,
             decoration: InputDecoration(labelText: tr('د کارن نوم'), hintText: '@username')),
           FilledButton.icon(
             onPressed: () async {
@@ -21380,8 +21380,8 @@ class _CommunitiesPageState extends State<CommunitiesPage> {
         TextField(controller: name, maxLength: 80, decoration: InputDecoration(labelText: tr('د انجمن نوم'))),
         TextField(controller: description, maxLength: 400, maxLines: 2, decoration: InputDecoration(labelText: tr('تشریح'))),
         TextField(controller: rules, maxLength: 3000, maxLines: 3, decoration: InputDecoration(labelText: tr('د انجمن اصول'))),
-        TextField(controller: avatar, maxLength: 500, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د انجمن د انځور پته'))),
-        TextField(controller: banner, maxLength: 500, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د انجمن د سرليک انځور پته'))),
+        TextField(controller: avatar, maxLength: 500, textDirection: AppLanguage.direction, decoration: InputDecoration(labelText: tr('د انجمن د انځور پته'))),
+        TextField(controller: banner, maxLength: 500, textDirection: AppLanguage.direction, decoration: InputDecoration(labelText: tr('د انجمن د سرليک انځور پته'))),
       ])),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),

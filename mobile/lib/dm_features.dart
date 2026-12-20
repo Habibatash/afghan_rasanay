@@ -1,4 +1,4 @@
-import 'app_utils.dart' show Text, tr, showAppSnackBar;
+import 'app_utils.dart' show Text, tr, showAppSnackBar, AppLanguage;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -208,7 +208,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
                   controller: codeCtrl,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
-                  textDirection: TextDirection.ltr,
+                  textDirection: AppLanguage.direction,
                   decoration: const InputDecoration(
                     labelText: '۶ عددي کوډ',
                     border: OutlineInputBorder(),
@@ -220,7 +220,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
                   keyboardType: TextInputType.number,
                   maxLength: 4,
                   obscureText: true,
-                  textDirection: TextDirection.ltr,
+                  textDirection: AppLanguage.direction,
                   decoration: const InputDecoration(
                     labelText: 'نوی ۴ عددي پټ کوډ',
                     border: OutlineInputBorder(),

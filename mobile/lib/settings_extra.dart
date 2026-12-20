@@ -446,7 +446,7 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
                   controller: codeCtrl,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
-                  textDirection: TextDirection.ltr,
+                  textDirection: app.AppLanguage.direction,
                   decoration: const InputDecoration(
                     labelText: '۶ عددي کوډ',
                     border: OutlineInputBorder(),
@@ -458,7 +458,7 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
                   keyboardType: TextInputType.number,
                   maxLength: 4,
                   obscureText: true,
-                  textDirection: TextDirection.ltr,
+                  textDirection: app.AppLanguage.direction,
                   decoration: const InputDecoration(
                     labelText: 'نوی ۴ عددي پټ کوډ',
                     border: OutlineInputBorder(),

@@ -1,6 +1,7 @@
 name: Nawa Android Release — Standalone
 # Re-run final Flutter localization and safe-area verification on this branch.
 # Include the community composer hint in the final verification revision.
+# Include the final GIF and live tooltip localization changes.
 
 on:
   push:

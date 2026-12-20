@@ -315,6 +315,7 @@ class RasanayApi {
           'api_key': sign['api_key'].toString(),
           'timestamp': sign['timestamp'].toString(),
           'folder': sign['folder'].toString(),
+          'public_id': sign['public_id'].toString(),
           'signature': sign['signature'].toString(),
         });
         final cldRes = await Dio().post<dynamic>(

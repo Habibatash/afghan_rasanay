@@ -404,7 +404,7 @@ Future<String> compressImage(XFile file) async {
     quality -= 7;
     out = img.encodeJpg(image, quality: quality);
   }
-  while (out.length > 300000 && image.width > 480 && image.height > 480) {
+  while (out.length > 300000 && math.max(image.width, image.height) > 640) {
     image = img.copyResize(
       image,
       width: (image.width * .82).round(),

@@ -8630,7 +8630,15 @@ class _ComposePageState extends State<ComposePage> {
       final appDir = await getApplicationDocumentsDirectory();
       final mediaDir = Directory('${appDir.path}/post_drafts');
       await mediaDir.create(recursive: true);
-      final currentPath = videoFile!.path;
+      var currentPath = videoFile!.path;
+      final preparation = _videoPrepFuture;
+      if (preparation != null) {
+        try {
+          currentPath = await preparation;
+        } catch (_) {
+          // Keep the original media in the draft if preparation itself failed.
+        }
+      }
       final mediaPrefix = mediaDir.path + Platform.pathSeparator;
       if (currentPath.startsWith(mediaPrefix) && await File(currentPath).exists()) {
         savedVideoPath = currentPath;
@@ -9001,6 +9009,9 @@ class _ComposePageState extends State<ComposePage> {
       ..addAll(RasanayApi.list(selected['alt_texts']).map((value) => txt(value)));
     videoFile = null;
     videoDuration = null;
+    _videoPrepFuture = null;
+    _videoPreparing = false;
+    _videoPrepProgress = 0;
     final savedVideoPath = txt(selected['video_path']);
     if (savedVideoPath.isNotEmpty) {
       if (await File(savedVideoPath).exists()) {

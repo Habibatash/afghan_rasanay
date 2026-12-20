@@ -2770,6 +2770,7 @@ function ensureCoreSchema($force = false): void {
         foreach ([
             ['posts', 'video_path', 'VARCHAR(512) NULL'], ['posts', 'img', 'VARCHAR(512) NULL'],
             ['messages', 'audio_url', 'VARCHAR(512) NULL DEFAULT NULL'],
+            ['organizations', 'logo_path', 'VARCHAR(512) NULL'],
             ['users', 'avatar', 'VARCHAR(512) NULL'], ['users', 'cover', 'VARCHAR(512) NULL'],
             ['post_images', 'image_path', 'VARCHAR(512) NOT NULL'], ['stories', 'image_path', 'VARCHAR(512) NOT NULL'],
             ['sponsored_ads', 'image_path', 'VARCHAR(512) NULL'], ['comments', 'img', 'VARCHAR(512) NULL'],

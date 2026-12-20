@@ -1008,19 +1008,18 @@ function cloudinarySignParameters($parameters, $secret) {
     foreach ($parameters as $key => $value) $parts[] = $key . '=' . $value;
     return sha1(implode('&', $parts) . $secret);
 }
-function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType) {
+function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType, $folder = 'afghan_rasanay') {
     $config = cloudinaryConfig();
     if (!$config || !function_exists('curl_init') || !class_exists('CURLFile') || !is_file($filePath)) return null;
-    if (!in_array($resourceType, ['image', 'video'], true)) return null;
+    if (!in_array($resourceType, ['image', 'video'], true) || !is_string($folder) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $folder)) return null;
     $timestamp = time();
-    $folder = 'afghan_rasanay';
     $publicId = 'asset_' . bin2hex(random_bytes(12));
     $signature = cloudinarySignParameters([
         'folder' => $folder,
         'public_id' => $publicId,
         'timestamp' => $timestamp,
     ], $config['api_secret']);
-    $endpoint = 'https://api.cloudinary.com/v1_1/' . rawurlencode($config['cloud_name']) . '/auto/upload';
+    $endpoint = 'https://api.cloudinary.com/v1_1/' . rawurlencode($config['cloud_name']) . '/' . $resourceType . '/upload';
     $curl = curl_init($endpoint);
     if (!$curl) return null;
     $fields = [
@@ -1056,10 +1055,28 @@ function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType) {
         !is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https' ||
         strtolower((string)($parts['host'] ?? '')) !== 'res.cloudinary.com' ||
         strpos((string)($parts['path'] ?? ''), $expectedPrefix) !== 0) {
-        error_log('[afghan-rasanay] Cloudinary upload unavailable; local media storage used.');
+        error_log('[afghan-rasanay] Cloudinary upload unavailable; public media write rejected.');
         return null;
     }
     return $secureUrl;
+}
+function cloudinaryPublicIdFromUrl($url, $resourceType, $expectedFolder) {
+    $config = cloudinaryConfig();
+    if (!$config || !is_string($url) || strlen($url) > 2048 ||
+        !in_array($resourceType, ['image', 'video'], true) ||
+        !is_string($expectedFolder) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $expectedFolder)) return null;
+    $parts = parse_url($url);
+    if (!is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https' ||
+        strtolower((string)($parts['host'] ?? '')) !== 'res.cloudinary.com') return null;
+    $prefix = '/' . $config['cloud_name'] . '/' . $resourceType . '/upload/';
+    $path = (string)($parts['path'] ?? '');
+    if (strpos($path, $prefix) !== 0) return null;
+    $segments = array_values(array_filter(explode('/', trim(substr($path, strlen($prefix)), '/')), 'strlen'));
+    if (isset($segments[0]) && preg_match('/^v[0-9]+$/D', $segments[0])) array_shift($segments);
+    if (count($segments) !== 2 || $segments[0] !== $expectedFolder) return null;
+    $publicId = preg_replace('/\\.[A-Za-z0-9]{1,12}$/', '', $segments[1]);
+    if (!preg_match('/^(?:asset|video)_[a-f0-9]{24}$/D', (string)$publicId)) return null;
+    return $expectedFolder . '/' . $publicId;
 }
 function cloudinaryDestroyStoredUrl($url, $resourceType) {
     $config = cloudinaryConfig();
@@ -1302,25 +1319,24 @@ function saveImgBinary($bin, $maxSide = 1200) {
     $jpeg = ob_get_clean();
     imagedestroy($im);
     if (!$encoded || !is_string($jpeg) || $jpeg === '') fail('انځور نه شو پروسس کېدای', 500);
-
+    if (!cloudinaryConfig() || !function_exists('curl_init') || !class_exists('CURLFile')) {
+        fail('د انځور بهرنی Cloudinary ذخیره فعاله نه ده؛ اپلوډ ونه شو.', 503);
+    }
     $temporary = @tempnam(sys_get_temp_dir(), 'ar_img_');
-    if ($temporary !== false && @file_put_contents($temporary, $jpeg, LOCK_EX) !== false) {
-        @chmod($temporary, 0600);
+    if ($temporary === false || @file_put_contents($temporary, $jpeg, LOCK_EX) === false) {
+        if ($temporary !== false) @unlink($temporary);
+        fail('د انځور موقتي فایل نه شو جوړېدای.', 503);
+    }
+    @chmod($temporary, 0600);
+    $cloudUrl = null;
+    try {
         checkMediaNsfw($temporary, 'image/jpeg');
         $cloudUrl = cloudinaryUploadFile($temporary, 'image/jpeg', 'jpg', 'image');
-        @unlink($temporary);
-        if ($cloudUrl !== null) return $cloudUrl;
-    } elseif ($temporary !== false) {
+    } finally {
         @unlink($temporary);
     }
-
-    $dir = __DIR__ . '/uploads';
-    ensureUploadsDirectory($dir);
-    $name = bin2hex(random_bytes(12)) . '.jpg';
-    $path = $dir . '/' . $name;
-    if (@file_put_contents($path, $jpeg, LOCK_EX) === false) fail('انځور نه شو ساتل کېدای', 500);
-    @chmod($path, 0644);
-    return 'uploads/' . $name;
+    if ($cloudUrl === null) fail('د انځور بهرني Cloudinary ذخیرې ته اپلوډ ناکام شو؛ بیا هڅه وکړئ.', 503);
+    return $cloudUrl;
 }
 function validText($value, $min, $max, $message) {
     if (!is_string($value)) fail($message);
@@ -1376,6 +1392,21 @@ function deviceLabel($ua) {
 function isBlockedPair($a, $b) {
     if (!$a || !$b || (int) $a === (int) $b) return false;
     return (bool) q('SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1', [(int)$a,(int)$b,(int)$b,(int)$a])->fetchColumn();
+}
+function rejectClientEntitlementFields($input): void {
+    if (!is_array($input)) return;
+    $protected = [
+        'verified', 'verified_tier', 'verified_until', 'verified_tier_expires',
+        'badge_expires_at', 'badge_source', 'role', 'is_admin',
+        'premium', 'is_premium', 'premium_until', 'premium_expires_at',
+        'subscription_tier', 'subscription_status', 'subscription_expires_at',
+        'plan', 'plan_id',
+    ];
+    foreach ($protected as $field) {
+        if (array_key_exists($field, $input)) {
+            fail('د تایید نښه، د حساب رول او د پریمیم حالت یوازې د باصلاحیته اداري سرور له لارې بدلېږي.', 403);
+        }
+    }
 }
 function needStaff($roles = ['admin', 'moderator']) {
     $uid = need();
@@ -2705,6 +2736,7 @@ function coreSchemaColumns(): array {
         ['posts', 'content_disclosure', 'TEXT NULL'],
         ['posts', 'alt_text', 'TEXT NULL'],
         ['messages', 'audio_url', 'VARCHAR(255) NULL DEFAULT NULL'],
+        ['messages', 'audio_url', 'VARCHAR(512) NULL DEFAULT NULL'],
         ['messages', 'audio_duration', 'SMALLINT UNSIGNED NULL DEFAULT NULL'],
         ['users', 'dm_pin_hash', 'VARCHAR(110) NULL DEFAULT NULL'],
         ['users', 'dob', 'DATE NULL'],
@@ -2737,6 +2769,7 @@ function ensureCoreSchema($force = false): void {
         foreach (coreSchemaColumns() as $col) { safeAddColumn($col[0], $col[1], $col[2]); }
         foreach ([
             ['posts', 'video_path', 'VARCHAR(512) NULL'], ['posts', 'img', 'VARCHAR(512) NULL'],
+            ['messages', 'audio_url', 'VARCHAR(512) NULL DEFAULT NULL'],
             ['users', 'avatar', 'VARCHAR(512) NULL'], ['users', 'cover', 'VARCHAR(512) NULL'],
             ['post_images', 'image_path', 'VARCHAR(512) NOT NULL'], ['stories', 'image_path', 'VARCHAR(512) NOT NULL'],
             ['sponsored_ads', 'image_path', 'VARCHAR(512) NULL'], ['comments', 'img', 'VARCHAR(512) NULL'],
@@ -5840,6 +5873,7 @@ try {
     /* Existing profile-edit route, extended additively with profile fields/images. */
     case 'update': {
         $meId = need(); $b = body();
+        rejectClientEntitlementFields($b);
         requireCurrentTerms($meId);
         throttle('profile-update:' . $meId, 12, 600);
         $n = validText(isset($b['n']) ? $b['n'] : null, 2, 40, 'نوم باید ۲ تر ۴۰ توري وي');
@@ -6050,6 +6084,7 @@ try {
 
     case 'updateAccount': {
         $meId = need(); $b = body();
+        rejectClientEntitlementFields($b);
         throttle('account-update:' . $meId, 6, 600);
         $name = validText(isset($b['name']) ? $b['name'] : null, 2, 40, 'نوم باید ۲ تر ۴۰ توري وي');
         $handle = strtolower(s(isset($b['handle']) ? $b['handle'] : ''));

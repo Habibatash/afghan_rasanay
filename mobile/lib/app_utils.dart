@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
@@ -532,7 +533,7 @@ const Map<String, Map<String, String>> _translations = {
   'د تایید نېټه': {'fa': 'تاریخ تأیید', 'en': 'Verification date'},
   'د کارن نوم بدلونونه': {'fa': 'تعداد تغییر نام کاربری', 'en': 'Username changes'},
   'معلومات نه دي ورکړل شوي': {'fa': 'اطلاعات ارائه نشده است', 'en': 'Not provided'},
-  'همدا اوس': {'fa': 'همین حالا', 'en': 'Just now'},
+  'همدا اوس': {'fa': 'همین حالا', 'en': 'now'},
   'دقیقې': {'fa': 'دقیقه', 'en': 'minutes'},
   'ساعته': {'fa': 'ساعت', 'en': 'hours'},
   'میلیونه': {'fa': 'میلیون', 'en': 'million'},
@@ -813,6 +814,58 @@ const Map<String, Map<String, String>> _translations = {
 };
 
 const Map<String, Map<String, String>> _extraTranslations = {
+  "نور وښایاست": {"en": "Show more"},
+  "لږ وښایاست": {"en": "Show less"},
+  "ژباړه": {"en": "Translate"},
+  "لا پوسټ نشته.": {"en": "No posts yet."},
+  "نښې / برچسبونه": {"en": "Labels"},
+  "رایه": {"en": "vote"},
+  "مالک": {"en": "Owner"},
+  "مدیر": {"en": "Admin"},
+  "غړی": {"en": "Member"},
+  "ځواب خپور شو": {"en": "Reply posted"},
+  "اقتباس خپور شو": {"en": "Quote posted"},
+  "پوسټ وګورئ": {"en": "View post"},
+  "فولډر ته اضافه کړئ": {"en": "Add to folder"},
+  "لینک کاپي شو": {"en": "Link copied"},
+  "بیا خپور شو": {"en": "Reposted"},
+  "مهرباني وکړئ خپل کارن نوم ولیکئ.": {"en": "Please enter your username."},
+  "د بیا غوښتنې حالت:": {"en": "Appeal status:"},
+  "د ادارې ځواب:": {"en": "Staff response:"},
+  "پېژندپاڼه غوره شوه:": {"en": "ID selected:"},
+  "ستاسې حساب محدود شوی دی؛ اوس پوسټ نه شئ خپرولی.": {"en": "Your account is restricted; you cannot publish posts right now."},
+  "ویډیو د ۲:۲۰ او ۵۰ MB معیار ته چمتو کېږي...": {"en": "Preparing video to meet the 2:20 and 50 MB limits."},
+  "طلایي": {"en": "Gold"},
+  "خړه": {"en": "Gray"},
+  "آبي": {"en": "Blue"},
+  "د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې": {"en": "Notifications for messages, likes, comments, and follows."},
+  "حساس پوسټونه پټ کړه": {"en": "Hide sensitive posts"},
+  "پیغام یوازې له والدینو سره": {"en": "Only allow messaging with parents"},
+  "زنګ یوازې له والدینو سره": {"en": "Only allow calls with parents"},
+  "غږیز زنګ": {"en": "Audio call"},
+  "تصویري زنګ": {"en": "Video call"},
+  "زنګ درته راځي": {"en": "Incoming call"},
+  "زنګ روان دی": {"en": "Call in progress"},
+  "نښلېږي…": {"en": "Connecting…"},
+  "غږ": {"en": "Microphone"},
+  "سپیکر": {"en": "Speaker"},
+  "کمره بدلول": {"en": "Switch camera"},
+  "پرې کول": {"en": "End call"},
+  "🔒 دا کوډ شوی پیغام د دې وسیلې په کیلي نه لوستل کېږي.": {"en": "This encrypted message cannot be read with this device key."},
+  "د ګروپ خوندي پیغامونه بند شول.": {"en": "Group secure messaging was turned off."},
+  "د ګروپ خوندي پیغامونه فعال شول.": {"en": "Group secure messaging was turned on."},
+  "د حساب پېژند شمېره ونه موندل شوه.": {"en": "The account ID could not be found."},
+  "د خوندي پیغامونو کیلي خرابه ده؛ د کیلي بیا جوړول اړین دي.": {"en": "The secure messaging key is damaged; it must be recreated."},
+  "د مقابل لوري د کوډولو عامه کیلي ناسم ده.": {"en": "The other person's public encryption key is invalid."},
+  "د کوډ شوي پیغام بڼه ناسمه ده.": {"en": "The encrypted message format is invalid."},
+  "د کوډ شوي پیغام معلومات نیمګړي دي.": {"en": "The encrypted message data is incomplete."},
+  "د ګروپ د ټولو غړو د کوډولو عامه کیلي لا نه ده ثبت شوې.": {"en": "The public encryption keys for all group members have not been registered yet."},
+  "د ګروپ کوډ شوی پیغام ناسم دی.": {"en": "The group encrypted message is invalid."},
+  "د ګروپ کوډ شوی متن ونه لوستل شو.": {"en": "The group encrypted message could not be read."},
+  "دا کوډ شوی پیغام ستاسې د کیلي لپاره نه دی.": {"en": "This encrypted message is not intended for your key."},
+  "یوځای شوی": {"en": "joined"},
+  "خوندي پیغامونه بندول": {"en": "Turn off secure messaging"},
+  "خوندي پیغامونه فعالول": {"en": "Turn on secure messaging"},
   'ستاسې پوسټ خپور شو — تر ۱ ساعت پورې یې سمولی شئ': {'fa': 'پست شما منتشر شد — تا ۱ ساعت می‌توانید ویرایش کنید', 'en': 'Your post was published — you can edit it for 1 hour'},
   'وګورئ': {'fa': 'مشاهده', 'en': 'View'},
   'بهرني لینکونه': {'fa': 'پیوندهای خارجی', 'en': 'External links'},
@@ -890,7 +943,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'ځواب لغوه کول': {'fa': 'لغو پاسخ', 'en': 'Cancel reply'},
   'خپله تبصره ولیکئ': {'fa': 'نظر خود را بنویسید', 'en': 'Write your comment'},
   'خپل ځواب ولیکئ': {'fa': 'پاسخ خود را بنویسید', 'en': 'Write your reply'},
-  'ژباړه وښایاست': {'fa': 'نمایش ترجمه', 'en': 'Show translation'},
+  'ژباړه وښایاست': {'fa': 'نمایش ترجمه', 'en': 'Translate'},
   'پروفایل وګورئ': {'fa': 'مشاهده نمایه', 'en': 'View profile'},
   'د خبرو اترو نور انتخابونه': {'fa': 'گزینه‌های بیشتر گفتگو', 'en': 'More conversation options'},
   'دې حساب ته اوښتل': {'fa': 'رفتن به این حساب', 'en': 'Switch to this account'},
@@ -2300,7 +2353,7 @@ void showAppSnackBar(
   entry = OverlayEntry(
     builder: (_) => _TopActionToast(
       message: _localizedToastMessage(message),
-      actionLabel: actionLabel,
+      actionLabel: actionLabel == null ? null : tr(actionLabel),
       onAction: onAction,
       duration: duration,
       onDismiss: removeEntry,
@@ -2386,20 +2439,15 @@ class _TopActionToastState extends State<_TopActionToast>
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final hasAction = widget.actionLabel != null && widget.onAction != null;
-
     return Positioned(
-      top: 8,
-      left: 16,
-      right: 16,
+      top: 8, left: 16, right: 16,
       child: SafeArea(
-        bottom: false,
+        top: true, bottom: false,
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: const BoxConstraints(maxWidth: 340),
             child: SlideTransition(
               position: _slide,
               child: FadeTransition(
@@ -2418,64 +2466,59 @@ class _TopActionToastState extends State<_TopActionToast>
                         setState(() => _dragX = 0);
                       }
                     },
-                    child: Material(
-                      color: dark ? scheme.surfaceContainerHigh : scheme.surface,
-                      elevation: 8,
-                      shadowColor: Colors.black.withOpacity(.18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(22),
-                        side: BorderSide(
-                          color: scheme.outlineVariant.withOpacity(.55),
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(14, 7, 8, 7),
-                        child: Directionality(
-                          textDirection: AppLanguage.direction,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 18,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: 9),
-                              Expanded(
-                                child: material.Text(
-                                  widget.message,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.start,
-                                  style: TextStyle(
-                                    color: scheme.onSurface,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 13, sigmaY: 13),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                          decoration: BoxDecoration(
+                            color: const Color.fromRGBO(47, 51, 54, .94),
+                            borderRadius: BorderRadius.circular(22),
+                            boxShadow: [
+                              BoxShadow(color: Colors.black.withOpacity(.24), blurRadius: 18, offset: const Offset(0, 8)),
+                            ],
+                          ),
+                          child: Directionality(
+                            textDirection: AppLanguage.direction,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(children: [
+                                  Container(
+                                    width: 24, height: 24,
+                                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                    alignment: Alignment.center,
+                                    child: const Icon(Icons.check_rounded, size: 16, color: Color(0xFF2F3336)),
                                   ),
-                                ),
-                              ),
-                              if (hasAction) ...[
-                                const SizedBox(width: 5),
-                                TextButton(
-                                  onPressed: _runAction,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: scheme.primary,
-                                    visualDensity: VisualDensity.compact,
-                                    minimumSize: const Size(0, 34),
-                                    padding: const EdgeInsets.symmetric(horizontal: 9),
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: material.Text(widget.message, maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.start,
+                                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w500)),
                                   ),
-                                  child: material.Text(
-                                    widget.actionLabel!,
-                                    maxLines: 1,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
+                                ]),
+                                if (hasAction) ...[
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity, height: 40,
+                                    child: FilledButton(
+                                      onPressed: _runAction,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: const Color(0xFF4B5258),
+                                        foregroundColor: Colors.white, elevation: 0,
+                                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                                        shape: const StadiumBorder(),
+                                        minimumSize: const Size.fromHeight(40),
+                                      ),
+                                      child: material.Text(widget.actionLabel!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),

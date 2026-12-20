@@ -175,7 +175,7 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
 
   Future<void> _loadPinState({bool preserveSession = false}) async {
     String? saved;
-    const pattern = RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}$');
+    final pattern = RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}$');
     try {
       saved = await _chatSecureStorage.read(key: _chatPinKey(widget.userId));
     } catch (_) {}
@@ -1100,7 +1100,8 @@ Padding(
                                   padding: const EdgeInsets.all(28),
                                   child: Text(
                                     _search.text.trim().isEmpty
-                                        ? _chatText('د خلکو د موندلو لپاره نوم یا @کارن نوم ولیکئ.', 'برای یافتن افراد نام یا @نام‌کاربری را بنویسید.', 'Enter a name or @handle to find people.'),
+                                        ? _chatText('د خلکو د موندلو لپاره نوم یا @کارن نوم ولیکئ.', 'برای یافتن افراد نام یا @نام‌کاربری را بنویسید.', 'Enter a name or @handle to find people.')
+                                        : _chatText('کارن ونه موندل شو.', 'کاربری پیدا نشد.', 'No users found.'),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                                   ),
@@ -1475,7 +1476,7 @@ class _ChatSettingsPageState extends State<ChatSettingsPage> {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      const pinPattern = RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}$');
+      final pinPattern = RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}$');
       String? securePin;
       try {
         securePin = await _chatSecureStorage.read(key: _chatPinKey(widget.userId));

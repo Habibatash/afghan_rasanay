@@ -10215,7 +10215,7 @@ class _ComposePageState extends State<ComposePage> {
                       Text('${tr('ټګ')}:', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                       ...selected.map((p) => InputChip(
                         avatar: _Avatar(api: widget.api, user: p, size: 22),
-                        label: Text(txt(p['n'], '@${txt(p['h'])}'), style: const TextStyle(fontSize: 12.5)),
+                        label: Directionality(textDirection: TextDirection.ltr, child: Text(txt(p['n'], '@${txt(p['h'])}'), style: const TextStyle(fontSize: 12.5))),
                         onDeleted: () => setSheet(() => selected.removeWhere((x) => txt(x['id']) == txt(p['id']))),
                       )),
                       SizedBox(
@@ -13124,7 +13124,7 @@ class _ExplorePageState extends State<ExplorePage> {
                 alignment: AlignmentDirectional.centerStart,
                 child: ActionChip(
                   avatar: const Icon(Icons.person_search_outlined, size: 18),
-                  label: Text('${tr('Go to @handle')}  ${search.text.trim()}'),
+                  label: Directionality(textDirection: TextDirection.ltr, child: Text('${tr('Go to @handle')}  ${search.text.trim()}')),
                   onPressed: () {
                     final handle = search.text.trim().replaceFirst(RegExp(r'^@+'), '');
                     if (handle.isNotEmpty) widget.onProfile(handle);
@@ -20746,8 +20746,8 @@ class _AdminPageState extends State<AdminPage> {
           Text(label + ' · ' + txt(item['amount_afn']) + ' افغانۍ',
             style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 5),
-          Text('له: ' + txt(supporter['name']) + ' (@' + txt(supporter['handle']) + ')'),
-          Text('ته: ' + txt(creator['name']) + ' (@' + txt(creator['handle']) + ')'),
+          Directionality(textDirection: TextDirection.ltr, child: Text('له: ' + txt(supporter['name']) + ' (@' + txt(supporter['handle']) + ')')),
+          Directionality(textDirection: TextDirection.ltr, child: Text('ته: ' + txt(creator['name']) + ' (@' + txt(creator['handle']) + ')')),
           if (type == 'subscription')
             Text('د ګډون موده: ' + (txt(item['plan']) == 'year' ? 'کلنی' : 'میاشتنی')),
           if (txt(item['note']).isNotEmpty) Text('یادونه: ' + txt(item['note'])),
@@ -20805,7 +20805,7 @@ class _AdminPageState extends State<AdminPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(txt(item['amount_afn']) + ' افغانۍ · ' + txt(creator['name']),
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                  Text('@' + txt(creator['handle']) + ' · ' + txt(item['method'])),
+                  Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(creator['handle']) + ' · ' + txt(item['method']))),
                   Text(txt(item['destination_details'])),
                   Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                   Wrap(children: [
@@ -21000,7 +21000,7 @@ class _AdminPageState extends State<AdminPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('د کارن حساب حذفول')),
-          content: Text(tr('ایا د @') + txt(user['h']) + tr(' حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.')),
+          content: Directionality(textDirection: TextDirection.ltr, child: Text(tr('ایا د @') + txt(user['h']) + tr(' حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.'))),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('حذف تاییدول'))),
@@ -21452,7 +21452,7 @@ class _AdminPageState extends State<AdminPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${txt(user['name'])} (@${txt(user['handle'])})',
+                  Directionality(textDirection: TextDirection.ltr, child: Text('${txt(user['name'])} (@${txt(user['handle'])})'),
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text(tr('د حساب حالت: ') + accountStatusLabel(item['account_status'])),
                   if (txt(item['moderation_reason']).isNotEmpty)
@@ -21857,7 +21857,7 @@ class _AdminPageState extends State<AdminPage> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(txt(user['name']) + ' (@' + txt(user['handle']) + ')',
+                Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['name']) + ' (@' + txt(user['handle']) + ')'),
                   style: const TextStyle(fontWeight: FontWeight.bold)),
                 Text(tr('۵۰۰ افغانۍ / میاشت') + ' • ' + tr(txt(item['status']))),
                 Text(txt(item['text'])),
@@ -22207,7 +22207,7 @@ class _ListTimelinePageState extends State<ListTimelinePage> {
               ),
               padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(txt(user['n']) + '  @' + txt(user['h']),
+                Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['n']) + '  @' + txt(user['h']),
                   style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 7),
                 Text(txt(post['text']), style: const TextStyle(height: 1.7)),
@@ -22507,8 +22507,8 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                   dense: true,
                   leading: const CircleAvatar(child: Icon(Icons.person_off_outlined)),
                   title: Text(txt(person['n'])),
-                  subtitle: Text('@' + txt(person['h']) +
-                    (txt(person['reason']).isEmpty ? '' : ' · ' + txt(person['reason']))),
+                  subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(person['h']) +
+                    (txt(person['reason']).isEmpty ? '' : ' · ' + txt(person['reason'])))),
                   trailing: TextButton(
                     onPressed: () async {
                       try {
@@ -22535,7 +22535,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                   dense: true,
                   leading: const CircleAvatar(child: Icon(Icons.person_outline)),
                   title: Text(txt(person['n'])),
-                  subtitle: Text('@' + txt(person['h']) + ' · ' + role),
+                  subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(person['h']) + ' · ' + role)),
                   trailing: canChange ? PopupMenuButton<String>(
                     tooltip: tr('د غړي اداره'),
                     onSelected: (action) => memberAction(person, action),
@@ -22612,7 +22612,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                   padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
-                      Expanded(child: Text(txt(user['n']) + '  @' + txt(user['h']),
+                      Expanded(child: Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['n']) + '  @' + txt(user['h']),
                         style: const TextStyle(fontWeight: FontWeight.bold))),
                       if (_isManager || isMine)
                         PopupMenuButton<String>(
@@ -23044,7 +23044,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                                   child: ListTile(
                                     title: Text(txt(member['n']),
                                       style: const TextStyle(color: Colors.white)),
-                                    subtitle: Text('@' + txt(member['h']) + ' · ' + role,
+                                    subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(member['h']) + ' · ' + role,
                                       style: const TextStyle(color: Colors.white60)),
                                     trailing: PopupMenuButton<String>(
                                       iconColor: Colors.white,

@@ -3570,6 +3570,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     VideoAutoplayPolicy.wifi.addListener(_networkChanged);
     VideoAutoplayPolicy.cellular.addListener(_networkChanged);
     VideoAutoplayPolicy.cellularAllowed.addListener(_networkChanged);
+    VideoAutoplayPolicy.dataSaver.addListener(_networkChanged);
     // Keep feed initialization bounded to visible posts; pre-initializing every
     // cached list child can start many simultaneous video streams and delay them all.
     // Fullscreen neighbors and local preview files may still warm immediately.
@@ -3801,6 +3802,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     VideoAutoplayPolicy.wifi.removeListener(_networkChanged);
     VideoAutoplayPolicy.cellular.removeListener(_networkChanged);
     VideoAutoplayPolicy.cellularAllowed.removeListener(_networkChanged);
+    VideoAutoplayPolicy.dataSaver.removeListener(_networkChanged);
     loadVersion++;
     _listenedController?.removeListener(_handlePlayerValueChanged);
     _listenedController = null;

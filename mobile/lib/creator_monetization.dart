@@ -183,7 +183,10 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('د جوړوونکي ډشبورډ'),
         actions: [IconButton(onPressed: loading ? null : load, icon: const Icon(Icons.refresh))]),
-      body: loading ? const Center(child: CircularProgressIndicator())
+      body: loading ? Column(children: [
+            const LinearProgressIndicator(minHeight: 2),
+            const Expanded(child: Center(child: Text('د جوړوونکي معلومات لوستل کېږي...'))),
+          ])
         : error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(error!, textAlign: TextAlign.center),
             FilledButton.tonal(onPressed: load, child: const Text('بیا هڅه')),
@@ -209,6 +212,55 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
             metric('ټول تایید شوی عاید', RasanayApi.str(earnings['gross_approved']) + ' افغانۍ', Icons.account_balance_wallet_outlined),
             metric('د ایستلو وړ اندازه', RasanayApi.str(earnings['available_afn']) + ' افغانۍ', Icons.payments_outlined),
             metric('فعال ګډونوال', earnings['active_subscribers'] ?? 0, Icons.card_membership),
+            const Divider(height: 28),
+            const Text('وروستی ملاتړ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+            if (RasanayApi.list(dashboard['recent_tips']).isEmpty)
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.favorite_border),
+                title: Text('تر اوسه مستقیم ملاتړ نشته.'),
+              )
+            else
+              ...RasanayApi.list(dashboard['recent_tips']).map((raw) {
+                final item = RasanayApi.map(raw);
+                final supporter = RasanayApi.map(item['supporter']);
+                final status = RasanayApi.str(item['status']);
+                final statusLabel = status == 'approved' ? 'تایید شوی'
+                    : status == 'rejected' ? 'رد شوی' : 'د تایید په تمه';
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.favorite_outline),
+                  title: Text(RasanayApi.str(supporter['name'], 'ملاتړی') +
+                      ' · ' + RasanayApi.str(item['amount_afn']) + ' افغانۍ'),
+                  subtitle: Text('@' + RasanayApi.str(supporter['handle']) + ' · ' + statusLabel),
+                );
+              }),
+            const SizedBox(height: 8),
+            const Text('د جوړوونکي ګډونونه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+            if (RasanayApi.list(dashboard['recent_subscriptions']).isEmpty)
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.card_membership_outlined),
+                title: Text('تر اوسه ګډون نه دی ثبت شوی.'),
+              )
+            else
+              ...RasanayApi.list(dashboard['recent_subscriptions']).map((raw) {
+                final item = RasanayApi.map(raw);
+                final supporter = RasanayApi.map(item['supporter']);
+                final status = RasanayApi.str(item['status']);
+                final statusLabel = status == 'approved' ? 'فعال / تایید شوی'
+                    : status == 'rejected' ? 'رد شوی'
+                    : status == 'expired' ? 'پای ته رسېدلی' : 'د تایید په تمه';
+                final planLabel = RasanayApi.str(item['plan']) == 'year' ? 'کلنی' : 'میاشتنی';
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.card_membership_outlined),
+                  title: Text(RasanayApi.str(supporter['name'], 'ګډونوال') +
+                      ' · ' + RasanayApi.str(item['amount_afn']) + ' افغانۍ'),
+                  subtitle: Text('@' + RasanayApi.str(supporter['handle']) + ' · ' +
+                      planLabel + ' · ' + statusLabel),
+                );
+              }),
             const Divider(height: 28),
             const Text('د پیسو ایستلو غوښتنه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
             TextField(controller: amount, keyboardType: TextInputType.number,

@@ -315,7 +315,7 @@ class AboutAccountPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const app.Text('د حساب په اړه')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
         children: [
           const Center(child: Icon(Icons.info_outline_rounded, size: 38)),
           const SizedBox(height: 12),
@@ -333,10 +333,12 @@ class AboutAccountPage extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Center(
-            child: Text(
-              '@' + (user['h'] ?? '').toString(),
+            child: Directionality(
               textDirection: TextDirection.ltr,
-              style: TextStyle(color: Theme.of(context).hintColor),
+              child: Text(
+                '@' + (user['h'] ?? '').toString(),
+                style: TextStyle(color: Theme.of(context).hintColor),
+              ),
             ),
           ),
           const SizedBox(height: 18),

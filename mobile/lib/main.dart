@@ -38,6 +38,7 @@ import 'poll_widget.dart';
 import 'call.dart';
 import 'app_utils.dart';
 import 'account_store.dart';
+import 'offline_cache.dart';
 import 'firebase_push_service.dart';
 import 'notifications_service.dart';
 import 'gallery_media_saver.dart';
@@ -1017,9 +1018,26 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     try {
       final active = await SavedAccountStore.activeHandle();
       final client = await RasanayApi.create(accountKey: active ?? 'default');
-      final session = await client.session();
-      final Map<String, dynamic>? user = extractUser(session);
-      if (user != null) {
+      // Restore display-only account data before waiting for the network.
+      final cachedUser = await AccountStore.cachedActiveUser();
+      if (cachedUser != null && mounted) {
+        setState(() {
+          api = client;
+          me = cachedUser;
+          loading = false;
+          startupError = null;
+        });
+      }
+      var restoredFromCache = false;
+      Map<String, dynamic>? user;
+      try {
+        user = extractUser(await client.session().timeout(const Duration(seconds: 4)));
+      } catch (_) {
+        user = cachedUser;
+        restoredFromCache = user != null;
+        if (user == null) rethrow;
+      }
+      if (user != null && !restoredFromCache) {
         await SavedAccountStore.save(user, sessionKey: client.accountKey);
         final userId = txt(user['id'], txt(user['uid']));
         if (userId.isNotEmpty) {
@@ -1030,7 +1048,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       var lang = 'ps';
       var calendar = 'gregorian';
       var theme = ThemeMode.light;
-      if (user != null) {
+      if (user != null && !restoredFromCache) {
         try {
           final settings = await client.settings();
           lang = txt(settings['language'], 'ps');
@@ -1043,8 +1061,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
                   : ThemeMode.system;
         } catch (_) {}
       }
-      unawaited(AppFontController.sync(client));
-      await checkForcedUpdate(client);
+      if (!restoredFromCache) {
+        unawaited(AppFontController.sync(client));
+        await checkForcedUpdate(client);
+      }
       AppLanguage.set(lang);
       AppCalendar.set(calendar);
       if (!mounted) return;
@@ -1059,7 +1079,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       final signedInId = txt(user?['id'], txt(user?['uid']));
       _drainPendingDeepLink();
       if (user != null && signedInId.isNotEmpty) {
-        await FirebasePushService.bindAccount(client, signedInId);
+        if (!restoredFromCache) {
+          try { await FirebasePushService.bindAccount(client, signedInId); } catch (_) {}
+        }
         _drainPendingPushOpen();
       }
     } catch (e) {
@@ -1944,7 +1966,7 @@ class _AppShellState extends State<AppShell> {
   Future<void> _showProfileQr() async {
     final handle = txt(widget.me?['h']);
     if (handle.isEmpty) return;
-    final link = 'https://afghanrasanay.kesug.com/@$handle';
+    final link = nawaProfileShareUrl(handle);
     final qrUrl = Uri.https('quickchart.io', '/qr', {'text': link, 'size': '260', 'margin': '2'}).toString();
     await showModalBottomSheet<void>(
       context: context,
@@ -3221,6 +3243,15 @@ class _AuthPageState extends State<AuthPage> {
                   ] else if (signupMode && codeSent) ...[
                     _field(code, 'د تایید ۶ عددي کوډ', ltr: true,
                       keyboard: TextInputType.number),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        AppLanguage.current == 'en'
+                            ? "Can't find the code? Check your Spam or Junk folder."
+                            : 'که کوډ په Inbox کې نه وي، Spam/Junk فولډر هم وګورئ.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                     TextButton(
                       onPressed: () => setState(() {
                         codeSent = false;
@@ -4337,11 +4368,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   Future<void> share() async {
     if (items.isEmpty) return;
     final item = currentPost;
-    final user = obj(item['user']);
-    await Share.share(
-      'https://afghanrasanay.kesug.com/${txt(user['h'])}/status/${txt(item['id'])}',
-      subject: 'نوا',
-    );
+    await Share.share(nawaPostShareUrl(item['id']), subject: 'نوا');
   }
 
   String get _currentVideoUrl =>
@@ -4532,7 +4559,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       await Clipboard.setData(ClipboardData(text: _currentVideoUrl));
       if (mounted) showAppSnackBar(context, 'د ویډیو پیوند کاپي شو.');
     } else if (action == 'share') {
-      await Share.share(_currentVideoUrl, subject: 'نوا — ویډیو');
+      await Share.share(nawaPostShareUrl(currentPost['id']), subject: 'نوا — ویډیو');
     } else if (action == 'download') {
       await _downloadShareVideo();
     } else if (action == 'post') {
@@ -5039,6 +5066,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   Timer? liveSpacePoll;
   late final AnimationController _refreshSpin;
   String? error;
+  bool _offline = false;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  Timer? _offlineRetryTimer;
   String get tab => followingTab ? 'fl' : 'fy';
 
   List<Map<String, dynamic>> get visibleItems => items
@@ -5052,26 +5082,76 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   String get _feedCacheKey => 'feed_cache_${txt(widget.me?['id'], 'guest')}_$tab';
 
   Future<void> _restoreCachedFeed() async {
+    if (!mounted || items.isNotEmpty) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_feedCacheKey);
-      if (raw == null || raw.isEmpty || !mounted || items.isNotEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      final cached = decoded.map(obj).where((e) => e.isNotEmpty).toList();
+      final userId = txt(widget.me?['id'], txt(widget.me?['uid'], 'guest'));
+      final durable = await OfflineCacheStore.loadFeed(userId, tab);
+      var cached = (durable ?? const <dynamic>[])
+          .map(obj).where((post) => post.isNotEmpty).toList();
+      if (cached.isEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString(_feedCacheKey);
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is List) cached = decoded.map(obj).where((post) => post.isNotEmpty).toList();
+        }
+      }
       if (cached.isEmpty || !mounted || items.isNotEmpty) return;
-      setState(() {
-        items = cached;
-        loading = false;
-      });
+      setState(() { items = cached; loading = false; error = null; });
     } catch (_) {}
   }
 
   Future<void> _saveCachedFeed(List<Map<String, dynamic>> values) async {
     try {
+      final userId = txt(widget.me?['id'], txt(widget.me?['uid'], 'guest'));
+      final snapshot = values.take(25).toList();
+      await OfflineCacheStore.saveFeed(userId, tab, snapshot);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_feedCacheKey, jsonEncode(values.take(25).toList()));
+      await prefs.setString(_feedCacheKey, jsonEncode(snapshot));
     } catch (_) {}
+  }
+
+  void _setOffline(bool value) {
+    if (!mounted) return;
+    if (_offline != value) setState(() => _offline = value);
+    if (value) {
+      _offlineRetryTimer ??= Timer.periodic(const Duration(seconds: 35), (_) {
+        if (!mounted || !_offline || loading || refreshing || loadingMore) return;
+        unawaited(load(refresh: true));
+      });
+    } else {
+      _offlineRetryTimer?.cancel();
+      _offlineRetryTimer = null;
+    }
+  }
+
+  bool _isNetworkFailure(Object value) {
+    if (value is SocketException || value is TimeoutException) return true;
+    if (value is DioException) return value.response == null;
+    return RegExp(r'(socket|network|connection|timeout|host lookup|internet|unreachable)', caseSensitive: false).hasMatch(value.toString());
+  }
+
+  Future<void> _initializeConnectivity() async {
+    try {
+      final current = await Connectivity().checkConnectivity();
+      _handleConnectivityChange(current);
+      _connectivitySub ??= Connectivity().onConnectivityChanged.listen(
+        _handleConnectivityChange,
+        onError: (_) => _setOffline(true),
+      );
+    } catch (_) {
+      _setOffline(true);
+    }
+  }
+
+  void _handleConnectivityChange(List<ConnectivityResult> results) {
+    final online = results.any((value) => value != ConnectivityResult.none);
+    if (!online) {
+      _setOffline(true);
+    } else if (_offline) {
+      _setOffline(false);
+      unawaited(load(refresh: true));
+    }
   }
 
   List<String> _onboardingTopics = [];
@@ -5211,7 +5291,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
 
   Future<void> _loadAccountFeed() async {
     _onboardingTopics = await _loadSavedTopics();
-    unawaited(_restoreCachedFeed());
+    await _restoreCachedFeed();
     await MutedWordsStore.loadFor(widget.api);
     if (mounted) await load(refresh: true);
     if (mounted) unawaited(_maybeShowInterestOnboarding());
@@ -5228,6 +5308,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     scroll.addListener(_scrollListen);
     MutedWordsStore.words.addListener(_mutedWordsChanged);
     unawaited(_loadAccountFeed());
+    unawaited(_initializeConnectivity());
     unawaited(loadFollowedLiveSessions());
     _startLiveSpacePolling();
   }
@@ -5485,6 +5566,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
         more = yes(data['has_more']);
         loading = false;
         refreshing = false;
+        error = null;
         _refreshSpin.stop();
         final nowMs = DateTime.now().millisecondsSinceEpoch;
         final maxItemStamp = values.fold<int>(refresh ? 0 : since, (m, p) {
@@ -5496,14 +5578,16 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
       if (refresh || cursor == null || items.length <= values.length) {
         unawaited(_saveCachedFeed(items));
       }
+      _setOffline(false);
       startPolling();
     } catch (e) {
       if (mounted) setState(() {
         loading = false;
         refreshing = false;
         _refreshSpin.stop();
-        if (items.isEmpty) error = '$e';
+        if (items.isEmpty && !_isNetworkFailure(e)) error = '$e';
       });
+      if (_isNetworkFailure(e)) _setOffline(true);
     }
   }
 
@@ -5557,6 +5641,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_initializeConnectivity());
       startPolling();
       _startLiveSpacePolling();
       unawaited(loadFollowedLiveSessions());
@@ -5724,6 +5809,34 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                       ),
                     ),
             ),
+            if (_offline)
+              SliverToBoxAdapter(
+                child: Container(
+                  margin: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.72),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.cloud_off_outlined, size: 17, color: Theme.of(context).hintColor),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(
+                      AppLanguage.current == 'en'
+                          ? "You're offline — showing saved posts"
+                          : 'انټرنیټ نشته — خوندي پوسټونه ښکاري',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    )),
+                    TextButton(
+                      onPressed: () {
+                        unawaited(_restoreCachedFeed());
+                        unawaited(load(refresh: true));
+                      },
+                      child: Text(AppLanguage.current == 'en' ? 'Retry' : 'بیا هڅه'),
+                    ),
+                  ]),
+                ),
+              ),
             if (yes(widget.me?['_restricted']))
               SliverToBoxAdapter(
                 child: Container(
@@ -5784,7 +5897,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
             if (widget.me != null && followedLiveSessions.isNotEmpty)
               SliverToBoxAdapter(child: _followedLiveBanner()),
 
-            if (error != null)
+            if (error != null && !_offline)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
@@ -5800,11 +5913,17 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                 hasScrollBody: false,
                 child: loading
                     ? const Center(child: CircularProgressIndicator())
-                    : error != null
+                    : error != null && !_offline
                         ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
                         : items.isNotEmpty
                             ? const _EmptyPanel('د خاموشو کلمو له امله پوسټونه پټ شوي دي.')
-                            : const _EmptyPanel('لا تر اوسه پوسټ نشته.'),
+                            : _offline
+                                ? _EmptyPanel(
+                                    AppLanguage.current == 'en'
+                                        ? 'No saved posts yet. Connect to load your feed.'
+                                        : 'خوندي پوسټونه نشته؛ د فیډ د ترلاسه کولو لپاره انټرنیټ سره وصل شئ.',
+                                  )
+                                : const _EmptyPanel('لا تر اوسه پوسټ نشته.'),
               )
             else
               SliverList(
@@ -5904,6 +6023,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   void dispose() {
     _refreshSpin.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _connectivitySub?.cancel();
+    _offlineRetryTimer?.cancel();
     poll?.cancel();
     liveSpacePoll?.cancel();
     scroll.removeListener(_scrollListen);
@@ -7282,7 +7403,7 @@ class _PostCardState extends State<PostCard> {
     final sent = await BoostPostSheet.show(context, api: widget.api, postId: txt(post['id']));
     if (sent == true && mounted) showAppSnackBar(context, 'غوښتنه د ادارې ارزونې ته واستول شوه.');
   }
-  String get postLink => 'https://afghanrasanay.kesug.com/?p=${txt(post['id'])}#post-${txt(post['id'])}';
+  String get postLink => nawaPostShareUrl(post['id']);
 
   Future<void> sharePost() async {
     try {
@@ -11481,7 +11602,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
           if (post != null)
             IconButton(
               tooltip: tr('د پوسټ لینک شریکول'),
-              onPressed: () => Share.share('https://afghanrasanay.kesug.com/?p=${txt(post!['id'])}#post-${txt(post!['id'])}'),
+              onPressed: () => Share.share(nawaPostShareUrl(post!['id'])),
               icon: const Icon(Icons.share_outlined),
             ),
         ],
@@ -12009,7 +12130,7 @@ class _CommentTile extends StatelessWidget {
                 onTap: () {
                   final u = txt(user['h']);
                   final body = txt(comment['text']);
-                  Share.share('${u.isNotEmpty ? "@$u: " : ""}$body\nhttps://afghanrasanay.kesug.com/?p=$postId#comment-${txt(comment['id'])}');
+                  Share.share('${u.isNotEmpty ? "@$u: " : ""}$body\n${nawaPostShareUrl(postId)}');
                 },
                 borderRadius: BorderRadius.circular(16),
                 child: Padding(
@@ -13167,9 +13288,23 @@ class _ProfilePageState extends State<ProfilePage> {
         loading = false;
       }
     }
+    if (data == null) {
+      try {
+        final saved = await OfflineCacheStore.loadProfile(cleanHandle, tab);
+        final cachedProfile = saved?['profile'];
+        if (cachedProfile is Map &&
+            txt(obj(cachedProfile['user'])['h']).isNotEmpty &&
+            mounted) {
+          setState(() {
+            data = Map<String, dynamic>.from(cachedProfile);
+            posts = RasanayApi.list(saved?['items']);
+            loading = false;
+          });
+        }
+      } catch (_) {}
+    }
     try {
-      // Always re-query the profile and selected timeline. Cached SWR data is
-      // only a placeholder while the server request is running.
+      // Disk snapshots render immediately while this request refreshes them.
       final profile = await widget.api.profile(cleanHandle);
       if (txt(obj(profile['user'])['h']).isEmpty) {
         throw ApiException('پروفایل ونه موندل شو');
@@ -13182,6 +13317,7 @@ class _ProfilePageState extends State<ProfilePage> {
         } catch (_) {}
       }
       widget.api.swr[key] = [profile, values];
+      unawaited(OfflineCacheStore.saveProfile(cleanHandle, tab, profile, values).catchError((_) {}));
       if (mounted) setState(() {
         data = profile;
         posts = values;
@@ -13191,6 +13327,7 @@ class _ProfilePageState extends State<ProfilePage> {
         if (widget.me != null &&
             txt(widget.me!['id'], txt(widget.me!['uid'])) == txt(freshUser['id'])) {
           widget.me!.addAll(freshUser);
+          unawaited(AccountStore.saveAccount(freshUser, cookieKey: widget.api.accountKey));
         }
       });
     } catch (e) {
@@ -13312,7 +13449,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> profileMenu(String action, Map<String, dynamic> user, bool own) async {
     final id = txt(user['id']);
-    final link = 'https://afghanrasanay.kesug.com/@${txt(user['h'])}';
+    final link = nawaProfileShareUrl(user['h']);
     try {
       if (action == 'creator-support') {
         if (widget.me == null) { await widget.onLogin(); return; }
@@ -13650,7 +13787,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _showProfileShareSheet(Map<String, dynamic> user) async {
-    final link = 'https://afghanrasanay.kesug.com/@${txt(user['h'])}';
+    final link = nawaProfileShareUrl(user['h']);
     final searchController = TextEditingController();
     List<Map<String, dynamic>> quickPeople = [];
     final userId = txt(user['id']);
@@ -18118,6 +18255,15 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
         const Text('ستاسې برېښنالیک په بریالیتوب تایید شو.')
       else ...[
         const Text('د تایید کوډ ستاسې ثبت شوي برېښنالیک ته لېږل کېږي.'),
+        Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Text(
+            AppLanguage.current == 'en'
+                ? "If the code isn't in your Inbox, check your Spam/Junk folder."
+                : 'که کوډ په Inbox کې نه وي، د Spam/Junk فولډر هم وګورئ.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
         const SizedBox(height: 14),
         if (sent) ...[
           TextField(

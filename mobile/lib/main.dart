@@ -22368,11 +22368,17 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     connectingToken = token;
     if (mounted) setState(() { mediaBusy = true; mediaMessage = null; });
     lk.Room? nextRoom;
+    final isHost = widget.isHost ||
+        numOf(session['host_user_id']) == numOf(widget.me['id']);
     try {
-      if (canPublish) {
-        if (!await AppPermissionService.request(context, Permission.microphone)) throw const ApiException('د ژوندۍ ناستې لپاره د مایکروفون اجازه اړینه ده.');
-        if (video) {
-          if (!await AppPermissionService.request(context, Permission.camera)) throw const ApiException('د ژوندۍ ویډیو لپاره د کمرې اجازه اړینه ده.');
+      // Speakers and co-hosts receive publish rights, but their mic/camera stay
+      // off until they explicitly turn them on from the room controls.
+      if (isHost) {
+        if (!await AppPermissionService.request(context, Permission.microphone)) {
+          throw const ApiException('د ژوندۍ ناستې لپاره د مایکروفون اجازه اړینه ده.');
+        }
+        if (video && !await AppPermissionService.request(context, Permission.camera)) {
+          throw const ApiException('د ژوندۍ ویډیو لپاره د کمرې اجازه اړینه ده.');
         }
       }
       nextRoom = lk.Room(
@@ -22380,7 +22386,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       );
       nextRoom.addListener(_roomChanged);
       await nextRoom.connect(txt(credentials['livekit_url']), token);
-      if (canPublish) {
+      if (isHost) {
         final localParticipant = nextRoom.localParticipant;
         if (localParticipant == null) {
           throw const ApiException('له LiveKit خونې سره ونښلېد؛ بیا هڅه وکړئ.');

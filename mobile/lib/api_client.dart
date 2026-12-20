@@ -14,6 +14,23 @@ const apiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://afghanrasanay.kesug.com/api.php',
 );
 
+/// Canonical links for server-rendered social previews. Human browsers are
+/// redirected by share.php; WhatsApp, Facebook and Telegram read its OG tags.
+String nawaPostShareUrl(Object? postId) => Uri.https(
+  'afghanrasanay.kesug.com',
+  'share.php',
+  {'type': 'post', 'id': (postId ?? '').toString().trim()},
+).toString();
+
+String nawaProfileShareUrl(Object? handle) {
+  final clean = (handle ?? '').toString().trim().replaceFirst(RegExp(r'^@+'), '');
+  return Uri.https(
+    'afghanrasanay.kesug.com',
+    'share.php',
+    {'type': 'profile', 'handle': clean},
+  ).toString();
+}
+
 class RasanayApi {
   static const String userAgent =
       'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';

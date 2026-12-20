@@ -2141,12 +2141,21 @@ function route(){
   else if(h.indexOf('profile-')===0){S.prof=decodeURIComponent(h.slice(8));S.profTab='posts';S.view='profile'}
   else S.view=VIEWS.indexOf(h)>-1&&(h!=='post'||S.pid)?h:'home';
  }else{
-  var p=location.pathname.replace(/^\/+|\/+$/g,'');
-  var mStatus=p.match(/^([a-zA-Z0-9_]{3,20})\/status\/(\d+)$/);
-  var mProf=p.match(/^([a-zA-Z0-9_]{3,20})$/);
-  if(mStatus){S.pid=mStatus[2];S.view='post'}
-  else if(mProf){S.prof=mProf[1];S.profTab='posts';S.view='profile'}
-  else S.view='home';
+  var params=new URLSearchParams(location.search||'');
+  var queryPost=params.get('post')||(params.get('type')==='post'?params.get('id'):'');
+  var queryProfile=params.get('profile')||params.get('handle')||params.get('user')||'';
+  if(queryPost&&/^[1-9][0-9]*$/.test(queryPost)){
+   S.pid=queryPost;S.view='post';
+  }else if(queryProfile&&/^[a-zA-Z0-9_]{3,20}$/.test(queryProfile)){
+   S.prof=queryProfile.replace(/^@+/,'');S.profTab='posts';S.view='profile';
+  }else{
+   var p=location.pathname.replace(/^\/+|\/+$/g,'');
+   var mStatus=p.match(/^([a-zA-Z0-9_]{3,20})\/status\/(\d+)$/);
+   var mProf=p.match(/^([a-zA-Z0-9_]{3,20})$/);
+   if(mStatus){S.pid=mStatus[2];S.view='post'}
+   else if(mProf){S.prof=mProf[1];S.profTab='posts';S.view='profile'}
+   else S.view='home';
+  }
  }
  render();
 }
@@ -3285,7 +3294,7 @@ enhance();
     if(/NawaApp|wv\)/i.test(navigator.userAgent)) return;
     var pathAndQuery = (location.pathname || '/') + (location.search || '') + (location.hash || '');
     var intentUrl = 'intent://' + location.host + pathAndQuery + '#Intent;scheme=https;package=com.afghanrasanay.app;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end';
-    var hasTargetLink = /([?&](p|post|u|user|handle|live|space|q)=|\/@|\/status\/|\/post\/|\/live\/|\/hashtag\/)/i.test(pathAndQuery);
+    var hasTargetLink = /([?&](p|post|u|user|profile|handle|live|space|q)=|\/@|\/status\/|\/post\/|\/live\/|\/hashtag\/)/i.test(pathAndQuery);
     if (hasTargetLink && !sessionStorage.getItem('nawa_app_tried')) {
       sessionStorage.setItem('nawa_app_tried', '1');
       setTimeout(function(){ window.location.href = intentUrl; }, 120);

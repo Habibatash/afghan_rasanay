@@ -1,0 +1,18 @@
+# Nawa shared-link routing for InfinityFree.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Keep API/share scripts and Android Digital Asset Links on their own handlers.
+RewriteRule ^(?:api\.php|share\.php)(?:/.*)?$ - [L,NC]
+RewriteRule ^(?:assetlinks\.json|\.well-known/assetlinks\.json)$ - [L,NC]
+RewriteRule ^uploads(?:/|$) - [L,NC]
+
+# Never send an existing file or directory through the SPA fallback.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Clean post and profile links are served by index.html; route() reads the URL path.
+RewriteRule ^[A-Za-z0-9_]{3,20}/status/[0-9]+/?$ index.html [L,QSA,NC]
+RewriteRule ^[A-Za-z0-9_]{3,20}/?$ index.html [L,QSA,NC]
+</IfModule>

@@ -70,6 +70,17 @@ $image = NAWA_SHARE_LOGO;
 $destination = NAWA_SHARE_BASE . '/';
 $ogType = 'website';
 
+$requestedPostId = isset($_GET['id']) && is_string($_GET['id']) ? trim($_GET['id']) : '';
+$requestedHandle = isset($_GET['handle']) && is_string($_GET['handle'])
+    ? ltrim(trim($_GET['handle']), '@')
+    : '';
+if ($type === 'post' && $requestedPostId !== '' && ctype_digit($requestedPostId) && (int)$requestedPostId > 0) {
+    // Browser fallback consumed by the SPA; crawler metadata remains on this URL.
+    $destination = NAWA_SHARE_BASE . '/?post=' . rawurlencode($requestedPostId);
+} elseif ($type === 'profile' && preg_match('/^[A-Za-z0-9_]{3,20}$/D', $requestedHandle)) {
+    $destination = NAWA_SHARE_BASE . '/?handle=' . rawurlencode($requestedHandle);
+}
+
 try {
     $configFile = __DIR__ . '/config.php';
     if (is_file($configFile)) {
@@ -88,7 +99,7 @@ try {
         );
 
         if ($type === 'post') {
-            $postId = isset($_GET['id']) ? trim((string)$_GET['id']) : '';
+            $postId = $requestedPostId;
             if ($postId !== '' && ctype_digit($postId) && (int)$postId > 0) {
                 $query = $pdo->prepare(
                     'SELECT p.*, u.name AS share_author_name, u.handle AS share_author_handle
@@ -101,9 +112,6 @@ try {
                 if (is_array($post)) {
                     $handle = trim((string)($post['share_author_handle'] ?? $post['handle'] ?? ''));
                     $name = trim((string)($post['share_author_name'] ?? $post['name'] ?? ''));
-                    if ($handle !== '') {
-                        $destination = NAWA_SHARE_BASE . '/' . rawurlencode($handle) . '/status/' . rawurlencode($postId);
-                    }
                     $snippet = nawaShareText($post['text'] ?? '', 220);
                     $title = ($name !== '' ? $name : 'Nawa user') .
                         ($handle !== '' ? ' (@' . $handle . ')' : '') . ' on Nawa';
@@ -134,8 +142,7 @@ try {
                 }
             }
         } elseif ($type === 'profile') {
-            $handle = isset($_GET['handle']) ? trim((string)$_GET['handle']) : '';
-            $handle = ltrim($handle, '@');
+            $handle = $requestedHandle;
             if ($handle !== '' && preg_match('/^[A-Za-z0-9_]{3,20}$/D', $handle)) {
                 $query = $pdo->prepare('SELECT * FROM users WHERE handle = :handle LIMIT 1');
                 $query->execute([':handle' => $handle]);
@@ -143,7 +150,6 @@ try {
                 if (is_array($profile)) {
                     $name = trim((string)($profile['name'] ?? ''));
                     $handle = trim((string)($profile['handle'] ?? $handle));
-                    $destination = NAWA_SHARE_BASE . '/' . rawurlencode($handle);
                     $title = ($name !== '' ? $name . ' ' : '') . '(@' . $handle . ') on Nawa';
                     $bio = nawaShareText($profile['bio'] ?? '', 220);
                     $description = $bio !== '' ? $bio : 'View posts and updates from @' . $handle . ' on Nawa.';

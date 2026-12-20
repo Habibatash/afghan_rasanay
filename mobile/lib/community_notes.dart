@@ -87,7 +87,7 @@ class _NotesSheetState extends State<_NotesSheet> {
           const Divider(),
         ],
         if (canWrite && !wrote) ...[
-          TextField(controller: input, maxLength: 1000, maxLines: 3, decoration: const InputDecoration(hintText: 'د ټولنې یادونه ولیکئ')),
+          TextField(controller: input, maxLength: 1000, maxLines: 3, decoration: InputDecoration(hintText: tr('د ټولنې یادونه ولیکئ'))),
           FilledButton(
             onPressed: busy ? null : () => run('noteCreate', {'post_id': widget.postId, 'text': input.text}),
             child: const Text('ولېږئ'),

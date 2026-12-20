@@ -35,10 +35,6 @@ const Map<String, Map<String, String>> _translations = {
     'en': 'Notifications & permissions',
     'fa': 'اعلان‌ها و مجوزها',
   },
-  'خبرتیاوې': {
-    'en': 'Notifications',
-    'fa': 'اعلان‌ها',
-  },
   'مایکروفون': {
     'en': 'Microphone',
     'fa': 'میکروفون',
@@ -59,10 +55,6 @@ const Map<String, Map<String, String>> _translations = {
     'en': 'Status unavailable',
     'fa': 'وضعیت در دسترس نیست',
   },
-  'فعالول': {
-    'en': 'Enable',
-    'fa': 'فعال کردن',
-  },
   'ټولې اجازې فعالې کړئ': {
     'en': 'Enable all permissions',
     'fa': 'فعال‌سازی همه مجوزها',
@@ -82,10 +74,6 @@ const Map<String, Map<String, String>> _translations = {
   'دا اجازه بنده ده. د موبایل امستنې پرانیزئ او اجازه فعاله کړئ.': {
     'en': 'This permission is blocked. Open Android app settings and allow it.',
     'fa': 'این مجوز مسدود شده است. تنظیمات برنامه را باز و آن را فعال کنید.',
-  },
-  'وروسته': {
-    'en': 'Later',
-    'fa': 'بعداً',
   },
   'امستنو ته لاړ شئ': {
     'en': 'Open settings',

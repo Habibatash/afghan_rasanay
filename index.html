@@ -1899,14 +1899,18 @@ V.creator=async function(){
    '<button class="btn" style="margin-top:12px" data-act="creator-submit" data-id="'+esc(creator.id)+'">د تایید لپاره غوښتنه ولېږئ</button></section></div>';
  }
  var d=await api.creatorDashboard(),m=d.metrics||{},el=d.eligibility||{},earn=d.earnings||{};
- var payouts=d.payout_requests||[];
+ var payouts=d.payout_requests||[],tips=d.recent_tips||[],subs=d.recent_subscriptions||[];
  var status=el.eligible?'<span style="color:var(--brand);font-weight:800">د شرایطو وړ</span>':'<span class="hint">د عاید شرایط لا نه دي پوره</span>';
  var rows=payouts.map(function(x){return '<div class="req-row"><div><b>'+fa(x.amount_afn)+' افغانۍ · '+esc(x.method)+'</b><small style="display:block">حالت: '+esc(x.status)+' · '+ago(x.created)+'</small></div></div>'}).join('')||'<p class="hint">د پیسو ایستلو غوښتنه نشته.</p>';
+ var recentTipRows=tips.map(function(x){var st=x.status==='approved'?'تایید شوی':x.status==='rejected'?'رد شوی':'د تایید په تمه';return '<div class="req-row"><div><b>'+fa(x.amount_afn)+' افغانۍ · '+esc(x.supporter.name)+' (@'+esc(x.supporter.handle)+')</b><small style="display:block">مستقیم ملاتړ · '+st+' · '+ago(x.created)+'</small></div></div>'}).join('')||'<p class="hint">تر اوسه مستقیم ملاتړ نشته.</p>';
+ var recentSubRows=subs.map(function(x){var st=x.status==='approved'?'فعال / تایید شوی':x.status==='rejected'?'رد شوی':x.status==='expired'?'پای ته رسېدلی':'د تایید په تمه';var pl=x.plan==='year'?'کلنی':'میاشتنی';return '<div class="req-row"><div><b>'+fa(x.amount_afn)+' افغانۍ · '+esc(x.supporter.name)+' (@'+esc(x.supporter.handle)+')</b><small style="display:block">'+pl+' ګډون · '+st+' · '+ago(x.created)+'</small></div></div>'}).join('')||'<p class="hint">تر اوسه ګډون نه دی ثبت شوی.</p>';
  return hdr('د جوړوونکي ډشبورډ')+
   '<div class="settings-wrap"><section class="set-card"><h2>د عاید وړتیا</h2><p>'+status+'</p>'+
   '<p class="hint">اړین: '+fa(el.followers_required||500)+' تعقیبوونکي، '+fa(el.posts_30d_required||5)+' پوسټونه او '+fa(el.views_30d_required||10000)+' لیدنې په تېرو ۳۰ ورځو کې.</p>'+
   '<div class="admin-kpis"><div class="admin-kpi"><small>تعقیبوونکي</small><b>'+fa(m.followers||0)+'</b></div><div class="admin-kpi"><small>پوسټونه (۳۰ ورځې)</small><b>'+fa(m.posts_30d||0)+'</b></div><div class="admin-kpi"><small>لیدنې (۳۰ ورځې)</small><b>'+fa(m.views_30d||0)+'</b></div><div class="admin-kpi"><small>تعاملات</small><b>'+fa(m.engagement||0)+'</b></div></div></section>'+
   '<section class="set-card"><h2>عاید او تادیات</h2><div class="admin-kpis"><div class="admin-kpi"><small>تایید شوی عاید</small><b>'+fa(earn.gross_approved||0)+' ؋</b></div><div class="admin-kpi"><small>د ایستلو وړ</small><b>'+fa(earn.available_afn||0)+' ؋</b></div><div class="admin-kpi"><small>فعال ګډونوال</small><b>'+fa(earn.active_subscribers||0)+'</b></div></div>'+
+  '<h3 style="margin-top:18px">وروستی مستقیم ملاتړ</h3>'+recentTipRows+
+  '<h3 style="margin-top:18px">وروستي د جوړوونکي ګډونونه</h3>'+recentSubRows+
   '<label class="set-label" for="creator-payout-amount">د ایستلو اندازه (افغانۍ)</label><input class="set-input" id="creator-payout-amount" type="number" min="500" max="10000000">'+
   '<label class="set-label" for="creator-payout-method">د ترلاسه کولو لاره</label><select class="set-select" id="creator-payout-method"><option value="bank">بانکي حساب</option><option value="hawala">حواله</option><option value="mobile_money">موبایل پیسې</option><option value="other">بله لاره</option></select>'+
   '<label class="set-label" for="creator-payout-destination">د ترلاسه کولو معلومات</label><textarea class="set-input" id="creator-payout-destination" maxlength="500"></textarea>'+

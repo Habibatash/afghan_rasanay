@@ -6968,35 +6968,8 @@ try {
         if ((int)$r['user_id']===$staff['id']) fail('تاسې خپله د تایید غوښتنه نه شئ ارزولای؛ بل کارکوونکی دې وڅېړي',403);
         $status=$action==='approve'?'approved':'rejected';
         $privateFile=$r['private_id_file'];
-        $tier = in_array(($r['requested_tier'] ?? 'blue'), ['blue','gold','gray'], true) ? ($r['requested_tier'] ?? 'blue') : 'blue';
-        if ($action === 'approve' && $tier !== 'blue') {
-            $period = ($r['billing_period'] ?? 'month') === 'year' ? 'year' : 'month';
-            $expectedAmount = $tier === 'gold' ? ($period === 'year' ? 6000 : 500) : ($period === 'year' ? 3600 : 300);
-            if (empty($r['payment_receipt']) || ($r['payment_status'] ?? '') !== 'pending' || (int)($r['amount_afn'] ?? 0) !== $expectedAmount) fail('د Gold/Gray تادیه، مبلغ او رسید باید سم وي؛ له تایید مخکې یې وڅېړئ', 409);
-        }
-        db()->beginTransaction();
-        q('UPDATE verification_requests SET status=?,payment_status=CASE WHEN ?=\'approve\' AND requested_tier<>\'blue\' THEN \'approved\' WHEN ?=\'reject\' AND requested_tier<>\'blue\' THEN \'rejected\' ELSE payment_status END,staff_note=?,reviewer_id=?,updated=? WHERE id=?',[$status,$action,$action,$reason,$staff['id'],now(),$id]);
-        if ($action === 'approve') {
-            $expiry = null;
-            if ($tier !== 'blue') $expiry = now() + (($r['billing_period'] ?? 'month') === 'year' ? 365 : 30) * 86400000;
-            q('UPDATE users SET verified=1,verified_tier=?,verified_until=?,badge_expires_at=?,badge_source=? WHERE id=?',[$tier,$expiry,$expiry,$tier==='blue'?'admin':'paid',(int)$r['user_id']]);
-            if (($r['category'] ?? '') === 'organization' || $tier === 'gold') {
-                $submittedLogo = null;
-                if (!empty($privateFile)) {
-                    $srcPriv = __DIR__ . '/private_uploads/' . basename((string)$privateFile);
-                    if (is_file($srcPriv)) {
-                        $extLogo = strtolower(pathinfo($srcPriv, PATHINFO_EXTENSION)) ?: 'jpg';
-                        $logoMime = class_exists('finfo') ? ((new finfo(FILEINFO_MIME_TYPE))->file($srcPriv) ?: 'image/jpeg') : 'image/jpeg';
-                        $submittedLogo = cloudinaryUploadFile(
-                            $srcPriv,
-                            $logoMime,
-                            $extLogo,
-                            'image',
-                            'afghan_rasanay_org_logos'
-                        );
-                    }
-                }
-                $org = q('SELECT id FROM organizations WHERE owner_user_id=? LIMIT 1',[(int)$r['user_id']])->fetchColumn();
+        $submittedLogo = null; // Private identity proof files must never be copied to public media storage.
+        $org = q('SELECT id FROM organizations WHERE owner_user_id=? LIMIT 1',[(int)$r['user_id']])->fetchColumn();
                 if (!$org) {
                     q('INSERT INTO organizations (owner_user_id,name,logo_path,status,verified_tier,verified_until,created,updated) SELECT id,name,COALESCE(?,avatar),\'approved\',?,?,?,? FROM users WHERE id=?',[$submittedLogo,$tier,$expiry,now(),now(),(int)$r['user_id']]);
                     $org = (int)db()->lastInsertId();

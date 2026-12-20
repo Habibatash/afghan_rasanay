@@ -3477,7 +3477,7 @@ class VideoAutoplayPolicy {
 
 class VideoPostPlayer extends StatefulWidget {
   const VideoPostPlayer({
-    super.key, this.api, this.url, this.filePath, this.postId = '',
+    super.key, this.api, this.url, this.posterUrl, this.filePath, this.postId = '',
     this.durationSeconds,
     this.autoPlayOnWifi = false, this.fullScreen = false,
     this.autoStart = false, this.onOpenFullscreen,
@@ -3485,6 +3485,7 @@ class VideoPostPlayer extends StatefulWidget {
   });
   final RasanayApi? api;
   final String? url;
+  final String? posterUrl;
   final String? filePath;
   final String postId;
   final int? durationSeconds;
@@ -3569,12 +3570,10 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     VideoAutoplayPolicy.wifi.addListener(_networkChanged);
     VideoAutoplayPolicy.cellular.addListener(_networkChanged);
     VideoAutoplayPolicy.cellularAllowed.addListener(_networkChanged);
-    // Pre-initialize inline feed videos on Wi-Fi as soon as they are built (within the feed cache extent),
-    // so playback starts instantly. On mobile data they initialize on the first tap / when visible.
-    final preInitOnWifi = !widget.fullScreen &&
-        VideoAutoplayPolicy.wifi.value &&
-        !VideoAutoplayPolicy.dataSaver.value;
-    if (widget.fullScreen || widget.autoStart || (widget.filePath?.isNotEmpty ?? false) || preInitOnWifi) {
+    // Keep feed initialization bounded to visible posts; pre-initializing every
+    // cached list child can start many simultaneous video streams and delay them all.
+    // Fullscreen neighbors and local preview files may still warm immediately.
+    if (widget.fullScreen || widget.autoStart || (widget.filePath?.isNotEmpty ?? false)) {
       _initStarted = true;
       _initialize();
     }
@@ -3587,7 +3586,14 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     if (mounted) setState(() {});
   }
 
-  void _networkChanged() { if (mounted) _syncPlayback(); }
+  void _networkChanged() {
+    if (!mounted) return;
+    if (!widget.fullScreen && visible && !_initStarted &&
+        !VideoAutoplayPolicy.dataSaver.value) {
+      _ensureInitialized();
+    }
+    _syncPlayback();
+  }
 
   void _visibilityChanged(VisibilityInfo info) {
     final next = info.visibleFraction >= (widget.fullScreen ? .65 : .35);
@@ -3598,7 +3604,9 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       final player = controller;
       if (player?.value.isPlaying == true) _requestPause(player!);
     } else {
-      if (!_initStarted && VideoAutoplayPolicy.canAutoplay) {
+      // Prepare only the video actually entering the viewport. This warms the
+      // decoder before a manual tap but never overrides autoplay/data-saver policy.
+      if (!_initStarted && !VideoAutoplayPolicy.dataSaver.value) {
         _ensureInitialized();
       } else {
         _syncPlayback();
@@ -3851,21 +3859,22 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               aspectRatio: widget.fullScreen ? 9/16 : 16/9,
               child: VideoPosterBox(
             url: widget.url,
+            posterUrl: (widget.posterUrl?.trim().isNotEmpty ?? false)
+                ? (widget.api?.imageUrl(widget.posterUrl!.trim()) ?? widget.posterUrl!.trim())
+                : null,
             child: Stack(
               fit: StackFit.expand,
               children: [
                 Center(
-                  child: _initStarted
-                      ? const SizedBox(width: 56, child: LinearProgressIndicator(minHeight: 2))
-                      : Container(
-                          width: 54,
-                          height: 54,
-                          decoration: const BoxDecoration(
-                            color: Colors.black54,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
-                        ),
+                  child: Container(
+                    width: 54,
+                    height: 54,
+                    decoration: const BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
+                  ),
                 ),
                 if ((widget.durationSeconds ?? 0) > 0)
                   Positioned(
@@ -4569,6 +4578,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                   key: ValueKey('full-video-${txt(post['id'])}'),
                   api: widget.api,
                   url: widget.api.videoUrl(path),
+                  posterUrl: videoPosterSource(post),
                   postId: txt(post['id']),
                   durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                   autoStart: pageIndex == index,
@@ -6945,6 +6955,7 @@ class _PostCardState extends State<PostCard> {
                     key: ValueKey('sponsored-video-${txt(post['id'])}'),
                     api: widget.api,
                     url: widget.api.videoUrl(videoPath),
+                    posterUrl: videoPosterSource(post),
                     postId: txt(post['id']),
                     durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                     autoPlayOnWifi: true,
@@ -7171,6 +7182,7 @@ class _PostCardState extends State<PostCard> {
                   key: ValueKey('feed-video-${txt(post['id'])}'),
                   api: widget.api,
                   url: widget.api.videoUrl(videoPath),
+                  posterUrl: videoPosterSource(post),
                   postId: txt(post['id']),
                   durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                   autoPlayOnWifi: true,
@@ -8024,6 +8036,7 @@ class _QuoteCard extends StatelessWidget {
               child: VideoPostPlayer(
                 api: api,
                 url: qVideo,
+                posterUrl: videoPosterSource(quote),
                 postId: 'quote-${txt(quote['id'])}',
                 durationSeconds: numOf(quote['video_duration'] ?? quote['duration']),
                 autoPlayOnWifi: autoPlayOnWifi,

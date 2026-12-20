@@ -4,6 +4,8 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'disk_image_cache.dart';
+
 class AppCalendar {
   AppCalendar._();
   static final ValueNotifier<String> notifier =
@@ -2329,20 +2331,45 @@ Uri cloudinaryPlayback(Uri uri) {
   return Uri.parse('${m[1]}q_auto/${m[2]}');
 }
 
+String? videoPosterSource(Map<String, dynamic> post) {
+  for (final key in const [
+    'video_thumbnail', 'thumbnail_url', 'thumbnail', 'poster_url', 'poster', 'img',
+  ]) {
+    final value = post[key];
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+  }
+  final images = post['images'];
+  if (images is List) {
+    for (final value in images) {
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    }
+  }
+  return null;
+}
+
 class VideoPosterBox extends StatelessWidget {
-  const VideoPosterBox({super.key, required this.url, required this.child});
+  const VideoPosterBox({
+    super.key, required this.url, this.posterUrl, required this.child,
+  });
   final String? url;
+  final String? posterUrl;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final poster = cloudinaryPoster(url);
+    final explicitPoster = posterUrl?.trim();
+    final poster = (explicitPoster?.isNotEmpty ?? false)
+        ? explicitPoster
+        : cloudinaryPoster(url);
     return ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Stack(fit: StackFit.expand, children: [
-        if (poster != null)
-          Image.network(poster, fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+        if (poster != null && poster.isNotEmpty)
+          Image(
+            image: diskCachedImageProvider(poster),
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          ),
         child,
       ]),
     );

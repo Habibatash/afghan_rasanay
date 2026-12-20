@@ -53,14 +53,22 @@ class AccountStore {
     }
   }
 
-  static Map<String, dynamic> _safeSnapshot(Map<String, dynamic> user) {
-    final safe = <String, dynamic>{};
-    for (final entry in user.entries) {
-      if (RegExp(r'(password|pass_hash|token|csrf|secret|authorization|cookie|session|otp|verification_code)', caseSensitive: false).hasMatch(entry.key)) continue;
-      safe[entry.key] = entry.value;
+  static dynamic _sanitizeSnapshotValue(dynamic value) {
+    if (value is Map) {
+      final safe = <String, dynamic>{};
+      for (final entry in value.entries) {
+        final key = entry.key.toString();
+        if (RegExp(r'(password|pass_hash|token|csrf|secret|authorization|cookie|session|otp|verification_code)', caseSensitive: false).hasMatch(key)) continue;
+        safe[key] = _sanitizeSnapshotValue(entry.value);
+      }
+      return safe;
     }
-    return safe;
+    if (value is List) return value.map(_sanitizeSnapshotValue).toList();
+    return value;
   }
+
+  static Map<String, dynamic> _safeSnapshot(Map<String, dynamic> user) =>
+      Map<String, dynamic>.from(_sanitizeSnapshotValue(user) as Map);
 
   static Future<List<Map<String, dynamic>>> accounts() async {
     final raw = (await _read())['accounts'];
@@ -134,7 +142,9 @@ class AccountStore {
         final list = raw is List
             ? raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
             : <Map<String, dynamic>>[];
+        final previousEntry = at >= 0 ? list[at] : <String, dynamic>{};
         final entry = <String, dynamic>{
+          ...previousEntry,
           'id': id,
           'name': (user['n'] ?? user['name'] ?? 'کارن').toString(),
           'handle': (user['h'] ?? user['handle'] ?? '').toString(),

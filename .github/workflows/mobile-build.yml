@@ -821,7 +821,7 @@ jobs:
           done
           echo "Final APK has no broad media/storage or CHANGE_NETWORK_STATE permissions." >> "$GITHUB_STEP_SUMMARY"
           "$aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/nawa-release-apk-manifest.txt"
-          if ! grep -Eq 'usesCleartextTraffic.*\\(type 0x12\\)0x0([[:space:]]|$)' "$RUNNER_TEMP/nawa-release-apk-manifest.txt"; then
+          if ! grep -Eq 'usesCleartextTraffic.*\(type 0x12\)0x0([[:space:]]|$)' "$RUNNER_TEMP/nawa-release-apk-manifest.txt"; then
             echo "Release APK must explicitly set android:usesCleartextTraffic=false." >&2
             exit 1
           fi
@@ -870,7 +870,7 @@ jobs:
           done
           echo "Fallback APK has no broad media/storage or CHANGE_NETWORK_STATE permissions." >> "$GITHUB_STEP_SUMMARY"
           "$aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/nawa-fallback-apk-manifest.txt"
-          if ! grep -Eq 'usesCleartextTraffic.*\\(type 0x12\\)0x0([[:space:]]|$)' "$RUNNER_TEMP/nawa-fallback-apk-manifest.txt"; then
+          if ! grep -Eq 'usesCleartextTraffic.*\(type 0x12\)0x0([[:space:]]|$)' "$RUNNER_TEMP/nawa-fallback-apk-manifest.txt"; then
             echo "Fallback APK must explicitly set android:usesCleartextTraffic=false." >&2
             exit 1
           fi

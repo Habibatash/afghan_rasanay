@@ -2051,7 +2051,7 @@ async function toggleWebDmSecurity(uid){
  if(status.enabled){await api.dmE2eeSet(uid,false);return false;}
  if(!status.peer_key||!status.peer_key.public_key)throw new Error('مقابل لوری باید لومړی اپ یا وېب خلاص کړي څو عامه کیلي یې ثبت شي.');
  var peerFingerprint=status.peer_key.fingerprint||'';
- var message='دواړه د کیلي نښې له بل لوري سره پرتله کړئ.\\nستاسې: '+current.identity.fingerprint+'\\nمقابل لوری: '+peerFingerprint+'\\n\\nایا خوندي کوډول فعال کړئ؟';
+ var message='دواړه د کیلي نښې له بل لوري سره پرتله کړئ.\nستاسې: '+current.identity.fingerprint+'\nمقابل لوری: '+peerFingerprint+'\n\nایا خوندي کوډول فعال کړئ؟';
  if(!window.confirm(message))return false;
  await api.dmE2eeSet(uid,true);
  return true;
@@ -2579,7 +2579,7 @@ async function act(el,e){
    openMenu(el,'<button class="pop-item" data-act="nav" data-v="profile">'+ic('user')+'<span>زما پروفایل</span></button><button class="pop-item" data-act="account-switcher">'+ic('user')+'<span>د حسابونو بدلول</span></button><button class="pop-item danger" data-act="logout">'+ic('out')+'<span>وتل</span></button>');return;
   }
   if(a==='post-history'){closePop();var hs=await call('postHistory',{pid:el.dataset.id});openModal('د سمون تاریخچه',hs.items.map(function(x){return '<p class="txt">'+esc(x.text)+'</p><hr>'}).join('')||'<p>پخوانۍ نسخه نشته</p>');return}
-   if(a==='to-folder'){closePop();var fd=await call('bookmarkFolders');if(!fd.allowed){S.setSec='verify';S.vTier=null;return go('settings')}var fs=fd.items||[];var n=prompt('0: له فولډر څخه لرې کول\\n'+fs.map(function(f,i){return (i+1)+': '+f.name}).join('\\n'));if(n===null||n==='')return;var f=fs[Number(n)-1];if(Number(n)!==0&&!f)return;await call('folderSet',null,{pid:el.dataset.id,folder:f?f.id:0});return render()}
+   if(a==='to-folder'){closePop();var fd=await call('bookmarkFolders');if(!fd.allowed){S.setSec='verify';S.vTier=null;return go('settings')}var fs=fd.items||[];var n=prompt('0: له فولډر څخه لرې کول\n'+fs.map(function(f,i){return (i+1)+': '+f.name}).join('\n'));if(n===null||n==='')return;var f=fs[Number(n)-1];if(Number(n)!==0&&!f)return;await call('folderSet',null,{pid:el.dataset.id,folder:f?f.id:0});return render()}
    if(a==='new-folder'){var folderInfo=await call('bookmarkFolders');if(!folderInfo.allowed){S.setSec='verify';S.vTier=null;return go('settings')}var name=prompt('د فولډر نوم');if(name){await call('folderCreate',null,{name:name});return render()}return}
    if(a==='pick-folder'){S.folder=Number(el.dataset.id);return render()}
    if(a==='post-menu'){
@@ -2791,8 +2791,8 @@ async function act(el,e){
     else{
      var identity=await webDmIdentity(),missing=(gs.members||[]).filter(function(m){return !m.public_key});
      if(missing.length)throw new Error('د ټولو غړو عامه کیلي باید لومړی ثبت شي.');
-     var fp=(gs.members||[]).map(function(m){return (m.name||m.handle)+': '+m.fingerprint}).join('\\n');
-     if(!confirm('د ګروپ د غړو د کیلي نښې له غړو سره پرتله کړئ:\\n'+fp+'\\n\\nکوډول فعال کړئ؟'))return;
+     var fp=(gs.members||[]).map(function(m){return (m.name||m.handle)+': '+m.fingerprint}).join('\n');
+     if(!confirm('د ګروپ د غړو د کیلي نښې له غړو سره پرتله کړئ:\n'+fp+'\n\nکوډول فعال کړئ؟'))return;
      await api.groupE2eeSet(el.dataset.id,true);showToast('د ګروپ پای تر پای کوډول فعال شو.');
     }
     return render();
@@ -2803,7 +2803,7 @@ async function act(el,e){
    var handles=prompt('د غړو کارن نومونه په کامه سره جلا کړئ (له @ سره):');
    if(handles===null||!handles.trim())return;
    try{
-    var ids=[],names=handles.split(/[,،\\n]/).map(function(x){return x.trim().replace(/^@/,'')}).filter(Boolean);
+    var ids=[],names=handles.split(/[,،\n]/).map(function(x){return x.trim().replace(/^@/,'')}).filter(Boolean);
     for(var h=0;h<names.length&&h<49;h++){var profile=await api.profile(names[h]),u=profile.user||{},id=String(u.id||u.uid||'');if(!id)throw new Error('@'+names[h]+' ونه موندل شو.');ids.push(id)}
     var created=await api.groupCreate(title.trim(),ids);S.groupChat=String(created.group.id);S.chat=null;return render();
    }catch(createGroupError){showToast(createGroupError.message);return}

@@ -388,19 +388,32 @@ function sendMailCode($toEmail, $subject, $bodyText) {
         $mail->Encoding = 'base64';
         $mail->isHTML(true);
         $fromName = 'Nawa';
-        $fromName = trim((string)preg_replace('/[\r\n\t]+/', ' ', $fromName));
-        $cleanSubject = trim((string)preg_replace('/[\r\n\t]+/', ' ', (string)$subject));
-        $plainText = str_replace(["\r\n", "\r"], "\n", trim((string)$bodyText));
-        $plainText = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $plainText);
+        $fromName = trim((string)preg_replace('/[\\r\\n\\t]+/', ' ', $fromName));
+        $cleanSubject = trim((string)preg_replace('/[\\r\\n\\t]+/', ' ', (string)$subject));
+        $plainText = str_replace(["\\r\\n", "\\r"], "\\n", trim((string)$bodyText));
+        $plainText = preg_replace('/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]/', '', $plainText);
         $plainText = is_string($plainText) ? $plainText : trim((string)$bodyText);
+
         $mail->setFrom($from, $fromName, true);
         $mail->Sender = $from;
         $mail->addReplyTo($reply, $fromName);
         $mail->addAddress($toEmail);
-        $mail->Subject = $cleanSubject !== '' ? $cleanSubject : 'نوا';
+        $mail->Subject = $cleanSubject !== '' ? $cleanSubject : 'Nawa';
+
+        // PHPMailer emits Date and MIME-Version: 1.0 itself. Supplying a
+        // valid, unique Message-ID and explicit Date keeps headers stable.
+        $fromDomain = substr(strrchr($from, '@') ?: '', 1);
+        if (!preg_match('/^[A-Za-z0-9.-]+$/D', $fromDomain)) {
+            $fromDomain = 'afghanrasanay.kesug.com';
+        }
+        $mail->MessageDate = date('D, d M Y H:i:s O');
+        $mail->MessageID = '<nawa.' . bin2hex(random_bytes(16)) . '@' . strtolower($fromDomain) . '>';
+
         $safe = nl2br(htmlspecialchars($plainText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
-        $mail->Body = '<!doctype html><html lang="ps" dir="rtl"><body style="margin:0;padding:24px;background:#f7f9f9;font-family:Tahoma,Arial,sans-serif;color:#0f1419"><div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #e1e8ed;border-radius:12px;padding:24px;line-height:1.8"><h2 style="margin:0 0 12px;color:#0b6e4f">نوا</h2><p>' . $safe . '</p><hr style="border:0;border-top:1px solid #eff3f4;margin:18px 0"><small style="color:#536471">دا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.</small></div></body></html>';
-        $mail->AltBody = $plainText . "\n\nنوا\nدا پیغام ستاسې د غوښتنې پر بنسټ استول شوی دی.";
+        $mail->Body = '<!doctype html><html lang="ps" dir="rtl"><head><meta charset="UTF-8"></head><body style="margin:0;padding:20px;background:#ffffff;font-family:Arial,Tahoma,sans-serif;color:#171717;line-height:1.7"><div style="max-width:520px;margin:0 auto"><p style="margin:0 0 14px;font-size:16px;font-weight:700">Nawa</p><div>' . $safe . '</div></div></body></html>';
+        // A plain-text alternative is always included for mail clients that
+        // prefer text/plain. Avoid promotional copy, tracking pixels and links.
+        $mail->AltBody = $plainText;
         if (!$mail->send()) {
             throw new RuntimeException((string)$mail->ErrorInfo);
         }

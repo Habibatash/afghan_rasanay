@@ -31,6 +31,14 @@ class AppLanguage {
 }
 
 const Map<String, Map<String, String>> _translations = {
+  'کلمه باید تر ۸۰ تورو لنډه وي.': {'en': 'A word must be 80 characters or fewer.'},
+  'بدلون خوندي نه شو: ': {'en': 'Could not save the change: '},
+  'هغه کلمې یا عبارتونه ولیکئ چې نه غواړئ د کور په Feed کې یې پوسټونه ووینئ.': {'en': 'Add words or phrases whose posts you do not want to see in your home feed.'},
+  'نوې کلمه یا عبارت': {'en': 'New word or phrase'},
+  'کلمه اضافه کړئ': {'en': 'Add word'},
+  'تر اوسه مو کومه کلمه نه ده خاموشه کړې.': {'en': 'You have not muted any words yet.'},
+  'له لېسته لرې کول': {'en': 'Remove from list'},
+  'دا لېست یوازې په همدې وسیله او د همدې حساب لپاره خوندي کېږي.': {'en': 'This list is saved only on this device and for this account.'},
   'دا د دواړو لورو د کیلي د پېژند نښې دي. د بل لوري سره یې له بلې خوندي لارې پرتله کړئ.': {'en': 'These are both parties’ key fingerprints. Compare them with the other person using a separate secure channel.'},
   'LIVE': {'ps': 'ژوندۍ', 'en': 'LIVE'},
   'Live': {'ps': 'ژوندۍ', 'en': 'Live'},

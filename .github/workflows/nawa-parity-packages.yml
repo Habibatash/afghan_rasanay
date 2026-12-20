@@ -5,6 +5,7 @@ on:
     branches: [fix/focused-mobile-items]
     paths:
       - "api.php"
+      - "share.php"
       - "index.html"
       - "mobile/**"
       - ".github/workflows/nawa-parity-packages.yml"
@@ -25,8 +26,11 @@ jobs:
         with:
           php-version: "8.3"
           coverage: none
-      - name: Run php -l api.php
-        run: php -l api.php
+      - name: Run php -l on every PHP file
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -not -path './.git/*' -print0 | xargs -0 -r -n1 php -l
 
       - name: Check all inline JavaScript blocks
         shell: bash
@@ -85,8 +89,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p package-out/htdocs
-          cp api.php index.html package-out/htdocs/
-          (cd package-out/htdocs && zip -q ../htdocs-upload-final.zip api.php index.html)
+          cp api.php index.html share.php package-out/htdocs/
+          (cd package-out/htdocs && zip -q ../htdocs-upload-final.zip api.php index.html share.php)
 
       - name: Create full repository ZIP
         run: git archive --format=zip --output=package-out/nawa-github-updates-final.zip HEAD

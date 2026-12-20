@@ -293,54 +293,8 @@ String shortCount(dynamic value) {
   return localizeDigits('$n');
 }
 
-String relativeTime(dynamic value) {
-  DateTime? date;
-  if (value is DateTime) {
-    date = value.toLocal();
-  } else if (value is num) {
-    final raw = value.toInt();
-    if (raw > 0) {
-      date = DateTime.fromMillisecondsSinceEpoch(raw < 1000000000000 ? raw * 1000 : raw).toLocal();
-    }
-  } else {
-    final raw = txt(value).trim();
-    final numeric = int.tryParse(raw);
-    if (numeric != null && numeric > 0) {
-      date = DateTime.fromMillisecondsSinceEpoch(numeric < 1000000000000 ? numeric * 1000 : numeric).toLocal();
-    } else if (raw.isNotEmpty) {
-      date = DateTime.tryParse(raw)?.toLocal();
-    }
-  }
-  if (date == null) return '';
-  final lang = AppLanguage.current;
-  final elapsed = DateTime.now().difference(date);
-  if (elapsed.isNegative || elapsed.inSeconds < 5) return lang == 'en' ? 'now' : tr('همدا اوس');
-  final seconds = elapsed.inSeconds;
-  final days = elapsed.inDays;
-  late int amount;
-  late String englishUnit, pashtoUnit, farsiUnit, urduUnit, arabicUnit;
-  if (seconds < 60) {
-    amount = seconds; englishUnit = 's'; pashtoUnit = 'ثانیې'; farsiUnit = 'ثانیه'; urduUnit = 'سیکنڈ'; arabicUnit = 'ثانية';
-  } else if (elapsed.inMinutes < 60) {
-    amount = elapsed.inMinutes; englishUnit = 'm'; pashtoUnit = 'دقیقې'; farsiUnit = 'دقیقه'; urduUnit = 'منٹ'; arabicUnit = 'دقيقة';
-  } else if (elapsed.inHours < 24) {
-    amount = elapsed.inHours; englishUnit = 'h'; pashtoUnit = 'ساعته'; farsiUnit = 'ساعت'; urduUnit = 'گھنٹے'; arabicUnit = 'ساعة';
-  } else if (days < 7) {
-    amount = days; englishUnit = 'd'; pashtoUnit = amount == 1 ? 'ورځ' : 'ورځې'; farsiUnit = 'روز'; urduUnit = 'دن'; arabicUnit = 'يوم';
-  } else if (days < 30) {
-    amount = days ~/ 7; englishUnit = 'w'; pashtoUnit = 'اوونۍ'; farsiUnit = 'هفته'; urduUnit = 'ہفتے'; arabicUnit = 'أسبوع';
-  } else if (days < 365) {
-    amount = days ~/ 30; englishUnit = 'mo'; pashtoUnit = amount == 1 ? 'میاشت' : 'میاشتې'; farsiUnit = 'ماه'; urduUnit = 'مہینے'; arabicUnit = 'شهر';
-  } else {
-    amount = days ~/ 365; englishUnit = 'y'; pashtoUnit = amount == 1 ? 'کال' : 'کاله'; farsiUnit = 'سال'; urduUnit = 'سال'; arabicUnit = 'سنة';
-  }
-  final number = localizeDigits('$amount', lang);
-  if (lang == 'en') return '$number$englishUnit';
-  if (lang == 'fa') return '$number $farsiUnit پیش';
-  if (lang == 'ur') return '$number $urduUnit پہلے';
-  if (lang == 'ar') return 'قبل $number $arabicUnit';
-  return '$number $pashtoUnit مخکې';
-}
+String relativeTime(dynamic value) => formatCompactRelativeTime(value);
+
 String reportReasonLabel(dynamic value) {
   const labels = <String, String>{
     'spam': 'سپم',
@@ -6998,23 +6952,7 @@ class _PostCardState extends State<PostCard> {
               ),
             ),
           ),
-          PositionedDirectional(
-            top: 2,
-            end: 2,
-            child: Material(
-              color: Theme.of(context).colorScheme.surface.withOpacity(.94),
-              shape: const CircleBorder(),
-              child: IconButton(
-                tooltip: tr('مخکتنه بندول'),
-                visualDensity: VisualDensity.compact,
-                onPressed: busy ? null : () => setState(() {
-                  _linkPreview = null;
-                  _previewUrl = null;
-                }),
-                icon: const Icon(Icons.close_rounded, size: 18),
-              ),
-            ),
-          ),
+
         ],
       ),
     );

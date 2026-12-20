@@ -53,7 +53,7 @@ void main() {
 
     AppLanguage.set('prs');
     expect(AppLanguage.current, 'fa');
-    expect(localizeToastText('Reposted'), 'بازنشر شد');
+    expect(localizeToastText('Reposted'), 'پست بازنشر شد');
 
     AppLanguage.set('en');
     expect(localizeToastText('ستا پوسټ خپور شو'), 'Your post was sent');

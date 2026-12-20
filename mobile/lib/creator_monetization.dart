@@ -232,7 +232,14 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
                   leading: const Icon(Icons.favorite_outline),
                   title: Text(RasanayApi.str(supporter['name'], 'ملاتړی') +
                       ' · ' + RasanayApi.str(item['amount_afn']) + ' افغانۍ'),
-                  subtitle: Text('@' + RasanayApi.str(supporter['handle']) + ' · ' + statusLabel),
+                  subtitle: Row(children: [
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text('@' + RasanayApi.str(supporter['handle'])),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text('· ' + statusLabel)),
+                  ]),
                 );
               }),
             const SizedBox(height: 8),
@@ -257,8 +264,14 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
                   leading: const Icon(Icons.card_membership_outlined),
                   title: Text(RasanayApi.str(supporter['name'], 'ګډونوال') +
                       ' · ' + RasanayApi.str(item['amount_afn']) + ' افغانۍ'),
-                  subtitle: Text('@' + RasanayApi.str(supporter['handle']) + ' · ' +
-                      planLabel + ' · ' + statusLabel),
+                  subtitle: Row(children: [
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text('@' + RasanayApi.str(supporter['handle'])),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text('· ' + planLabel + ' · ' + statusLabel)),
+                  ]),
                 );
               }),
             const Divider(height: 28),

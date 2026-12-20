@@ -28,7 +28,14 @@ class AccountStore {
     final file = await _file();
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(jsonEncode(data), flush: true);
-    if (await file.exists()) await file.delete();
+    if (await file.exists()) {
+      try {
+        await file.delete();
+      } on FileSystemException catch (error) {
+        // Another startup/write may have removed it after exists() returned.
+        if (error.osError?.errorCode != 2) rethrow;
+      }
+    }
     await temp.rename(file.path);
   }
 

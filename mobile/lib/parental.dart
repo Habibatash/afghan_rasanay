@@ -63,7 +63,7 @@ class _ParentalPageState extends State<ParentalPage> {
           TextFormField(
             initialValue: '${k['daily_minutes']}',
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'ورځنۍ دقیقې (۰ = بې حده)'),
+            decoration: InputDecoration(labelText: tr('ورځنۍ دقیقې (۰ = بې حده)')),
             onChanged: (v) => k['daily_minutes'] = int.tryParse(v) ?? k['daily_minutes'],
           ),
           for (final o in _options.entries)
@@ -102,7 +102,7 @@ class _ParentalPageState extends State<ParentalPage> {
             FilledButton(onPressed: () => run('parentalInvite'), child: const Text('د ماشوم لپاره کوډ جوړ کړه'))
           else ...[
             const Text('د کوډ په ورکولو سره مور/پلار ستاسې وخت، پوسټونه، پیغام او زنګ محدودولی شي. یوازې هغوی یې پرې کولی شي.'),
-            TextField(controller: code, decoration: const InputDecoration(labelText: 'کوډ')),
+            TextField(controller: code, decoration: InputDecoration(labelText: tr('کوډ'))),
             FilledButton(onPressed: () => run('parentalAccept', {'code': code.text.trim()}), child: const Text('منم او نښلوم')),
           ],
         ],

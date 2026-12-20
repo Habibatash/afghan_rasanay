@@ -10,6 +10,7 @@ on:
       - "assets/**"
       - "scripts/**"
       - "api.php"
+      - "share.php"
       - "index.html"
       - "backend/schema.sql"
       - "backend/vendor/PHPMailer/**"
@@ -57,6 +58,51 @@ jobs:
         run: |
           set -euo pipefail
           find . -type f -name '*.php' -not -path './.git/*' -print0 | xargs -0 -r -n1 php -l
+
+      - name: Audit Android permission declarations
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = ET.parse("mobile/android/app/src/main/AndroidManifest.xml").getroot()
+          android = "{http://schemas.android.com/apk/res/android}name"
+          tools = "{http://schemas.android.com/tools}node"
+          nodes = root.findall("uses-permission")
+          declared = {node.get(android, "") for node in nodes if node.get(tools) != "remove"}
+          removed = {node.get(android, "") for node in nodes if node.get(tools) == "remove"}
+          allowed = {
+              "android.permission.INTERNET",
+              "android.permission.CAMERA",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.BLUETOOTH",
+              "android.permission.BLUETOOTH_CONNECT",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.RECEIVE_BOOT_COMPLETED",
+              "android.permission.VIBRATE",
+          }
+          unexpected = declared - allowed
+          if unexpected:
+              raise SystemExit("Unexpected app permission declarations: " + ", ".join(sorted(unexpected)))
+          storage_permissions = {
+              "android.permission.READ_MEDIA_IMAGES",
+              "android.permission.READ_MEDIA_VIDEO",
+              "android.permission.READ_MEDIA_AUDIO",
+              "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+              "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.WRITE_EXTERNAL_STORAGE",
+              "android.permission.MANAGE_EXTERNAL_STORAGE",
+              "android.permission.ACCESS_MEDIA_LOCATION",
+              "android.permission.CHANGE_NETWORK_STATE",
+          }
+          missing_removals = storage_permissions - removed
+          if missing_removals:
+              raise SystemExit("Expected broad storage/network permissions are not explicitly removed: " + ", ".join(sorted(missing_removals)))
+          print("Feature-required permissions only: " + ", ".join(sorted(declared)))
+          print("Broad storage and change-network permissions are explicitly removed.")
+          PY
 
       - name: Java 17 نصب
         uses: actions/setup-java@v4
@@ -693,7 +739,10 @@ jobs:
             echo "built=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          umask 077
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.p12
+          chmod 600 android/app/upload-keystore.p12
+          trap 'rm -f android/app/upload-keystore.p12' EXIT
           # Read the PKCS#12 metadata without printing the private key or passwords.
           LC_ALL=C keytool -list -v -keystore android/app/upload-keystore.p12 \
             -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/rasanay-keystore-info.txt"
@@ -755,6 +804,32 @@ jobs:
             mobile-build/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+
+      - name: Verify signed release APK certificate
+        if: steps.release.outputs.built == 'true'
+        working-directory: mobile-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          test -s "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/nawa-release-certificate.txt"
+          grep -q "Signer #1 certificate SHA-256 digest:" "$RUNNER_TEMP/nawa-release-certificate.txt"
+          echo "Release APK signature verification passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Mark fallback APK as non-production signing
+        if: steps.release.outputs.built != 'true'
+        working-directory: mobile-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          test -s "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/nawa-fallback-certificate.txt"
+          echo "WARNING: no Android release keystore secrets are configured; this APK uses the fallback debug signing identity and is not a Play Store release." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Build app-release.apk when no release keystore is configured
         if: steps.release.outputs.built != 'true'

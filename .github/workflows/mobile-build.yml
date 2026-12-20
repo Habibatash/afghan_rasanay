@@ -71,6 +71,9 @@ jobs:
           nodes = root.findall("uses-permission")
           declared = {node.get(android, "") for node in nodes if node.get(tools) != "remove"}
           removed = {node.get(android, "") for node in nodes if node.get(tools) == "remove"}
+          applications = root.findall("application")
+          if not applications or applications[0].get("{http://schemas.android.com/apk/res/android}usesCleartextTraffic") != "false":
+              raise SystemExit('Android manifest must explicitly set android:usesCleartextTraffic="false".')
           allowed = {
               "android.permission.INTERNET",
               "android.permission.CAMERA",
@@ -227,6 +230,9 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           m = manifest.read_text()
           m = re.sub(r'android:label="[^"]+"', 'android:label="Nawa"', m)
+          m = re.sub(r'android:usesCleartextTraffic="[^"]+"', 'android:usesCleartextTraffic="false"', m)
+          if 'android:usesCleartextTraffic=' not in m:
+              m = m.replace('<application', '<application android:usesCleartextTraffic="false"', 1)
           app_link_filters = """            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>

@@ -545,7 +545,9 @@ jobs:
             mkdir -p "$target"
             cp -R "$resource_dir/." "$target/"
           done
-          cp android/app/src/main/AndroidManifest.xml ../mobile/android/app/src/main/AndroidManifest.xml
+          # Do not export the generated manifest over the maintained source manifest.
+          # The checked-in manifest is audited before this job and stays authoritative.
+          grep -Fq 'android:usesCleartextTraffic="false"' ../mobile/android/app/src/main/AndroidManifest.xml
           if [ -d ios/Runner/Assets.xcassets/AppIcon.appiconset ]; then
             rm -rf ../mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset
             cp -R ios/Runner/Assets.xcassets/AppIcon.appiconset ../mobile/ios/Runner/Assets.xcassets/
@@ -554,7 +556,7 @@ jobs:
           cd ..
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets favicon.ico mobile/assets mobile/android/app/src/main/res mobile/android/app/src/main/AndroidManifest.xml mobile/ios/Runner/Info.plist
+          git add assets favicon.ico mobile/assets mobile/android/app/src/main/res mobile/ios/Runner/Info.plist
           if [ -d mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset ]; then
             git add mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset
           fi

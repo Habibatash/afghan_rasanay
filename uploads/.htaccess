@@ -1,12 +1,16 @@
-# Afghan Rasanay protected uploads
-<IfModule mod_authz_core.c>
-  <FilesMatch "(?i)\.(?:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|shtml|html?)$">
-    Require all denied
-  </FilesMatch>
+# Uploaded media is data only: never execute scripts or serve active HTML from this directory.
+<IfModule mod_mime.c>
+  RemoveHandler .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .phps .cgi .fcgi .pl .py .rb .sh .shtml .html .htm .asp .aspx .jsp .inc
+  RemoveType .php .php3 .php4 .php5 .php7 .php8 .phtml .phar .phps .cgi .fcgi .pl .py .rb .sh .shtml .html .htm .asp .aspx .jsp .inc
 </IfModule>
-<IfModule !mod_authz_core.c>
-  <FilesMatch "(?i)\.(?:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|shtml|html?)$">
+
+<FilesMatch "(?i)(^|\.)(?:php[0-9]*|phtml|phar|phps|cgi|fcgi|pl|py|rb|sh|shtml|html?|asp|aspx|jsp|user\.ini)(?:\.|$)">
+  SetHandler default-handler
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
     Order allow,deny
     Deny from all
-  </FilesMatch>
-</IfModule>
+  </IfModule>
+</FilesMatch>

@@ -471,12 +471,12 @@ Future<void> main() async {
     initialApi = await RasanayApi.create(accountKey: accountKey);
     final userId = txt(initialUser?['id'], txt(initialUser?['uid']));
     if (preferences != null && userId.isNotEmpty) {
-      final rawFeed = preferences.getString('feed_cache_\${userId}_fy');
+      final rawFeed = preferences.getString('feed_cache_${userId}_fy');
       if (rawFeed != null && rawFeed.isNotEmpty) {
         try {
           final decoded = jsonDecode(rawFeed);
           if (decoded is List) {
-            initialApi!.swr['bootstrap_feed_\${userId}_fy'] =
+            initialApi!.swr['bootstrap_feed_${userId}_fy'] =
                 decoded.map((value) => obj(value)).where((value) => value.isNotEmpty).toList();
           }
         } catch (_) {}
@@ -3744,6 +3744,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       if (mounted) setState(() {});
     } catch (_) {
       if (source != null && identical(controller, source)) {
+        _listenedController?.removeListener(_handlePlayerValueChanged);
+        _listenedController = null;
         controller = null;
         widget.onControllerChanged?.call(null);
         await source.dispose();
@@ -8022,7 +8024,7 @@ class _QuoteCard extends StatelessWidget {
               child: VideoPostPlayer(
                 api: api,
                 url: qVideo,
-                postId: 'quote-\${txt(quote['id'])}',
+                postId: 'quote-${txt(quote['id'])}',
                 durationSeconds: numOf(quote['video_duration'] ?? quote['duration']),
                 autoPlayOnWifi: autoPlayOnWifi,
               ),

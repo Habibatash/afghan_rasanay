@@ -3342,6 +3342,7 @@ class BackgroundPostUploader {
   static CancelToken? _cancelToken;
   static Future<void> Function()? onCompleted;
   static int _jobId = 0;
+  static bool get isActive => state.value.active;
 
   static void cancel() {
     _jobId++;
@@ -3362,8 +3363,10 @@ class BackgroundPostUploader {
     Future<void> Function(
       CancelToken token,
       void Function(double? progress, String label) onProgress,
-    ) task,
-  ) {
+    ) task, {
+    Future<void> Function()? onSuccess,
+  }) {
+    if (state.value.active) return;
     _jobId++;
     final myJob = _jobId;
     try {
@@ -3396,6 +3399,9 @@ class BackgroundPostUploader {
         );
         try {
           await onCompleted?.call();
+        } catch (_) {}
+        try {
+          await onSuccess?.call();
         } catch (_) {}
         await Future<void>.delayed(const Duration(seconds: 2));
         if (myJob == _jobId && state.value.done) {
@@ -8614,28 +8620,77 @@ class _ComposePageState extends State<ComposePage> {
     await file.writeAsString(jsonEncode(drafts), flush: true);
   }
 
+  Future<String?> _saveDraftRecord() async {
+    if (!hasContent) return null;
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    String? savedVideoPath;
+    if (videoFile != null) {
+      final appDir = await getApplicationDocumentsDirectory();
+      final mediaDir = Directory('${appDir.path}/post_drafts');
+      await mediaDir.create(recursive: true);
+      final currentPath = videoFile!.path;
+      final mediaPrefix = mediaDir.path + Platform.pathSeparator;
+      if (currentPath.startsWith(mediaPrefix) && await File(currentPath).exists()) {
+        savedVideoPath = currentPath;
+      } else {
+        final source = File(currentPath);
+        if (await source.exists()) {
+          final extension = currentPath.toLowerCase().endsWith('.mov') ? '.mov' : '.mp4';
+          savedVideoPath = (await source.copy('${mediaDir.path}/video_$id$extension')).path;
+        }
+      }
+    }
+    final drafts = await _readDrafts();
+    drafts.insert(0, {
+      'id': id,
+      'text': text.text,
+      'thread': threadParts.map((part) => part.text).toList(),
+      'images': List<String>.from(images),
+      'alt_texts': List<String>.from(imageAltTexts),
+      'video_path': savedVideoPath ?? '',
+      'video_duration_seconds': videoDuration?.inSeconds ?? 0,
+      'audience': audience,
+      'community_id': communityId,
+      'community_name': communityName,
+      'quote': quote,
+      'reply_policy': replyPolicy,
+      'location_name': locationName,
+      'paid_partnership': paidPartnership,
+      'ai_generated': aiGenerated,
+      'tagged_people': taggedPeople,
+      'saved_at': DateTime.now().toIso8601String(),
+    });
+    await _writeDrafts(drafts.take(30).toList());
+    return id;
+  }
+
+  Future<void> _removeDraftMedia(Map<String, dynamic> draft) async {
+    final path = txt(draft['video_path']);
+    if (path.isEmpty) return;
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final mediaDir = Directory('${appDir.path}/post_drafts');
+      final prefix = mediaDir.path + Platform.pathSeparator;
+      if (path.startsWith(prefix)) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _removeDraftRecord(String id) async {
+    final drafts = await _readDrafts();
+    final index = drafts.indexWhere((draft) => txt(draft['id']) == id);
+    if (index < 0) return;
+    final removed = drafts.removeAt(index);
+    await _writeDrafts(drafts);
+    await _removeDraftMedia(removed);
+  }
+
   Future<void> _saveDraft({bool notify = true}) async {
     if (!hasContent) return;
     try {
-      final drafts = await _readDrafts();
-      drafts.insert(0, {
-        'id': DateTime.now().microsecondsSinceEpoch.toString(),
-        'text': text.text,
-        'thread': threadParts.map((part) => part.text).toList(),
-        'images': List<String>.from(images),
-        'alt_texts': List<String>.from(imageAltTexts),
-        'audience': audience,
-        'community_id': communityId,
-        'community_name': communityName,
-        'quote': quote,
-        'reply_policy': replyPolicy,
-        'location_name': locationName,
-        'paid_partnership': paidPartnership,
-        'ai_generated': aiGenerated,
-        'tagged_people': taggedPeople,
-        'saved_at': DateTime.now().toIso8601String(),
-      });
-      await _writeDrafts(drafts.take(30).toList());
+      await _saveDraftRecord();
       if (notify && mounted) showAppSnackBar(context, 'پېش‌لیک خوندي شو.');
     } catch (e) {
       if (notify && mounted) showAppSnackBar(context, 'پېش‌لیک خوندي نه شو: $e');
@@ -8803,7 +8858,10 @@ class _ComposePageState extends State<ComposePage> {
                             onPressed: () async {
                               final sorted = selectedIndexes.toList()..sort((a, b) => b.compareTo(a));
                               for (final idx in sorted) {
-                                if (idx >= 0 && idx < drafts.length) drafts.removeAt(idx);
+                                if (idx >= 0 && idx < drafts.length) {
+                                  final removed = drafts.removeAt(idx);
+                                  await _removeDraftMedia(removed);
+                                }
                               }
                               await _writeDrafts(drafts);
                               refreshSheet(() {
@@ -8863,8 +8921,9 @@ class _ComposePageState extends State<ComposePage> {
                                           tooltip: 'حذفول',
                                           icon: const Icon(Icons.delete_outline),
                                           onPressed: () async {
-                                            drafts.removeAt(index);
+                                            final removed = drafts.removeAt(index);
                                             await _writeDrafts(drafts);
+                                            await _removeDraftMedia(removed);
                                             refreshSheet(() {});
                                           },
                                         ),
@@ -8938,6 +8997,18 @@ class _ComposePageState extends State<ComposePage> {
     imageAltTexts
       ..clear()
       ..addAll(RasanayApi.list(selected['alt_texts']).map((value) => txt(value)));
+    videoFile = null;
+    videoDuration = null;
+    final savedVideoPath = txt(selected['video_path']);
+    if (savedVideoPath.isNotEmpty) {
+      if (await File(savedVideoPath).exists()) {
+        videoFile = XFile(savedVideoPath);
+        final durationSeconds = numOf(selected['video_duration_seconds']).toInt();
+        if (durationSeconds > 0) videoDuration = Duration(seconds: durationSeconds);
+      } else if (mounted) {
+        showAppSnackBar(context, 'د پېش‌لیک ویډیو په دې وسیله کې ونه موندل شوه؛ بېرته یې وټاکئ.');
+      }
+    }
     audience = txt(selected['audience'], 'everyone');
     communityId = txt(selected['community_id']).isEmpty ? null : txt(selected['community_id']);
     communityName = txt(selected['community_name']).isEmpty ? null : txt(selected['community_name']);
@@ -9316,7 +9387,7 @@ class _ComposePageState extends State<ComposePage> {
               videoName: 'nawa_${DateTime.now().millisecondsSinceEpoch}.mp4',
               targetSizeMb: needsCompress ? 46 : null,
               twoPass: false,
-              faststart: false,
+              faststart: true,
             ),
             edit: needsTrim
                 ? const VideoEdit(trimStartMs: 0, trimEndMs: maxTrimMs)
@@ -10102,6 +10173,7 @@ class _ComposePageState extends State<ComposePage> {
   }
 
   Future<void> _submit() async {
+    if (busy || BackgroundPostUploader.isActive) return;
     final rootText = text.text.trim();
     final parts = threadParts.map((part) => part.text.trim()).where((value) => value.isNotEmpty).toList();
     if (!hasContent) return;
@@ -10164,6 +10236,15 @@ class _ComposePageState extends State<ComposePage> {
     final snapPollDur = pollDurationSeconds;
     final snapParts = List<String>.from(parts);
 
+    setState(() { busy = true; error = null; });
+    Future<String?> saveDraftSafely() async {
+      try {
+        return await _saveDraftRecord();
+      } catch (_) {
+        return null;
+      }
+    }
+    final savedDraftFuture = saveDraftSafely();
     BackgroundPostUploader.startUpload((cancelToken, onProgress) async {
       if (snapScheduledAt != null) {
         onProgress(null, 'مهال‌وېش پوسټ خوندي کېږي...');
@@ -10227,6 +10308,9 @@ class _ComposePageState extends State<ComposePage> {
           }
         }
       }
+    }, onSuccess: () async {
+      final savedDraftId = await savedDraftFuture;
+      if (savedDraftId != null) await _removeDraftRecord(savedDraftId);
     });
     if (mounted) Navigator.pop(context, false);
   }

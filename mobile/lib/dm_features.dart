@@ -211,7 +211,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
                   keyboardType: TextInputType.number,
                   maxLength: 6,
                   textDirection: AppLanguage.direction,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: tr('۶ عددي کوډ'),
                     border: OutlineInputBorder(),
                   ),
@@ -223,7 +223,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
                   maxLength: 4,
                   obscureText: true,
                   textDirection: AppLanguage.direction,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: tr('نوی ۴ عددي پټ کوډ'),
                     border: OutlineInputBorder(),
                   ),

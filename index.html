@@ -1176,7 +1176,11 @@ function sugH(a){return (a||[]).map(function(x){var u=x.user;var label=x.followi
 
 /* Popups, Modals, Toast, Drawer */
 function closePop(){var m=$('#pop-menu');if(m)m.remove();var b=$('#pop-backdrop');if(b)b.remove()}
-function closeModal(){var m=$('#modal-root');if(m)m.remove();closeLiveSessionOnModalClose()}
+function closeModal(){
+ var m=$('#modal-root');if(m)m.remove();
+ if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+ closeLiveSessionOnModalClose()
+}
 function closeDrawer(){var d=$('#mob-drawer');if(d)d.remove()}
 function vsrc(u){u=String(u||'');var m=u.match(/^(https:\/\/res\.cloudinary\.com\/[^\/]+\/video\/upload\/)(.+)$/);if(!m)return 'src="'+esc(u.indexOf('#')<0?u+'#t=0.001':u)+'"';return 'poster="'+esc(m[1]+'so_0,f_jpg,q_auto,w_720/'+m[2].replace(/\.\w+(\?.*)?$/,'')+'.jpg')+'" src="'+esc(/^v\d+\//.test(m[2])?m[1]+'q_auto/'+m[2]:u)+'"'}
 function showToast(msg,undoText,undoFn){
@@ -3017,7 +3021,10 @@ document.addEventListener('change',async function(e){
   var files=Array.from(e.target.files||[]);if(!files.length)return;
   if(files.length>4){showToast('تر څلورو انځورونو زیات مه ټاکئ.');e.target.value='';return}
   try{
-   S.videoFile=null;var vClr=$(isMf?'#modal-video-prev':'#video-prev');if(vClr)vClr.innerHTML='';S.images=[];for(var i=0;i<files.length;i++)S.images.push(await processImage(files[i],'post'));
+   S.videoFile=null;
+   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+   var vClr=$(isMf?'#modal-video-prev':'#video-prev');if(vClr)vClr.innerHTML='';
+   S.images=[];for(var i=0;i<files.length;i++)S.images.push(await processImage(files[i],'post'));
    renderWebComposerImages(prevSel,isMf);
    $(goSel).disabled=!(($(txtSel)&&$(txtSel).value.trim())||S.images.length);
   }catch(x){S.images=[];$(prevSel).innerHTML='';$(goSel).disabled=!($(txtSel)&&$(txtSel).value.trim());showToast(x.message)}
@@ -3026,6 +3033,8 @@ document.addEventListener('change',async function(e){
  if(e.target.id==='vf'||e.target.id==='modal-vf'){
    var isMv=e.target.id==='modal-vf',vPrevSel=isMv?'#modal-video-prev':'#video-prev',vGoSel=isMv?'#modal-go':'#go',vPicSel=isMv?'#modal-prev':'#prev';
    var vf=e.target.files&&e.target.files[0];if(!vf)return;S.videoFile=null;
+   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+   var oldVideoPreview=$(vPrevSel);if(oldVideoPreview)oldVideoPreview.innerHTML='';
    var vTier=String((S.me&&S.me.verified_tier)||'none').toLowerCase();var hostCap=20*1024*1024,vMaxBytes=Math.min(hostCap,(vTier==='gold'||vTier==='gray')?Infinity:(vTier==='blue'?100*1024*1024:50*1024*1024));if(vf.size>vMaxBytes){showToast('ویډیو باید تر '+Math.floor(vMaxBytes/1048576)+' MB کوچنۍ وي (د هاستینګ حد).');e.target.value='';return}
    if(!/\.(mp4|mov)$/i.test(vf.name)||!(vf.type==='video/mp4'||vf.type==='video/quicktime'||vf.type==='application/octet-stream')){showToast('یوازې MP4 او MOV ویډیوګانې منل کېږي.');e.target.value='';return}
    var probe=document.createElement('video');probe.preload='metadata';

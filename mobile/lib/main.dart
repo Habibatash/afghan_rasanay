@@ -10175,7 +10175,11 @@ class _ComposePageState extends State<ComposePage> {
   }
 
   Future<void> _submit() async {
-    if (busy || BackgroundPostUploader.isActive) return;
+    if (busy) return;
+    if (BackgroundPostUploader.isActive) {
+      showAppSnackBar(context, 'بل پوسټ لا هم لېږل کېږي؛ د هغه تر بشپړېدو وروسته بیا هڅه وکړئ.');
+      return;
+    }
     final rootText = text.text.trim();
     final parts = threadParts.map((part) => part.text.trim()).where((value) => value.isNotEmpty).toList();
     if (!hasContent) return;

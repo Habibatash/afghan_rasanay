@@ -132,9 +132,9 @@ jobs:
           from pathlib import Path
           import re
           pattern = re.compile(
-              r"\\b(?:debugPrint|print|developer\\.log|log)\\s*\\(|"
-              r"\\bLogInterceptor\\b|"
-              r"\\blogger\\.(?:debug|info|warn|error)\\s*\\("
+              r"\b(?:debugPrint|print|developer\.log|log)\s*\(|"
+              r"\bLogInterceptor\b|"
+              r"\blogger\.(?:debug|info|warn|error)\s*\("
           )
           findings = []
           for dart_file in Path("lib").rglob("*.dart"):
@@ -142,7 +142,7 @@ jobs:
                   if pattern.search(line):
                       findings.append(f"{dart_file}:{line_number}: {line.strip()}")
           if findings:
-              print("\\n".join(findings))
+              print("\n".join(findings))
               raise SystemExit("Release source contains debug/logging calls; review for credential disclosure.")
           print("No debug print/logger/interceptor calls found in release Dart sources.")
           PY

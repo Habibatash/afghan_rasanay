@@ -22323,6 +22323,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   final Map<String, String> _spaceReactions = <String, String>{};
   int _spaceReactionCount = 0;
   Timer? _spacePoll;
+  bool _spacePollBusy = false;
   lk.Room? room;
   String? connectingToken;
   String? mediaMessage;
@@ -22336,10 +22337,19 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       final value = await widget.api.liveSessionDetail(widget.sessionId);
       if (!mounted) return;
       setState(() { session = value; loading = false; error = null; });
-      if (txt(value['type']) == 'audio' && txt(value['status']) != 'ended') {
-        _spacePoll ??= Timer.periodic(const Duration(seconds: 5), (_) {
-          if (mounted && !loading && !busy) unawaited(load());
-        });
+      if (txt(value['status']) != 'ended') {
+        final interval = txt(value['type']) == 'audio'
+            ? const Duration(seconds: 5)
+            : const Duration(seconds: 12);
+        if (_spacePoll == null) {
+          _spacePoll = Timer.periodic(interval, (_) {
+            if (!mounted || loading || busy || _spacePollBusy) return;
+            _spacePollBusy = true;
+            unawaited(() async {
+              try { await load(); } finally { _spacePollBusy = false; }
+            }());
+          });
+        }
       }
       if (txt(value['status']) == 'ended') {
         _spacePoll?.cancel();
@@ -23061,6 +23071,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     final joined = yes(session['joined']);
     final role = txt(session['my_space_role'], 'listener');
     final canSpeak = host || role == 'cohost' || role == 'speaker';
+    final micRequested = yes(_mySpaceMember?['mic_requested']);
     final canPopSpace = !audio || !joined || txt(session['status']) == 'ended' || _allowSpacePop;
     if (audio && joined && _spaceCollapsed && txt(session['status']) != 'ended') {
       return PopScope<void>(
@@ -23148,20 +23159,38 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               child: Text(mediaMessage!, textAlign: TextAlign.center,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-          if (room != null && host) ...[
+          if (room != null && canSpeak) ...[
             Wrap(alignment: WrapAlignment.center, spacing: 10, children: [
               FilledButton.tonalIcon(
-                onPressed: _toggleMicrophone,
+                onPressed: _micBusy ? null : _toggleMicrophone,
                 icon: Icon(micEnabled ? Icons.mic : Icons.mic_off),
                 label: Text(micEnabled ? tr('مایکروفون بندول') : tr('مایکروفون پرانیستل')),
               ),
               if (!audio) FilledButton.tonalIcon(
-                onPressed: _toggleCamera,
+                onPressed: _cameraBusy ? null : _toggleCamera,
                 icon: Icon(cameraEnabled ? Icons.videocam_outlined : Icons.videocam_off),
                 label: Text(cameraEnabled ? tr('کمره بندول') : tr('کمره پرانیستل')),
               ),
             ]),
           ],
+          if (joined && !canSpeak)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: OutlinedButton.icon(
+                onPressed: micRequested ? null : _requestSpaceMic,
+                icon: Icon(micRequested ? Icons.check_circle_outline : Icons.mic_none),
+                label: Text(micRequested ? 'د مایک غوښتنه لېږل شوې' : 'د وینا لپاره مایک وغواړئ'),
+              ),
+            ),
+          if (joined)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
+                onPressed: _showSpaceParticipants,
+                icon: const Icon(Icons.groups_2_outlined),
+                label: const Text('ګډونوال او رولونه'),
+              ),
+            ),
           const SizedBox(height: 18),
           if (txt(session['status']) == 'ended')
             _EmptyPanel(tr('دا ژوندۍ ناسته پای ته رسېدلې ده.'))

@@ -802,6 +802,16 @@ jobs:
           set -euo pipefail
           apk="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
           test -s "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$aapt"
+          "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/nawa-release-apk-permissions.txt"
+          for permission in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_MEDIA_VISUAL_USER_SELECTED READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE MANAGE_EXTERNAL_STORAGE ACCESS_MEDIA_LOCATION CHANGE_NETWORK_STATE; do
+            if grep -q "android.permission.$permission" "$RUNNER_TEMP/nawa-release-apk-permissions.txt"; then
+              echo "Unexpected broad permission in release APK: android.permission.$permission" >&2
+              exit 1
+            fi
+          done
+          echo "Final APK has no broad media/storage or CHANGE_NETWORK_STATE permissions." >> "$GITHUB_STEP_SUMMARY"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
           "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/nawa-release-certificate.txt"
@@ -835,6 +845,16 @@ jobs:
           set -euo pipefail
           apk="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
           test -s "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$aapt"
+          "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/nawa-fallback-apk-permissions.txt"
+          for permission in READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_MEDIA_VISUAL_USER_SELECTED READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE MANAGE_EXTERNAL_STORAGE ACCESS_MEDIA_LOCATION CHANGE_NETWORK_STATE; do
+            if grep -q "android.permission.$permission" "$RUNNER_TEMP/nawa-fallback-apk-permissions.txt"; then
+              echo "Unexpected broad permission in fallback APK: android.permission.$permission" >&2
+              exit 1
+            fi
+          done
+          echo "Fallback APK has no broad media/storage or CHANGE_NETWORK_STATE permissions." >> "$GITHUB_STEP_SUMMARY"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/nawa-fallback-certificate.txt"
           echo "WARNING: no Android release keystore secrets are configured; this APK uses the fallback debug signing identity and is not a Play Store release." | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,4 +1,4 @@
-import 'app_utils.dart' show Text, tr, showAppSnackBar;
+import 'app_utils.dart' show Text, tr, showAppSnackBar, AppLanguage, localizeDigits;
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
@@ -135,7 +135,11 @@ class _PollWidgetState extends State<PollWidget> {
                       Row(children: [
                         Expanded(child: Text(RasanayApi.str(option['text']),
                           style: const TextStyle(fontWeight: FontWeight.w600))),
-                        Text('$percent٪  ·  $votes'),
+                        Text(
+                          AppLanguage.current == 'en'
+                              ? '${localizeDigits('$percent')}% · ${localizeDigits('$votes')} ${votes == 1 ? 'vote' : 'votes'}'
+                              : '${localizeDigits('$percent')}٪ · ${localizeDigits('$votes')} ${votes == 1 ? 'رایه' : 'رایې'}',
+                        ),
                       ]),
                       const SizedBox(height: 7),
                       ClipRRect(

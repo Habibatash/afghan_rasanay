@@ -205,10 +205,25 @@ jobs:
                   '<manifest xmlns:tools="http://schemas.android.com/tools" ',
                   1,
               )
-          # CHANGE_NETWORK_STATE is not needed by the app; remove it even if
-          # a library manifest contributes it during Android manifest merging.
+          # Remove the unused network-state-changing permission from the app and library manifests.
           m = re.sub(
-              r'(?m)^\s*<uses-permission android:name="android\.permission\.CHANGE_NETWORK_STATE"[^>]*/>\s*
+              r'(?m)^\s*<uses-permission android:name="android\.permission\.CHANGE_NETWORK_STATE"[^>]*/>\s*$',
+              '',
+              m,
+          )
+          if 'android.permission.CHANGE_NETWORK_STATE" tools:node="remove"' not in m:
+              m = m.replace(
+                  '<application',
+                  '<uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" tools:node="remove"/>\n    <application',
+                  1,
+              )
+          # The legacy Bluetooth permission is needed only through Android 11.
+          m = re.sub(
+              r'<uses-permission android:name="android\.permission\.BLUETOOTH"(?![^>]*maxSdkVersion)([^>]*)/>',
+              r'<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"\1/>',
+              m,
+          )
+          action_receiver = '<receiver android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" android:exported="false" />'
           if action_receiver not in m:
               m = m.replace("</application>", "    " + action_receiver + chr(10) + "</application>", 1)
           manifest.write_text(m)

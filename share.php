@@ -183,7 +183,12 @@ $escapedDestination = nawaShareEscape($destination);
 
 header('Content-Type: text/html; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: no-referrer-when-downgrade');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=(), usb=()');
+if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    header('Strict-Transport-Security: max-age=31536000');
+}
 header('Cache-Control: public, max-age=120, stale-while-revalidate=300');
 ?><!doctype html>
 <html lang="en">

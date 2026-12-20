@@ -212,7 +212,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
                   maxLength: 6,
                   textDirection: AppLanguage.direction,
                   decoration: const InputDecoration(
-                    labelText: '۶ عددي کوډ',
+                    labelText: tr('۶ عددي کوډ'),
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -224,7 +224,7 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
                   obscureText: true,
                   textDirection: AppLanguage.direction,
                   decoration: const InputDecoration(
-                    labelText: 'نوی ۴ عددي پټ کوډ',
+                    labelText: tr('نوی ۴ عددي پټ کوډ'),
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -679,7 +679,7 @@ class _DmVoiceMessagePlayerState extends State<DmVoiceMessagePlayer> {
       children: [
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: _playing ? 'غږ بندول' : 'غږیز پیغام غږول',
+          tooltip: tr(_playing ? 'غږ بندول' : 'غږیز پیغام غږول'),
           onPressed: _toggle,
           icon: Icon(
             _playing

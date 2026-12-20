@@ -1037,6 +1037,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         restoredFromCache = user != null;
         if (user == null) rethrow;
       }
+      if (user == null && cachedUser != null) {
+        user = cachedUser;
+        restoredFromCache = true;
+      }
       if (user != null && !restoredFromCache) {
         await SavedAccountStore.save(user, sessionKey: client.accountKey);
         final userId = txt(user['id'], txt(user['uid']));
@@ -5113,13 +5117,21 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
 
   void _setOffline(bool value) {
     if (!mounted) return;
-    if (_offline != value) setState(() => _offline = value);
     if (value) {
+      if (!_offline || loading || refreshing) {
+        setState(() {
+          _offline = true;
+          loading = false;
+          refreshing = false;
+        });
+        _refreshSpin.stop();
+      }
       _offlineRetryTimer ??= Timer.periodic(const Duration(seconds: 35), (_) {
         if (!mounted || !_offline || loading || refreshing || loadingMore) return;
         unawaited(load(refresh: true));
       });
     } else {
+      if (_offline) setState(() => _offline = false);
       _offlineRetryTimer?.cancel();
       _offlineRetryTimer = null;
     }
@@ -5550,13 +5562,17 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
       newAuthors = [];
     }
     setState(() {
-      loading = items.isEmpty;
-      refreshing = refresh && items.isNotEmpty;
+      loading = items.isEmpty && !_offline;
+      refreshing = refresh && items.isNotEmpty && !_offline;
       if (refreshing) _refreshSpin.repeat();
       error = null;
     });
     try {
-      final data = await widget.api.feed(tab: tab, cursor: refresh ? null : cursor, topics: tab == 'fy' ? _onboardingTopics : null);
+      final data = await widget.api.feed(
+        tab: tab,
+        cursor: refresh ? null : cursor,
+        topics: tab == 'fy' ? _onboardingTopics : null,
+      ).timeout(const Duration(seconds: 5));
       final values = RasanayApi.list(data['items']).map(obj).toList();
       if (!mounted) return;
       setState(() {

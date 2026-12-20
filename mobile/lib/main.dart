@@ -11155,7 +11155,7 @@ class _ComposePageState extends State<ComposePage> {
                               icon: const Icon(Icons.image_outlined, color: verifiedBlue, size: 22),
                             ),
                             IconButton(
-                              tooltip: 'GIF',
+                              tooltip: tr('GIF'),
                               onPressed: busy || images.length >= 4 || videoFile != null ||
                                   audience == 'community' || quote != null ? null : _addImages,
                               icon: const Icon(Icons.gif_box_outlined, color: verifiedBlue, size: 22),
@@ -11181,7 +11181,7 @@ class _ComposePageState extends State<ComposePage> {
                               icon: const Icon(Icons.camera_alt_outlined, color: verifiedBlue, size: 22),
                             ),
                             IconButton(
-                              tooltip: 'Live',
+                              tooltip: tr('Live'),
                               onPressed: busy ? null : () async {
                                 final pick = await showModalBottomSheet<String>(
                                   context: context,

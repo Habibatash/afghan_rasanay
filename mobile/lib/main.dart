@@ -21452,8 +21452,8 @@ class _AdminPageState extends State<AdminPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Directionality(textDirection: TextDirection.ltr, child: Text('${txt(user['name'])} (@${txt(user['handle'])})'),
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Directionality(textDirection: TextDirection.ltr, child: Text('${txt(user['name'])} (@${txt(user['handle'])})',
+                    style: const TextStyle(fontWeight: FontWeight.bold))),
                   Text(tr('د حساب حالت: ') + accountStatusLabel(item['account_status'])),
                   if (txt(item['moderation_reason']).isNotEmpty)
                     Text(tr('د بندېدو لامل:') + ' ' + txt(item['moderation_reason'])),
@@ -21857,8 +21857,8 @@ class _AdminPageState extends State<AdminPage> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['name']) + ' (@' + txt(user['handle']) + ')'),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['name']) + ' (@' + txt(user['handle']) + ')',
+                  style: const TextStyle(fontWeight: FontWeight.bold))),
                 Text(tr('۵۰۰ افغانۍ / میاشت') + ' • ' + tr(txt(item['status']))),
                 Text(txt(item['text'])),
                 if (txt(item['link_url']).isNotEmpty)
@@ -22208,7 +22208,7 @@ class _ListTimelinePageState extends State<ListTimelinePage> {
               padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['n']) + '  @' + txt(user['h']),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                  style: const TextStyle(fontWeight: FontWeight.bold))),
                 const SizedBox(height: 7),
                 Text(txt(post['text']), style: const TextStyle(height: 1.7)),
               ]),
@@ -22613,7 +22613,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Expanded(child: Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['n']) + '  @' + txt(user['h']),
-                        style: const TextStyle(fontWeight: FontWeight.bold))),
+                        style: const TextStyle(fontWeight: FontWeight.bold)))),
                       if (_isManager || isMine)
                         PopupMenuButton<String>(
                           onSelected: (action) async {
@@ -23045,7 +23045,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                                     title: Text(txt(member['n']),
                                       style: const TextStyle(color: Colors.white)),
                                     subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(member['h']) + ' · ' + role,
-                                      style: const TextStyle(color: Colors.white60)),
+                                      style: const TextStyle(color: Colors.white60))),
                                     trailing: PopupMenuButton<String>(
                                       iconColor: Colors.white,
                                       tooltip: tr('د ګډونوال اداره'),

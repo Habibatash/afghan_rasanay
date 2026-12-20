@@ -52,8 +52,11 @@ jobs:
           php-version: "8.3"
           coverage: none
 
-      - name: Validate API PHP syntax
-        run: php -l api.php
+      - name: Validate syntax for every PHP file
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -not -path './.git/*' -print0 | xargs -0 -r -n1 php -l
 
       - name: Java 17 نصب
         uses: actions/setup-java@v4

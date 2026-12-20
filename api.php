@@ -6850,14 +6850,14 @@ try {
         $name=$type==='tip'
             ? q('SELECT payment_receipt FROM creator_tips WHERE id=?',[$id])->fetchColumn()
             : q('SELECT payment_receipt FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn();
-        if (!$name || !preg_match('/^receipt_[a-f0-9]{24}\.jpg$/',(string)$name)) fail('د رسید انځور ونه موندل شو',404);
-        $file=__DIR__.'/private_uploads/'.$name;
-        if (!is_file($file)) fail('د رسید انځور نور موجود نه دی',404);
+        if (!$name || (!preg_match('/^cloudinary_private:[a-f0-9]{32}$/D',(string)$name) && !preg_match('/^receipt_[a-f0-9]{24}\.jpg$/D',(string)$name))) fail('د رسید انځور ونه موندل شو',404);
+        $bytes = privateImageBytes((string)$name);
+        if (!is_string($bytes) || $bytes === '') fail('د رسید انځور نور موجود نه دی',404);
         while (ob_get_level() > 0) { @ob_end_clean(); }
         header_remove('Content-Encoding'); header_remove('Content-Type');
-        header('Content-Type: image/jpeg'); header('Content-Length: '.filesize($file));
+        header('Content-Type: image/jpeg'); header('Content-Length: '.strlen($bytes));
         header('Content-Disposition: inline; filename="creator-payment-receipt.jpg"');
-        header('Cache-Control: no-store, private'); readfile($file); exit;
+        header('Cache-Control: no-store, private'); echo $bytes; exit;
     }
 
     case 'creatorPaymentReview': {

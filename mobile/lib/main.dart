@@ -8685,7 +8685,12 @@ class _ComposePageState extends State<ComposePage> {
       'tagged_people': taggedPeople,
       'saved_at': DateTime.now().toIso8601String(),
     });
-    await _writeDrafts(drafts.take(30).toList());
+    final retainedDrafts = drafts.take(30).toList();
+    final expiredDrafts = drafts.skip(30).toList();
+    await _writeDrafts(retainedDrafts);
+    for (final expired in expiredDrafts) {
+      await _removeDraftMedia(expired);
+    }
     return id;
   }
 

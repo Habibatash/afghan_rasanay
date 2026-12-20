@@ -623,8 +623,8 @@ var LANGS={
  }
 };
 function maxPostLen(){return (S.me&&S.me.v)?25000:280}
-function postShareUrl(pid){var po=S.postsById[pid];if(po&&po.user&&po.user.h)return location.origin+'/'+encodeURIComponent(po.user.h)+'/status/'+encodeURIComponent(pid);return location.origin+'/#post-'+encodeURIComponent(pid)}
-function profileShareUrl(handle){return location.origin+'/'+encodeURIComponent(handle)}
+function postShareUrl(pid){return new URL('share.php?type=post&id='+encodeURIComponent(pid),location.origin).toString()}
+function profileShareUrl(handle){return new URL('share.php?type=profile&handle='+encodeURIComponent(String(handle||'').replace(/^@+/,'')),location.origin).toString()}
 function savedAccountHandles(){try{var a=JSON.parse(localStorage.getItem('ar_saved_accounts')||'[]');return Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&/^[a-z0-9_]{3,20}$/i.test(x)}).slice(0,5):[]}catch(e){return []}}
 function savedAccountInfo(){try{var a=JSON.parse(localStorage.getItem('ar_saved_account_info')||'{}');return a&&typeof a==='object'?a:{}}catch(e){return {}}}
 function accountSessionTokens(){try{var a=JSON.parse(localStorage.getItem('ar_account_sessions')||'{}');return a&&typeof a==='object'?a:{}}catch(e){return {}}}

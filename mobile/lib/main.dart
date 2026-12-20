@@ -22314,6 +22314,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   bool loading = true, busy = false, micEnabled = false, cameraEnabled = false;
   bool mediaBusy = false;
   bool _micBusy = false;
+  bool _cameraBusy = false;
   bool _allowSpacePop = false;
   bool _sessionCloseHandled = false;
   bool? _connectedCanPublish;
@@ -22386,9 +22387,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
         }
         await localParticipant.setMicrophoneEnabled(true);
         if (video) await localParticipant.setCameraEnabled(true);
-        if (txt(credentials['type']) == 'audio') {
-          await widget.api.setLiveSessionMic(widget.sessionId, true);
-        }
+        await widget.api.setLiveSessionMic(widget.sessionId, true);
       }
       if (!mounted) {
         nextRoom.removeListener(_roomChanged);
@@ -22429,9 +22428,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       if (!mounted) return;
       setState(() => micEnabled = next);
       await localParticipant.setMicrophoneEnabled(next);
-      if (txt(session['type']) == 'audio') {
-        await widget.api.setLiveSessionMic(widget.sessionId, next);
-      }
+      await widget.api.setLiveSessionMic(widget.sessionId, next);
     } catch (e) {
       try { await localParticipant.setMicrophoneEnabled(!next); } catch (_) {}
       if (mounted) {
@@ -22445,14 +22442,23 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
 
   Future<void> _toggleCamera() async {
     final current = room;
-    if (current == null) return;
+    if (current == null || _cameraBusy || mediaBusy) return;
+    final localParticipant = current.localParticipant;
+    if (localParticipant == null) return;
+    final next = !cameraEnabled;
+    setState(() => _cameraBusy = true);
     try {
-      final localParticipant = current.localParticipant;
-      if (localParticipant == null) return;
-      final next = !cameraEnabled;
+      if (next && !await AppPermissionService.request(context, Permission.camera)) {
+        throw const ApiException('د ژوندۍ ویډیو لپاره د کمرې اجازه اړینه ده.');
+      }
+      if (!mounted) return;
       await localParticipant.setCameraEnabled(next);
       if (mounted) setState(() => cameraEnabled = next);
-    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => _cameraBusy = false);
+    }
   }
 
   Future<void> _disconnectLiveKit() async {
@@ -22464,7 +22470,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       try { await current.disconnect(); } catch (_) {}
     }
     _connectedCanPublish = null;
-    if (wasMicEnabled && txt(session['type']) == 'audio') {
+    if (wasMicEnabled) {
       try { await widget.api.setLiveSessionMic(widget.sessionId, false); } catch (_) {}
     }
     if (mounted) setState(() { micEnabled = false; cameraEnabled = false; });
@@ -22705,7 +22711,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
   }
 
   Future<void> _showSpaceReactions() async {
-    const reactions = ['💯', '💜', '😮', '😢', '😂', '👏', '✊', '👍', '👎', '👋'];
+    const reactions = ['❤️', '😂', '👏', '🔥', '🎉', '👍', '💯', '😮'];
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF100E18),

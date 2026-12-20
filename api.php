@@ -1060,6 +1060,157 @@ function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType, $fold
     }
     return $secureUrl;
 }
+function cloudinaryUploadPrivateImage($filePath, $namePrefix = 'verify_') {
+    $config = cloudinaryConfig();
+    if (!$config || !function_exists('curl_init') || !class_exists('CURLFile') || !is_file($filePath)) return null;
+    $namePrefix = in_array($namePrefix, ['verify_', 'receipt_', 'appeal_'], true) ? $namePrefix : 'verify_';
+    $timestamp = time();
+    $folder = 'afghan_rasanay_private';
+    $publicId = $namePrefix . bin2hex(random_bytes(12));
+    $deliveryType = 'authenticated';
+    $signature = cloudinarySignParameters([
+        'folder' => $folder,
+        'public_id' => $publicId,
+        'timestamp' => $timestamp,
+        'type' => $deliveryType,
+    ], $config['api_secret']);
+    $endpoint = 'https://api.cloudinary.com/v1_1/' . rawurlencode($config['cloud_name']) . '/image/upload';
+    $curl = curl_init($endpoint);
+    if (!$curl) return null;
+    $fields = [
+        'file' => new CURLFile($filePath, 'image/jpeg', $publicId . '.jpg'),
+        'api_key' => $config['api_key'],
+        'timestamp' => $timestamp,
+        'folder' => $folder,
+        'public_id' => $publicId,
+        'type' => $deliveryType,
+        'signature' => $signature,
+    ];
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $fields,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 45,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $response = curl_exec($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    $decoded = is_string($response) ? json_decode($response, true) : null;
+    $assetId = is_array($decoded) ? (string)($decoded['asset_id'] ?? '') : '';
+    $assetType = is_array($decoded) ? (string)($decoded['type'] ?? '') : '';
+    if ($response === false || $status < 200 || $status >= 300 ||
+        !preg_match('/^[a-f0-9]{32}$/D', $assetId) ||
+        $assetType !== 'authenticated') {
+        error_log('[afghan-rasanay] Authenticated Cloudinary upload failed for private document.');
+        return null;
+    }
+    return 'cloudinary_private:' . $assetId;
+}
+function cloudinaryDownloadPrivateAsset($assetId) {
+    $config = cloudinaryConfig();
+    if (!$config || !function_exists('curl_init') || !is_string($assetId) ||
+        !preg_match('/^[a-f0-9]{32}$/D', $assetId)) return null;
+    $timestamp = time();
+    $parameters = [
+        'asset_id' => $assetId,
+        'attachment' => 'true',
+        'timestamp' => $timestamp,
+    ];
+    $signature = cloudinarySignParameters($parameters, $config['api_secret']);
+    $query = $parameters + [
+        'api_key' => $config['api_key'],
+        'signature' => $signature,
+    ];
+    $endpoint = 'https://api.cloudinary.com/v1_1/' .
+        rawurlencode($config['cloud_name']) . '/asset/download?' .
+        http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    $curl = curl_init($endpoint);
+    if (!$curl) return null;
+    curl_setopt_array($curl, [
+        CURLOPT_HTTPGET => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 45,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_HTTPHEADER => ['Accept: application/octet-stream,image/jpeg'],
+    ]);
+    $bytes = curl_exec($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    if ($bytes === false || $status !== 200 || !is_string($bytes) ||
+        $bytes === '' || strlen($bytes) > 8 * 1024 * 1024) {
+        error_log('[afghan-rasanay] Authenticated Cloudinary private document download failed.');
+        return null;
+    }
+    return $bytes;
+}
+function cloudinaryDestroyPrivateAsset($assetId) {
+    $config = cloudinaryConfig();
+    if (!$config || !function_exists('curl_init') || !is_string($assetId) ||
+        !preg_match('/^[a-f0-9]{32}$/D', $assetId)) return false;
+    $timestamp = time();
+    $parameters = [
+        'asset_id' => $assetId,
+        'invalidate' => 'true',
+        'timestamp' => $timestamp,
+    ];
+    $signature = cloudinarySignParameters($parameters, $config['api_secret']);
+    $fields = $parameters + [
+        'api_key' => $config['api_key'],
+        'signature' => $signature,
+    ];
+    $endpoint = 'https://api.cloudinary.com/v1_1/' .
+        rawurlencode($config['cloud_name']) . '/destroy';
+    $curl = curl_init($endpoint);
+    if (!$curl) return false;
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $fields,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $response = curl_exec($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    $decoded = is_string($response) ? json_decode($response, true) : null;
+    $ok = $status >= 200 && $status < 300 && is_array($decoded) &&
+        in_array((string)($decoded['result'] ?? ''), ['ok', 'not found'], true);
+    if (!$ok) error_log('[afghan-rasanay] Authenticated Cloudinary private document deletion failed.');
+    return $ok;
+}
+function privateImageBytes($name) {
+    if (!is_string($name)) return null;
+    if (preg_match('/^cloudinary_private:([a-f0-9]{32})$/D', $name, $m)) {
+        return cloudinaryDownloadPrivateAsset($m[1]);
+    }
+    if (!preg_match('/^(verify_|receipt_|appeal_)[a-f0-9]{24}\\.jpg$/D', $name)) return null;
+    $file = __DIR__ . '/private_uploads/' . $name;
+    if (!is_file($file)) return null;
+    $bytes = @file_get_contents($file);
+    return is_string($bytes) && $bytes !== '' ? $bytes : null;
+}
 function cloudinaryPublicIdFromUrl($url, $resourceType, $expectedFolder) {
     $config = cloudinaryConfig();
     if (!$config || !is_string($url) || strlen($url) > 2048 ||
@@ -1437,22 +1588,35 @@ function privateImage($data, $prefix = 'verify_') {
     if (!$im) fail('د پېژندپاڼې انځور نه لوستل کېږي');
     $w=imagesx($im); $h=imagesy($im); $scale=min(1,1000/max($w,$h));
     if ($scale < 1) { $small=imagescale($im,max(1,(int)round($w*$scale)),max(1,(int)round($h*$scale))); if ($small) { imagedestroy($im); $im=$small; } }
-    $dir=__DIR__.'/private_uploads';
-    if (!is_dir($dir) && !@mkdir($dir,0700,true)) { imagedestroy($im); fail('د شخصي اسنادو پوښۍ نه شي جوړېدای',500); }
-    $guard=$dir.'/.htaccess';
-    $guardRules="<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Order allow,deny\n  Deny from all\n</IfModule>\n";
-    if (!is_file($guard) && @file_put_contents($guard,$guardRules,LOCK_EX)===false) { imagedestroy($im); fail('د شخصي اسنادو د خوندي کولو قاعده نه شي جوړېدای',503); }
-    $guardText=@file_get_contents($guard);
-    if (!is_string($guardText) || (strpos($guardText,'Require all denied')===false && strpos($guardText,'Deny from all')===false)) { imagedestroy($im); fail('د شخصي اسنادو د خوندي کولو .htaccess قاعده ناسمه ده',503); }
-    $prefix = in_array($prefix, ['verify_', 'receipt_', 'appeal_'], true) ? $prefix : 'verify_';
-    $name=$prefix.bin2hex(random_bytes(12)).'.jpg';
-    if (!@imagejpeg($im,$dir.'/'.$name,80)) { imagedestroy($im); fail('شخصي انځور نه شو ساتل کېدای',500); }
-    imagedestroy($im); @chmod($dir.'/'.$name,0600);
-    return $name;
+    ob_start();
+    $encoded = @imagejpeg($im, null, 82);
+    $jpeg = ob_get_clean();
+    imagedestroy($im);
+    if (!$encoded || !is_string($jpeg) || $jpeg === '') fail('شخصي انځور نه شو پروسس کېدای', 500);
+    $temporary = @tempnam(sys_get_temp_dir(), 'ar_private_');
+    if ($temporary === false || @file_put_contents($temporary, $jpeg, LOCK_EX) === false) {
+        if ($temporary !== false) @unlink($temporary);
+        fail('د شخصي انځور موقتي فایل نه شو جوړېدای.', 503);
+    }
+    @chmod($temporary, 0600);
+    $stored = null;
+    try {
+        $stored = cloudinaryUploadPrivateImage($temporary, $prefix);
+    } finally {
+        @unlink($temporary);
+    }
+    if (!is_string($stored)) fail('شخصي سند خوندي Cloudinary ذخیرې ته اپلوډ نه شو؛ بیا هڅه وکړئ.', 503);
+    return $stored;
 }
 function deletePrivateImage($name) {
-    if (!is_string($name) || !preg_match('/^(verify_|receipt_|appeal_)[a-f0-9]{24}\.jpg$/',$name)) return;
-    $f=__DIR__.'/private_uploads/'.$name; if (is_file($f)) @unlink($f);
+    if (!is_string($name)) return;
+    if (preg_match('/^cloudinary_private:([a-f0-9]{32})$/D', $name, $m)) {
+        cloudinaryDestroyPrivateAsset($m[1]);
+        return;
+    }
+    if (!preg_match('/^(verify_|receipt_|appeal_)[a-f0-9]{24}\\.jpg$/D',$name)) return;
+    $f=__DIR__.'/private_uploads/'.$name;
+    if (is_file($f)) @unlink($f);
 }
 
 function requireCurrentTerms($uid) {
@@ -6777,11 +6941,11 @@ try {
         $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
         if (!$id) fail('غوښتنه ناسم ده');
         $name=q('SELECT private_id_file FROM verification_requests WHERE id=?',[$id])->fetchColumn();
-        if (!$name || !preg_match('/^verify_[a-f0-9]{24}\\.jpg$/',(string)$name)) fail('شخصي سند ونه موندل شو',404);
-        $file=__DIR__.'/private_uploads/'.$name;
-        if (!is_file($file)) fail('شخصي سند نور موجود نه دی',404);
-        while (ob_get_level() > 0) { @ob_end_clean(); } header_remove('Content-Encoding'); header_remove('Content-Type'); header('Content-Type: image/jpeg'); header('Content-Length: '.filesize($file)); header('Content-Disposition: inline; filename="verification-proof.jpg"'); header('Cache-Control: no-store, private');
-        readfile($file); exit;
+        if (!$name || (!preg_match('/^cloudinary_private:[a-f0-9]{32}$/D',(string)$name) && !preg_match('/^verify_[a-f0-9]{24}\\.jpg$/D',(string)$name))) fail('شخصي سند ونه موندل شو',404);
+        $bytes = privateImageBytes((string)$name);
+        if (!is_string($bytes) || $bytes === '') fail('شخصي سند نور موجود نه دی',404);
+        while (ob_get_level() > 0) { @ob_end_clean(); } header_remove('Content-Encoding'); header_remove('Content-Type'); header('Content-Type: image/jpeg'); header('Content-Length: '.strlen($bytes)); header('Content-Disposition: inline; filename="verification-proof.jpg"'); header('Cache-Control: no-store, private');
+        echo $bytes; exit;
     }
 
     case 'adminPaymentReceipt': {
@@ -6795,10 +6959,10 @@ try {
                 : ($type==='creator_tip'
                     ? (ensureCreatorMonetizationTables(true) ? q('SELECT payment_receipt FROM creator_tips WHERE id=?',[$id])->fetchColumn() : false)
                     : (ensureCreatorMonetizationTables(true) ? q('SELECT payment_receipt FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn() : false)));
-        if (!$name || !preg_match('/^receipt_[a-f0-9]{24}\.jpg$/',(string)$name)) fail('د تادیې رسید ونه موندل شو',404);
-        $file=__DIR__.'/private_uploads/'.$name;
-        if (!is_file($file)) fail('د تادیې رسید نور موجود نه دی',404);
-        while (ob_get_level() > 0) { @ob_end_clean(); } header_remove('Content-Encoding'); header_remove('Content-Type'); header('Content-Type: image/jpeg'); header('Content-Length: '.filesize($file)); header('Content-Disposition: inline; filename="payment-receipt.jpg"'); header('Cache-Control: no-store, private'); readfile($file); exit;
+        if (!$name || (!preg_match('/^cloudinary_private:[a-f0-9]{32}$/D',(string)$name) && !preg_match('/^receipt_[a-f0-9]{24}\\.jpg$/D',(string)$name))) fail('د تادیې رسید ونه موندل شو',404);
+        $bytes = privateImageBytes((string)$name);
+        if (!is_string($bytes) || $bytes === '') fail('د تادیې رسید نور موجود نه دی',404);
+        while (ob_get_level() > 0) { @ob_end_clean(); } header_remove('Content-Encoding'); header_remove('Content-Type'); header('Content-Type: image/jpeg'); header('Content-Length: '.strlen($bytes)); header('Content-Disposition: inline; filename="payment-receipt.jpg"'); header('Cache-Control: no-store, private'); echo $bytes; exit;
     }
 
     case 'adminAudit': {

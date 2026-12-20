@@ -13148,7 +13148,7 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Future<void> load() async {
+  Future<void> load({bool refresh = false}) async {
     final cleanHandle = widget.handle.trim().replaceFirst(RegExp(r'^@+'), '');
     if (cleanHandle.isEmpty) {
       if (mounted) setState(() { error = 'پروفایل ونه موندل شو'; loading = false; });
@@ -13168,6 +13168,8 @@ class _ProfilePageState extends State<ProfilePage> {
       }
     }
     try {
+      // Always re-query the profile and selected timeline. Cached SWR data is
+      // only a placeholder while the server request is running.
       final profile = await widget.api.profile(cleanHandle);
       if (txt(obj(profile['user'])['h']).isEmpty) {
         throw ApiException('پروفایل ونه موندل شو');
@@ -13185,21 +13187,44 @@ class _ProfilePageState extends State<ProfilePage> {
         posts = values;
         loading = false;
         error = null;
+        final freshUser = obj(profile['user']);
+        if (widget.me != null &&
+            txt(widget.me!['id'], txt(widget.me!['uid'])) == txt(freshUser['id'])) {
+          widget.me!.addAll(freshUser);
+        }
       });
     } catch (e) {
-      if (mounted) setState(() {
-        if (txt(obj(data?['user'])['h']).isEmpty) error = '$e';
-        loading = false;
-      });
+      if (mounted) {
+        final hasUsableProfile = txt(obj(data?['user'])['h']).isNotEmpty;
+        setState(() {
+          if (!hasUsableProfile) error = '$e';
+          loading = false;
+        });
+        if (refresh && hasUsableProfile) {
+          showAppSnackBar(context, 'پروفایل تازه کول ونه شول. اړیکه وګورئ او بیا هڅه وکړئ.');
+        }
+      }
     }
   }
 
   Future<void> _editOwnProfile(Map<String, dynamic> user) async {
-    await Navigator.push<void>(
+    final updated = await Navigator.push<Map<String, dynamic>>(
       context,
-      MaterialPageRoute(builder: (_) => EditProfilePage(api: widget.api, user: user)),
+      MaterialPageRoute(
+        builder: (_) => EditProfilePage(
+          api: widget.api,
+          user: user,
+          currentUser: widget.me,
+        ),
+      ),
     );
-    if (mounted) await load();
+    if (!mounted) return;
+    if (updated != null) {
+      setState(() {
+        if (data?['user'] is Map) data!['user'] = updated;
+      });
+    }
+    await load(refresh: true);
   }
 
   Widget _profileCameraButton({
@@ -13304,10 +13329,7 @@ class _ProfilePageState extends State<ProfilePage> {
       } else if (action == 'about') {
         await _showProfileAboutSheet(user);
       } else if (action == 'edit') {
-        await Navigator.push(context, MaterialPageRoute(
-          builder: (_) => EditProfilePage(api: widget.api, user: user),
-        ));
-        await load();
+        await _editOwnProfile(user);
       } else {
         if (widget.me == null) { await widget.onLogin(); return; }
         if (action == 'follow') {
@@ -13820,7 +13842,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return Scaffold(
       backgroundColor: _xTimelineBackground(context),
       body: RefreshIndicator(
-        onRefresh: load,
+        onRefresh: () => load(refresh: true),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           controller: _profileScroll,
@@ -14698,14 +14720,26 @@ class _FollowListPageState extends State<FollowListPage> {
     load();
   }
 
-  Future<void> load() async {
+  Future<void> load({bool refresh = false}) async {
     if (!mounted) return;
-    setState(() { loading = true; error = null; });
+    setState(() {
+      loading = !refresh || users.isEmpty;
+      error = null;
+    });
     try {
       final result = await widget.api.followList(widget.userId, selectedTab);
       if (mounted) setState(() { users = result; loading = false; error = null; });
     } catch (e) {
-      if (mounted) setState(() { loading = false; error = e.toString(); });
+      if (mounted) {
+        final keepExisting = refresh && users.isNotEmpty;
+        setState(() {
+          loading = false;
+          if (!keepExisting) error = e.toString();
+        });
+        if (keepExisting) {
+          showAppSnackBar(context, 'د لېست تازه کول ونه شول. اړیکه وګورئ او بیا هڅه وکړئ.');
+        }
+      }
     }
   }
 
@@ -14826,13 +14860,23 @@ class _FollowListPageState extends State<FollowListPage> {
           ? const Center(child: CircularProgressIndicator())
           : error != null
             ? _ErrorPanel(message: error!, retry: load)
-            : users.isEmpty
-              ? const _EmptyPanel('دا لېست تش دی.')
-              : ListView.separated(
-                  itemCount: users.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
-                  itemBuilder: (context, index) => _userRow(obj(users[index])),
-                ),
+            : RefreshIndicator(
+                onRefresh: () => load(refresh: true),
+                child: users.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          SizedBox(height: 120),
+                          _EmptyPanel('دا لېست تش دی.'),
+                        ],
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: users.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
+                        itemBuilder: (context, index) => _userRow(obj(users[index])),
+                      ),
+              ),
       ),
     ]),
   );
@@ -14840,9 +14884,15 @@ class _FollowListPageState extends State<FollowListPage> {
 
 
 class EditProfilePage extends StatefulWidget {
-  const EditProfilePage({super.key, required this.api, required this.user});
+  const EditProfilePage({
+    super.key,
+    required this.api,
+    required this.user,
+    this.currentUser,
+  });
   final RasanayApi api;
   final Map<String, dynamic> user;
+  final Map<String, dynamic>? currentUser;
   @override
   State<EditProfilePage> createState() => _EditProfilePageState();
 }
@@ -14924,9 +14974,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<void> save() async {
+    if (busy) return;
     setState(() => busy = true);
     try {
-      await widget.api.updateProfile({
+      final previousAvatar = txt(widget.user['avatar']);
+      final previousCover = txt(widget.user['cover']);
+      final response = await widget.api.updateProfile({
         'n': name.text.trim(),
         'bio': bio.text.trim(),
         'website': website.text.trim(),
@@ -14935,9 +14988,41 @@ class _EditProfilePageState extends State<EditProfilePage> {
         if (avatar != null) 'avatar': avatar,
         if (cover != null) 'cover': cover,
       });
+
+      final serverUser = extractUser(response['user'] ?? response['profile'] ?? response);
+      final updated = <String, dynamic>{
+        ...widget.user,
+        if (serverUser != null) ...serverUser,
+        'n': name.text.trim(),
+        'bio': bio.text.trim(),
+        'website': website.text.trim(),
+        'location': location.text.trim(),
+        if (birthDate != null) 'dob': _birthDateIso(birthDate!),
+      };
+      if (serverUser == null) {
+        for (final key in const ['avatar', 'cover']) {
+          if (response.containsKey(key)) updated[key] = response[key];
+        }
+      }
+      widget.user.addAll(updated);
+      final currentId = txt(widget.currentUser?['id'], txt(widget.currentUser?['uid']));
+      if (widget.currentUser != null &&
+          currentId.isNotEmpty &&
+          currentId == txt(updated['id'], txt(updated['uid']))) {
+        widget.currentUser!.addAll(updated);
+      }
+
+      await widget.api.invalidateProfileImages([
+        previousAvatar,
+        previousCover,
+        txt(updated['avatar']),
+        txt(updated['cover']),
+      ]);
+      widget.api.clearSwr();
+
       if (mounted) {
         showAppSnackBar(context, 'پروفایل تازه شو.');
-        Navigator.pop(context);
+        Navigator.pop(context, updated);
       }
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
@@ -14949,7 +15034,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('پروفایل سمول'), actions: [
-      TextButton(onPressed: busy ? null : save, child: const Text('خوندي کول')),
+      TextButton(
+        onPressed: busy ? null : save,
+        child: busy
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('خوندي کول'),
+      ),
     ]),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       const SizedBox(height: 12),
@@ -15002,10 +15096,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ),
         ]),
       ),
-      TextField(controller: name, decoration: InputDecoration(labelText: tr('نوم'))),
-      TextField(controller: bio, maxLength: 160, maxLines: 3, decoration: InputDecoration(labelText: tr('لنډه پېژندنه'))),
-      TextField(controller: website, decoration: InputDecoration(labelText: tr('وېبپاڼه'))),
-      TextField(controller: location, decoration: InputDecoration(labelText: tr('ځای'))),
+      TextField(controller: name, textDirection: AppLanguage.direction, textAlign: TextAlign.start, decoration: InputDecoration(labelText: tr('نوم'))),
+      TextField(controller: bio, textDirection: AppLanguage.direction, textAlign: TextAlign.start, maxLength: 160, maxLines: 3, decoration: InputDecoration(labelText: tr('لنډه پېژندنه'))),
+      TextField(controller: website, textDirection: AppLanguage.direction, textAlign: TextAlign.start, decoration: InputDecoration(labelText: tr('وېبپاڼه'))),
+      TextField(controller: location, textDirection: AppLanguage.direction, textAlign: TextAlign.start, decoration: InputDecoration(labelText: tr('ځای'))),
       Card(
         child: ListTile(
           leading: const Icon(Icons.cake_outlined),

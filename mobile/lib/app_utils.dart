@@ -2501,10 +2501,10 @@ String? cloudinaryPoster(String? url) {
 }
 
 Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
-  if (!mobileData) return uri;
   final m = _cloudVideo.firstMatch(uri.toString());
   if (m == null || !RegExp(r'^v\d+/').hasMatch(m[2]!)) return uri;
-  return Uri.parse('${m[1]}f_mp4,q_auto:eco,w_720/${m[2]}');
+  final transformation = mobileData ? 'f_mp4,q_auto:eco,w_720' : 'q_auto';
+  return Uri.parse('${m[1]}$transformation/${m[2]}');
 }
 
 String? videoPosterSource(Map<String, dynamic> post) {

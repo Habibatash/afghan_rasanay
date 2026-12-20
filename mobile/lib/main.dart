@@ -6932,7 +6932,7 @@ class _PostCardState extends State<PostCard> {
                     ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 42, 10),
+                      padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 10, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

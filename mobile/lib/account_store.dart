@@ -142,19 +142,19 @@ class AccountStore {
         final list = raw is List
             ? raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
             : <Map<String, dynamic>>[];
+        final at = list.indexWhere((row) => row['id'].toString() == id);
         final previousEntry = at >= 0 ? list[at] : <String, dynamic>{};
         final entry = <String, dynamic>{
           ...previousEntry,
           'id': id,
           'name': (user['n'] ?? user['name'] ?? 'کارن').toString(),
           'handle': (user['h'] ?? user['handle'] ?? '').toString(),
-          'cookie_key': (cookieKey ?? '').toString(),
+          'cookie_key': (cookieKey ?? previousEntry['cookie_key'] ?? '').toString(),
           'avatar': (user['avatar'] ?? '').toString(),
           'user_snapshot': _safeSnapshot(user),
           for (final key in const ['verified_tier','verified','v','role','mini_badge','organization_affiliate','affiliate_badge','organization_logo','is_spokesperson','spokesperson','badge_label'])
             if (user.containsKey(key)) key: user[key],
         };
-        final at = list.indexWhere((row) => row['id'].toString() == id);
         if (at >= 0) list[at] = entry; else list.add(entry);
         data['accounts'] = list;
         if (active) data['active_account_id'] = id;

@@ -585,8 +585,10 @@ class RasanayApi {
 
   Future<List<dynamic>> bookmarks([int folder = 0]) async =>
       list(await get('bookmarks', {'folder': folder}));
+  Future<Map<String, dynamic>> bookmarkFolderInfo() async =>
+      map(await get('bookmarkFolders'));
   Future<List<dynamic>> bookmarkFolders() async =>
-      list(map(await get('bookmarkFolders'))['items']);
+      list((await bookmarkFolderInfo())['items']);
   Future<void> createFolder(String name) async {
     await send('folderCreate', {'name': name});
   }

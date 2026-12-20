@@ -1746,7 +1746,18 @@ var V={
   return hdr('پیغامونه')+'<div style="display:flex;justify-content:flex-end;padding:8px 12px"><button class="fol primary" data-act="group-create">نوی ګروپي چټ</button></div>'+
    (list||'<div class="empty">لا هېڅ پیغام نشته.</div>');
  },
- bookmarks:async function(){var fs=[];try{fs=(await call('bookmarkFolders')).items}catch(e){}var bar='<div style="display:flex;gap:8px;overflow-x:auto;padding:8px">'+[{id:0,name:'ټول'}].concat(fs).map(function(f){return '<button type="button" data-act="pick-folder" data-id="'+f.id+'">'+esc(f.name)+'</button>'}).join('')+'<button type="button" data-act="new-folder">+ فولډر</button></div>';return hdr('خوندي شوي')+bar+list(await call('bookmarks',{folder:S.folder||0}),'لا هېڅ پوسټ خوندي نه دی.')},
+ bookmarks:async function(){
+  var info={allowed:false,items:[]};
+  try{info=await call('bookmarkFolders')}catch(e){}
+  var allowed=!!info.allowed;
+  S.bookmarkFoldersAllowed=allowed;
+  if(!allowed)S.folder=0;
+  var fs=allowed?(info.items||[]):[];
+  var bar=allowed
+   ? '<div style="display:flex;gap:8px;overflow-x:auto;padding:8px">'+[{id:0,name:'ټول'}].concat(fs).map(function(f){return '<button type="button" data-act="pick-folder" data-id="'+f.id+'">'+esc(f.name)+'</button>'}).join('')+'<button type="button" data-act="new-folder">+ فولډر</button></div>'
+   : '<section class="prem-member" style="margin:10px 12px;padding:14px;border-radius:14px"><div style="display:flex;gap:10px;align-items:center"><span>🔒</span><div><b>د نښه‌لرونکو ځانګړي فولډرونه</b><p style="margin:4px 0 10px">د فولډرونو جوړول او کارول د طلایي یا خړې فعالې نښې ګډون ته اړتیا لري.</p><button type="button" class="btn" data-act="bookmark-premium">د پلانونو لیدل</button></div></div></section>';
+  return hdr('خوندي شوي')+bar+list(await call('bookmarks',{folder:S.folder||0}),'لا هېڅ پوسټ خوندي نه دی.');
+ },
  profile:async function(){
   var me=S.me||await api.session();if(!S.prof&&!me)return V.login();var p=await api.profile(S.prof||me.h),u=p.user;
   if(S.edit&&p.isMe){var editDob='';try{var ownSettings=await api.settings();editDob=ownSettings.date_of_birth||'';}catch(e){}var latestEditDob=new Date();latestEditDob.setFullYear(latestEditDob.getFullYear()-16);var editDobMax=latestEditDob.getFullYear()+'-'+String(latestEditDob.getMonth()+1).padStart(2,'0')+'-'+String(latestEditDob.getDate()).padStart(2,'0');return hdr('پروفایل سمون')+'<form class="auth" data-form="profile"><label class="set-label">د پروفایل انځور</label><div class="set-row">'+av(u,'id="avatar-preview"')+'<div><input type="file" id="avatar-file" accept="image/*" aria-label="د پروفایل انځور وټاکئ"><small>انځور به مربع ته پرې او کوچنی شي.</small></div></div><label class="set-label">د پوښ انځور</label><div class="cover-edit" id="cover-preview">'+(u.cover?'<img src="'+esc(u.cover)+'" alt="د پوښ انځور">':'<span class="hint">د پوښ انځور نه دی ټاکل شوی</span>')+'</div><input type="file" id="cover-file" accept="image/*" aria-label="د پوښ انځور وټاکئ"><div class="set-actions"><label class="set-check"><input type="checkbox" id="remove-avatar"> پروفایل انځور لرې کول</label><label class="set-check"><input type="checkbox" id="remove-cover"> پوښ انځور لرې کول</label></div><div class="set-field"><label for="profile-name">نوم</label><input class="in" id="profile-name" name="n" maxlength="40" value="'+esc(u.n)+'" required></div><div class="set-field"><label for="profile-bio">ځان پېژندنه (تر ۱۶۰ توري)</label><textarea class="in" id="profile-bio" name="b" maxlength="160" rows="3">'+esc(u.bio||'')+'</textarea></div><div class="set-field"><label for="profile-website">وېبپاڼه</label><input class="in" id="profile-website" name="website" type="url" maxlength="200" dir="ltr" value="'+esc(u.website||'')+'" placeholder="https://example.com"></div><div class="set-field"><label for="profile-location">ځای</label><input class="in" id="profile-location" name="location" maxlength="80" value="'+esc(u.location||'')+'"></div><div class="set-field"><label for="profile-dob">د زېږون نېټه (اختیاري؛ لږ تر لږه ۱۶ کلن)</label><input class="in" id="profile-dob" name="dob" type="date" max="'+editDobMax+'" value="'+esc(editDob)+'"></div><div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">ثبتول</button><a href="#profile" class="lnk" data-act="editx">لغوه</a></form>';}
@@ -2568,8 +2579,8 @@ async function act(el,e){
    openMenu(el,'<button class="pop-item" data-act="nav" data-v="profile">'+ic('user')+'<span>زما پروفایل</span></button><button class="pop-item" data-act="account-switcher">'+ic('user')+'<span>د حسابونو بدلول</span></button><button class="pop-item danger" data-act="logout">'+ic('out')+'<span>وتل</span></button>');return;
   }
   if(a==='post-history'){closePop();var hs=await call('postHistory',{pid:el.dataset.id});openModal('د سمون تاریخچه',hs.items.map(function(x){return '<p class="txt">'+esc(x.text)+'</p><hr>'}).join('')||'<p>پخوانۍ نسخه نشته</p>');return}
-   if(a==='to-folder'){closePop();var fs=(await call('bookmarkFolders')).items;var n=prompt('0: له فولډر څخه لرې کول\n'+fs.map(function(f,i){return (i+1)+': '+f.name}).join('\n'));if(n===null||n==='')return;var f=fs[Number(n)-1];if(Number(n)!==0&&!f)return;await call('folderSet',null,{pid:el.dataset.id,folder:f?f.id:0});return render()}
-   if(a==='new-folder'){var name=prompt('د فولډر نوم');if(name){await call('folderCreate',null,{name:name});return render()}return}
+   if(a==='to-folder'){closePop();var fd=await call('bookmarkFolders');if(!fd.allowed){S.setSec='verify';S.vTier=null;return go('settings')}var fs=fd.items||[];var n=prompt('0: له فولډر څخه لرې کول\\n'+fs.map(function(f,i){return (i+1)+': '+f.name}).join('\\n'));if(n===null||n==='')return;var f=fs[Number(n)-1];if(Number(n)!==0&&!f)return;await call('folderSet',null,{pid:el.dataset.id,folder:f?f.id:0});return render()}
+   if(a==='new-folder'){var folderInfo=await call('bookmarkFolders');if(!folderInfo.allowed){S.setSec='verify';S.vTier=null;return go('settings')}var name=prompt('د فولډر نوم');if(name){await call('folderCreate',null,{name:name});return render()}return}
    if(a==='pick-folder'){S.folder=Number(el.dataset.id);return render()}
    if(a==='post-menu'){
    closePop();
@@ -2581,7 +2592,7 @@ async function act(el,e){
      '<button class="pop-item" data-act="pin-post" data-id="'+esc(post.id)+'" data-pinned="'+(post.pinned?'1':'0')+'">'+ic('pin')+'<span>'+(post.pinned?'پین لرې کول':'پروفایل ته پین')+'</span></button>'+
      (canEdit?'<button class="pop-item" data-act="edit-post" data-id="'+esc(post.id)+'">'+ic('edit')+'<span>پوسټ سمول</span></button>':'')+
      '<button class="pop-item" data-act="boost-post" data-id="'+esc(post.id)+'">'+ic('trending')+'<span>پوسټ ته وده ورکول · ۵۰۰ افغانۍ / میاشت</span></button>'+
-     (post.edited?'<button class="pop-item" data-act="post-history" data-id="'+esc(post.id)+'"><span>د سمون تاریخچه</span></button>':'')+(S.view==='bookmarks'?'<button class="pop-item" data-act="to-folder" data-id="'+esc(post.id)+'"><span>فولډر ته</span></button>':'')+'<button class="pop-item" data-act="copy-link" data-id="'+esc(post.id)+'">'+ic('link')+'<span>لینک کاپي کول</span></button>'
+     (post.edited?'<button class="pop-item" data-act="post-history" data-id="'+esc(post.id)+'"><span>د سمون تاریخچه</span></button>':'')+(S.view==='bookmarks'&&S.bookmarkFoldersAllowed?'<button class="pop-item" data-act="to-folder" data-id="'+esc(post.id)+'"><span>فولډر ته</span></button>':'')+'<button class="pop-item" data-act="copy-link" data-id="'+esc(post.id)+'">'+ic('link')+'<span>لینک کاپي کول</span></button>'
     );
    }else{
     openMenu(el,
@@ -2589,7 +2600,7 @@ async function act(el,e){
      '<button class="pop-item" data-act="mute-user" data-id="'+esc(post.user.id)+'">'+ic('mute')+'<span>غلی کول '+bidiHandle(post.user.h)+'</span></button>'+
      '<button class="pop-item danger" data-act="block-user" data-id="'+esc(post.user.id)+'">'+ic('block')+'<span>بلاک '+bidiHandle(post.user.h)+'</span></button>'+
      '<button class="pop-item danger" data-act="report" data-type="post" data-target-id="'+esc(post.id)+'">'+ic('flag')+'<span>د پوسټ راپور</span></button>'+
-     (post.edited?'<button class="pop-item" data-act="post-history" data-id="'+esc(post.id)+'"><span>د سمون تاریخچه</span></button>':'')+(S.view==='bookmarks'?'<button class="pop-item" data-act="to-folder" data-id="'+esc(post.id)+'"><span>فولډر ته</span></button>':'')+'<button class="pop-item" data-act="copy-link" data-id="'+esc(post.id)+'">'+ic('link')+'<span>لینک کاپي کول</span></button>'
+     (post.edited?'<button class="pop-item" data-act="post-history" data-id="'+esc(post.id)+'"><span>د سمون تاریخچه</span></button>':'')+(S.view==='bookmarks'&&S.bookmarkFoldersAllowed?'<button class="pop-item" data-act="to-folder" data-id="'+esc(post.id)+'"><span>فولډر ته</span></button>':'')+'<button class="pop-item" data-act="copy-link" data-id="'+esc(post.id)+'">'+ic('link')+'<span>لینک کاپي کول</span></button>'
     );
    }
    return;
@@ -2619,7 +2630,7 @@ async function act(el,e){
   if(a==='share-menu'){
    closePop();var pid2=p.dataset.id,po2=S.postsById[pid2];
    openMenu(el,
-    (post.edited?'<button class="pop-item" data-act="post-history" data-id="'+esc(post.id)+'"><span>د سمون تاریخچه</span></button>':'')+(S.view==='bookmarks'?'<button class="pop-item" data-act="to-folder" data-id="'+esc(post.id)+'"><span>فولډر ته</span></button>':'')+'<button class="pop-item" data-act="copy-link" data-id="'+esc(pid2)+'">'+ic('link')+'<span>لینک کاپي کول</span></button>'+
+    (post.edited?'<button class="pop-item" data-act="post-history" data-id="'+esc(post.id)+'"><span>د سمون تاریخچه</span></button>':'')+(S.view==='bookmarks'&&S.bookmarkFoldersAllowed?'<button class="pop-item" data-act="to-folder" data-id="'+esc(post.id)+'"><span>فولډر ته</span></button>':'')+'<button class="pop-item" data-act="copy-link" data-id="'+esc(pid2)+'">'+ic('link')+'<span>لینک کاپي کول</span></button>'+
     '<button class="pop-item" data-act="share" data-id="'+esc(pid2)+'">'+ic('share')+'<span>له لارې شریکول…</span></button>'+
     '<button class="pop-item" data-act="send-in-msg" data-id="'+esc(pid2)+'">'+ic('mail')+'<span>په پیغام کې لېږل</span></button>'+
     '<button class="pop-item" data-act="bm" data-id="'+esc(pid2)+'">'+ic('bm')+'<span>'+(po2&&po2.bm?'له خوندي شویو لرې کول':'خوندي کول')+'</span></button>'
@@ -2660,6 +2671,7 @@ async function act(el,e){
   if(a==='pwa-dismiss-install'){installPromptDismissed=true;hidePwaInstall();return}
   if(a==='pwa-update'){performPwaUpdate();return}
   if(a==='go-login'){e.preventDefault();return go('login')}
+  if(a==='bookmark-premium'){S.setSec='verify';S.vTier=null;return go('settings')}
   if(a==='v-tier'){S.vTier=el.dataset.t;await render();var pf=$('#prem-form');if(pf)pf.scrollIntoView();return}
    if(a==='set-sec'){S.vTier=null;S.setSec=el.dataset.sec;return render()}
   if(a==='settings-back'){S.setSec=/^acc\d$/.test(S.setSec)?'account':null;return render()}

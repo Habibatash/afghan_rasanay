@@ -16629,53 +16629,111 @@ class _BookmarksPageState extends State<BookmarksPage> {
   String? error;
   List<dynamic> folders = [];
   int folder = 0;
+  bool premiumFoldersAllowed = false;
+
+  Future<void> _openFolderPlans() async {
+    await Navigator.push(context, MaterialPageRoute(
+      builder: (_) => VerificationPage(
+        api: widget.api,
+        initialTier: 'gold',
+        initialCategory: 'journalist',
+      ),
+    ));
+    if (mounted) await load();
+  }
 
   Future<void> newFolder() async {
+    if (!premiumFoldersAllowed) {
+      await _openFolderPlans();
+      return;
+    }
     final name = await _askText(context, tr('نوی فولډر'));
     if (name == null || name.isEmpty) return;
-    try { await widget.api.createFolder(name); await load(); }
-    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+    try {
+      await widget.api.createFolder(name);
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
   }
 
   Future<void> moveTo(String postId) async {
-    final id = await showModalBottomSheet<int>(context: context, builder: (ctx) => ListView(children: [
-      ListTile(title: Text(tr('له فولډر څخه لرې کول')), onTap: () => Navigator.pop(ctx, 0)),
-      for (final f in folders) ListTile(title: Text(txt(obj(f)['name'])), onTap: () => Navigator.pop(ctx, numOf(obj(f)['id']).toInt())),
-    ]));
+    if (!premiumFoldersAllowed) {
+      await _openFolderPlans();
+      return;
+    }
+    final id = await showModalBottomSheet<int>(
+      context: context,
+      builder: (ctx) => ListView(children: [
+        ListTile(title: Text(tr('له فولډر څخه لرې کول')), onTap: () => Navigator.pop(ctx, 0)),
+        for (final f in folders)
+          ListTile(
+            title: Text(txt(obj(f)['name'])),
+            onTap: () => Navigator.pop(ctx, numOf(obj(f)['id']).toInt()),
+          ),
+      ]),
+    );
     if (id == null) return;
-    try { await widget.api.setFolder(postId, id); await load(); }
-    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+    try {
+      await widget.api.setFolder(postId, id);
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
   }
+
   @override
-  void initState() { super.initState();
+  void initState() {
+    super.initState();
     _epoch = widget.api.swrEpoch;
-    final c = widget.api.swr['bookmarks'];
-    if (c != null) { items = c[0]; folders = c[1]; loading = false; }
- load(); }
+    final cached = widget.api.swr['bookmarks'];
+    if (cached != null && cached is List && cached.length >= 2) {
+      items = RasanayApi.list(cached[0]);
+      folders = RasanayApi.list(cached[1]);
+      premiumFoldersAllowed = cached.length > 2 && yes(cached[2]);
+      loading = false;
+    }
+    load();
+  }
+
   Future<void> load() async {
     try {
-      try { folders = await widget.api.bookmarkFolders(); } catch (_) {}
-      final v = await widget.api.bookmarks(folder);
-      if (mounted) setState(() { items = v; loading = false; error = null; });
+      final folderInfo = await widget.api.bookmarkFolderInfo();
+      final allowed = yes(folderInfo['allowed']);
+      final loadedFolders = RasanayApi.list(folderInfo['items']);
+      final selectedFolder = allowed ? folder : 0;
+      final loadedItems = await widget.api.bookmarks(selectedFolder);
+      if (!mounted) return;
+      setState(() {
+        premiumFoldersAllowed = allowed;
+        folders = loadedFolders;
+        folder = selectedFolder;
+        items = loadedItems;
+        loading = false;
+        error = null;
+      });
     } catch (e) {
       if (mounted) setState(() { error = '$e'; loading = false; });
     }
   }
+
   @override
   void dispose() {
-    if (_epoch == widget.api.swrEpoch) { if (!loading && folder == null) widget.api.swr['bookmarks'] = [items, folders]; }
+    if (_epoch == widget.api.swrEpoch && !loading && folder == 0) {
+      widget.api.swr['bookmarks'] = [items, folders, premiumFoldersAllowed];
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
+    if (loading && items.isEmpty) {
       return Scaffold(
         backgroundColor: _xTimelineBackground(context),
         body: const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
       );
     }
-    if (error != null) {
+    if (error != null && items.isEmpty) {
       return Scaffold(
         backgroundColor: _xTimelineBackground(context),
         appBar: AppBar(
@@ -16685,45 +16743,127 @@ class _BookmarksPageState extends State<BookmarksPage> {
         body: _ErrorPanel(message: error!, retry: load),
       );
     }
+
+    final folderBar = premiumFoldersAllowed
+        ? SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final f in [{'id': 0, 'name': tr('ټول')}, ...folders])
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ChoiceChip(
+                      label: Text(txt(obj(f)['name'])),
+                      selected: folder == numOf(obj(f)['id']).toInt(),
+                      onSelected: (_) {
+                        setState(() => folder = numOf(obj(f)['id']).toInt());
+                        load();
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: brand.withOpacity(.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: brand.withOpacity(.18)),
+              ),
+              child: Row(children: [
+                const Icon(Icons.lock_outline_rounded, color: brand),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Text('د نښه‌لرونکو ځانګړي فولډرونه', style: TextStyle(fontWeight: FontWeight.w800)),
+                      SizedBox(height: 3),
+                      Text('د فولډرونو جوړول او کارول د طلایي یا خړې فعالې نښې ګډون ته اړتیا لري.',
+                        style: TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: _openFolderPlans,
+                  child: Text(tr('پلانونه')),
+                ),
+              ]),
+            ),
+          );
+
     return Scaffold(
       backgroundColor: _xTimelineBackground(context),
       appBar: AppBar(
         backgroundColor: _xTimelineBackground(context),
         surfaceTintColor: Colors.transparent,
         title: const Text('خوندي شوي پوسټونه'),
-        actions: [IconButton(tooltip: tr('نوی فولډر'), onPressed: newFolder, icon: const Icon(Icons.create_new_folder_outlined))],
+        actions: [
+          if (premiumFoldersAllowed)
+            IconButton(
+              tooltip: tr('نوی فولډر'),
+              onPressed: newFolder,
+              icon: const Icon(Icons.create_new_folder_outlined),
+            ),
+        ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: SizedBox(height: 48, child: ListView(scrollDirection: Axis.horizontal, children: [
-            for (final f in [{'id': 0, 'name': tr('ټول')}, ...folders])
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ChoiceChip(
-                label: Text(txt(obj(f)['name'])),
-                selected: folder == numOf(obj(f)['id']).toInt(),
-                onSelected: (_) { folder = numOf(obj(f)['id']).toInt(); load(); },
-              )),
-          ])),
+          preferredSize: Size.fromHeight(premiumFoldersAllowed ? 48 : 86),
+          child: folderBar,
         ),
       ),
-      body: items.isEmpty ? const _EmptyPanel('تر اوسه مو پوسټ نه دی خوندي کړی.')
-          : RefreshIndicator(
-              onRefresh: load,
-              child: ListView(children: items.map((v) {
-                final p = obj(v);
-                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  PostCard(
-                  api: widget.api, post: p, me: widget.me,
-                  onLogin: widget.onLogin, onProfile: widget.onProfile,
-                  onOpen: () => widget.onOpenPost(txt(p['id'])),
-                  onUpdated: (_) => load(),
+      body: Column(children: [
+        if (loading && items.isNotEmpty)
+          const LinearProgressIndicator(minHeight: 2),
+        if (error != null && items.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(error!, style: const TextStyle(color: Colors.red)),
+          ),
+        Expanded(
+          child: items.isEmpty
+              ? ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const [
+                    SizedBox(height: 96),
+                    _EmptyPanel('تر اوسه مو پوسټ نه دی خوندي کړی.'),
+                  ],
+                )
+              : RefreshIndicator(
+                  onRefresh: load,
+                  child: ListView(children: items.map((value) {
+                    final post = obj(value);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PostCard(
+                          api: widget.api,
+                          post: post,
+                          me: widget.me,
+                          onLogin: widget.onLogin,
+                          onProfile: widget.onProfile,
+                          onOpen: () => widget.onOpenPost(txt(post['id'])),
+                          onUpdated: (_) => load(),
+                        ),
+                        if (premiumFoldersAllowed)
+                          TextButton.icon(
+                            onPressed: () => moveTo(txt(post['id'])),
+                            icon: const Icon(Icons.folder_outlined, size: 18),
+                            label: Text(tr('فولډر ته')),
+                          ),
+                      ],
+                    );
+                  }).toList()),
                 ),
-                  TextButton.icon(onPressed: () => moveTo(txt(p['id'])), icon: const Icon(Icons.folder_outlined, size: 18), label: Text(tr('فولډر ته'))),
-                ]);
-              }).toList()),
-            ),
+        ),
+      ]),
     );
   }
 }
-
 Future<bool> openWebLink(Uri uri) async {
   final prefs = await SharedPreferences.getInstance();
   final inApp = (prefs.getBool('links_in_app') ?? false) && uri.scheme.startsWith('http');

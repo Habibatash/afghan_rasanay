@@ -1570,6 +1570,36 @@ function userTier($userId): string {
         return 'none';
     }
 }
+
+function hasBookmarkFolderAccess($userId): bool {
+    $uid = (int)$userId;
+    if ($uid < 1) return false;
+    try {
+        $row = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=? LIMIT 1', [$uid])->fetch();
+        if (!$row) return false;
+        $role = (string)($row['role'] ?? 'user');
+        $handle = strtolower(trim((string)($row['handle'] ?? '')));
+        if (in_array($role, ['admin','moderator'], true) ||
+            in_array($handle, ['afghan_rasanay','afghanrasanay','nawa'], true)) {
+            return true;
+        }
+        expirePaidBadgeRow($row);
+        $tier = activeTier(
+            $row['verified_tier'] ?? ((int)($row['verified'] ?? 0) ? 'blue' : 'none'),
+            $row['badge_expires_at'] ?? $row['verified_until'] ?? null
+        );
+        return in_array($tier, ['gold','gray'], true);
+    } catch (Throwable $e) {
+        error_log('[afghan-rasanay] Bookmark folder entitlement check failed.');
+        return false;
+    }
+}
+
+function requireBookmarkFolderAccess($userId): void {
+    if (!hasBookmarkFolderAccess($userId)) {
+        fail('د نښه‌لرونکو د فولډرونو ځانګړنه یوازې د طلایي یا خړې فعالې نښې ګډونوالو ته شته.', 403);
+    }
+}
 function deviceLabel($ua) {
     $ua = (string) $ua;
     if (stripos($ua, 'Android') !== false) return 'Android وسیله';
@@ -5273,15 +5303,24 @@ try {
         out(['enabled'=>!empty($b['enabled'])]);
     }
     case 'bookmarkFolders': {
-        out(['items'=>q('SELECT id,name FROM bookmark_folders WHERE user_id=? ORDER BY id',[need()])->fetchAll()]);
+        $uid = need();
+        $allowed = hasBookmarkFolderAccess($uid);
+        out([
+            'allowed' => $allowed,
+            'items' => $allowed
+                ? q('SELECT id,name FROM bookmark_folders WHERE user_id=? ORDER BY id',[$uid])->fetchAll()
+                : [],
+        ]);
     }
     case 'folderCreate': {
-        $uid=need(); throttle('folder:'.$uid,20,3600);
+        $uid=need(); requireBookmarkFolderAccess($uid);
+        throttle('folder:'.$uid,20,3600);
         q('INSERT INTO bookmark_folders (user_id,name) VALUES (?,?)',[$uid,validText(body()['name'] ?? null,1,40,'د فولډر نوم ولیکئ')]);
         out(['saved'=>true]);
     }
     case 'folderSet': {
         $uid=need(); $b=body(); $pid=(int)($b['pid'] ?? 0); $fid=(int)($b['folder'] ?? 0);
+        if ($fid > 0) requireBookmarkFolderAccess($uid);
         if (!q('SELECT 1 FROM bookmarks WHERE user_id=? AND post_id=?',[$uid,$pid])->fetchColumn()) fail('لومړی پوسټ خوندي کړئ',404);
         if ($fid && !q('SELECT 1 FROM bookmark_folders WHERE id=? AND user_id=?',[$fid,$uid])->fetchColumn()) fail('فولډر ونه موندل شو',404);
         q('DELETE i FROM bookmark_folder_items i JOIN bookmark_folders f ON f.id=i.folder_id WHERE f.user_id=? AND i.post_id=?',[$uid,$pid]);
@@ -5292,6 +5331,7 @@ try {
     case 'bookmarks': {
         $meId = need();
         $fid = (int)($_GET['folder'] ?? 0);
+        if ($fid > 0) requireBookmarkFolderAccess($meId);
         $only = $fid ? ' AND post_id IN (SELECT i.post_id FROM bookmark_folder_items i JOIN bookmark_folders f ON f.id=i.folder_id WHERE f.id=' . $fid . ' AND f.user_id=' . (int)$meId . ')' : '';
         $bmIds = q('SELECT post_id FROM bookmarks WHERE user_id = ?' . $only . ' ORDER BY created DESC, post_id DESC LIMIT 50', [$meId])->fetchAll(PDO::FETCH_COLUMN);
         if (!$bmIds) out([]);

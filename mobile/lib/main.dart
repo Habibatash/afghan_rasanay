@@ -8481,6 +8481,7 @@ class _ComposePageState extends State<ComposePage> {
   XFile? videoFile;
   Duration? videoDuration;
   bool _videoPreparing = false;
+  bool _videoCompressionInFlight = false;
   double _videoPrepProgress = 0;
   Future<String>? _videoPrepFuture;
   int _videoPreparationGeneration = 0;
@@ -9362,6 +9363,10 @@ class _ComposePageState extends State<ComposePage> {
   }
 
   Future<void> _pickVideo({ImageSource source = ImageSource.gallery}) async {
+    if (_videoCompressionInFlight) {
+      showAppSnackBar(context, 'د پخوانۍ ویډیو چمتو کېدل لا روان دي؛ تر بشپړېدو وروسته نوې ویډیو وټاکئ.');
+      return;
+    }
     if (images.isNotEmpty || threadParts.isNotEmpty || quote != null || audience == 'community') {
       showAppSnackBar(context, 'د ویډیو لپاره نورې رسنۍ، ټولنه، نقل قول او لړۍ لرې کړئ.');
       return;
@@ -9406,6 +9411,7 @@ class _ComposePageState extends State<ComposePage> {
       }
 
       final compressor = LightCompressor();
+      if (mounted) setState(() => _videoCompressionInFlight = true);
       progSub = compressor.onProgressUpdated.listen((p) {
         if (mounted && preparationGeneration == _videoPreparationGeneration &&
             videoFile?.path == picked.path) {
@@ -9462,6 +9468,10 @@ class _ComposePageState extends State<ComposePage> {
             setState(() => _videoPreparing = false);
           }
           rethrow;
+        } finally {
+          await progSub?.cancel();
+          progSub = null;
+          if (mounted) setState(() => _videoCompressionInFlight = false);
         }
       }();
       _videoPrepFuture = prepFuture;

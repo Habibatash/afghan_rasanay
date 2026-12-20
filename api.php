@@ -4,6 +4,19 @@ const VERIFIED_MAX_VIDEO_SECONDS = 600;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const HOST_VIDEO_UPLOAD_BYTES = 20 * 1024 * 1024; // InfinityFree free-hosting request-size cap
 ini_set('display_errors', '0');
+function apiSendSecurityHeaders(): void {
+    if (headers_sent()) return;
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=(), usb=()');
+    // HSTS is sent only when this request arrived over HTTPS.
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        header('Strict-Transport-Security: max-age=31536000');
+    }
+}
+apiSendSecurityHeaders();
+
 /* ---------- Top-level error safety: every failure ends as clean JSON, never a blank HTTP 500 ---------- */
 function apiLogThrowable($e, $where = '') {
     // Class, code and location only: no SQL text, user data, credentials or session information.
@@ -12,6 +25,7 @@ function apiLogThrowable($e, $where = '') {
 function apiEmitFatalJson($message = 'د سرور ستونزه ده', $code = 500) {
     while (ob_get_level() > 0) { @ob_end_clean(); }
     if (!headers_sent()) {
+        apiSendSecurityHeaders();
         http_response_code($code);
         header('Content-Type: application/json; charset=utf-8');
     }
@@ -52,13 +66,10 @@ if (is_file($phpMailerPath . 'Exception.php') && is_file($phpMailerPath . 'PHPMa
 if (!headers_sent() && extension_loaded('zlib') && !ini_get('zlib.output_compression') && isset($_SERVER['HTTP_ACCEPT_ENCODING']) && stripos($_SERVER['HTTP_ACCEPT_ENCODING'], 'gzip') !== false) {
     @ob_start('ob_gzhandler');
 }
+apiSendSecurityHeaders();
 header('Content-Type: application/json; charset=utf-8');
-header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
-header('Referrer-Policy: strict-origin-when-cross-origin');
 header("Content-Security-Policy: default-src 'self' https: data: blob:; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:;");
 header('Cache-Control: no-store, private');
-header('Referrer-Policy: strict-origin-when-cross-origin');
 ini_set('display_errors', '0');
 
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
@@ -505,6 +516,27 @@ function loginFailRecord($h) {
     if ($h !== '') {
         throttleRecord('login-fail-pair:' . hash('sha256', ip() . '|' . $h));
         throttleRecord('login-fail-acct:' . hash('sha256', $h));
+    }
+}
+function loginBackoffCheck($h): void {
+    if (!is_string($h) || $h === '') return;
+    $key = 'login-fail-pair:' . hash('sha256', ip() . '|' . $h);
+    $row = q(
+        'SELECT COUNT(*) AS attempts, MAX(t) AS last_attempt FROM throttle WHERE k=? AND t>?',
+        [$key, now() - 900000]
+    )->fetch();
+    $attempts = (int)($row['attempts'] ?? 0);
+    $lastAttempt = (int)($row['last_attempt'] ?? 0);
+    if ($attempts < 3 || $lastAttempt <= 0) return;
+
+    // 3, 4 and 5 failed attempts cause 1s, 2s and 4s backoff.
+    // The existing 6-fail / 15-minute pair lockout remains the hard limit.
+    $delaySeconds = min(8, 1 << min(3, $attempts - 3));
+    $elapsedSeconds = max(0, (int)floor((now() - $lastAttempt) / 1000));
+    $remaining = $delaySeconds - $elapsedSeconds;
+    if ($remaining > 0) {
+        header('Retry-After: ' . $remaining);
+        fail('د امنیتي خوندیتوب لپاره لږ تم شئ او بیا هڅه وکړئ', 429);
     }
 }
 function throttleDuplicateContent($type, $uid, $fingerprint, $seconds = 5) {
@@ -1578,9 +1610,31 @@ function needStaff($roles = ['admin', 'moderator']) {
     if (!in_array($role, $roles, true)) fail('دې برخې ته د ننوتلو اجازه نه لرئ', 403);
     return ['id' => $uid, 'role' => $role];
 }
+function ensureAdminAuditTable(): bool {
+    static $ready = false;
+    if ($ready) return true;
+    $ready = safeCreateTable("CREATE TABLE IF NOT EXISTS admin_audit (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        actor_id BIGINT UNSIGNED NOT NULL,
+        action VARCHAR(60) NOT NULL,
+        target_type VARCHAR(30) NOT NULL,
+        target_id BIGINT UNSIGNED NULL,
+        detail TEXT NOT NULL,
+        created BIGINT UNSIGNED NOT NULL,
+        KEY idx_admin_audit_created (created),
+        KEY idx_admin_audit_actor_created (actor_id, created),
+        KEY idx_admin_audit_target (target_type, target_id)
+    )");
+    return $ready;
+}
 function audit($actor, $action, $targetType, $targetId, $detail = '') {
-    // An audit-log failure must never turn a successful admin action into an HTTP 500.
+    // Create the table automatically; never require a separate SQL import.
+    // An audit-log failure must not turn a completed admin action into an HTTP 500.
     try {
+        if (!ensureAdminAuditTable()) {
+            error_log('[afghan-rasanay] audit table unavailable');
+            return;
+        }
         q('INSERT INTO admin_audit (actor_id, action, target_type, target_id, detail, created) VALUES (?, ?, ?, ?, ?, ?)',
           [(int)$actor, substr((string)$action,0,60), substr((string)$targetType,0,30), $targetId === null ? null : (int)$targetId, substr((string)$detail,0,1000), now()]);
     } catch (Throwable $e) {
@@ -3141,6 +3195,7 @@ if (in_array($route, $POSTS, true)) {
 }
 
 try { ensureCoreSchema(); } catch (Throwable $schemaGateError) { apiLogThrowable($schemaGateError, 'schema-gate'); }
+try { ensureAdminAuditTable(); } catch (Throwable $auditSchemaError) { apiLogThrowable($auditSchemaError, 'audit-schema'); }
 $schemaRetried = false;
 dispatch_route:
 try {
@@ -3402,6 +3457,7 @@ try {
         if ($h !== '') {
             throttlePeek('login-fail-pair:' . hash('sha256', ip() . '|' . $h), 6, 900);
             throttlePeek('login-fail-acct:' . hash('sha256', $h), 60, 3600);
+            loginBackoffCheck($h);
         }
         $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
         $dummy = '$2y$10$abcdefghijklmnopqrstuuAbcdefghijklmnopqrstuvwxyz01234';
@@ -6640,15 +6696,18 @@ try {
     }
 
     case 'requestVerification': {
-        $meId=need(); $b=body(); throttle('verification-request:'.$meId,3,86400);
-        throttle('vrip:'.hash('sha256',ip()),10,86400);
+        $meId=need(); $b=body();
+        $verificationThrottleKey = 'verification-request:' . $meId;
+        $verificationIpThrottleKey = 'vrip:' . hash('sha256', ip());
+        throttlePeek($verificationThrottleKey, 3, 86400);
+        throttlePeek($verificationIpThrottleKey, 10, 86400);
         $full=validText($b['full_name'] ?? null,2,100,'بشپړ قانوني نوم باید ۲ تر ۱۰۰ توري وي');
         $category=isset($b['category']) && is_string($b['category']) ? $b['category'] : '';
         $linksRaw=isset($b['proof_links']) && is_string($b['proof_links']) ? trim($b['proof_links']) : '';
         $details=isset($b['details']) && is_string($b['details']) ? trim($b['details']) : '';
         $tier=isset($b['tier']) && is_string($b['tier']) ? $b['tier'] : 'blue';
         $period=isset($b['period']) && is_string($b['period']) ? $b['period'] : 'month';
-        if (!in_array($category,['journalist','organization','public_figure','creator','government_official'],true) || len($linksRaw)>2000 || len($details)>5000) fail('د تایید غوښتنې معلومات ناسم دي');
+        if (!in_array($category,['journalist','organization','public_figure','creator','government_official'],true) || len($linksRaw)>2000 || len($details)>8000) fail('د تایید غوښتنې معلومات ناسم دي');
         if (!in_array($tier,['blue','gold','gray'],true) || !in_array($period,['month','year'],true)) fail('د تایید کچه یا موده ناسم انتخاب شوې ده');
         $current = q('SELECT handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?',[$meId])->fetch();
         if (!$current) fail('حساب ونه موندل شو',404);
@@ -6670,13 +6729,28 @@ try {
         }
         $links=implode("\n",$validLinks);
         if (q("SELECT 1 FROM verification_requests WHERE user_id=? AND status='pending' LIMIT 1",[$meId])->fetchColumn()) fail('تاسې لا دمخه د تایید یوه غوښتنه لرئ',409);
+
+        // Validate required upload presence and basic data-URI shape before recording
+        // either 24-hour attempt counter. Full MIME/image decoding follows below.
+        if ($tier !== 'blue' && empty($b['id_image'])) fail('د تادیه شوې نښې لپاره د هویت سند هم اړین دی');
+        if ($tier !== 'blue' && empty($b['payment_receipt'])) fail('د Gold/Gray تایید لپاره د بانکي تادیې رسید اړین دی');
+        foreach (['id_image', 'payment_receipt'] as $imageField) {
+            if (!empty($b[$imageField])) {
+                $imageData = $b[$imageField];
+                if (!is_string($imageData) || strlen($imageData) > 950000 ||
+                    !preg_match('#^data:image/(?:jpeg|png|webp|gif);base64,#', $imageData)) {
+                    fail('د پېژندپاڼې یا تادیې انځور ناسم یا ډېر لوی دی');
+                }
+            }
+        }
+
+        // Only valid request data consumes the per-user 3 / 24h and per-IP counters.
+        throttleRecord($verificationThrottleKey);
+        throttleRecord($verificationIpThrottleKey);
+
         $file=null; $receipt=null;
         if (!empty($b['id_image'])) $file=privateImage($b['id_image'], 'verify_');
-        if ($tier !== 'blue') {
-            if (empty($b['id_image'])) fail('د تادیه شوې نښې لپاره د هویت سند هم اړین دی');
-            if (empty($b['payment_receipt'])) { if ($file) deletePrivateImage($file); fail('د Gold/Gray تایید لپاره د بانکي تادیې رسید اړین دی'); }
-            $receipt=privateImage($b['payment_receipt'], 'receipt_');
-        }
+        if ($tier !== 'blue') $receipt=privateImage($b['payment_receipt'], 'receipt_');
         $amount = $tier === 'gold' ? ($period === 'year' ? 6000 : 500) : ($tier === 'gray' ? ($period === 'year' ? 3600 : 300) : 0);
         try {
             q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='blue'?'not_required':'pending',$file,now(),now()]);
@@ -6980,6 +7054,7 @@ try {
 
     case 'adminAudit': {
         needStaff();
+        if (!ensureAdminAuditTable()) fail('د اداري ثبتونو زېرمه اوس چمتو نه ده', 503);
         $rows=q('SELECT a.*,u.name AS actor_name,u.handle AS actor_handle FROM admin_audit a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.created DESC LIMIT 100')->fetchAll();
         $res=[]; foreach ($rows as $r) $res[]=['actor'=>['name'=>$r['actor_name'] ?? 'حذف شوی کارن','handle'=>$r['actor_handle'] ?? ''],'action'=>$r['action'],'target_type'=>$r['target_type'],'target_id'=>$r['target_id']?(string)$r['target_id']:null,'detail'=>$r['detail'],'created'=>(int)$r['created']];
         out($res);

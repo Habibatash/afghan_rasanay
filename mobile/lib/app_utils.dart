@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart' hide Text;
@@ -2275,45 +2276,219 @@ String localizeErrorMessage(String message) {
 
 String _localizedToastMessage(String message) => localizeErrorMessage(message);
 
-void showAppSnackBar(BuildContext context, String message) {
-  final displayMessage = _localizedToastMessage(message);
+void showAppSnackBar(
+  BuildContext context,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration duration = const Duration(milliseconds: 3500),
+}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
-  _appToast?.remove();
+
+  final previous = _appToast;
+  _appToast = null;
+  previous?.remove();
+
   late final OverlayEntry entry;
-  entry = OverlayEntry(builder: (ctx) {
-    final scheme = Theme.of(ctx).colorScheme;
+  void removeEntry() {
+    if (!identical(_appToast, entry)) return;
+    _appToast = null;
+    entry.remove();
+  }
+
+  entry = OverlayEntry(
+    builder: (_) => _TopActionToast(
+      message: _localizedToastMessage(message),
+      actionLabel: actionLabel,
+      onAction: onAction,
+      duration: duration,
+      onDismiss: removeEntry,
+    ),
+  );
+  _appToast = entry;
+  overlay.insert(entry);
+}
+
+class _TopActionToast extends StatefulWidget {
+  const _TopActionToast({
+    required this.message,
+    required this.duration,
+    required this.onDismiss,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final Duration duration;
+  final VoidCallback onDismiss;
+
+  @override
+  State<_TopActionToast> createState() => _TopActionToastState();
+}
+
+class _TopActionToastState extends State<_TopActionToast>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<Offset> _slide;
+  late final Animation<double> _fade;
+  Timer? _timer;
+  double _dragX = 0;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 230),
+      reverseDuration: const Duration(milliseconds: 180),
+    );
+    _slide = Tween<Offset>(
+      begin: const Offset(0, -.7),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    ));
+    _fade = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+    unawaited(_controller.forward());
+    _timer = Timer(widget.duration, _dismiss);
+  }
+
+  Future<void> _dismiss() async {
+    if (_closing) return;
+    _closing = true;
+    _timer?.cancel();
+    if (mounted) await _controller.reverse();
+    if (mounted) widget.onDismiss();
+  }
+
+  void _runAction() {
+    if (_closing) return;
+    widget.onAction?.call();
+    unawaited(_dismiss());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final hasAction = widget.actionLabel != null && widget.onAction != null;
+
     return Positioned(
-      top: 8, left: 16, right: 16,
-      child: SafeArea(child: IgnorePointer(child: Center(
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 2000),
-          builder: (_, v, child) => Opacity(
-            opacity: (v < .1 ? v * 10 : v > .85 ? (1 - v) / .15 : 1.0).clamp(0.0, 1.0),
-            child: child,
-          ),
-          child: Material(
-            color: scheme.surface.withAlpha(235),
-            shape: const StadiumBorder(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              child: Text(displayMessage, textAlign: TextAlign.center,
-                  style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600)),
+      top: 8,
+      left: 16,
+      right: 16,
+      child: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: SlideTransition(
+              position: _slide,
+              child: FadeTransition(
+                opacity: _fade,
+                child: Transform.translate(
+                  offset: Offset(_dragX, 0),
+                  child: GestureDetector(
+                    onHorizontalDragUpdate: (details) {
+                      setState(() => _dragX += details.delta.dx);
+                    },
+                    onHorizontalDragEnd: (details) {
+                      final velocity = details.primaryVelocity ?? 0;
+                      if (_dragX.abs() >= 56 || velocity.abs() >= 420) {
+                        unawaited(_dismiss());
+                      } else {
+                        setState(() => _dragX = 0);
+                      }
+                    },
+                    child: Material(
+                      color: dark ? scheme.surfaceContainerHigh : scheme.surface,
+                      elevation: 8,
+                      shadowColor: Colors.black.withOpacity(.18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        side: BorderSide(
+                          color: scheme.outlineVariant.withOpacity(.55),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(14, 7, 8, 7),
+                        child: Directionality(
+                          textDirection: AppLanguage.direction,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.info_outline_rounded,
+                                size: 18,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: material.Text(
+                                  widget.message,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.start,
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (hasAction) ...[
+                                const SizedBox(width: 5),
+                                TextButton(
+                                  onPressed: _runAction,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: scheme.primary,
+                                    visualDensity: VisualDensity.compact,
+                                    minimumSize: const Size(0, 34),
+                                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: material.Text(
+                                    widget.actionLabel!,
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
-      ))),
+      ),
     );
-  });
-  _appToast = entry;
-  overlay.insert(entry);
-  Future<void>.delayed(const Duration(milliseconds: 2000), () {
-    if (identical(_appToast, entry)) {
-      entry.remove();
-      _appToast = null;
-    }
-  });
+  }
 }
 
 final _cloudVideo = RegExp(r'^(https://res\.cloudinary\.com/[^/]+/video/upload/)(.+)$');
@@ -2325,10 +2500,11 @@ String? cloudinaryPoster(String? url) {
   return '${m[1]}so_0,f_jpg,q_auto,w_720/$path.jpg';
 }
 
-Uri cloudinaryPlayback(Uri uri) {
+Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
+  if (!mobileData) return uri;
   final m = _cloudVideo.firstMatch(uri.toString());
   if (m == null || !RegExp(r'^v\d+/').hasMatch(m[2]!)) return uri;
-  return Uri.parse('${m[1]}q_auto/${m[2]}');
+  return Uri.parse('${m[1]}f_mp4,q_auto:eco,w_720/${m[2]}');
 }
 
 String? videoPosterSource(Map<String, dynamic> post) {

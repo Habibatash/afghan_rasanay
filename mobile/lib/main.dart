@@ -3432,6 +3432,10 @@ class BackgroundPostUploader {
           label: 'اپلوډ ناکام شو',
           error: e.message ?? '$e',
         );
+        final toastContext = RasanayNavigator.navigatorKey.currentContext;
+        if (toastContext != null) {
+          showAppSnackBar(toastContext, e.message ?? '$e');
+        }
       } catch (e) {
         if (myJob != _jobId || token.isCancelled) return;
         state.value = BackgroundUploadState(
@@ -3439,6 +3443,8 @@ class BackgroundPostUploader {
           label: 'اپلوډ ناکام شو',
           error: '$e',
         );
+        final toastContext = RasanayNavigator.navigatorKey.currentContext;
+        if (toastContext != null) showAppSnackBar(toastContext, '$e');
       }
     }());
   }
@@ -3496,6 +3502,104 @@ class VideoAutoplayPolicy {
   }
 }
 
+
+Future<void> showBookmarkFolderPicker(
+  BuildContext context,
+  RasanayApi api,
+  String postId,
+) async {
+  try {
+    final info = await api.bookmarkFolderInfo();
+    if (!context.mounted) return;
+    if (!yes(info['allowed'])) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => VerificationPage(
+            api: api,
+            initialTier: 'gold',
+            initialCategory: 'journalist',
+          ),
+        ),
+      );
+      return;
+    }
+
+    var folders = RasanayApi.list(info['items']);
+    while (context.mounted) {
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (sheetContext) => ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.create_new_folder_outlined),
+              title: Text(tr('نوی فولډر')),
+              onTap: () => Navigator.pop(sheetContext, '__create__'),
+            ),
+            for (final folder in folders)
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(txt(obj(folder)['name'])),
+                onTap: () => Navigator.pop(
+                  sheetContext,
+                  numOf(obj(folder)['id']).toInt().toString(),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (selected == null) return;
+
+      if (selected == '__create__') {
+        final name = await _askText(context, tr('نوی فولډر'));
+        if (name == null || name.trim().isEmpty || !context.mounted) return;
+        await api.createFolder(name.trim());
+        final refreshed = await api.bookmarkFolderInfo();
+        folders = RasanayApi.list(refreshed['items']);
+        continue;
+      }
+
+      final folderId = int.tryParse(selected);
+      if (folderId == null) return;
+      await api.setFolder(postId, folderId);
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          AppLanguage.current == 'en'
+              ? 'Added to your folder'
+              : 'پوسټ فولډر ته اضافه شو',
+        );
+      }
+      return;
+    }
+  } catch (error) {
+    if (context.mounted) showAppSnackBar(context, '$error');
+  }
+}
+
+void _showBookmarkToast(
+  BuildContext context,
+  RasanayApi api,
+  String postId,
+  bool added,
+) {
+  showAppSnackBar(
+    context,
+    AppLanguage.current == 'en'
+        ? (added ? 'Added to Bookmarks' : 'Removed from Bookmarks')
+        : (added ? 'پوسټ خوندي شو' : 'له نښه‌شویو لرې شو'),
+    actionLabel: added
+        ? (AppLanguage.current == 'en' ? 'Add to folder' : 'فولډر ته اضافه کړئ')
+        : null,
+    onAction: added
+        ? () => unawaited(showBookmarkFolderPicker(context, api, postId))
+        : null,
+  );
+}
+
 class VideoPostPlayer extends StatefulWidget {
   const VideoPostPlayer({
     super.key, this.api, this.url, this.posterUrl, this.filePath, this.postId = '',
@@ -3503,6 +3607,7 @@ class VideoPostPlayer extends StatefulWidget {
     this.autoPlayOnWifi = false, this.fullScreen = false,
     this.autoStart = false, this.onOpenFullscreen,
     this.showFullScreenControls = true, this.onControllerChanged,
+    this.preload = false,
   });
   final RasanayApi? api;
   final String? url;
@@ -3516,6 +3621,7 @@ class VideoPostPlayer extends StatefulWidget {
   final VoidCallback? onOpenFullscreen;
   final bool showFullScreenControls;
   final ValueChanged<VideoPlayerController?>? onControllerChanged;
+  final bool preload;
 
   @override
   State<VideoPostPlayer> createState() => _VideoPostPlayerState();
@@ -3526,6 +3632,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   bool failed = false, visible = false, userPaused = false, manualPlay = false, _initStarted = false;
   bool muted = false;
   bool _playRequested = false;
+  bool _pendingPlay = false;
+  bool _initializing = false;
   bool _lastPlaying = false;
   bool _lastBuffering = false;
   VideoPlayerController? _listenedController;
@@ -3544,7 +3652,10 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     if (!mounted || player == null) return;
     final value = player.value;
     final wasRequested = _playRequested;
-    if (value.isPlaying) _playRequested = false;
+    if (value.isPlaying) {
+      _playRequested = false;
+      _pendingPlay = false;
+    }
     final changed = _lastPlaying != value.isPlaying ||
         _lastBuffering != value.isBuffering ||
         wasRequested != _playRequested;
@@ -3555,14 +3666,21 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
 
   void _requestPlay(VideoPlayerController player) {
     if (player.value.isPlaying || _playRequested) return;
+    _pendingPlay = false;
     _playRequested = true;
     if (mounted) setState(() {});
     unawaited(player.play().catchError((_) {
-      if (mounted) setState(() => _playRequested = false);
+      if (mounted) {
+        setState(() {
+          _playRequested = false;
+          _pendingPlay = false;
+        });
+      }
     }));
   }
 
   void _requestPause(VideoPlayerController player) {
+    _pendingPlay = false;
     _playRequested = false;
     unawaited(player.pause());
     if (mounted) setState(() {});
@@ -3596,15 +3714,17 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     // cached list child can start many simultaneous video streams and delay them all.
     // Only the active fullscreen item (autoStart) or a local preview initializes
     // immediately. Neighbouring pages wait until they become visible and eligible.
-    if (widget.autoStart || (widget.filePath?.isNotEmpty ?? false)) {
+    if (widget.autoStart || widget.preload || (widget.filePath?.isNotEmpty ?? false)) {
       _initStarted = true;
-      _initialize();
+      _initializing = true;
+      unawaited(_initialize());
     }
   }
 
   void _ensureInitialized() {
     if (_initStarted || failed) return;
     _initStarted = true;
+    _initializing = true;
     unawaited(_initialize());
     if (mounted) setState(() {});
   }
@@ -3666,7 +3786,16 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
 
   void _togglePlayback() {
     final player = controller;
-    if (player == null) return;
+    if (player == null || !player.value.isInitialized) {
+      // Preserve the very first tap while the network controller is being prepared.
+      // _initialize() starts playback immediately after its initialize future resolves.
+      userPaused = false;
+      manualPlay = true;
+      _pendingPlay = true;
+      _ensureInitialized();
+      if (mounted) setState(() {});
+      return;
+    }
     if (player.value.isPlaying || _playRequested) {
       userPaused = true;
       manualPlay = false;
@@ -3683,25 +3812,40 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
-  Future<VideoPlayerController> _createNetworkVideoController(Uri uri, {bool isFastVariant = false}) async {
-    final fast = cloudinaryPlayback(uri);
-    if (fast != uri && !isFastVariant) {
-      try {
-        return await _createNetworkVideoController(fast, isFastVariant: true)
-            .timeout(const Duration(seconds: 5));
-      } catch (_) {
-        // Fall back to the original file immediately if q_auto is still transcoding.
-      }
-    }
+  Future<VideoPlayerController> _createNetworkVideoController(Uri uri) async {
     final headers = await widget.api?.videoHeaders(uri.toString()) ??
         const <String, String>{};
     if (!mounted) throw StateError('ویډیو پلیر تړل شوی دی');
+
+    final mobileData = VideoAutoplayPolicy.cellular.value &&
+        !VideoAutoplayPolicy.wifi.value;
+    final fast = cloudinaryPlayback(uri, mobileData: mobileData);
+    Object? lastError;
+
+    if (fast != uri) {
+      final fastController = VideoPlayerController.networkUrl(
+        fast,
+        httpHeaders: headers,
+      );
+      try {
+        // A slow Cloudinary transcode must not hold the original URL hostage.
+        await fastController.initialize().timeout(
+          const Duration(milliseconds: 1300),
+        );
+        if (fastController.value.isInitialized) return fastController;
+        lastError = StateError('د چټکې ویډیو بڼه چمتو نه شوه');
+      } catch (error) {
+        lastError = error;
+        try {
+          await fastController.dispose();
+        } catch (_) {}
+      }
+    }
 
     final attempts = <Map<String, String>>[
       headers,
       if (headers.isNotEmpty) const <String, String>{},
     ];
-    Object? lastError;
     for (final requestHeaders in attempts) {
       final candidate = VideoPlayerController.networkUrl(
         uri,
@@ -3718,6 +3862,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         await candidate.dispose();
       } catch (_) {}
     }
+
     if (widget.api != null) {
       try {
         final cached = await widget.api!.downloadVideoToCache(uri.toString());
@@ -3733,6 +3878,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   }
 
   Future<void> _initialize() async {
+    _initializing = true;
     final version = ++loadVersion;
     VideoPlayerController? source;
     try {
@@ -3771,7 +3917,12 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         return;
       }
       widget.onControllerChanged?.call(player);
-      _syncPlayback();
+      if (_pendingPlay) {
+        _pendingPlay = false;
+        _requestPlay(player);
+      } else {
+        _syncPlayback();
+      }
       if (mounted) setState(() {});
     } catch (_) {
       if (source != null && identical(controller, source)) {
@@ -3781,7 +3932,14 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         widget.onControllerChanged?.call(null);
         await source.dispose();
       }
+      _pendingPlay = false;
+      _playRequested = false;
       if (mounted && version == loadVersion) setState(() => failed = true);
+    } finally {
+      if (mounted) {
+        _initializing = false;
+        setState(() {});
+      }
     }
   }
 
@@ -3793,6 +3951,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       _listenedController?.removeListener(_handlePlayerValueChanged);
       _listenedController = null;
       _playRequested = false;
+      _pendingPlay = false;
+      _initializing = false;
       controller = null; failed = false; userPaused = false; manualPlay = false; _initStarted = false; _lastKnownDuration = Duration.zero;
       if (old != null) {
         widget.onControllerChanged?.call(null);
@@ -3803,10 +3963,13 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         _initialize();
       }
     }
-    if (!oldWidget.autoStart && widget.autoStart && !_initStarted && !failed) {
+    if ((!oldWidget.autoStart && widget.autoStart ||
+         !oldWidget.preload && widget.preload) &&
+        !_initStarted && !failed) {
       _ensureInitialized();
     }
-    if (oldWidget.autoStart != widget.autoStart || oldWidget.fullScreen != widget.fullScreen) {
+    if (oldWidget.autoStart != widget.autoStart ||
+        oldWidget.fullScreen != widget.fullScreen) {
       _syncPlayback();
     }
   }
@@ -3869,17 +4032,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         key: ValueKey('video-ph-${identityHashCode(this)}-${widget.postId}'),
         onVisibilityChanged: _visibilityChanged,
         child: GestureDetector(
-          onTap: () {
-            if (!widget.fullScreen) {
-              manualPlay = true;
-              userPaused = false;
-              visible = true;
-              _ensureInitialized();
-              if (mounted) setState(() {});
-            } else {
-              _ensureInitialized();
-            }
-          },
+          onTap: _togglePlayback,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(widget.fullScreen ? 0 : 12),
             child: AspectRatio(
@@ -3900,7 +4053,16 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                       color: Colors.black54,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
+                    child: _pendingPlay
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
+                            ),
+                          )
+                        : const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
                   ),
                 ),
                 if ((widget.durationSeconds ?? 0) > 0)
@@ -3949,7 +4111,18 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                 alignment: Alignment.center,
                 children: [
                   Center(child: AspectRatio(aspectRatio: ratio, child: video)),
-                  if (_showCenterPlay(player.value))
+                  if (_playRequested)
+                    const IgnorePointer(
+                      child: SizedBox(
+                        width: 25,
+                        height: 25,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.3,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
+                        ),
+                      ),
+                    )
+                  else if (_showCenterPlay(player.value))
                     Material(
                       color: Colors.black54,
                       shape: const CircleBorder(),
@@ -4033,7 +4206,18 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               )
             : AspectRatio(aspectRatio:ratio,child:Stack(alignment:Alignment.center,children:[
                 Positioned.fill(child:video),
-                if(_showCenterPlay(player.value))
+                if (_playRequested)
+                  const IgnorePointer(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.1,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
+                      ),
+                    ),
+                  )
+                else if(_showCenterPlay(player.value))
                   Material(color:Colors.black54,shape:const CircleBorder(),child:IconButton(
                     color:Colors.white,iconSize:42,onPressed:_togglePlayback,icon:const Icon(Icons.play_arrow_rounded))),
                 Positioned(left:8,right:8,bottom:5,child:VideoProgressIndicator(player,allowScrubbing:true,
@@ -4204,6 +4388,8 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     final postId = txt(currentPost['id']);
     final at = index;
     final before = Map<String, dynamic>.from(items[at]);
+    final wasBookmarked = yes(before['bm']);
+    final wasReposted = yes(before['rted']);
     setState(() {
       if (kind == 'like') {
         items[at]['liked'] = !yes(items[at]['liked']);
@@ -4219,6 +4405,16 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       final value = await widget.api.react(postId, kind);
       if (mounted && at < items.length && txt(items[at]['id']) == postId) {
         setState(() => items[at] = value);
+      }
+      if (mounted && kind == 'bm') {
+        _showBookmarkToast(context, widget.api, postId, !wasBookmarked);
+      } else if (mounted && kind == 'rt') {
+        showAppSnackBar(
+          context,
+          AppLanguage.current == 'en'
+              ? (wasReposted ? 'Repost removed' : 'Reposted')
+              : (wasReposted ? 'بیاپوسټ بېرته واخیستل شو' : 'پوسټ بیا خپور شو'),
+        );
       }
     } catch (e) {
       if (mounted && at < items.length && txt(items[at]['id']) == postId) {
@@ -4609,6 +4805,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                   postId: txt(post['id']),
                   durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                   autoStart: pageIndex == index,
+                  preload: pageIndex == index + 1,
                   fullScreen: true,
                   showFullScreenControls: false,
                   onControllerChanged: (player) => _playerChanged(pageIndex, player),
@@ -6810,6 +7007,8 @@ class _PostCardState extends State<PostCard> {
     if (reacting) return;
     unawaited(HapticFeedback.selectionClick());
     final before = Map<String, dynamic>.from(post);
+    final wasBookmarked = yes(before['bm']);
+    final wasReposted = yes(before['rted']);
     setState(() {
       reacting = true;
       if (kind == 'like') {
@@ -6828,6 +7027,16 @@ class _PostCardState extends State<PostCard> {
       final updated = await widget.api.react(txt(post['id']), kind);
       if (mounted && seq == _reactSeq) setState(() => post = updated);
       if (seq == _reactSeq) widget.onUpdated(updated);
+      if (mounted && seq == _reactSeq && kind == 'bm') {
+        _showBookmarkToast(context, widget.api, txt(post['id']), !wasBookmarked);
+      } else if (mounted && seq == _reactSeq && kind == 'rt') {
+        showAppSnackBar(
+          context,
+          AppLanguage.current == 'en'
+              ? (wasReposted ? 'Repost removed' : 'Reposted')
+              : (wasReposted ? 'بیاپوسټ بېرته واخیستل شو' : 'پوسټ بیا خپور شو'),
+        );
+      }
     } catch (e) {
       if (mounted) {
         setState(() => post = before);
@@ -8064,7 +8273,7 @@ class _QuoteCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               child: VideoPostPlayer(
                 api: api,
-                url: qVideo,
+                url: api.videoUrl(qVideo),
                 posterUrl: videoPosterSource(quote),
                 postId: 'quote-${txt(quote['id'])}',
                 durationSeconds: numOf(quote['video_duration'] ?? quote['duration']),
@@ -8075,7 +8284,7 @@ class _QuoteCard extends StatelessWidget {
               bottom: 10,
               start: 10,
               child: Material(
-                color: Colors.black.withOpacity(0.70),
+                color: Colors.black.withOpacity(0.58),
                 borderRadius: BorderRadius.circular(18),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -10300,6 +10509,7 @@ class _ComposePageState extends State<ComposePage> {
     final snapPollOptions = pollEnabled ? List<String>.from(pollOptions) : null;
     final snapPollDur = pollDurationSeconds;
     final snapParts = List<String>.from(parts);
+    String? publishedPostId;
 
     setState(() { busy = true; error = null; });
     Future<String?> saveDraftSafely() async {
@@ -10328,7 +10538,8 @@ class _ComposePageState extends State<ComposePage> {
         await snapApi.communityPost(snapCommunityId!, rootText);
       } else if (snapQuoteId != null) {
         onProgress(null, 'نقل قول لېږل کېږي...');
-        await snapApi.quotePost(snapQuoteId, rootText);
+        final createdQuote = await snapApi.quotePost(snapQuoteId, rootText);
+        publishedPostId = txt(createdQuote['id']);
       } else if (snapVideoPath != null) {
         var uploadPath = snapVideoPath;
         if (snapPrepFuture != null) {
@@ -10336,7 +10547,7 @@ class _ComposePageState extends State<ComposePage> {
           uploadPath = await snapPrepFuture;
         }
         onProgress(0.02, 'ویډیو اپلوډېږي...');
-        await snapApi.uploadVideo(
+        final uploaded = await snapApi.uploadVideo(
           uploadPath,
           rootText,
           replyPolicy: snapReplyPolicy,
@@ -10351,6 +10562,7 @@ class _ComposePageState extends State<ComposePage> {
             }
           },
         );
+        publishedPostId = txt(uploaded['id']);
       } else {
         onProgress(null, snapImages.isNotEmpty ? 'انځورونه او پوسټ لېږل کېږي...' : 'پوسټ لېږل کېږي...');
         final created = await snapApi.createPost(
@@ -10365,6 +10577,7 @@ class _ComposePageState extends State<ComposePage> {
           pollDurationSeconds: snapPollDur,
         );
         final postId = txt(created['id']);
+        publishedPostId = postId;
         if (postId.isNotEmpty && snapParts.isNotEmpty) {
           String? parentId;
           for (final part in snapParts) {
@@ -10376,6 +10589,50 @@ class _ComposePageState extends State<ComposePage> {
     }, onSuccess: () async {
       final savedDraftId = await savedDraftFuture;
       if (savedDraftId != null) await _removeDraftRecord(savedDraftId);
+
+      final toastContext = RasanayNavigator.navigatorKey.currentContext;
+      if (toastContext != null) {
+        final postId = publishedPostId;
+        void openPublishedPost() {
+          if (postId == null || postId.isEmpty) return;
+          final navigator = RasanayNavigator.navigatorKey.currentState;
+          if (navigator == null) return;
+          navigator.push(MaterialPageRoute(
+            builder: (_) => PostDetailPage(
+              api: snapApi,
+              postId: postId,
+              me: widget.user,
+              onLogin: ({bool? signup}) async {},
+              onProfile: (handle) {
+                final clean = handle.trim().replaceFirst(RegExp(r'^@+'), '');
+                if (clean.isEmpty) return;
+                navigator.push(MaterialPageRoute(
+                  builder: (_) => ProfilePage(
+                    api: snapApi,
+                    handle: clean,
+                    me: widget.user,
+                    onLogin: ({bool? signup}) async {},
+                    onProfile: (_) {},
+                  ),
+                ));
+              },
+            ),
+          ));
+        }
+
+        showAppSnackBar(
+          toastContext,
+          snapScheduledAt != null
+              ? (AppLanguage.current == 'en' ? 'Post scheduled' : 'پوسټ مهال‌وېش شو')
+              : (AppLanguage.current == 'en' ? 'Your post was sent' : 'ستا پوسټ خپور شو'),
+          actionLabel: snapScheduledAt == null && postIdOrEmpty(publishedPostId)
+              ? (AppLanguage.current == 'en' ? 'View post' : 'پوسټ وګورئ')
+              : null,
+          onAction: snapScheduledAt == null && postIdOrEmpty(publishedPostId)
+              ? openPublishedPost
+              : null,
+        );
+      }
     });
     if (mounted) Navigator.pop(context, false);
   }
@@ -11554,6 +11811,12 @@ class _PostDetailPageState extends State<PostDetailPage> {
           }
         });
       }
+      showAppSnackBar(
+        context,
+        AppLanguage.current == 'en' ? 'Your reply was sent' : 'ځواب مو ولېږه',
+        actionLabel: AppLanguage.current == 'en' ? 'View post' : 'پوسټ وګورئ',
+        onAction: () => unawaited(load()),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {

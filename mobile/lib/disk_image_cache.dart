@@ -32,6 +32,20 @@ class _DiskImageCacheStore {
   static String _key(String url) =>
       sha1.convert(utf8.encode(url)).toString();
 
+  static Future<void> invalidate(String url) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    _inflight.remove(trimmed);
+    final dir = await _dir();
+    final file = File('${dir.path}/${_key(trimmed)}.bin');
+    if (!await file.exists()) return;
+    try {
+      await file.delete();
+    } on FileSystemException catch (error) {
+      if (error.osError?.errorCode != 2) rethrow;
+    }
+  }
+
   static Future<Uint8List?> fetchBytes(
     String url, {
     Map<String, String>? headers,
@@ -65,6 +79,20 @@ class _DiskImageCacheStore {
       }
     });
   }
+}
+
+Future<void> invalidateDiskCachedImage(String url) async {
+  final trimmed = url.trim();
+  if (trimmed.isEmpty) return;
+  try {
+    await _DiskImageCacheStore.invalidate(trimmed);
+  } catch (_) {
+    // Cache cleanup must not turn a successful profile save into a failure.
+  }
+  PaintingBinding.instance.imageCache.evict(
+    DiskCachedNetworkImageProvider(trimmed),
+    includeLive: true,
+  );
 }
 
 class DiskCachedNetworkImageProvider

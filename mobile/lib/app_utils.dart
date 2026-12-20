@@ -2625,7 +2625,7 @@ class _TopActionToastState extends State<_TopActionToast>
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 340),
+                  constraints: const BoxConstraints(maxWidth: 268),
                   child: SlideTransition(
                     position: _slide,
                     child: FadeTransition(
@@ -2647,18 +2647,22 @@ class _TopActionToastState extends State<_TopActionToast>
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(22),
                             child: BackdropFilter(
-                              filter: ui.ImageFilter.blur(sigmaX: 13, sigmaY: 13),
+                              filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                               child: Container(
                                 width: double.infinity,
-                                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                                 decoration: BoxDecoration(
-                                  color: const Color.fromRGBO(47, 51, 54, .94),
+                                  color: const Color(0xFF262A2F).withOpacity(.73),
                                   borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                    color: Colors.white.withOpacity(.14),
+                                    width: .8,
+                                  ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withOpacity(.24),
-                                      blurRadius: 18,
-                                      offset: const Offset(0, 8),
+                                      color: Colors.black.withOpacity(.30),
+                                      blurRadius: 22,
+                                      offset: const Offset(0, 10),
                                     ),
                                   ],
                                 ),
@@ -2708,10 +2712,11 @@ class _TopActionToastState extends State<_TopActionToast>
                                           child: FilledButton(
                                             onPressed: _runAction,
                                             style: FilledButton.styleFrom(
-                                              backgroundColor: const Color(0xFF4B5258),
+                                              backgroundColor: Colors.white.withOpacity(.18),
                                               foregroundColor: Colors.white,
                                               elevation: 0,
                                               padding: const EdgeInsets.symmetric(horizontal: 16),
+                                              side: BorderSide(color: Colors.white.withOpacity(.10), width: .7),
                                               shape: const StadiumBorder(),
                                               minimumSize: const Size.fromHeight(40),
                                             ),

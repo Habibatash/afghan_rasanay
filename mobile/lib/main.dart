@@ -6063,37 +6063,54 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
           ],
         ),
       ),
-      if (newCount > 0)
+      if (newCount > 0 && !followingTab)
         Positioned(
           top: MediaQuery.paddingOf(context).top + 105,
           left: 0, right: 0,
           child: Center(
             child: Material(
-              color: brand, elevation: 5, borderRadius: BorderRadius.circular(24),
+              color: const Color(0xFF1D9BF0),
+              elevation: 6,
+              shadowColor: const Color(0x551D9BF0),
+              borderRadius: BorderRadius.circular(24),
               child: InkWell(
                 borderRadius: BorderRadius.circular(24), onTap: insertNewPosts,
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(12, 7, 15, 7),
+                  padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 12, 6),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
+                    const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 17),
                     if (newAuthors.isNotEmpty) ...[
                       const SizedBox(width: 7),
                       SizedBox(
-                        width: (newAuthors.length.clamp(0, 3) * 20.0 + 14.0).toDouble(),
-                        height: 28,
+                        width: ((newAuthors.length.clamp(0, 3) - 1) * 15.0 + 22.0),
+                        height: 22,
                         child: Stack(children: [
                           for (var i = 0; i < newAuthors.length.clamp(0, 3); i++)
                             PositionedDirectional(
-                              start: i * 18.0,
-                              child: CircleAvatar(
-                                radius: 14, backgroundColor: Colors.white,
-                                backgroundImage: txt(newAuthors[i]['avatar']).isNotEmpty
-                                    ? diskCachedImageProvider(widget.api.imageUrl(txt(newAuthors[i]['avatar'])))
-                                    : null,
-                                child: txt(newAuthors[i]['avatar']).isEmpty
-                                    ? Text(txt(newAuthors[i]['n'], 'ر').substring(0, 1),
-                                        style: const TextStyle(color: brand, fontSize: 10, fontWeight: FontWeight.bold))
-                                    : null,
+                              start: i * 15.0,
+                              child: Container(
+                                width: 22,
+                                height: 22,
+                                padding: const EdgeInsets.all(1),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: const Color(0xFF1D9BF0),
+                                  border: Border.all(
+                                    color: Colors.white.withOpacity(.88),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: CircleAvatar(
+                                  radius: 9.5,
+                                  backgroundColor: const Color(0xFF1D9BF0),
+                                  backgroundImage: txt(newAuthors[i]['avatar']).isNotEmpty
+                                      ? diskCachedImageProvider(widget.api.imageUrl(txt(newAuthors[i]['avatar'])))
+                                      : null,
+                                  child: txt(newAuthors[i]['avatar']).isEmpty
+                                      ? Text(txt(newAuthors[i]['n'], 'ر').substring(0, 1),
+                                          style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold))
+                                      : null,
+                                ),
                               ),
                             ),
                         ]),
@@ -6101,7 +6118,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                     ],
                     const SizedBox(width: 7),
                     Text('${localizeDigits('$newCount')} ${tr('نوي پوسټونه')}',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                   ]),
                 ),
               ),

@@ -1,51 +1,71 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-/// Stores account display details and notification cursors only.
-/// Authentication cookies are persisted separately by RasanayApi.
+/// Stores display-only account details and notification cursors.
+/// Authentication cookies remain in RasanayApi's separate cookie jar.
 class AccountStore {
+  static Future<void> _queue = Future<void>.value();
+  static int _tempSequence = 0;
+
+  static Future<T> _serialized<T>(Future<T> Function() work) {
+    final result = _queue.then<T>((_) => work());
+    _queue = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return result;
+  }
+
   static Future<File> _file() async {
     final dir = await getApplicationSupportDirectory();
+    await dir.create(recursive: true);
     return File('${dir.path}/afghan_rasanay_accounts.json');
   }
 
-  static Future<Map<String, dynamic>> _read() async {
+  static Future<Map<String, dynamic>> _readUnlocked() async {
     try {
       final file = await _file();
       if (!await file.exists()) return <String, dynamic>{};
-      final decoded = jsonDecode(await file.readAsString());
-      return decoded is Map<String, dynamic>
-          ? decoded
-          : <String, dynamic>{};
+      final value = jsonDecode(await file.readAsString());
+      return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
     } catch (_) {
       return <String, dynamic>{};
     }
   }
 
-  static Future<void> _write(Map<String, dynamic> data) async {
+  static Future<Map<String, dynamic>> _read() =>
+      _serialized<Map<String, dynamic>>(_readUnlocked);
+
+  static Future<void> _writeUnlocked(Map<String, dynamic> data) async {
     final file = await _file();
-    final temp = File('${file.path}.tmp');
-    await temp.writeAsString(jsonEncode(data), flush: true);
-    if (await file.exists()) {
+    final temp = File('${file.path}.${pid}.${DateTime.now().microsecondsSinceEpoch}.${_tempSequence++}.tmp');
+    try {
+      await temp.writeAsString(jsonEncode(data), flush: true);
+      // Same-directory rename replaces atomically on Android/iOS. Do not
+      // delete the destination first; a reader must always see a full file.
+      await temp.rename(file.path);
+    } finally {
       try {
-        await file.delete();
+        if (await temp.exists()) await temp.delete();
       } on FileSystemException catch (error) {
-        // Another startup/write may have removed it after exists() returned.
         if (error.osError?.errorCode != 2) rethrow;
       }
     }
-    await temp.rename(file.path);
+  }
+
+  static Map<String, dynamic> _safeSnapshot(Map<String, dynamic> user) {
+    final safe = <String, dynamic>{};
+    for (final entry in user.entries) {
+      if (RegExp(r'(password|pass_hash|token|csrf|secret|authorization|cookie|session|otp|verification_code)', caseSensitive: false).hasMatch(entry.key)) continue;
+      safe[entry.key] = entry.value;
+    }
+    return safe;
   }
 
   static Future<List<Map<String, dynamic>>> accounts() async {
-    final data = await _read();
-    final raw = data['accounts'];
+    final raw = (await _read())['accounts'];
     if (raw is! List) return <Map<String, dynamic>>[];
-    return raw.whereType<Map>()
-        .map((value) => Map<String, dynamic>.from(value))
-        .toList();
+    return raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
   static Future<String?> activeAccountId() async {
@@ -53,9 +73,30 @@ class AccountStore {
     return value == null || value.toString().isEmpty ? null : value.toString();
   }
 
+  /// Offline, display-only user data; never contains credentials or cookies.
+  static Future<Map<String, dynamic>?> cachedActiveUser() async {
+    final data = await _read();
+    final id = data['active_account_id']?.toString() ?? '';
+    final raw = data['accounts'];
+    if (id.isEmpty || raw is! List) return null;
+    for (final row in raw.whereType<Map>()) {
+      if (row['id']?.toString() != id) continue;
+      final snapshot = row['user_snapshot'];
+      if (snapshot is Map) return Map<String, dynamic>.from(snapshot);
+      return <String, dynamic>{
+        'id': row['id'], 'uid': row['id'],
+        'n': row['name'], 'name': row['name'],
+        'h': row['handle'], 'handle': row['handle'],
+        'avatar': row['avatar'],
+        for (final key in const ['verified_tier','verified','v','role','mini_badge','organization_affiliate','affiliate_badge','organization_logo','is_spokesperson','spokesperson','badge_label'])
+          if (row.containsKey(key)) key: row[key],
+      };
+    }
+    return null;
+  }
+
   static Future<String?> handleFor(String id) async {
-    final list = await accounts();
-    for (final account in list) {
+    for (final account in await accounts()) {
       if (account['id'].toString() == id) {
         final handle = (account['handle'] ?? '').toString().replaceFirst(RegExp(r'^@'), '');
         return handle.isEmpty ? null : handle;
@@ -65,8 +106,7 @@ class AccountStore {
   }
 
   static Future<String> cookieScopeForAccountId(String id) async {
-    final list = await accounts();
-    for (final account in list) {
+    for (final account in await accounts()) {
       if (account['id'].toString() == id) {
         final key = (account['cookie_key'] ?? '').toString().trim();
         if (key.isNotEmpty) return key;
@@ -78,86 +118,67 @@ class AccountStore {
     return 'account_${id}';
   }
 
-  static Future<void> setActiveAccountId(String? id) async {
-    final data = await _read();
-    if (id == null || id.isEmpty) {
-      data.remove('active_account_id');
-    } else {
-      data['active_account_id'] = id;
-    }
-    await _write(data);
-  }
+  static Future<void> setActiveAccountId(String? id) => _serialized(() async {
+    final data = await _readUnlocked();
+    if (id == null || id.isEmpty) { data.remove('active_account_id'); }
+    else { data['active_account_id'] = id; }
+    await _writeUnlocked(data);
+  });
 
-  static Future<void> saveAccount(Map<String, dynamic> user, {bool active = true, String? cookieKey}) async {
-    final id = (user['id'] ?? user['uid'] ?? '').toString();
-    if (id.isEmpty) return;
-    final data = await _read();
-    final raw = data['accounts'];
-    final list = raw is List
-        ? raw.whereType<Map>().map((value) => Map<String, dynamic>.from(value)).toList()
-        : <Map<String, dynamic>>[];
-    final entry = <String, dynamic>{
-      'id': id,
-      'name': (user['n'] ?? user['name'] ?? 'کارن').toString(),
-      'handle': (user['h'] ?? user['handle'] ?? '').toString(),
-      'cookie_key': (cookieKey ?? '').toString(),
-      'avatar': (user['avatar'] ?? '').toString(),
-      for (final key in const [
-        'verified_tier', 'verified', 'v', 'role', 'mini_badge',
-        'organization_affiliate', 'affiliate_badge', 'organization_logo',
-        'is_spokesperson', 'spokesperson', 'badge_label',
-      ])
-        if (user.containsKey(key)) key: user[key],
-    };
-    final at = list.indexWhere((value) => value['id'].toString() == id);
-    if (at >= 0) {
-      list[at] = entry;
-    } else {
-      list.add(entry);
-    }
-    data['accounts'] = list;
-    if (active) data['active_account_id'] = id;
-    await _write(data);
-  }
+  static Future<void> saveAccount(Map<String, dynamic> user, {bool active = true, String? cookieKey}) =>
+      _serialized(() async {
+        final id = (user['id'] ?? user['uid'] ?? '').toString();
+        if (id.isEmpty) return;
+        final data = await _readUnlocked();
+        final raw = data['accounts'];
+        final list = raw is List
+            ? raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList()
+            : <Map<String, dynamic>>[];
+        final entry = <String, dynamic>{
+          'id': id,
+          'name': (user['n'] ?? user['name'] ?? 'کارن').toString(),
+          'handle': (user['h'] ?? user['handle'] ?? '').toString(),
+          'cookie_key': (cookieKey ?? '').toString(),
+          'avatar': (user['avatar'] ?? '').toString(),
+          'user_snapshot': _safeSnapshot(user),
+          for (final key in const ['verified_tier','verified','v','role','mini_badge','organization_affiliate','affiliate_badge','organization_logo','is_spokesperson','spokesperson','badge_label'])
+            if (user.containsKey(key)) key: user[key],
+        };
+        final at = list.indexWhere((row) => row['id'].toString() == id);
+        if (at >= 0) list[at] = entry; else list.add(entry);
+        data['accounts'] = list;
+        if (active) data['active_account_id'] = id;
+        await _writeUnlocked(data);
+      });
 
-  static Future<void> removeAccount(String id) async {
-    final data = await _read();
+  static Future<void> removeAccount(String id) => _serialized(() async {
+    final data = await _readUnlocked();
     final raw = data['accounts'];
     if (raw is List) {
-      data['accounts'] = raw.where((value) =>
-          value is Map && value['id'].toString() != id).toList();
+      data['accounts'] = raw.where((row) => row is Map && row['id'].toString() != id).toList();
     }
-    if (data['active_account_id']?.toString() == id) {
-      data.remove('active_account_id');
-    }
-    await _write(data);
-  }
+    if (data['active_account_id']?.toString() == id) data.remove('active_account_id');
+    await _writeUnlocked(data);
+  });
 
   static Future<Map<String, int>> notificationCursors(String id) async {
-    final data = await _read();
-    final all = data['notification_cursors'];
+    final all = (await _read())['notification_cursors'];
     final row = all is Map ? all[id] : null;
-    final mapValue = row is Map ? row : const <String, dynamic>{};
+    final value = row is Map ? row : const <String, dynamic>{};
     return {
-      'notification_id': int.tryParse('${mapValue['notification_id'] ?? 0}') ?? 0,
-      'message_id': int.tryParse('${mapValue['message_id'] ?? 0}') ?? 0,
+      'notification_id': int.tryParse('${value['notification_id'] ?? 0}') ?? 0,
+      'message_id': int.tryParse('${value['message_id'] ?? 0}') ?? 0,
     };
   }
 
-  static Future<void> saveNotificationCursors(
-    String id, {
-    required int notificationId,
-    required int messageId,
-  }) async {
-    final data = await _read();
-    final all = data['notification_cursors'] is Map
-        ? Map<String, dynamic>.from(data['notification_cursors'] as Map)
-        : <String, dynamic>{};
-    all[id] = {
-      'notification_id': notificationId,
-      'message_id': messageId,
-    };
-    data['notification_cursors'] = all;
-    await _write(data);
-  }
+  static Future<void> saveNotificationCursors(String id, {required int notificationId, required int messageId}) =>
+      _serialized(() async {
+        final data = await _readUnlocked();
+        final all = data['notification_cursors'] is Map
+            ? Map<String, dynamic>.from(data['notification_cursors'] as Map)
+            : <String, dynamic>{};
+        all[id] = {'notification_id': notificationId, 'message_id': messageId};
+        data['notification_cursors'] = all;
+        await _writeUnlocked(data);
+      });
 }

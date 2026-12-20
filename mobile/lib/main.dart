@@ -11495,21 +11495,10 @@ class _PostDetailPageState extends State<PostDetailPage> {
 
   String _postTimestampLine(Map<String, dynamic> value) {
     final raw = value['t'] ?? value['created_at'];
-    DateTime? date;
-    if (raw is int || raw is double) {
-      final stamp = numOf(raw);
-      if (stamp > 0) {
-        date = DateTime.fromMillisecondsSinceEpoch(stamp > 9999999999 ? stamp : stamp * 1000).toLocal();
-      }
-    } else {
-      date = DateTime.tryParse(txt(raw))?.toLocal();
-    }
+    final timestamp = relativeTime(raw);
     final views = '${shortCount(value['views'])} ${tr('بازدید')}';
-    if (date == null) return '${relativeTime(raw)} · $views';
-    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
-    final clock = fa('$hour:${date.minute.toString().padLeft(2, '0')}');
-    final period = date.hour >= 12 ? 'ب.ظ.' : 'ق.ظ.';
-    return '$clock $period · ${formatCalendarDate(date)} · $views';
+    if (timestamp.isEmpty) return views;
+    return '$timestamp · $views';
   }
 
   Future<void> loadMoreComments() async {

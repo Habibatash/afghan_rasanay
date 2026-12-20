@@ -2516,13 +2516,13 @@ class _AppShellState extends State<AppShell> {
                                   ),
                                 ),
                               )
-                            else if (isErr)
+                            else if (isErr) ...[
                               InkWell(
-                                onTap: BackgroundPostUploader.dismiss,
+                                onTap: () => unawaited(openCompose()),
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 2),
                                   child: Text(
-                                    'لرې کول',
+                                    'پېش‌لیکونه',
                                     style: TextStyle(
                                       color: brand,
                                       fontSize: 13,
@@ -2531,6 +2531,21 @@ class _AppShellState extends State<AppShell> {
                                   ),
                                 ),
                               ),
+                              InkWell(
+                                onTap: BackgroundPostUploader.dismiss,
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 2),
+                                  child: Text(
+                                    'لرې کول',
+                                    style: TextStyle(
+                                      color: Theme.of(context).hintColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

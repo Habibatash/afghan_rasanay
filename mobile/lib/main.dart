@@ -1809,7 +1809,7 @@ class _AppShellState extends State<AppShell> {
               ),
             ),
             const SizedBox(height: 10),
-            Text('@$handle', textDirection: TextDirection.ltr),
+            Directionality(textDirection: TextDirection.ltr, child: Text('@$handle')),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(
@@ -10264,7 +10264,7 @@ class _ComposePageState extends State<ComposePage> {
                                 verifiedTier: txt(u['verified_tier'], 'blue'),
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              subtitle: Text('@${txt(u['h'])}', textDirection: TextDirection.ltr),
+                              subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@${txt(u['h'])}')),
                               trailing: Icon(
                                 isSel ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
                                 color: isSel ? brand : Colors.grey,
@@ -10696,7 +10696,7 @@ class _ComposePageState extends State<ComposePage> {
           return ListTile(dense: true,
             leading: _Avatar(api: widget.api, user: item, size: 34),
             title: VerifiedName.fromUser(item, overflow: TextOverflow.ellipsis),
-            subtitle: Text('@' + txt(item['h']), textDirection: TextDirection.ltr),
+            subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(item['h']))),
             onTap: () => _applySuggestion(item));
         }).toList()),
     );
@@ -10986,7 +10986,7 @@ class _ComposePageState extends State<ComposePage> {
                 runSpacing: 4,
                 children: taggedPeople.map((person) => InputChip(
                   avatar: _Avatar(api: widget.api, user: person, size: 22),
-                  label: Text('@${txt(person['h'], txt(person['handle']))}'),
+                  label: Directionality(textDirection: TextDirection.ltr, child: Text('@${txt(person['h'], txt(person['handle']))}')),
                   onDeleted: busy ? null : () => setState(() {
                     taggedPeople.removeWhere(
                       (item) => txt(item['id']) == txt(person['id']),
@@ -12432,8 +12432,8 @@ class _CommentTile extends StatelessWidget {
                 if (yes(comment['edited'])) const Text(' · سم شوی'),
               ]),
               if (txt(user['h']).isNotEmpty)
-                Text('@${txt(user['h'])}', textDirection: TextDirection.ltr,
-                  style: Theme.of(context).textTheme.bodySmall),
+                Directionality(textDirection: TextDirection.ltr, child: Text('@${txt(user['h'])}',
+                  style: Theme.of(context).textTheme.bodySmall)),
             ],
           ),
           if (txt(comment['text']).isNotEmpty)
@@ -13374,7 +13374,7 @@ class _ExplorePageState extends State<ExplorePage> {
                             ),
                             subtitle: yes(item['_restricted'])
                                 ? Text(tr('دا حساب محدود شوی دی.'))
-                                : Text('@${txt(item['h'])}', textDirection: TextDirection.ltr),
+                                : Directionality(textDirection: TextDirection.ltr, child: Text('@${txt(item['h'])}')),
                             onTap: () {
                               unawaited(_rememberRecentProfile(item));
                               widget.onProfile(txt(item['h']));
@@ -15355,8 +15355,8 @@ class _FollowListPageState extends State<FollowListPage> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              Text('@${txt(user['h'])}', textDirection: TextDirection.ltr,
-                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+              Directionality(textDirection: TextDirection.ltr, child: Text('@${txt(user['h'])}',
+                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12))),
               if (txt(user['bio']).trim().isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -16274,8 +16274,8 @@ class _ChatsPageState extends State<ChatsPage> {
                     ]),
                     subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       if (txt(u['h']).isNotEmpty)
-                        Text('@' + txt(u['h']), textDirection: TextDirection.ltr,
-                          style: Theme.of(context).textTheme.bodySmall),
+                        Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(u['h']),
+                          style: Theme.of(context).textTheme.bodySmall)),
                       Text(txt(c['last']), maxLines: 1, overflow: TextOverflow.ellipsis),
                     ]),
                     trailing: numOf(c['unread']) > 0
@@ -16716,9 +16716,8 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 overflow: TextOverflow.ellipsis,
               ),
               if (txt(widget.user['h']).isNotEmpty)
-                Text('@${txt(widget.user['h'])}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                  textDirection: TextDirection.ltr),
+                Directionality(textDirection: TextDirection.ltr, child: Text('@${txt(widget.user['h'])}',
+                  style: Theme.of(context).textTheme.bodySmall)),
             ],
           ),
         ),
@@ -18869,7 +18868,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
             return ListTile(
               leading: const CircleAvatar(child: Icon(Icons.person_outline)),
               title: Text(txt(item['name'], handle)),
-              subtitle: Text('@$handle', textDirection: TextDirection.ltr),
+              subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@$handle')),
               trailing: current
                 ? const Chip(label: Text('اوسنی حساب'))
                 : switching == handle
@@ -19544,8 +19543,8 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('تایید / پریمیم'),
           if (handle.isNotEmpty)
-            Text('@$handle', textDirection: TextDirection.ltr,
-              style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+            Directionality(textDirection: TextDirection.ltr, child: Text('@$handle',
+              style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor))),
         ]),
       ),
       body: ListView(
@@ -21830,7 +21829,7 @@ class _AdminPageState extends State<AdminPage> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('@' + txt(item['handle']), style: const TextStyle(fontWeight: FontWeight.bold)),
+                Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(item['handle']), style: const TextStyle(fontWeight: FontWeight.bold))),
                 Text(tr('د تماس پته: ') + txt(item['contact_email'])),
                 Text(tr('برېښنالیک له حساب سره برابر: ') + (yes(item['email_matches']) ? tr('هو') : tr('نه'))),
                 if (txt(item['note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['note'])),
@@ -22066,7 +22065,7 @@ class _ListsPageState extends State<ListsPage> {
                     final member = obj(value);
                     return ListTile(
                       title: Text(txt(member['name'])),
-                      subtitle: Text('@' + txt(member['handle']), textDirection: TextDirection.ltr),
+                      subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(member['handle']))),
                       trailing: IconButton(
                         icon: const Icon(Icons.person_remove_outlined),
                         onPressed: () async {
@@ -22485,7 +22484,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                   dense: true,
                   leading: const CircleAvatar(child: Icon(Icons.person_outline)),
                   title: Text(txt(person['n'])),
-                  subtitle: Text('@' + txt(person['h'])),
+                  subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(person['h']))),
                   trailing: Wrap(spacing: 0, children: [
                     IconButton(tooltip: tr('منل'), onPressed: () => review(person, 'approve'),
                       icon: const Icon(Icons.check_circle_outline, color: Colors.green)),
@@ -23309,9 +23308,8 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
               ),
             ),
           const SizedBox(height: 9),
-          Text('@${txt(session['host_handle'])}', textAlign: TextAlign.center,
-            textDirection: TextDirection.ltr,
-            style: TextStyle(color: Colors.white.withOpacity(.55), fontSize: 12)),
+          Directionality(textDirection: TextDirection.ltr, child: Text('@${txt(session['host_handle'])}', textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white.withOpacity(.55), fontSize: 12))),
           const SizedBox(height: 26),
           SpaceParticipantsGrid(
             api: widget.api,
@@ -23509,7 +23507,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
           Text(txt(session['title']), textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          Text('@' + txt(session['host_handle']), textAlign: TextAlign.center, textDirection: TextDirection.ltr),
+          Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(session['host_handle']), textAlign: TextAlign.center)),
           Text(shortCount(session['member_count']) + ' ' + tr('ګډونوال'), textAlign: TextAlign.center),
           const SizedBox(height: 18),
           if (!audio) _remoteVideo(),

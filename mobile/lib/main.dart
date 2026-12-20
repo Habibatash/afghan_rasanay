@@ -8925,7 +8925,7 @@ class _ComposePageState extends State<ComposePage> {
           controller: controller,
           autofocus: true,
           maxLength: 120,
-          decoration: const InputDecoration(hintText: 'د ځای نوم ولیکئ'),
+          decoration: InputDecoration(hintText: tr('د ځای نوم ولیکئ')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, ''),
@@ -9522,8 +9522,8 @@ class _ComposePageState extends State<ComposePage> {
                             TextField(
                               controller: overlayText,
                               maxLength: 120,
-                              decoration: const InputDecoration(
-                                labelText: 'پر انځور متن ولیکئ',
+                              decoration: InputDecoration(
+                                labelText: tr('پر انځور متن ولیکئ'),
                                 prefixIcon: Icon(Icons.text_fields_rounded),
                                 isDense: true,
                               ),
@@ -9531,8 +9531,8 @@ class _ComposePageState extends State<ComposePage> {
                             TextField(
                               controller: alt,
                               maxLength: 500,
-                              decoration: const InputDecoration(
-                                labelText: 'بدیل متن — د لاسرسي لپاره د انځور تشریح',
+                              decoration: InputDecoration(
+                                labelText: tr('بدیل متن — د لاسرسي لپاره د انځور تشریح'),
                                 prefixIcon: Icon(Icons.accessibility_new_rounded),
                                 isDense: true,
                               ),
@@ -10306,12 +10306,12 @@ class _ComposePageState extends State<ComposePage> {
                       maxLength: 80,
                       enabled: !busy,
                       decoration: InputDecoration(
-                        labelText: 'انتخاب \${index + 1}',
+                        labelText: '${tr('انتخاب')} ${index + 1}',
                         counterText: '',
                         border: const OutlineInputBorder(),
                         suffixIcon: pollOptionControllers.length > 2
                           ? IconButton(
-                              tooltip: 'انتخاب لرې کول',
+                              tooltip: tr('انتخاب لرې کول'),
                               onPressed: busy ? null : () => setState(() {
                                 pollOptionControllers.removeAt(index).dispose();
                               }),
@@ -10332,8 +10332,8 @@ class _ComposePageState extends State<ComposePage> {
                   ),
                   DropdownButtonFormField<int>(
                     value: pollDurationSeconds,
-                    decoration: const InputDecoration(
-                      labelText: 'د نظرپوښتنې موده',
+                    decoration: InputDecoration(
+                      labelText: tr('د نظرپوښتنې موده'),
                       border: OutlineInputBorder(),
                     ),
                     items: const [
@@ -10452,7 +10452,7 @@ class _ComposePageState extends State<ComposePage> {
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 TextField(controller: threadParts[index], minLines: 2, maxLines: 7,
                   maxLength: characterLimit, enabled: !busy,
-                  decoration: const InputDecoration(hintText: 'بل پوسټ اضافه کړئ...', border: InputBorder.none, counterText: '')),
+                  decoration: InputDecoration(hintText: tr('بل پوسټ اضافه کړئ...'), border: InputBorder.none, counterText: '')),
                 Align(alignment: AlignmentDirectional.centerEnd,
                   child: TextButton.icon(onPressed: busy ? null : () => _removeThreadPart(index),
                     icon: const Icon(Icons.close, size: 16), label: const Text('لرې کول'))),
@@ -10649,7 +10649,7 @@ class _ComposePageState extends State<ComposePage> {
                               icon: Icon(Icons.poll_outlined, color: pollEnabled ? brand : verifiedBlue, size: 22),
                             ),
                             IconButton(
-                              tooltip: 'ویډیو',
+                              tooltip: tr('ویډیو'),
                               onPressed: busy || images.isNotEmpty || videoFile != null ||
                                   threadParts.isNotEmpty || quote != null || audience == 'community'
                                   ? null : () => _pickVideo(source: ImageSource.gallery),
@@ -13708,7 +13708,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   controller: searchController,
                   onChanged: (_) => updateSheet(() {}),
                   decoration: InputDecoration(
-                    hintText: 'خلک ولټوئ',
+                    hintText: tr('خلک ولټوئ'),
                     prefixIcon: const Icon(Icons.search),
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
@@ -15609,13 +15609,13 @@ class _ChatsPageState extends State<ChatsPage> {
         title: const Text('نوی ګروپي چټ'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: title, maxLength: 80,
-            decoration: const InputDecoration(labelText: 'د ګروپ نوم')),
+            decoration: InputDecoration(labelText: tr('د ګروپ نوم'))),
           const SizedBox(height: 8),
           TextField(controller: people, maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'د غړو کارن نومونه',
-              hintText: '@user1، @user2',
-              helperText: 'د غړو کارن نومونه په کامه سره جلا کړئ.',
+            decoration: InputDecoration(
+              labelText: tr('د غړو کارن نومونه'),
+              hintText: tr('@user1، @user2'),
+              helperText: tr('د غړو کارن نومونه په کامه سره جلا کړئ.'),
             )),
         ]),
         actions: [
@@ -17021,7 +17021,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               controller: searchCtrl,
                               onChanged: (_) => refreshSheet(() {}),
                               decoration: InputDecoration(
-                                hintText: 'د هېوادونو لټون',
+                                hintText: tr('د هېوادونو لټون'),
                                 prefixIcon: const Icon(Icons.search_rounded),
                                 isDense: true,
                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
@@ -21503,7 +21503,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
       builder: (ctx) => AlertDialog(
         title: const Text('د انجمن اصول سمول'),
         content: TextField(controller: controller, maxLines: 7, maxLength: 3000,
-          decoration: const InputDecoration(hintText: 'د انجمن اصول ولیکئ')),
+          decoration: InputDecoration(hintText: tr('د انجمن اصول ولیکئ'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خوندي کول')),
@@ -22111,7 +22111,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                   controller: searchController,
                   onChanged: (_) => updateSheet(() {}),
                   decoration: InputDecoration(
-                    hintText: 'ګډونوال ولټوئ',
+                    hintText: tr('ګډونوال ولټوئ'),
                     prefixIcon: const Icon(Icons.search),
                     filled: true,
                     fillColor: const Color(0xFF1D1927),
@@ -22157,7 +22157,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                                       style: const TextStyle(color: Colors.white60)),
                                     trailing: PopupMenuButton<String>(
                                       iconColor: Colors.white,
-                                      tooltip: 'د ګډونوال اداره',
+                                      tooltip: tr('د ګډونوال اداره'),
                                       onSelected: (action) async {
                                         try {
                                           await widget.api.moderateSpaceMember(
@@ -22293,7 +22293,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                     ],
                   )),
                   IconButton(
-                    tooltip: 'خبرو خونه بېرته پرانیستل',
+                    tooltip: tr('خبرو خونه بېرته پرانیستل'),
                     onPressed: () => setState(() => _spaceCollapsed = false),
                     icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white),
                   ),
@@ -22753,7 +22753,7 @@ class _CreateSpacePageState extends State<CreateSpacePage> {
             maxLength: 120,
             style: const TextStyle(color: Colors.white, fontSize: 19),
             decoration: InputDecoration(
-              hintText: 'د خبرو خونه موضوع ولیکئ...',
+              hintText: tr('د خبرو خونه موضوع ولیکئ...'),
               hintStyle: const TextStyle(color: Colors.white38),
               filled: true,
               fillColor: const Color(0xFF17141F),
@@ -22997,7 +22997,7 @@ class SpaceParticipantsGrid extends StatelessWidget {
             SizedBox(
               height: 24,
               child: PopupMenuButton<String>(
-                tooltip: 'د ګډونوال رول بدلول',
+                tooltip: tr('د ګډونوال رول بدلول'),
                 padding: EdgeInsets.zero,
                 onSelected: (role) => onRoleSelected!(user, role),
                 itemBuilder: (_) => const [
@@ -23134,7 +23134,7 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
             controller: search,
             onChanged: (value) => setState(() => query = value),
             decoration: InputDecoration(
-              hintText: 'ژوندۍ خونې ولټوئ',
+              hintText: tr('ژوندۍ خونې ولټوئ'),
               prefixIcon: const Icon(Icons.search),
               suffixIcon: IconButton(
                 onPressed: () { search.clear(); setState(() => query = ''); },

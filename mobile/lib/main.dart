@@ -283,50 +283,64 @@ String fa(String value) {
 String shortCount(dynamic value) {
   final n = numOf(value);
   if (n >= 1000000) {
-    return '${fa((n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1).replaceAll('.', '.'))}M';
+    final amount = (n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1);
+    return '${localizeDigits(amount)}M';
   }
   if (n >= 1000) {
-    return '${fa((n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1).replaceAll('.', '.'))}K';
+    final amount = (n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1);
+    return '${localizeDigits(amount)}K';
   }
-  return fa('$n');
+  return localizeDigits('$n');
 }
 
 String relativeTime(dynamic value) {
-  final ms = numOf(value);
-  if (ms <= 0) return '';
-  final now = DateTime.now();
-  final date = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
-  final elapsed = now.difference(date);
-  if (elapsed.isNegative) return tr('همدا اوس');
-
+  DateTime? date;
+  if (value is DateTime) {
+    date = value.toLocal();
+  } else if (value is num) {
+    final raw = value.toInt();
+    if (raw > 0) {
+      date = DateTime.fromMillisecondsSinceEpoch(raw < 1000000000000 ? raw * 1000 : raw).toLocal();
+    }
+  } else {
+    final raw = txt(value).trim();
+    final numeric = int.tryParse(raw);
+    if (numeric != null && numeric > 0) {
+      date = DateTime.fromMillisecondsSinceEpoch(numeric < 1000000000000 ? numeric * 1000 : numeric).toLocal();
+    } else if (raw.isNotEmpty) {
+      date = DateTime.tryParse(raw)?.toLocal();
+    }
+  }
+  if (date == null) return '';
+  final lang = AppLanguage.current;
+  final elapsed = DateTime.now().difference(date);
+  if (elapsed.isNegative || elapsed.inSeconds < 5) return lang == 'en' ? 'now' : tr('همدا اوس');
   final seconds = elapsed.inSeconds;
-  final minutes = elapsed.inMinutes;
-  final hours = elapsed.inHours;
-
+  final days = elapsed.inDays;
+  late int amount;
+  late String englishUnit, pashtoUnit, farsiUnit, urduUnit, arabicUnit;
   if (seconds < 60) {
-    final lang = AppLanguage.current;
-    final unit = lang == 'en' ? 's' : lang == 'ur' ? 'س' : 'ث';
-    return '${fa('${seconds.clamp(1, 59)}')} $unit';
+    amount = seconds; englishUnit = 's'; pashtoUnit = 'ثانیې'; farsiUnit = 'ثانیه'; urduUnit = 'سیکنڈ'; arabicUnit = 'ثانية';
+  } else if (elapsed.inMinutes < 60) {
+    amount = elapsed.inMinutes; englishUnit = 'm'; pashtoUnit = 'دقیقې'; farsiUnit = 'دقیقه'; urduUnit = 'منٹ'; arabicUnit = 'دقيقة';
+  } else if (elapsed.inHours < 24) {
+    amount = elapsed.inHours; englishUnit = 'h'; pashtoUnit = 'ساعته'; farsiUnit = 'ساعت'; urduUnit = 'گھنٹے'; arabicUnit = 'ساعة';
+  } else if (days < 7) {
+    amount = days; englishUnit = 'd'; pashtoUnit = amount == 1 ? 'ورځ' : 'ورځې'; farsiUnit = 'روز'; urduUnit = 'دن'; arabicUnit = 'يوم';
+  } else if (days < 30) {
+    amount = days ~/ 7; englishUnit = 'w'; pashtoUnit = 'اوونۍ'; farsiUnit = 'هفته'; urduUnit = 'ہفتے'; arabicUnit = 'أسبوع';
+  } else if (days < 365) {
+    amount = days ~/ 30; englishUnit = 'mo'; pashtoUnit = amount == 1 ? 'میاشت' : 'میاشتې'; farsiUnit = 'ماه'; urduUnit = 'مہینے'; arabicUnit = 'شهر';
+  } else {
+    amount = days ~/ 365; englishUnit = 'y'; pashtoUnit = amount == 1 ? 'کال' : 'کاله'; farsiUnit = 'سال'; urduUnit = 'سال'; arabicUnit = 'سنة';
   }
-  if (minutes < 60) {
-    final lang = AppLanguage.current;
-    final unit = lang == 'en' ? 'm' : lang == 'ur' ? 'م' : 'د';
-    return '${fa('$minutes')} $unit';
-  }
-  if (hours < 24) {
-    final lang = AppLanguage.current;
-    final unit = lang == 'en' ? 'h' : lang == 'ur' ? 'گھ' : 'س';
-    return '${fa('$hours')} $unit';
-  }
-  if (elapsed.inDays < 30) {
-    final unit = elapsed.inDays == 1 ? tr('ورځ') : tr('ورځې');
-    return '${fa('${elapsed.inDays}')} $unit';
-  }
-  // Older than a month: show the date only, never a clock time.
-  // Same year -> "۱۲ دسمبر"; older year -> "۱۲ دسمبر ۲۰۲۶".
-  return formatCalendarDate(date, includeYear: date.year != now.year);
+  final number = localizeDigits('$amount', lang);
+  if (lang == 'en') return '$number$englishUnit';
+  if (lang == 'fa') return '$number $farsiUnit پیش';
+  if (lang == 'ur') return '$number $urduUnit پہلے';
+  if (lang == 'ar') return 'قبل $number $arabicUnit';
+  return '$number $pashtoUnit مخکې';
 }
-
 String reportReasonLabel(dynamic value) {
   const labels = <String, String>{
     'spam': 'سپم',
@@ -1195,9 +1209,13 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
                       : TextScaler.linear(textScale),
                   disableAnimations: reduceMotion || media.disableAnimations,
                 ),
-                child: Directionality(
-                  textDirection: AppLanguage.direction,
-                  child: child ?? const SizedBox.shrink(),
+                child: SafeArea(
+                  top: false,
+                  bottom: true,
+                  child: Directionality(
+                    textDirection: AppLanguage.direction,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               );
             },
@@ -13955,8 +13973,8 @@ class _ProfilePageState extends State<ProfilePage> {
     const enMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     final months = AppLanguage.current == 'en' ? enMonths : AppLanguage.current == 'fa' ? faMonths : psMonths;
     if (AppLanguage.current == 'en') return '${months[date.month - 1]} ${date.year}';
-    if (AppLanguage.current == 'fa') return 'در ${fa('${date.year}')} در ${months[date.month - 1]}';
-    return 'د ${fa('${date.year}')} په ${months[date.month - 1]} کې';
+    if (AppLanguage.current == 'fa') return 'در ${localizeDigits('${date.year}')} در ${months[date.month - 1]}';
+    return 'د ${localizeDigits('${date.year}')} په ${months[date.month - 1]} کې';
   }
 
   Future<void> _openProfileMessage(Map<String, dynamic> user) async {
@@ -14111,8 +14129,13 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 VerifiedName.fromUser(user, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-                Text('@${txt(user['h'])}', textDirection: TextDirection.ltr,
-                  style: TextStyle(color: Theme.of(sheetContext).hintColor)),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    '@${txt(user['h'])}',
+                    style: TextStyle(color: Theme.of(sheetContext).hintColor),
+                  ),
+                ),
               ])),
             ]),
             const SizedBox(height: 18),
@@ -14699,7 +14722,9 @@ class _ProfilePageState extends State<ProfilePage> {
                               size: 16, color: Theme.of(context).hintColor),
                             const SizedBox(width: 5),
                             Text(
-                              '${_joinedMonthYear(user['created'] ?? user['created_at'])} یوځای شوی',
+                              AppLanguage.current == 'en'
+                                  ? 'Joined ${_joinedMonthYear(user['created'] ?? user['created_at'])}'
+                                  : '${_joinedMonthYear(user['created'] ?? user['created_at'])} ${tr('یوځای شوی')}',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             const SizedBox(width: 2),
@@ -17577,7 +17602,9 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
             body: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+              padding: EdgeInsets.fromLTRB(
+                12, 8, 12, 20 + MediaQuery.viewInsetsOf(pageContext).bottom,
+              ),
               children: children(refresh),
             ),
           ),
@@ -17596,7 +17623,14 @@ class _SettingsPageState extends State<SettingsPage> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 8),
         leading: Icon(icon, color: iconColor),
         title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: subtitle == null ? null : Text(subtitle),
+        subtitle: subtitle == null
+            ? null
+            : Directionality(
+                textDirection: subtitle.startsWith('@')
+                    ? TextDirection.ltr
+                    : AppLanguage.direction,
+                child: Text(subtitle),
+              ),
         trailing: const Icon(Icons.chevron_left),
         onTap: onTap,
       );
@@ -17828,7 +17862,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           
           _settingsRow(
-            'هېواد (Country)',
+            'هېواد',
             Icons.public_outlined,
             () async {
               const countries = <String>[
@@ -17901,7 +17935,7 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: txt(settings['country'], txt(widget.me['country'], 'افغانستان')),
           ),
           _settingsRow(
-            'نښې / برچسبونه (Labels)',
+            'نښې / برچسبونه',
             Icons.label_outline_rounded,
             () => openSection(
               'نښې / برچسبونه',
@@ -18490,7 +18524,9 @@ class _SettingsPageState extends State<SettingsPage> {
             
             appBar: AppBar(title: const Text('امستنې')),
             body: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+              padding: EdgeInsets.fromLTRB(
+                12, 8, 12, 24 + MediaQuery.viewInsetsOf(context).bottom,
+              ),
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),

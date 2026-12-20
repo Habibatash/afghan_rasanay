@@ -150,7 +150,7 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
           Text(creatorName + ' ته ملاتړ', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
           const SizedBox(height: 15),
           TextField(controller: amount, keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'اندازه په افغانیو', border: OutlineInputBorder())),
+            decoration: InputDecoration(labelText: tr('اندازه په افغانیو'), border: OutlineInputBorder())),
           const SizedBox(height: 10),
           SegmentedButton<bool>(
             segments: const [ButtonSegment(value: false, label: Text('یو ځل ملاتړ')), ButtonSegment(value: true, label: Text('د جوړوونکي ګډون'))],
@@ -159,12 +159,12 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
           ),
           if (subscription)
             DropdownButtonFormField<String>(
-              value: plan, decoration: const InputDecoration(labelText: 'د ګډون موده'),
+              value: plan, decoration: InputDecoration(labelText: tr('د ګډون موده')),
               items: const [DropdownMenuItem(value: 'month', child: Text('میاشتنی')), DropdownMenuItem(value: 'year', child: Text('کلنی'))],
               onChanged: busy ? null : (v) { if (v != null) setState(() => plan = v); },
             )
           else
-            TextField(controller: note, maxLength: 240, decoration: const InputDecoration(labelText: 'یادونه (اختیاري)')),
+            TextField(controller: note, maxLength: 240, decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
           const SizedBox(height: 8),
           OutlinedButton.icon(onPressed: busy ? null : pickReceipt,
             icon: Icon(receipt.isEmpty ? Icons.receipt_long_outlined : Icons.check_circle_outline),
@@ -264,10 +264,10 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
             const Divider(height: 28),
             const Text('د پیسو ایستلو غوښتنه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
             TextField(controller: amount, keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'اندازه په افغانیو', border: OutlineInputBorder())),
+              decoration: InputDecoration(labelText: tr('اندازه په افغانیو'), border: OutlineInputBorder())),
             const SizedBox(height: 9),
             DropdownButtonFormField<String>(
-              value: payoutMethod, decoration: const InputDecoration(labelText: 'د ترلاسه کولو لاره'),
+              value: payoutMethod, decoration: InputDecoration(labelText: tr('د ترلاسه کولو لاره')),
               items: const [
                 DropdownMenuItem(value: 'bank', child: Text('بانکي حساب')),
                 DropdownMenuItem(value: 'hawala', child: Text('حواله')),
@@ -278,7 +278,7 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
             ),
             const SizedBox(height: 9),
             TextField(controller: payoutDetails, maxLines: 2,
-              decoration: const InputDecoration(labelText: 'د ترلاسه کولو معلومات', border: OutlineInputBorder())),
+              decoration: InputDecoration(labelText: tr('د ترلاسه کولو معلومات'), border: OutlineInputBorder())),
             const SizedBox(height: 10),
             FilledButton(onPressed: busy ? null : requestPayout,
               child: Text(busy ? 'لږ صبر وکړئ...' : 'د پیسو ایستلو غوښتنه ولېږئ')),

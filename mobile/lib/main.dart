@@ -1358,7 +1358,7 @@ class _AppealPageState extends State<AppealPage> {
       appBar: AppBar(
         title: const Text('د حساب د بیاکتنې غوښتنه'),
         actions: [
-          IconButton(tooltip: tr('حالت تازه کول', onPressed: load, icon: const Icon(Icons.refresh))),
+          IconButton(tooltip: tr('حالت تازه کول'), onPressed: load, icon: const Icon(Icons.refresh)),
           IconButton(
             tooltip: tr('له حسابه وتل'),
             onPressed: () async {
@@ -22487,9 +22487,9 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                   title: Text(txt(person['n'])),
                   subtitle: Text('@' + txt(person['h'])),
                   trailing: Wrap(spacing: 0, children: [
-                    IconButton(tooltip: tr('منل', onPressed: () => review(person, 'approve')),
+                    IconButton(tooltip: tr('منل'), onPressed: () => review(person, 'approve'),
                       icon: const Icon(Icons.check_circle_outline, color: Colors.green)),
-                    IconButton(tooltip: tr('ردول', onPressed: () => review(person, 'reject')),
+                    IconButton(tooltip: tr('ردول'), onPressed: () => review(person, 'reject'),
                       icon: const Icon(Icons.cancel_outlined, color: Colors.red)),
                   ]),
                 );
@@ -22563,7 +22563,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
       title: Text(txt(community['name'], tr('انجمن'))),
       actions: [
         if (_isManager)
-          IconButton(tooltip: tr('د انجمن مدیریت', onPressed: _manageCommunity),
+          IconButton(tooltip: tr('د انجمن مدیریت'), onPressed: _manageCommunity,
             icon: const Icon(Icons.admin_panel_settings_outlined)),
       ],
     ),
@@ -23213,7 +23213,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
           ),
           Expanded(child: Text('ژوندۍ خبرې',
             style: TextStyle(color: Colors.white.withOpacity(.78), fontWeight: FontWeight.w700))),
-          IconButton(tooltip: tr('شریکول', onPressed: _shareSpace),
+          IconButton(tooltip: tr('شریکول'), onPressed: _shareSpace,
             icon: const Icon(Icons.ios_share_rounded, color: Colors.white)),
           PopupMenuButton<String>(
             color: const Color(0xFF211D2C),

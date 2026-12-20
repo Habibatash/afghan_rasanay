@@ -78,10 +78,10 @@ class RasanayNotifications {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>()
         ?.createNotificationChannel(
-          const AndroidNotificationChannel(
+          AndroidNotificationChannel(
             'afghan_rasanay_push',
-            'د نوا خبرتیاوې',
-            description: 'د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې',
+            tr('د نوا خبرتیاوې'),
+            description: tr('د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې'),
             importance: Importance.max,
           ),
         );

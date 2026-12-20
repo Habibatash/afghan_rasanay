@@ -6082,7 +6082,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                     if (newAuthors.isNotEmpty) ...[
                       const SizedBox(width: 7),
                       SizedBox(
-                        width: ((newAuthors.length.clamp(0, 3) - 1) * 15.0 + 22.0),
+                        width: ((newAuthors.length.clamp(0, 3) - 1) * 15.0 + 22.0).toDouble(),
                         height: 22,
                         child: Stack(children: [
                           for (var i = 0; i < newAuthors.length.clamp(0, 3); i++)

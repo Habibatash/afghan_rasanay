@@ -324,54 +324,13 @@ jobs:
           if 'android:usesCleartextTraffic="false"' not in m:
               raise RuntimeError('The generated Android manifest must disable cleartext traffic.')
 
-          # A static black native splash covers the short interval before Flutter
-          # displays the animated logo-only Nawa screen.
+          # Keep launch layouts transparent; launcher artwork belongs only in mipmap resources.
           for launch_file in [
               Path("android/app/src/main/res/drawable/launch_background.xml"),
               Path("android/app/src/main/res/drawable-v21/launch_background.xml"),
           ]:
-              if launch_file.exists():
-                  launch_file.parent.mkdir(parents=True, exist_ok=True)
-                  launch_file.write_text("""<?xml version="1.0" encoding="utf-8"?>
-          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item android:drawable="@android:color/black"/>
-              <item>
-                  <bitmap android:gravity="center" android:src="@mipmap/ic_launcher"/>
-              </item>
-          </layer-list>
-          """)
-          for styles_file in [
-              Path("android/app/src/main/res/values/styles.xml"),
-              Path("android/app/src/main/res/values-v31/styles.xml"),
-          ]:
-              if not styles_file.exists():
-                  continue
-              styles_text = styles_file.read_text()
-              launch_match = re.search(
-                  r'(<style name="LaunchTheme"[^>]*>)([\s\S]*?)(</style>)',
-                  styles_text,
-              )
-              if not launch_match:
-                  continue
-              launch_block = launch_match.group(2)
-              splash_items = {
-                  "android:windowSplashScreenBackground": "#000000",
-                  "android:windowSplashScreenAnimatedIcon": "@mipmap/ic_launcher",
-              }
-              for item_name, item_value in splash_items.items():
-                  item_re = rf'<item name="{re.escape(item_name)}">[\s\S]*?</item>'
-                  item_xml = f'<item name="{item_name}">{item_value}</item>'
-                  if re.search(item_re, launch_block):
-                      launch_block = re.sub(item_re, item_xml, launch_block, count=1)
-                  elif "values-v31" in str(styles_file):
-                      launch_block += chr(10) + "        " + item_xml
-              styles_text = (
-                  styles_text[:launch_match.start(2)]
-                  + launch_block
-                  + styles_text[launch_match.end(2):]
-              )
-              styles_file.write_text(styles_text)
-
+              if launch_file.exists() and "@mipmap/ic_launcher" in launch_file.read_text(encoding="utf-8"):
+                  raise SystemExit(f"Launcher icon must not be drawn in launch layout: {launch_file}")
           kotlin = Path("android/app/src/main/kotlin")
           for old in list(kotlin.rglob("MainActivity.kt")):
               new = kotlin / "com/afghanrasanay/app/MainActivity.kt"

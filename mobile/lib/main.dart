@@ -8700,6 +8700,10 @@ class _ComposePageState extends State<ComposePage> {
     final path = txt(draft['video_path']);
     if (path.isEmpty) return;
     try {
+      // Reopened drafts can share the same copied video file. Keep it until
+      // the last remaining draft reference has been removed.
+      final remainingDrafts = await _readDrafts();
+      if (remainingDrafts.any((item) => txt(item['video_path']) == path)) return;
       final appDir = await getApplicationDocumentsDirectory();
       final mediaDir = Directory('${appDir.path}/post_drafts');
       final prefix = mediaDir.path + Platform.pathSeparator;

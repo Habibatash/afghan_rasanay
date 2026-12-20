@@ -17393,7 +17393,7 @@ class _SettingsPageState extends State<SettingsPage> {
               Icons.notifications_active_outlined,
               () async {
                 final granted =
-                    (await RasanayNotifications.requestPermission()) == true;
+                    (await FirebasePushService.requestPermission()) == true;
                 if (mounted) {
                   showAppSnackBar(
                     context,

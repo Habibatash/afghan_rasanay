@@ -17,6 +17,7 @@ class FirebasePushService {
   FirebasePushService._();
 
   static bool _ready = false;
+  static bool _notificationAllowed = false;
   static RasanayApi? _api;
   static String? _accountId;
   static String? _token;
@@ -54,26 +55,31 @@ class FirebasePushService {
     _accountId = normalizedId;
 
     try {
-      await RasanayNotifications.requestPermission();
-      await FirebaseMessaging.instance.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      ).timeout(const Duration(seconds: 5));
-
-      final token = await FirebaseMessaging.instance
-          .getToken()
+      // Binding an account must never display a permission prompt. Query the
+      // existing notification state and register only after the user opts in.
+      final settings = await FirebaseMessaging.instance
+          .getNotificationSettings()
           .timeout(const Duration(seconds: 5));
-      if (token != null && token.trim().isNotEmpty) {
-        _token = token.trim();
-        await _registerToken(_token!);
+      _notificationAllowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+      if (_notificationAllowed) {
+        final token = await FirebaseMessaging.instance
+            .getToken()
+            .timeout(const Duration(seconds: 5));
+        if (token != null && token.trim().isNotEmpty) {
+          _token = token.trim();
+          await _registerToken(_token!);
+        }
       }
     } catch (_) {
-      // Permission/token failure is non-fatal; token refresh may recover later.
+      _notificationAllowed = false;
+      // Permission/token lookup failure is non-fatal; foreground app still works.
     }
 
     _tokenSubscription ??= FirebaseMessaging.instance.onTokenRefresh.listen(
       (token) {
+        if (!_notificationAllowed) return;
         _token = token;
         _registerToken(token);
       },
@@ -98,9 +104,37 @@ class FirebasePushService {
     } catch (_) {}
   }
 
+  static Future<bool> requestPermission() async {
+    if (!Platform.isAndroid) return false;
+    if (!_ready) await initialize();
+    if (!_ready) return false;
+    try {
+      await RasanayNotifications.initialize();
+      final settings = await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      ).timeout(const Duration(seconds: 8));
+      _notificationAllowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+      if (!_notificationAllowed) return false;
+      final token = await FirebaseMessaging.instance.getToken()
+          .timeout(const Duration(seconds: 8));
+      if (token != null && token.trim().isNotEmpty) {
+        _token = token.trim();
+        await _registerToken(_token!);
+      }
+      return true;
+    } catch (_) {
+      _notificationAllowed = false;
+      return false;
+    }
+  }
+
   static Future<void> _registerToken(String token) async {
     final api = _api;
-    if (!_ready || api == null || _accountId == null || token.trim().isEmpty) {
+    if (!_ready || !_notificationAllowed || api == null || _accountId == null || token.trim().isEmpty) {
       return;
     }
     try {

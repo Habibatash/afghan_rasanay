@@ -521,6 +521,7 @@ var $=function(s){return document.querySelector(s)};
 var webPostSubmitting=false;
 var webCommentSubmitting=false;
 var webReactionLocks=Object.create(null);
+// Keep object URLs scoped to their composer so closing a modal never revokes an inline preview.
 var webVideoPreviewUrl=null;
 var webVideoPreviewOwner=null;
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};

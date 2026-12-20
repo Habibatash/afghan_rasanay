@@ -6915,7 +6915,7 @@ class _PostCardState extends State<PostCard> {
   Widget _buildLinkifiedText(String value, bool isLong, String shown) {
     return _LinkifiedPostText(
       text: isLong && !expandedText ? '$shown…' : shown,
-      trailingText: isLong ? tr(expandedText ? 'لږ ولولئ' : 'نور وښایاست') : null,
+      trailingText: isLong ? tr(expandedText ? 'لږ وښایاست' : 'نور وښایاست') : null,
       onTrailingTap: isLong
           ? () => setState(() => expandedText = !expandedText)
           : null,

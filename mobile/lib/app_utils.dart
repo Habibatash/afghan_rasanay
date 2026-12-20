@@ -29,7 +29,8 @@ class AppLanguage {
       current == 'en' ? TextDirection.ltr : TextDirection.rtl;
 
   static void set(String language, {bool userInitiated = false}) {
-    notifier.value = const {'ps', 'fa', 'en', 'ar', 'ur'}.contains(language) ? language : 'ps';
+    final normalized = language == 'prs' ? 'fa' : language;
+    notifier.value = const {'ps', 'fa', 'en', 'ar', 'ur'}.contains(normalized) ? normalized : 'ps';
     if (userInitiated) selectedBeforeLogin = true;
   }
 }
@@ -814,6 +815,18 @@ const Map<String, Map<String, String>> _translations = {
 };
 
 const Map<String, Map<String, String>> _extraTranslations = {
+  "ستا پوسټ خپور شو": {'en': "Your post was sent", 'fa': "پست شما ارسال شد"},
+  "پوسټ مهال‌وېش شو": {'en': "Post scheduled", 'fa': "پست زمان‌بندی شد"},
+  "ځواب مو ولېږه": {'en': "Your reply was sent", 'fa': "پاسخ شما ارسال شد"},
+  "پوسټ خوندي شو": {'en': "Post bookmarked", 'fa': "پست ذخیره شد"},
+  "له نښه‌شویو لرې شو": {'en': "Removed from bookmarks", 'fa': "از نشان‌شده‌ها حذف شد"},
+  "پوسټ بیا خپور شو": {'en': "Reposted", 'fa': "پست بازنشر شد"},
+  "بیاپوسټ بېرته واخیستل شو": {'en': "Repost removed", 'fa': "بازنشر لغو شد"},
+  "د خبرتیا عمل بشپړ نه شو: ": {'en': "The notification action failed: ", 'fa': "عملیات اعلان ناموفق بود: "},
+  "د ویډیو پیوند کاپي شو.": {'en': "Video link copied.", 'fa': "پیوند ویدیو کپی شد."},
+  "پېش‌لیک خوندي شو.": {'en': "Draft saved.", 'fa': "پیش‌نویس ذخیره شد."},
+  "پېش‌لیک خوندي نه شو: ": {'en': "Could not save draft: ", 'fa': "ذخیره پیش‌نویس انجام نشد: "},
+  "ګالري ته خوندي شو.": {'en': "Saved to gallery.", 'fa': "در گالری ذخیره شد."},
   'GIF': {'ps': 'GIF', 'en': 'GIF'},
   "نور وښایاست": {"en": "Show more"},
   "لږ وښایاست": {"en": "Show less"},
@@ -1911,6 +1924,81 @@ String tr(String source, [String? language]) {
   return _translations[source]?[lang] ?? _extraTranslations[source]?[lang] ?? source;
 }
 
+String _toastFallback(String language) {
+  switch (language) {
+    case 'fa':
+      return 'خطایی رخ داد. لطفاً دوباره تلاش کنید.';
+    case 'ar':
+      return 'حدث خطأ ما. يرجى المحاولة مرة أخرى.';
+    case 'ur':
+      return 'کچھ غلط ہو گیا۔ براہ کرم دوبارہ کوشش کریں۔';
+    case 'en':
+      return 'Something went wrong. Please try again.';
+    default:
+      return 'یوه ستونزه رامنځته شوه. مهرباني وکړئ بیا هڅه وکړئ.';
+  }
+}
+
+/// Localizes an Overlay toast from its source text or an already-translated
+/// English/Pashto value, using the currently selected app language.
+String localizeToastText(String message, [String? language]) {
+  final lang = (language ?? AppLanguage.current) == 'prs'
+      ? 'fa'
+      : (language ?? AppLanguage.current);
+  final value = message.trim();
+  if (value.isEmpty) return value;
+  final dictionaries = <Map<String, Map<String, String>>>[
+    _translations,
+    _extraTranslations,
+    _arUrTranslations,
+  ];
+
+  for (final dictionary in dictionaries) {
+    final direct = dictionary[value];
+    if (direct != null) {
+      final localized = direct[lang];
+      if (localized != null && localized.isNotEmpty) return localized;
+      if (lang == 'ps') return value;
+      return _toastFallback(lang);
+    }
+  }
+
+  for (final dictionary in dictionaries) {
+    for (final entry in dictionary.entries) {
+      if (entry.value.values.any((candidate) => candidate.trim() == value)) {
+        final localized = entry.value[lang];
+        if (localized != null && localized.isNotEmpty) return localized;
+        if (lang == 'ps') return entry.key;
+        return _toastFallback(lang);
+      }
+    }
+  }
+
+  var bestPrefix = '';
+  String? bestTranslation;
+  for (final dictionary in dictionaries) {
+    for (final entry in dictionary.entries) {
+      final candidates = <String>{entry.key, ...entry.value.values};
+      for (final candidate in candidates) {
+        if (candidate.isEmpty || candidate.length <= bestPrefix.length ||
+            !value.startsWith(candidate)) continue;
+        final localized = entry.value[lang] ?? (lang == 'ps' ? entry.key : null);
+        if (localized == null || localized.isEmpty) continue;
+        bestPrefix = candidate;
+        bestTranslation = localized;
+      }
+    }
+  }
+  if (bestTranslation != null) {
+    return '$bestTranslation${value.substring(bestPrefix.length)}';
+  }
+
+  final hasRtl = RegExp(r'[\u0600-\u06FF]').hasMatch(value);
+  final hasLatin = RegExp(r'[A-Za-z]').hasMatch(value);
+  if (lang == 'en' && !hasRtl) return value;
+  if (lang == 'ps' && hasRtl) return value;
+  return _toastFallback(lang);
+}
 String localizeDigits(String value, [String? language]) {
   if ((language ?? AppLanguage.current) == 'en') return value;
   const digits = '۰۱۲۳۴۵۶۷۸۹';
@@ -2328,7 +2416,8 @@ String localizeErrorMessage(String message) {
   return message;
 }
 
-String _localizedToastMessage(String message) => localizeErrorMessage(message);
+String _localizedToastMessage(String message, String language) =>
+    localizeToastText(message, language);
 
 void showAppSnackBar(
   BuildContext context,
@@ -2353,8 +2442,8 @@ void showAppSnackBar(
 
   entry = OverlayEntry(
     builder: (_) => _TopActionToast(
-      message: _localizedToastMessage(message),
-      actionLabel: actionLabel == null ? null : tr(actionLabel),
+      message: message,
+      actionLabel: actionLabel,
       onAction: onAction,
       duration: duration,
       onDismiss: removeEntry,
@@ -2440,85 +2529,131 @@ class _TopActionToastState extends State<_TopActionToast>
 
   @override
   Widget build(BuildContext context) {
-    final hasAction = widget.actionLabel != null && widget.onAction != null;
-    return Positioned(
-      top: 8, left: 16, right: 16,
-      child: SafeArea(
-        top: true, bottom: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 340),
-            child: SlideTransition(
-              position: _slide,
-              child: FadeTransition(
-                opacity: _fade,
-                child: Transform.translate(
-                  offset: Offset(_dragX, 0),
-                  child: GestureDetector(
-                    onHorizontalDragUpdate: (details) {
-                      setState(() => _dragX += details.delta.dx);
-                    },
-                    onHorizontalDragEnd: (details) {
-                      final velocity = details.primaryVelocity ?? 0;
-                      if (_dragX.abs() >= 56 || velocity.abs() >= 420) {
-                        unawaited(_dismiss());
-                      } else {
-                        setState(() => _dragX = 0);
-                      }
-                    },
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 13, sigmaY: 13),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                          decoration: BoxDecoration(
-                            color: const Color.fromRGBO(47, 51, 54, .94),
+    return ValueListenableBuilder<String>(
+      valueListenable: AppLanguage.notifier,
+      builder: (context, language, _) {
+        final message = _localizedToastMessage(widget.message, language);
+        final actionLabel = widget.actionLabel == null
+            ? null
+            : localizeToastText(widget.actionLabel!, language);
+        final hasAction = actionLabel != null && widget.onAction != null;
+        return Positioned(
+          top: 8, left: 16, right: 16,
+          child: Material(
+            type: MaterialType.transparency,
+            child: SafeArea(
+              top: true, bottom: false,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: SlideTransition(
+                    position: _slide,
+                    child: FadeTransition(
+                      opacity: _fade,
+                      child: Transform.translate(
+                        offset: Offset(_dragX, 0),
+                        child: GestureDetector(
+                          onHorizontalDragUpdate: (details) {
+                            setState(() => _dragX += details.delta.dx);
+                          },
+                          onHorizontalDragEnd: (details) {
+                            final velocity = details.primaryVelocity ?? 0;
+                            if (_dragX.abs() >= 56 || velocity.abs() >= 420) {
+                              unawaited(_dismiss());
+                            } else {
+                              setState(() => _dragX = 0);
+                            }
+                          },
+                          child: ClipRRect(
                             borderRadius: BorderRadius.circular(22),
-                            boxShadow: [
-                              BoxShadow(color: Colors.black.withOpacity(.24), blurRadius: 18, offset: const Offset(0, 8)),
-                            ],
-                          ),
-                          child: Directionality(
-                            textDirection: AppLanguage.direction,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(children: [
-                                  Container(
-                                    width: 24, height: 24,
-                                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                                    alignment: Alignment.center,
-                                    child: const Icon(Icons.check_rounded, size: 16, color: Color(0xFF2F3336)),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: material.Text(widget.message, maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.start,
-                                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w500)),
-                                  ),
-                                ]),
-                                if (hasAction) ...[
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                    width: double.infinity, height: 40,
-                                    child: FilledButton(
-                                      onPressed: _runAction,
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: const Color(0xFF4B5258),
-                                        foregroundColor: Colors.white, elevation: 0,
-                                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                                        shape: const StadiumBorder(),
-                                        minimumSize: const Size.fromHeight(40),
-                                      ),
-                                      child: material.Text(widget.actionLabel!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                            child: BackdropFilter(
+                              filter: ui.ImageFilter.blur(sigmaX: 13, sigmaY: 13),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                                decoration: BoxDecoration(
+                                  color: const Color.fromRGBO(47, 51, 54, .94),
+                                  borderRadius: BorderRadius.circular(22),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(.24),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 8),
                                     ),
+                                  ],
+                                ),
+                                child: Directionality(
+                                  textDirection: language == 'en'
+                                      ? TextDirection.ltr
+                                      : TextDirection.rtl,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(children: [
+                                        Container(
+                                          width: 24, height: 24,
+                                          decoration: const BoxDecoration(
+                                            color: Colors.white,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Icon(
+                                            Icons.check_rounded,
+                                            size: 16,
+                                            color: Color(0xFF2F3336),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: material.Text(
+                                            message,
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.start,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w500,
+                                              decoration: TextDecoration.none,
+                                            ),
+                                          ),
+                                        ),
+                                      ]),
+                                      if (hasAction) ...[
+                                        const SizedBox(height: 10),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: 40,
+                                          child: FilledButton(
+                                            onPressed: _runAction,
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: const Color(0xFF4B5258),
+                                              foregroundColor: Colors.white,
+                                              elevation: 0,
+                                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                                              shape: const StadiumBorder(),
+                                              minimumSize: const Size.fromHeight(40),
+                                            ),
+                                            child: material.Text(
+                                              actionLabel!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                decoration: TextDecoration.none,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
-                                ],
-                              ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -2529,8 +2664,8 @@ class _TopActionToastState extends State<_TopActionToast>
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

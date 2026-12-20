@@ -45,6 +45,7 @@ import 'gallery_media_saver.dart';
 import 'x_pages.dart';
 import 'settings_extra.dart';
 import 'permissions_service.dart';
+import 'chat_experience.dart';
 
 const brand = Color(0xFF0088FF);
 final TextTheme _cachedLightTextTheme = GoogleFonts.ibmPlexSansArabicTextTheme().copyWith(
@@ -2085,6 +2086,7 @@ class _AppShellState extends State<AppShell> {
       ),
       ChatsPage(
         api: widget.api,
+        currentUser: user,
         userId: txt(user['id']),
         onProfile: openProfile,
         onRead: refreshBadges,
@@ -2104,7 +2106,7 @@ class _AppShellState extends State<AppShell> {
           _drawerOpen = opened;
           if (opened) unawaited(_loadDrawerDetails());
         },
-        appBar: safeIndex != 0 && safeIndex != 1 && _showTopBar ? AppBar(
+        appBar: safeIndex != 0 && safeIndex != 1 && safeIndex != 4 && _showTopBar ? AppBar(
           backgroundColor: _xTimelineBackground(context),
           surfaceTintColor: Colors.transparent,
           automaticallyImplyLeading: false,
@@ -16064,183 +16066,44 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 }
 
-class ChatsPage extends StatefulWidget {
-  const ChatsPage({super.key, required this.api, required this.userId, required this.onProfile, required this.onRead});
+class ChatsPage extends StatelessWidget {
+  const ChatsPage({
+    super.key,
+    required this.api,
+    required this.userId,
+    required this.currentUser,
+    required this.onProfile,
+    required this.onRead,
+  });
+
   final RasanayApi api;
   final String userId;
+  final Map<String, dynamic> currentUser;
   final ValueChanged<String> onProfile;
   final Future<void> Function() onRead;
-  @override
-  State<ChatsPage> createState() => _ChatsPageState();
-}
-class _ChatsPageState extends State<ChatsPage> {
-  List<dynamic> chats = [];
-  bool loading = true;
-  String? error;
-  @override
-  void initState() { super.initState(); load(); }
-  Future<void> load() async {
-    final cached = widget.api.swr['chats'];
-    if (cached != null) { chats = cached; loading = false; }
-    try {
-      final values = await widget.api.chats();
-      widget.api.swr['chats'] = values;
-      if (mounted) setState(() { chats = values; loading = false; error = null; });
-    } catch (e) {
-      if (mounted) setState(() { error = '$e'; loading = false; });
-    }
-  }
-
-  void _toast(Object message) {
-    if (!mounted) return;
-    showAppSnackBar(context, '$message');
-  }
-
-  Future<void> _createGroup() async {
-    final title = TextEditingController();
-    final people = TextEditingController();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('نوی ګروپي چټ'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: title, maxLength: 80,
-            decoration: InputDecoration(labelText: tr('د ګروپ نوم'))),
-          const SizedBox(height: 8),
-          TextField(controller: people, maxLines: 3,
-            decoration: InputDecoration(
-              labelText: tr('د غړو کارن نومونه'),
-              hintText: tr('@user1، @user2'),
-              helperText: tr('د غړو کارن نومونه په کامه سره جلا کړئ.'),
-            )),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('جوړول')),
-        ],
-      ),
-    );
-    if (accepted != true) {
-      title.dispose();
-      people.dispose();
-      return;
-    }
-    final groupTitle = title.text.trim();
-    final handles = people.text.split(RegExp(r'[,،\n]'))
-        .map((value) => value.trim().replaceFirst(RegExp(r'^@'), ''))
-        .where((value) => value.isNotEmpty).toSet().toList();
-    title.dispose();
-    people.dispose();
-    if (groupTitle.isEmpty || handles.isEmpty) {
-      _toast('د ګروپ نوم او لږ تر لږه یو غړی ولیکئ.');
-      return;
-    }
-    try {
-      final ids = <String>[];
-      for (final handle in handles.take(49)) {
-        final profile = await widget.api.profile(handle);
-        final user = obj(profile['user']);
-        final id = txt(user['id'], txt(user['uid']));
-        if (id.isEmpty) throw ApiException('د @$handle حساب ونه موندل شو.');
-        ids.add(id);
-      }
-      final created = await widget.api.createGroup(title: groupTitle, memberIds: ids);
-      final group = obj(created['group']);
-      await load();
-      if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(
-        builder: (_) => GroupDmPage(api: widget.api, groupId: txt(group['id']),
-          title: txt(group['title'], groupTitle), userId: widget.userId),
-      ));
-      await load();
-    } catch (e) {
-      _toast(e);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.userId.isNotEmpty && !DmPinLockScreen.isUnlockedFor(widget.userId)) {
-      return DmPinLockScreen(
-        api: widget.api, userId: widget.userId,
-        onUnlocked: () { if (!mounted) return; setState(() {}); load(); },
-      );
-    }
-    if (loading) return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2));
-    if (error != null) return _ErrorPanel(message: error!, retry: load);
-    return Stack(children: [
-      RefreshIndicator(
-        onRefresh: load,
-        child: chats.isEmpty
-            ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: const [
-                SizedBox(height: 180), _EmptyPanel('تر اوسه پیغامونه نشته.'),
-              ])
-            : ListView.separated(
-                itemCount: chats.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (context, i) {
-                  final c = obj(chats[i]);
-                  if (txt(c['type']) == 'group') {
-                    return ListTile(
-                      tileColor: numOf(c['unread']) > 0 ? brand.withOpacity(.08) : null,
-                      leading: const CircleAvatar(child: Icon(Icons.groups_outlined)),
-                      title: Text(txt(c['title']), style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text(txt(c['last'], numOf(c['member_count']).toString() + ' غړي'),
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: numOf(c['unread']) > 0
-                          ? CircleAvatar(radius: 12, backgroundColor: Colors.red,
-                              child: Text(fa(numOf(c['unread']).toString()),
-                                style: const TextStyle(color: Colors.white, fontSize: 10)))
-                          : null,
-                      onTap: () => Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => GroupDmPage(api: widget.api, groupId: txt(c['id']),
-                          title: txt(c['title']), userId: widget.userId),
-                      )).then((_) => load()),
-                    );
-                  }
-                  final u = obj(c['user']);
-                  return ListTile(
-                    tileColor: numOf(c['unread']) > 0 ? brand.withOpacity(.08) : null,
-                    leading: _Avatar(api: widget.api, user: u),
-                    title: Row(children: [
-                      Expanded(child: VerifiedName(
-                        name: txt(u['n']), verified: yes(u['v']),
-                        verifiedTier: txt(u['verified_tier'], 'blue'),
-                        miniBadge: txt(u['mini_badge']), miniBadgeLogo: txt(u['organization_logo']),
-                        isSpokesperson: yes(u['is_spokesperson']),
-                        organizationName: txt(u['organization_name']),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                        overflow: TextOverflow.ellipsis,
-                      )),
-                      if (numOf(c['unread']) > 0)
-                        const Padding(padding: EdgeInsetsDirectional.only(start: 6),
-                          child: Icon(Icons.circle, color: brand, size: 7)),
-                    ]),
-                    subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      if (txt(u['h']).isNotEmpty)
-                        Directionality(textDirection: TextDirection.ltr, child: Text('@' + txt(u['h']),
-                          style: Theme.of(context).textTheme.bodySmall)),
-                      Text(txt(c['last']), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ]),
-                    trailing: numOf(c['unread']) > 0
-                        ? CircleAvatar(radius: 12, backgroundColor: Colors.red,
-                            child: Text(fa(numOf(c['unread']).toString()),
-                              style: const TextStyle(color: Colors.white, fontSize: 10)))
-                        : null,
-                    onTap: () => Navigator.push(context, MaterialPageRoute(
-                      builder: (_) => ThreadPage(api: widget.api, user: u,
-                        onRead: widget.onRead, onProfile: widget.onProfile),
-                    )).then((_) => load()),
-                  );
-                },
-              ),
-      ),
-      PositionedDirectional(end: 16, bottom: 16,
-        child: FloatingActionButton(
-          heroTag: 'create-group-dm', tooltip: tr('ګروپي چټ جوړول'),
-          onPressed: _createGroup, child: const Icon(Icons.group_add_outlined),
-        )),
-    ]);
+    return ChatExperiencePage(
+      api: api,
+      userId: userId,
+      currentUser: currentUser,
+      onRead: onRead,
+      onProfile: onProfile,
+      onOpenDm: (user) async {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => ThreadPage(
+              api: api,
+              user: user,
+              onRead: onRead,
+              onProfile: onProfile,
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 

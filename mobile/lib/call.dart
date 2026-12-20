@@ -31,7 +31,7 @@ Future<void> checkIncomingCall(BuildContext context, RasanayApi api) async {
 List<Widget> callActions(BuildContext context, RasanayApi api, Map<String, dynamic> user) => [
   for (final kind in ['audio', 'video'])
     IconButton(
-      tooltip: kind == 'audio' ? 'غږیز زنګ' : 'تصویري زنګ',
+      tooltip: tr(kind == 'audio' ? 'غږیز زنګ' : 'تصویري زنګ'),
       icon: Icon(kind == 'audio' ? Icons.call_outlined : Icons.videocam_outlined),
       onPressed: () async {
         try {

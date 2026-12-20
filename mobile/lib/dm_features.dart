@@ -7,10 +7,12 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
+import 'permissions_service.dart';
 
 class DmPinLockScreen extends StatefulWidget {
   static final Set<String> _unlockedUsers = <String>{};
@@ -510,6 +512,9 @@ class _DmVoiceRecordButtonState extends State<DmVoiceRecordButton> {
     if (!widget.enabled || _uploading) return;
     if (!_recording) {
       try {
+        if (!await AppPermissionService.request(context, Permission.microphone)) {
+          return;
+        }
         if (!await _recorder.hasPermission()) {
           if (mounted) {
             showAppSnackBar(context, 'د مایکروفون اجازه اړینه ده.');

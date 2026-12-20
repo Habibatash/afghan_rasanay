@@ -3390,6 +3390,12 @@ try {
         throttle('signup:' . hash('sha256', ip()), 5, 3600);
         if (!preg_match('/^[a-z0-9_]{3,20}$/', $h)) fail('کارن نوم: ۳ تر ۲۰ انګلیسي توري، شمېرې یا _');
         if (strlen($pw) < 6 || strlen($pw) > 72) fail('پټنوم باید ۶ تر ۷۲ توري وي');
+        if (q('SELECT 1 FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1', [$email])->fetchColumn()) {
+            fail('پر دې برېښنالیک مخکې حساب جوړ شوی دی. مهرباني وکړئ ننوځئ.', 409);
+        }
+        if (q('SELECT 1 FROM users WHERE LOWER(handle)=LOWER(?) LIMIT 1', [$h])->fetchColumn()) {
+            fail('دا کارن نوم مخکې اخیستل شوی دی. بل نوم وټاکئ.', 409);
+        }
         $code = (string) random_int(100000, 999999);
         $mailResult = sendMailCode($email, 'نوا — د حساب جوړولو ۶ عددي کوډ', "ستاسې د نوي حساب جوړولو ۶ عددي تایید کوډ: " . $code . "\nدا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی.");
         requireMailSent($mailResult);
@@ -3411,10 +3417,30 @@ try {
         if (!$ps || (int)$ps['exp'] < now() || !password_verify($code, $ps['code_hash'])) {
             fail('د تایید کوډ ناسم دی یا وخت یې پای ته رسېدلی دی', 400);
         }
+        $signupEmail = strtolower(trim((string)($ps['email'] ?? '')));
+        $signupHandle = strtolower(trim((string)($ps['h'] ?? '')));
+        if (q('SELECT 1 FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1', [$signupEmail])->fetchColumn()) {
+            unset($_SESSION['pending_signup']);
+            fail('پر دې برېښنالیک مخکې حساب جوړ شوی دی. مهرباني وکړئ ننوځئ.', 409);
+        }
+        if (q('SELECT 1 FROM users WHERE LOWER(handle)=LOWER(?) LIMIT 1', [$signupHandle])->fetchColumn()) {
+            unset($_SESSION['pending_signup']);
+            fail('دا کارن نوم مخکې اخیستل شوی دی. بل نوم وټاکئ.', 409);
+        }
+        $ps['email'] = $signupEmail;
+        $ps['h'] = $signupHandle;
         try {
             q('INSERT INTO users (handle, name, pass_hash, email, dob, email_verified, created, country, terms_accepted_at, terms_version) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)', [$ps['h'], $ps['n'], $ps['pass_hash'], $ps['email'], $ps['dob'], now(), (string)($ps['country'] ?? 'افغانستان'), now(), '2026-12']);
         } catch (PDOException $e) {
-            if ($e->getCode() === '23000') fail('د حساب جوړولو غوښتنه بشپړه نه شوه؛ معلومات بیا وګورئ یا لږ وروسته هڅه وکړئ');
+            if ($e->getCode() === '23000') {
+                if (q('SELECT 1 FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1', [$signupEmail])->fetchColumn()) {
+                    fail('پر دې برېښنالیک مخکې حساب جوړ شوی دی. مهرباني وکړئ ننوځئ.', 409);
+                }
+                if (q('SELECT 1 FROM users WHERE LOWER(handle)=LOWER(?) LIMIT 1', [$signupHandle])->fetchColumn()) {
+                    fail('دا کارن نوم مخکې اخیستل شوی دی. بل نوم وټاکئ.', 409);
+                }
+                fail('د حساب برېښنالیک یا کارن نوم مخکې کارول شوی دی؛ معلومات بیا وګورئ.', 409);
+            }
             throw $e;
         }
         unset($_SESSION['pending_signup']);
@@ -3441,7 +3467,11 @@ try {
     case 'login': {
         requireIpNotBlacklisted();
         $b = body();
-        $h = ltrim(strtolower(s(isset($b['h']) ? $b['h'] : '')), '@');
+        $rawIdentifier = isset($b['h']) && is_string($b['h']) ? $b['h'] : '';
+        if ($rawIdentifier === '' && isset($b['email']) && is_string($b['email'])) {
+            $rawIdentifier = $b['email'];
+        }
+        $h = ltrim(strtolower(s($rawIdentifier)), '@');
         $pw = isset($b['pw']) && is_string($b['pw']) ? $b['pw'] : '';
         // Lockouts count FAILED attempts only. Per IP+account is the strict one (6 / 15 min); the per-IP
         // cap is loose because mobile carriers put many people behind one IP; the per-account cap is only a
@@ -3454,7 +3484,7 @@ try {
             throttlePeek('login-fail-acct:' . hash('sha256', $h), 60, 3600);
             loginBackoffCheck($h);
         }
-        $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
+        $r = q('SELECT * FROM users WHERE (LOWER(handle)=? OR LOWER(email)=?) AND deactivated_at IS NULL LIMIT 1', [$h, $h])->fetch();
         $dummy = '$2y$10$abcdefghijklmnopqrstuuAbcdefghijklmnopqrstuvwxyz01234';
         $ok = password_verify($pw, $r ? $r['pass_hash'] : $dummy);
         if (!$r || !$ok) { loginFailRecord($h); fail('کارن نوم یا پټنوم ناسم دی', 401); }
@@ -6355,10 +6385,10 @@ try {
                 $remaining = (int) ceil((30 * 86400000 - (now() - (int) $current['handle_changed'])) / 86400000);
                 fail('کارن نوم یوازې هر ۳۰ ورځې بدلولای شئ؛ پاتې ورځې: ' . $remaining);
             }
-            if (q('SELECT 1 FROM users WHERE handle = ? AND id <> ? LIMIT 1', [$handle, $meId])->fetchColumn()) fail('دا کارن نوم دمخه نیول شوی');
+            if (q('SELECT 1 FROM users WHERE LOWER(handle)=LOWER(?) AND id <> ? LIMIT 1', [$handle, $meId])->fetchColumn()) fail('دا کارن نوم مخکې اخیستل شوی دی. بل نوم وټاکئ.', 409);
         }
         if ($email !== '' && (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL))) fail('برېښنالیک سم نه دی');
-        if ($email !== '' && q('SELECT 1 FROM users WHERE email = ? AND id <> ? LIMIT 1', [$email, $meId])->fetchColumn()) fail('دا برېښنالیک له بل حساب سره تړلی دی');
+        if ($email !== '' && q('SELECT 1 FROM users WHERE LOWER(email)=LOWER(?) AND id <> ? LIMIT 1', [$email, $meId])->fetchColumn()) fail('دا برېښنالیک له بل حساب سره تړلی دی.', 409);
         if ($clearEmail) $email = null;
         elseif ($email === '') $email = $current['email'];
         if (!$emailInput && !$clearEmail) $email = $current['email'];
@@ -6376,7 +6406,17 @@ try {
             if ($handle !== $current['handle']) q('UPDATE users SET name = ?, handle = ?, email = ?, email_verified = IF(?, 0, email_verified), handle_changed = ? WHERE id = ?', [$name, $handle, $email, $emailChanged ? 1 : 0, now(), $meId]);
             else q('UPDATE users SET name = ?, email = ?, email_verified = IF(?, 0, email_verified) WHERE id = ?', [$name, $email, $emailChanged ? 1 : 0, $meId]);
         } catch (PDOException $e) {
-            if ($e->getCode() === '23000') fail('کارن نوم یا برېښنالیک مخکې کارول شوی دی');
+            if ($e->getCode() === '23000') {
+                if ($email !== null && $email !== '' &&
+                    q('SELECT 1 FROM users WHERE LOWER(email)=LOWER(?) AND id <> ? LIMIT 1', [$email, $meId])->fetchColumn()) {
+                    fail('دا برېښنالیک له بل حساب سره تړلی دی.', 409);
+                }
+                if ($handle !== $current['handle'] &&
+                    q('SELECT 1 FROM users WHERE LOWER(handle)=LOWER(?) AND id <> ? LIMIT 1', [$handle, $meId])->fetchColumn()) {
+                    fail('دا کارن نوم مخکې اخیستل شوی دی. بل نوم وټاکئ.', 409);
+                }
+                fail('کارن نوم یا برېښنالیک مخکې کارول شوی دی.', 409);
+            }
             throw $e;
         }
         out(['saved' => true, 'user' => getUser($meId), 'email_set' => $email !== null]);

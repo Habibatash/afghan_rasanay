@@ -31,6 +31,66 @@ class AppLanguage {
 }
 
 const Map<String, Map<String, String>> _translations = {
+  'خبرتیاوې او اجازې': {
+    'en': 'Notifications & permissions',
+    'fa': 'اعلان‌ها و مجوزها',
+  },
+  'خبرتیاوې': {
+    'en': 'Notifications',
+    'fa': 'اعلان‌ها',
+  },
+  'مایکروفون': {
+    'en': 'Microphone',
+    'fa': 'میکروفون',
+  },
+  'د خبرتیاوو، کمرې او مایکروفون د اجازو ژوندی حالت.': {
+    'en': 'Live status for notifications, camera, and microphone permissions.',
+    'fa': 'وضعیت زنده مجوزهای اعلان، دوربین و میکروفون.',
+  },
+  'اجازه فعاله ده': {
+    'en': 'Allowed',
+    'fa': 'مجاز',
+  },
+  'اجازه نشته': {
+    'en': 'Not allowed',
+    'fa': 'مجاز نیست',
+  },
+  'حالت معلوم نه شو': {
+    'en': 'Status unavailable',
+    'fa': 'وضعیت در دسترس نیست',
+  },
+  'فعالول': {
+    'en': 'Enable',
+    'fa': 'فعال کردن',
+  },
+  'ټولې اجازې فعالې کړئ': {
+    'en': 'Enable all permissions',
+    'fa': 'فعال‌سازی همه مجوزها',
+  },
+  'اجازه ورنه کړل شوه.': {
+    'en': 'Permission was not granted.',
+    'fa': 'مجوز داده نشد.',
+  },
+  'د اجازې حالت معلوم نه شو.': {
+    'en': 'Could not check permission status.',
+    'fa': 'بررسی وضعیت مجوز ممکن نشد.',
+  },
+  'اجازې ته اړتیا ده': {
+    'en': 'Permission required',
+    'fa': 'مجوز لازم است',
+  },
+  'دا اجازه بنده ده. د موبایل امستنې پرانیزئ او اجازه فعاله کړئ.': {
+    'en': 'This permission is blocked. Open Android app settings and allow it.',
+    'fa': 'این مجوز مسدود شده است. تنظیمات برنامه را باز و آن را فعال کنید.',
+  },
+  'وروسته': {
+    'en': 'Later',
+    'fa': 'بعداً',
+  },
+  'امستنو ته لاړ شئ': {
+    'en': 'Open settings',
+    'fa': 'رفتن به تنظیمات',
+  },
   'خبرتیاوې فعالې کړئ': {
     'en': 'Enable Notifications',
     'fa': 'فعال‌سازی اعلان‌ها',

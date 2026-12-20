@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'permissions_service.dart';
 import 'api_client.dart';
 
 bool _callOpen = false;
@@ -87,7 +88,17 @@ class _CallPageState extends State<CallPage> {
     final next = room = Room();
     try {
       if (r['token'] == null) throw '${r['livekit_message']}';
-      await [Permission.microphone, if (widget.video) Permission.camera].request();
+      if (!await AppPermissionService.request(context, Permission.microphone)) {
+        await next.disconnect();
+        if (identical(room, next)) room = null;
+        return;
+      }
+      if (widget.video &&
+          !await AppPermissionService.request(context, Permission.camera)) {
+        await next.disconnect();
+        if (identical(room, next)) room = null;
+        return;
+      }
       next.addListener(_refresh);
       await next.connect('${r['livekit_url']}', '${r['token']}');
       await next.localParticipant?.setMicrophoneEnabled(true);

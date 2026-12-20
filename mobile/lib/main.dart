@@ -44,6 +44,7 @@ import 'notifications_service.dart';
 import 'gallery_media_saver.dart';
 import 'x_pages.dart';
 import 'settings_extra.dart';
+import 'permissions_service.dart';
 
 const brand = Color(0xFF0088FF);
 final TextTheme _cachedLightTextTheme = GoogleFonts.ibmPlexSansArabicTextTheme().copyWith(
@@ -711,7 +712,6 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   String language = 'ps';
   ThemeMode themeMode = ThemeMode.light;
   bool loading = true;
-  bool introDone = false;
   bool forceUpdateLocked = false;
   bool checkingUpdate = false;
   Map<String, dynamic> updateInfo = {};
@@ -1320,13 +1320,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
           ),
         );
       },
-      home: (loading || !introDone)
-          ? LaunchScreen(
-              onFinished: () {
-                if (mounted && !introDone) {
-                  setState(() => introDone = true);
-                }
-              },
+      home: loading
+          ? const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
             )
           : api == null
               ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
@@ -1625,142 +1621,6 @@ class ForceUpdatePage extends StatelessWidget {
   );
 }
 
-class LaunchScreen extends StatefulWidget {
-  const LaunchScreen({super.key, this.onFinished});
-  final VoidCallback? onFinished;
-
-  @override
-  State<LaunchScreen> createState() => _LaunchScreenState();
-}
-
-class _LaunchScreenState extends State<LaunchScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _fade;
-  late final Animation<double> _scale;
-  late final Animation<double> _tilt;
-  late final Animation<double> _glow;
-  bool _finished = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2400),
-    );
-    _fade = CurvedAnimation(
-      parent: _ctrl,
-      curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
-    );
-    _scale = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(begin: 0.78, end: 1.04)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 55,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 1.04, end: 1.16)
-            .chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 45,
-      ),
-    ]).animate(_ctrl);
-    _tilt = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(begin: -0.22, end: 0.16)
-            .chain(CurveTween(curve: Curves.easeInOutSine)),
-        weight: 55,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 0.16, end: 0.0)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 45,
-      ),
-    ]).animate(_ctrl);
-    _glow = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.15, end: 0.85), weight: 60),
-      TweenSequenceItem(tween: Tween(begin: 0.85, end: 0.45), weight: 40),
-    ]).animate(_ctrl);
-
-    _ctrl.addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        _complete();
-      }
-    });
-    _ctrl.forward();
-  }
-
-  void _complete() {
-    if (_finished) return;
-    _finished = true;
-    widget.onFinished?.call();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF000000),
-      body: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _complete,
-        child: Center(
-          child: AnimatedBuilder(
-            animation: _ctrl,
-            builder: (context, child) {
-              final matrix = Matrix4.identity()
-                ..setEntry(3, 2, 0.0014)
-                ..rotateY(_tilt.value);
-              return Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 280 * _scale.value,
-                    height: 280 * _scale.value,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          const Color(0xFF1D9BF0).withOpacity(0.42 * _glow.value),
-                          const Color(0xFF0057B8).withOpacity(0.18 * _glow.value),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.48, 1.0],
-                      ),
-                    ),
-                  ),
-                  FadeTransition(
-                    opacity: _fade,
-                    child: Transform(
-                      alignment: Alignment.center,
-                      transform: matrix,
-                      child: Transform.scale(
-                        scale: _scale.value,
-                        child: child,
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-            child: const Image(
-              image: AssetImage('assets/images/nawa_logo.png'),
-              width: 232,
-              height: 232,
-              fit: BoxFit.contain,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class StartupError extends StatelessWidget {
   const StartupError({super.key, required this.message, required this.onRetry});
   final String message;
@@ -1867,7 +1727,7 @@ class _AppShellState extends State<AppShell> {
         return;
       }
 
-      // Read permission state without opening the Android permission dialog.
+      // Read the OS state first. Already-authorized users never see another prompt.
       final permissionGranted =
           await FirebasePushService.areNotificationsEnabled();
       if (!mounted || permissionGranted == null) return;
@@ -1877,49 +1737,20 @@ class _AppShellState extends State<AppShell> {
         return;
       }
 
-      // Remember the one-time app explanation before presenting it. Both
-      // "Later" and an OS-level denial must not result in repeat prompts.
-      await preferences.setBool(_notificationOptInPromptKey, true);
-      _notificationPromptCompletedInMemory = true;
-      if (!mounted) return;
-
-      final enable = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(
-            Icons.notifications_active_outlined,
-            color: brand,
-          ),
-          title: Text(tr('خبرتیاوې فعالې کړئ')),
-          content: Text(
-            tr('ایا غواړئ د پیغامونو، لایکونو او ځوابونو خبرتیاوې ترلاسه کړئ؟'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(tr('وروسته')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(tr('فعاله یې کړئ')),
-            ),
-          ],
-        ),
-      );
-      if (enable != true || !mounted) return;
-
-      // Only an explicit Enable tap reaches the Android runtime permission
-      // request; requestPermission() then obtains and registers the FCM token.
-      final granted = await FirebasePushService.requestPermission();
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          tr(granted ? 'خبرتیاوې فعالې شوې.' : 'خبرتیاوې فعالې نه شوې.'),
-        );
+      final permissionStatus = await Permission.notification.status;
+      if (permissionStatus.isPermanentlyDenied || permissionStatus.isRestricted) {
+        _notificationPromptCompletedInMemory = true;
+        await preferences.setBool(_notificationOptInPromptKey, true);
+        return;
       }
+
+      // Firebase is the only code path that requests POST_NOTIFICATIONS.
+      // Persist the one-time answer as soon as Android returns the result.
+      await FirebasePushService.requestPermission();
+      _notificationPromptCompletedInMemory = true;
+      await preferences.setBool(_notificationOptInPromptKey, true);
     } catch (_) {
-      // Local-preference or Firebase errors must not block the Home screen.
+      // Permission or Firebase errors must never block the Home screen.
     } finally {
       _notificationPromptCheckInFlight = false;
     }
@@ -3139,6 +2970,7 @@ class _AuthPageState extends State<AuthPage> {
     bool ltr = false,
     bool obscure = false,
     TextInputType? keyboard,
+    List<String>? autofillHints,
     Widget? suffix,
   }) {
     bool hidden = obscure;
@@ -3147,6 +2979,7 @@ class _AuthPageState extends State<AuthPage> {
         controller: controller,
         textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
         keyboardType: keyboard,
+        autofillHints: autofillHints,
         obscureText: hidden,
         autocorrect: !ltr && !obscure,
         enableSuggestions: !obscure,
@@ -3357,9 +3190,23 @@ class _AuthPageState extends State<AuthPage> {
                       _field(password, 'نوی پټنوم', obscure: true),
                     ],
                   ] else ...[
-                    _field(handle, 'کارن نوم', ltr: true),
+                    _field(
+                      handle,
+                      'کارن نوم یا برېښنالیک',
+                      ltr: true,
+                      keyboard: TextInputType.emailAddress,
+                      autofillHints: const [
+                        AutofillHints.username,
+                        AutofillHints.email,
+                      ],
+                    ),
                     const SizedBox(height: 13),
-                    _field(password, 'پټنوم', obscure: true),
+                    _field(
+                      password,
+                      'پټنوم',
+                      obscure: true,
+                      autofillHints: const [AutofillHints.password],
+                    ),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton(
@@ -9485,9 +9332,7 @@ class _ComposePageState extends State<ComposePage> {
     if (mode == 'photo') {
       if (images.length >= 4 || videoFile != null || audience == 'community') return;
       try {
-        final perm = await Permission.camera.request();
-        if (!perm.isGranted) {
-          if (mounted) showAppSnackBar(context, 'د کمرې اجازه ورکړئ تر څو انځور واخیستل شي.');
+        if (!await AppPermissionService.request(context, Permission.camera)) {
           return;
         }
         final file = await picker.pickImage(source: ImageSource.camera, imageQuality: 78, maxWidth: 1280, maxHeight: 1280);
@@ -9501,9 +9346,10 @@ class _ComposePageState extends State<ComposePage> {
       }
     } else if (mode == 'video') {
       try {
-        final perms = await [Permission.camera, Permission.microphone].request();
-        if (perms[Permission.camera]?.isGranted != true) {
-          if (mounted) showAppSnackBar(context, 'د ویډیو اخیستلو لپاره د کمرې اجازه ورکړئ.');
+        if (!await AppPermissionService.request(context, Permission.camera)) {
+          return;
+        }
+        if (!await AppPermissionService.request(context, Permission.microphone)) {
           return;
         }
         await _pickVideo(source: ImageSource.camera);
@@ -16871,6 +16717,185 @@ Future<bool> openWebLink(Uri uri) async {
   return launchUrl(uri, mode: inApp ? LaunchMode.inAppBrowserView : LaunchMode.externalApplication);
 }
 
+
+class PermissionManagementCard extends StatefulWidget {
+  const PermissionManagementCard({super.key});
+
+  @override
+  State<PermissionManagementCard> createState() =>
+      _PermissionManagementCardState();
+}
+
+class _PermissionManagementCardState extends State<PermissionManagementCard>
+    with WidgetsBindingObserver {
+  bool? _notificationsAllowed;
+  PermissionStatus? _cameraStatus;
+  PermissionStatus? _microphoneStatus;
+  bool _busy = false;
+
+  static const String _notificationOptInPromptKey =
+      'notification_opt_in_prompted_v1';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshStatuses());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshStatuses());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _refreshStatuses() async {
+    try {
+      final notificationResult =
+          await FirebasePushService.areNotificationsEnabled();
+      final notificationStatus = await Permission.notification.status;
+      final cameraStatus = await Permission.camera.status;
+      final microphoneStatus = await Permission.microphone.status;
+      if (!mounted) return;
+      setState(() {
+        _notificationsAllowed = notificationResult ?? notificationStatus.isGranted;
+        _cameraStatus = cameraStatus;
+        _microphoneStatus = microphoneStatus;
+      });
+    } catch (_) {}
+  }
+
+  Future<bool> _requestNotifications() async {
+    final currentlyAllowed = await FirebasePushService.areNotificationsEnabled();
+    if (currentlyAllowed == true) {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool(_notificationOptInPromptKey, true);
+      await _refreshStatuses();
+      return true;
+    }
+
+    final status = await Permission.notification.status;
+    if (status.isPermanentlyDenied || status.isRestricted) {
+      await AppPermissionService.openSettings(context);
+      await _refreshStatuses();
+      return false;
+    }
+
+    final granted = await FirebasePushService.requestPermission();
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_notificationOptInPromptKey, true);
+    await _refreshStatuses();
+    return granted;
+  }
+
+  Future<void> _enableCamera() async {
+    await AppPermissionService.request(context, Permission.camera);
+    await _refreshStatuses();
+  }
+
+  Future<void> _enableMicrophone() async {
+    await AppPermissionService.request(context, Permission.microphone);
+    await _refreshStatuses();
+  }
+
+  Future<void> _enableAll() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _requestNotifications();
+      if (!mounted) return;
+      await AppPermissionService.request(context, Permission.camera);
+      if (!mounted) return;
+      await AppPermissionService.request(context, Permission.microphone);
+      await _refreshStatuses();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _statusText(bool? enabled) {
+    if (enabled == true) return tr('اجازه فعاله ده');
+    if (enabled == false) return tr('اجازه نشته');
+    return tr('حالت معلوم نه شو');
+  }
+
+  Widget _permissionTile({
+    required IconData icon,
+    required String title,
+    required bool? enabled,
+    required VoidCallback onEnable,
+  }) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(tr(title)),
+      subtitle: Text(_statusText(enabled)),
+      trailing: OutlinedButton(
+        onPressed: _busy || enabled == true ? null : onEnable,
+        child: Text(tr('فعالول')),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr('خبرتیاوې او اجازې'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(tr('د خبرتیاوو، کمرې او مایکروفون د اجازو ژوندی حالت.')),
+            const SizedBox(height: 6),
+            _permissionTile(
+              icon: Icons.notifications_active_outlined,
+              title: 'خبرتیاوې',
+              enabled: _notificationsAllowed,
+              onEnable: () async {
+                await _requestNotifications();
+              },
+            ),
+            _permissionTile(
+              icon: Icons.camera_alt_outlined,
+              title: 'کمره',
+              enabled: _cameraStatus?.isGranted,
+              onEnable: _enableCamera,
+            ),
+            _permissionTile(
+              icon: Icons.mic_none_rounded,
+              title: 'مایکروفون',
+              enabled: _microphoneStatus?.isGranted,
+              onEnable: _enableMicrophone,
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: _busy ? null : _enableAll,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.verified_user_outlined),
+              label: Text(tr('ټولې اجازې فعالې کړئ')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key, required this.api, required this.me, required this.onLogout,
@@ -17592,7 +17617,7 @@ class _SettingsPageState extends State<SettingsPage> {
       );
 
   Future<void> _openNotifications() => openSection(
-        'خبرتیاوې',
+        'خبرتیاوې او اجازې',
         (refresh) {
           final notifications = obj(settings['notifications']);
           final entries = <List<String>>[
@@ -17613,6 +17638,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ['unconfirmed_phone', 'د ناتایید شوي ټیلیفون حسابونو خبرتیاوې'],
           ];
           return [
+            const PermissionManagementCard(),
+            const Divider(height: 18),
             ...entries.map((entry) => SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                   title: Text(tr(entry[1])),
@@ -17634,24 +17661,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 refresh(() {});
               },
             )),
-            const Divider(height: 18),
-            _settingsRow(
-              'د خبرتیا اجازه ورکړئ',
-              Icons.notifications_active_outlined,
-              () async {
-                final granted =
-                    (await FirebasePushService.requestPermission()) == true;
-                if (mounted) {
-                  showAppSnackBar(
-                    context,
-                    granted
-                        ? 'خبرتیاوې فعالې شوې.'
-                        : 'خبرتیاوې فعالې نه شوې.',
-                  );
-                }
-              },
-              subtitle: 'د اپ له تړلو وروسته د نوو خبرتیاوو لپاره',
-            ),
           ];
         },
       );
@@ -22115,11 +22124,9 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     lk.Room? nextRoom;
     try {
       if (canPublish) {
-        final microphone = await Permission.microphone.request();
-        if (!microphone.isGranted) throw const ApiException('د ژوندۍ ناستې لپاره د مایکروفون اجازه اړینه ده.');
+        if (!await AppPermissionService.request(context, Permission.microphone)) throw const ApiException('د ژوندۍ ناستې لپاره د مایکروفون اجازه اړینه ده.');
         if (video) {
-          final camera = await Permission.camera.request();
-          if (!camera.isGranted) throw const ApiException('د ژوندۍ ویډیو لپاره د کمرې اجازه اړینه ده.');
+          if (!await AppPermissionService.request(context, Permission.camera)) throw const ApiException('د ژوندۍ ویډیو لپاره د کمرې اجازه اړینه ده.');
         }
       }
       nextRoom = lk.Room(
@@ -22170,8 +22177,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
     setState(() => _micBusy = true);
     try {
       if (next) {
-        final permission = await Permission.microphone.request();
-        if (!permission.isGranted) {
+        if (!await AppPermissionService.request(context, Permission.microphone)) {
           throw const ApiException('د خبرو خونه لپاره د مایکروفون اجازه اړینه ده.');
         }
       }

@@ -18,6 +18,7 @@ class FirebasePushService {
 
   static bool _ready = false;
   static bool _notificationAllowed = false;
+  static Future<bool>? _permissionRequest;
   static RasanayApi? _api;
   static String? _accountId;
   static String? _token;
@@ -131,20 +132,40 @@ class FirebasePushService {
     }
   }
 
-  static Future<bool> requestPermission() async {
+  static Future<bool> requestPermission() {
+    final pending = _permissionRequest;
+    if (pending != null) return pending;
+    final request = _requestPermission();
+    _permissionRequest = request;
+    return request.whenComplete(() {
+      if (identical(_permissionRequest, request)) _permissionRequest = null;
+    });
+  }
+
+  static Future<bool> _requestPermission() async {
     if (!Platform.isAndroid) return false;
     if (!_ready) await initialize();
     if (!_ready) return false;
     try {
       await RasanayNotifications.initialize();
-      final settings = await FirebaseMessaging.instance.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      ).timeout(const Duration(seconds: 8));
+      var settings = await FirebaseMessaging.instance
+          .getNotificationSettings()
+          .timeout(const Duration(seconds: 5));
       _notificationAllowed =
           settings.authorizationStatus == AuthorizationStatus.authorized ||
           settings.authorizationStatus == AuthorizationStatus.provisional;
+
+      // Do not ask Android again when POST_NOTIFICATIONS is already granted.
+      if (!_notificationAllowed) {
+        settings = await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+        ).timeout(const Duration(seconds: 8));
+        _notificationAllowed =
+            settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
+      }
       if (!_notificationAllowed) return false;
       final token = await FirebaseMessaging.instance.getToken()
           .timeout(const Duration(seconds: 8));

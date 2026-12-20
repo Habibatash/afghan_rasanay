@@ -104,6 +104,33 @@ class FirebasePushService {
     } catch (_) {}
   }
 
+  static Future<bool?> areNotificationsEnabled() async {
+    if (!Platform.isAndroid) return true;
+    if (!_ready) await initialize();
+    if (!_ready) return null;
+    try {
+      final settings = await FirebaseMessaging.instance
+          .getNotificationSettings()
+          .timeout(const Duration(seconds: 5));
+      _notificationAllowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+      if (_notificationAllowed) {
+        final token = await FirebaseMessaging.instance
+            .getToken()
+            .timeout(const Duration(seconds: 5));
+        if (token != null && token.trim().isNotEmpty) {
+          _token = token.trim();
+          await _registerToken(_token!);
+        }
+      }
+      return _notificationAllowed;
+    } catch (_) {
+      // If Firebase cannot report permission state, defer the opt-in prompt.
+      return null;
+    }
+  }
+
   static Future<bool> requestPermission() async {
     if (!Platform.isAndroid) return false;
     if (!_ready) await initialize();

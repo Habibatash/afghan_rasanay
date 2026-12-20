@@ -1825,6 +1825,10 @@ class _AppShellState extends State<AppShell> {
   Timer? badgeTimer;
   Timer? callTimer;
   Timer? parentalTimer;
+  static const String _notificationOptInPromptKey =
+      'notification_opt_in_prompted_v1';
+  bool _notificationPromptCheckInFlight = false;
+  bool _notificationPromptCompletedInMemory = false;
 
   @override
   void initState() {
@@ -1840,8 +1844,86 @@ class _AppShellState extends State<AppShell> {
         refreshBadges();
       }
     });
+    // AppShell is only mounted after authentication; ask after the Home frame
+    // is visible so permission is never requested on the splash or login screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_maybeShowNotificationOptInPrompt());
+    });
   }
 
+  Future<void> _maybeShowNotificationOptInPrompt() async {
+    if (!Platform.isAndroid ||
+        widget.me == null ||
+        index != 0 ||
+        _notificationPromptCheckInFlight ||
+        _notificationPromptCompletedInMemory) {
+      return;
+    }
+    _notificationPromptCheckInFlight = true;
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (preferences.getBool(_notificationOptInPromptKey) == true) {
+        _notificationPromptCompletedInMemory = true;
+        return;
+      }
+
+      // Read permission state without opening the Android permission dialog.
+      final permissionGranted =
+          await FirebasePushService.areNotificationsEnabled();
+      if (!mounted || permissionGranted == null) return;
+      if (permissionGranted) {
+        _notificationPromptCompletedInMemory = true;
+        await preferences.setBool(_notificationOptInPromptKey, true);
+        return;
+      }
+
+      // Remember the one-time app explanation before presenting it. Both
+      // "Later" and an OS-level denial must not result in repeat prompts.
+      await preferences.setBool(_notificationOptInPromptKey, true);
+      _notificationPromptCompletedInMemory = true;
+      if (!mounted) return;
+
+      final enable = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(
+            Icons.notifications_active_outlined,
+            color: brand,
+          ),
+          title: Text(tr('خبرتیاوې فعالې کړئ')),
+          content: Text(
+            tr('ایا غواړئ د پیغامونو، لایکونو او ځوابونو خبرتیاوې ترلاسه کړئ؟'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(tr('وروسته')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(tr('فعاله یې کړئ')),
+            ),
+          ],
+        ),
+      );
+      if (enable != true || !mounted) return;
+
+      // Only an explicit Enable tap reaches the Android runtime permission
+      // request; requestPermission() then obtains and registers the FCM token.
+      final granted = await FirebasePushService.requestPermission();
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          tr(granted ? 'خبرتیاوې فعالې شوې.' : 'خبرتیاوې فعالې نه شوې.'),
+        );
+      }
+    } catch (_) {
+      // Local-preference or Firebase errors must not block the Home screen.
+    } finally {
+      _notificationPromptCheckInFlight = false;
+    }
+  }
 
   Future<void> refreshBadges() async {
     if (widget.me == null) return;

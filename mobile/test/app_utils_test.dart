@@ -40,6 +40,30 @@ void main() {
     expect(tr('پوسټ'), 'Post');
   });
 
+  test('notification opt-in prompt strings are localized exactly in Pashto and English', () {
+    const prompts = {
+      'خبرتیاوې فعالې کړئ': 'Enable Notifications',
+      'ایا غواړئ د پیغامونو، لایکونو او ځوابونو خبرتیاوې ترلاسه کړئ؟':
+          'Would you like to receive notifications for messages, likes, and replies?',
+      'فعاله یې کړئ': 'Enable',
+      'وروسته': 'Later',
+    };
+    AppLanguage.set('ps');
+    for (final entry in prompts.entries) {
+      expect(tr(entry.key), entry.key);
+    }
+    AppLanguage.set('en');
+    for (final entry in prompts.entries) {
+      expect(tr(entry.key), entry.value);
+    }
+    for (final language in ['fa', 'ar', 'ur']) {
+      AppLanguage.set(language);
+      for (final key in prompts.keys) {
+        expect(tr(key), isNot(key), reason: '$language translation missing: $key');
+      }
+    }
+  });
+
   test('all three calendar systems return dates', () {
     final date = DateTime.utc(2026, 3, 21);
     AppLanguage.set('en');

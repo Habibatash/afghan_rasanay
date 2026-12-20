@@ -2929,7 +2929,7 @@ async function act(el,e){
     if(uploadedVideo&&pollOpts!==null)throw new Error('نظرپوښتنه د ویډیو پوسټ سره نه شي خپرېدای.');
     var createdPost=uploadedVideo?await api.uploadVideo(S.videoFile,t.value):await api.post(t.value,S.images||[],null,pollOpts,$('#poll-fields-duration')?Number($('#poll-fields-duration').value):86400);
     S.images=[];S.img=null;S.videoFile=null;
-    if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+    if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null;webVideoPreviewOwner=null}
     t.value='';
     var prev=$('#prev');if(prev)prev.innerHTML='';
     var videoPrev=$('#video-prev');if(videoPrev)videoPrev.innerHTML='';
@@ -3029,7 +3029,7 @@ document.addEventListener('change',async function(e){
   if(files.length>4){showToast('تر څلورو انځورونو زیات مه ټاکئ.');e.target.value='';return}
   try{
    S.videoFile=null;
-   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null;webVideoPreviewOwner=null}
    var vClr=$(isMf?'#modal-video-prev':'#video-prev');if(vClr)vClr.innerHTML='';
    S.images=[];for(var i=0;i<files.length;i++)S.images.push(await processImage(files[i],'post'));
    renderWebComposerImages(prevSel,isMf);
@@ -3040,7 +3040,7 @@ document.addEventListener('change',async function(e){
  if(e.target.id==='vf'||e.target.id==='modal-vf'){
    var isMv=e.target.id==='modal-vf',vPrevSel=isMv?'#modal-video-prev':'#video-prev',vGoSel=isMv?'#modal-go':'#go',vPicSel=isMv?'#modal-prev':'#prev';
    var vf=e.target.files&&e.target.files[0];if(!vf)return;S.videoFile=null;
-   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null;webVideoPreviewOwner=null}
    var oldVideoPreview=$(vPrevSel);if(oldVideoPreview)oldVideoPreview.innerHTML='';
    var vTier=String((S.me&&S.me.verified_tier)||'none').toLowerCase();var hostCap=20*1024*1024,vMaxBytes=Math.min(hostCap,(vTier==='gold'||vTier==='gray')?Infinity:(vTier==='blue'?100*1024*1024:50*1024*1024));if(vf.size>vMaxBytes){showToast('ویډیو باید تر '+Math.floor(vMaxBytes/1048576)+' MB کوچنۍ وي (د هاستینګ حد).');e.target.value='';return}
    if(!/\.(mp4|mov)$/i.test(vf.name)||!(vf.type==='video/mp4'||vf.type==='video/quicktime'||vf.type==='application/octet-stream')){showToast('یوازې MP4 او MOV ویډیوګانې منل کېږي.');e.target.value='';return}
@@ -3051,6 +3051,7 @@ document.addEventListener('change',async function(e){
     S.videoFile=vf;S.images=[];
     var pp=$(vPicSel);if(pp)pp.innerHTML='';
     if(webVideoPreviewUrl)URL.revokeObjectURL(webVideoPreviewUrl);
+   webVideoPreviewOwner=null;
    webVideoPreviewUrl=URL.createObjectURL(vf);
    webVideoPreviewOwner=isMf?'modal':'inline';
    var vp=$(vPrevSel);if(vp)vp.innerHTML='<video class="compose-preview-video" controls playsinline src="'+webVideoPreviewUrl+'"></video><button class="fol" type="button" data-act="remove-video">ویډیو لرې کول</button>';
@@ -3075,7 +3076,7 @@ document.addEventListener('submit',async function(e){
   try{
    form.insertAdjacentHTML('afterbegin','<progress class="up-bar" aria-label="اپلوډ روان دی"></progress>');var goCm=$('#modal-go');if(goCm)goCm.disabled=true;var hasVidCm=!!S.videoFile,modalPollOpts=selectedPollOptions('modal-poll-fields');if(modalPollOpts!==null&&(modalPollOpts.length<2||modalPollOpts.length>4)){throw new Error('نظرپوښتنه باید له ۲ تر ۴ انتخابونو ولري.')}if(hasVidCm&&modalPollOpts!==null){throw new Error('نظرپوښتنه د ویډیو پوسټ سره نه شي خپرېدای.')}var created=hasVidCm?await api.uploadVideo(S.videoFile,f.text.value,f.reply_policy&&f.reply_policy.value):await api.post(f.text.value,S.images||[],f.reply_policy&&f.reply_policy.value,modalPollOpts,$('#modal-poll-fields-duration')?Number($('#modal-poll-fields-duration').value):86400);
    S.images=[];S.videoFile=null;
-   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null}
+   if(webVideoPreviewUrl){URL.revokeObjectURL(webVideoPreviewUrl);webVideoPreviewUrl=null;webVideoPreviewOwner=null}
    closeModal();
    S.newestFeedT=Math.max(S.newestFeedT,Number(created.t)||Date.now());
    var fl=$('#feed-list');

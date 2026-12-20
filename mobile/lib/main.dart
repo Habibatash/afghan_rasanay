@@ -10128,7 +10128,7 @@ class _ComposePageState extends State<ComposePage> {
               icon: const Icon(Icons.edit_outlined, size: 15),
               label: Text(
                 index < imageAltTexts.length && imageAltTexts[index].isNotEmpty
-                    ? 'ALT' : 'ALT',
+                    ? 'ALT ✓' : 'ALT +',
               ),
             ),
           ),
@@ -11858,7 +11858,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                 child: TextButton(
                   onPressed: loadingMore ? null : loadMoreComments,
                   child: loadingMore
-                      ? const CircularProgressIndicator()
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Text('نورې تبصرې'),
                 ),
               ),

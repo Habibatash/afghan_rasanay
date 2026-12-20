@@ -819,6 +819,14 @@ jobs:
           grep -q "Signer #1 certificate SHA-256 digest:" "$RUNNER_TEMP/nawa-release-certificate.txt"
           echo "Release APK signature verification passed." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build app-release.apk when no release keystore is configured
+        if: steps.release.outputs.built != 'true'
+        working-directory: mobile-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build apk --release --split-per-abi --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+
       - name: Mark fallback APK as non-production signing
         if: steps.release.outputs.built != 'true'
         working-directory: mobile-build
@@ -830,14 +838,6 @@ jobs:
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/nawa-fallback-certificate.txt"
           echo "WARNING: no Android release keystore secrets are configured; this APK uses the fallback debug signing identity and is not a Play Store release." | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Build app-release.apk when no release keystore is configured
-        if: steps.release.outputs.built != 'true'
-        working-directory: mobile-build
-        shell: bash
-        run: |
-          set -euo pipefail
-          flutter build apk --release --split-per-abi --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
 
       - name: Save app-release.apk artifact
         if: steps.release.outputs.built != 'true'

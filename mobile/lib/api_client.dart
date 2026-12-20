@@ -7,6 +7,8 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'disk_image_cache.dart';
+
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'https://afghanrasanay.kesug.com/api.php',
@@ -22,6 +24,7 @@ class RasanayApi {
   final PersistCookieJar _cookies;
   final String accountKey;
   String? _csrf;
+  final Map<String, int> _imageVersions = <String, int>{};
 
   static Future<RasanayApi> create({String accountKey = 'default'}) async {
     final dir = await getApplicationSupportDirectory();
@@ -990,8 +993,11 @@ class RasanayApi {
 
   Future<Map<String, dynamic>> updateProfile(
     Map<String, dynamic> values,
-  ) async =>
-      map(await send('update', values));
+  ) async {
+    final result = map(await send('update', values));
+    clearSwr();
+    return result;
+  }
 
   Future<Map<String, dynamic>> updateAccount({
     required String name,
@@ -1293,12 +1299,42 @@ class RasanayApi {
     }
   }
 
-  String imageUrl(String? path) {
-    if (path == null || path.isEmpty) return '';
+  String _rawImageUrl(String path) {
     final parsed = Uri.tryParse(path);
     if (parsed != null && parsed.hasScheme) return path;
     final base = Uri.parse(apiBaseUrl);
     return base.resolve(path.startsWith('/') ? path.substring(1) : path).toString();
+  }
+
+  String imageUrl(String? path) {
+    if (path == null || path.trim().isEmpty) return '';
+    final raw = path.trim();
+    final resolved = _rawImageUrl(raw);
+    final version = _imageVersions[raw];
+    if (version == null) return resolved;
+    final uri = Uri.tryParse(resolved);
+    if (uri == null) return resolved;
+    final query = Map<String, String>.from(uri.queryParameters)
+      ..['nawa_image_v'] = version.toString();
+    return uri.replace(queryParameters: query).toString();
+  }
+
+  /// Evict the previous URL and give overwritten media a fresh URL immediately.
+  Future<void> invalidateProfileImages(Iterable<String?> paths) async {
+    final unique = paths
+        .whereType<String>()
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toSet();
+    for (final path in unique) {
+      final previousUrl = _rawImageUrl(path);
+      _imageVersions[path] = DateTime.now().microsecondsSinceEpoch;
+      final refreshedUrl = imageUrl(path);
+      await Future.wait([
+        invalidateDiskCachedImage(previousUrl),
+        invalidateDiskCachedImage(refreshedUrl),
+      ]);
+    }
   }
 
   String videoUrl(String? path) => resolveVideoUrl(path);

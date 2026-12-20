@@ -2398,6 +2398,84 @@ String formatCalendarDate(
   return includeYear ? output + ' ' + localizeDigits(year.toString()) : output;
 }
 
+String _shortRelativeDate(DateTime value, String language) {
+  if (AppCalendar.current != 'gregorian') {
+    return formatCalendarDate(value, includeYear: false);
+  }
+  const englishMonths = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  const pashtoMonths = [
+    'جنوري', 'فبروري', 'مارچ', 'اپرېل', 'مې', 'جون',
+    'جولای', 'اګست', 'سپتمبر', 'اکتوبر', 'نوامبر', 'ډسمبر',
+  ];
+  const dariMonths = [
+    'جنوری', 'فبروری', 'مارچ', 'اپریل', 'می', 'جون',
+    'جولای', 'آگست', 'سپتامبر', 'اکتبر', 'نوامبر', 'دسامبر',
+  ];
+  final day = localizeDigits(value.day.toString(), language);
+  if (language == 'en') return '${englishMonths[value.month - 1]} $day';
+  final month = language == 'fa'
+      ? dariMonths[value.month - 1]
+      : pashtoMonths[value.month - 1];
+  return '$day $month';
+}
+
+/// Compact X-style relative time for feeds, replies, notifications and chat.
+String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
+  final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
+  DateTime? date;
+  if (input is DateTime) {
+    date = input.toLocal();
+  } else if (input is num) {
+    final stamp = input.toInt();
+    if (stamp > 0) {
+      date = DateTime.fromMillisecondsSinceEpoch(
+        stamp < 1000000000000 ? stamp * 1000 : stamp,
+      ).toLocal();
+    }
+  } else {
+    final raw = input?.toString().trim() ?? '';
+    final stamp = int.tryParse(raw);
+    if (stamp != null && stamp > 0) {
+      date = DateTime.fromMillisecondsSinceEpoch(
+        stamp < 1000000000000 ? stamp * 1000 : stamp,
+      ).toLocal();
+    } else if (raw.isNotEmpty) {
+      date = DateTime.tryParse(raw)?.toLocal();
+    }
+  }
+  if (date == null) return '';
+  final current = (now ?? DateTime.now()).toLocal();
+  final elapsed = current.difference(date);
+  if (elapsed.isNegative || elapsed.inSeconds < 5) {
+    return language == 'en' ? 'now' : language == 'fa' ? 'اکنون' : 'اوس';
+  }
+  final number = (int value) => localizeDigits('$value', language);
+  if (elapsed.inSeconds < 60) {
+    final unit = language == 'en' ? 's' : 'ث';
+    return '${number(elapsed.inSeconds)} $unit';
+  }
+  if (elapsed.inMinutes < 60) {
+    final unit = language == 'en' ? 'm' : 'د';
+    return '${number(elapsed.inMinutes)} $unit';
+  }
+  if (elapsed.inHours < 24) {
+    final unit = language == 'en' ? 'h' : 'س';
+    return '${number(elapsed.inHours)} $unit';
+  }
+  if (elapsed.inDays < 7) {
+    final unit = language == 'en' ? 'd' : language == 'fa' ? 'ر' : 'و';
+    return '${number(elapsed.inDays)} $unit';
+  }
+  if (elapsed.inDays < 30) {
+    final weeks = elapsed.inDays ~/ 7;
+    if (language == 'en') return '${number(weeks)}w';
+    return '${number(weeks)} هفته';
+  }
+  return _shortRelativeDate(date, language);
+}
 OverlayEntry? _appToast;
 
 /// Light, non-blocking notice at the top of the screen.

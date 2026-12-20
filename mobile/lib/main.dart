@@ -3573,8 +3573,9 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     VideoAutoplayPolicy.dataSaver.addListener(_networkChanged);
     // Keep feed initialization bounded to visible posts; pre-initializing every
     // cached list child can start many simultaneous video streams and delay them all.
-    // Fullscreen neighbors and local preview files may still warm immediately.
-    if (widget.fullScreen || widget.autoStart || (widget.filePath?.isNotEmpty ?? false)) {
+    // Only the active fullscreen item (autoStart) or a local preview initializes
+    // immediately. Neighbouring pages wait until they become visible and eligible.
+    if (widget.autoStart || (widget.filePath?.isNotEmpty ?? false)) {
       _initStarted = true;
       _initialize();
     }
@@ -3590,7 +3591,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   void _networkChanged() {
     if (!mounted) return;
     if (!widget.fullScreen && visible && !_initStarted &&
-        !VideoAutoplayPolicy.dataSaver.value) {
+        VideoAutoplayPolicy.canAutoplay) {
       _ensureInitialized();
     }
     _syncPlayback();
@@ -3607,7 +3608,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     } else {
       // Prepare only the video actually entering the viewport. This warms the
       // decoder before a manual tap but never overrides autoplay/data-saver policy.
-      if (!_initStarted && !VideoAutoplayPolicy.dataSaver.value) {
+      if (!_initStarted && VideoAutoplayPolicy.canAutoplay) {
         _ensureInitialized();
       } else {
         _syncPlayback();
@@ -3776,10 +3777,13 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         widget.onControllerChanged?.call(null);
         unawaited(old.dispose());
       }
-      if (widget.fullScreen || widget.autoStart || visible || (widget.filePath?.isNotEmpty ?? false)) {
+      if (widget.autoStart || visible || (widget.filePath?.isNotEmpty ?? false)) {
         _initStarted = true;
         _initialize();
       }
+    }
+    if (!oldWidget.autoStart && widget.autoStart && !_initStarted && !failed) {
+      _ensureInitialized();
     }
     if (oldWidget.autoStart != widget.autoStart || oldWidget.fullScreen != widget.fullScreen) {
       _syncPlayback();

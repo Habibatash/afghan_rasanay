@@ -92,7 +92,7 @@ jobs:
           cp api.php share.php package-out/htdocs/
           cp uploads/.htaccess package-out/htdocs/uploads/.htaccess
           (cd package-out/htdocs && zip -q -r ../htdocs-security-hardening.zip api.php share.php uploads/.htaccess)
-          if unzip -l package-out/htdocs-security-hardening.zip | grep -qi 'config\\.php'; then
+          if unzip -l package-out/htdocs-security-hardening.zip | grep -qi 'config\.php'; then
             echo "Refusing to package protected config.php" >&2
             exit 1
           fi

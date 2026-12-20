@@ -448,7 +448,7 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
                   maxLength: 6,
                   textDirection: app.AppLanguage.direction,
                   decoration: const InputDecoration(
-                    labelText: '۶ عددي کوډ',
+                    labelText: tr('۶ عددي کوډ'),
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -460,7 +460,7 @@ class _ChangeDmPinPageState extends State<ChangeDmPinPage> {
                   obscureText: true,
                   textDirection: app.AppLanguage.direction,
                   decoration: const InputDecoration(
-                    labelText: 'نوی ۴ عددي پټ کوډ',
+                    labelText: tr('نوی ۴ عددي پټ کوډ'),
                     border: OutlineInputBorder(),
                   ),
                 ),

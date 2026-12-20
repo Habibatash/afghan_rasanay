@@ -6744,13 +6744,14 @@ try {
             }
         }
 
-        // Only valid request data consumes the per-user 3 / 24h and per-IP counters.
-        throttleRecord($verificationThrottleKey);
-        throttleRecord($verificationIpThrottleKey);
-
+        // Decode and verify actual image content before consuming either 24-hour quota.
         $file=null; $receipt=null;
         if (!empty($b['id_image'])) $file=privateImage($b['id_image'], 'verify_');
         if ($tier !== 'blue') $receipt=privateImage($b['payment_receipt'], 'receipt_');
+
+        // Only a fully validated request consumes the per-user 3 / 24h and per-IP counters.
+        throttleRecord($verificationThrottleKey);
+        throttleRecord($verificationIpThrottleKey);
         $amount = $tier === 'gold' ? ($period === 'year' ? 6000 : 500) : ($tier === 'gray' ? ($period === 'year' ? 3600 : 300) : 0);
         try {
             q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='blue'?'not_required':'pending',$file,now(),now()]);

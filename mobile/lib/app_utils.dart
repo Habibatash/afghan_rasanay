@@ -814,6 +814,7 @@ const Map<String, Map<String, String>> _translations = {
 };
 
 const Map<String, Map<String, String>> _extraTranslations = {
+  'GIF': {'ps': 'GIF', 'en': 'GIF'},
   "نور وښایاست": {"en": "Show more"},
   "لږ وښایاست": {"en": "Show less"},
   "ژباړه": {"en": "Translate"},

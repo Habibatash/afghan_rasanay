@@ -435,218 +435,62 @@ class RasanayNavigator {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const NawaBootstrap());
-}
+  RasanayApi? initialApi;
+  Map<String, dynamic>? initialUser;
+  ThemeMode initialThemeMode = ThemeMode.system;
+  var initialLanguage = 'ps';
+  var initialCalendar = 'gregorian';
 
-class NawaBootstrap extends StatefulWidget {
-  const NawaBootstrap({super.key});
-  @override
-  State<NawaBootstrap> createState() => _NawaBootstrapState();
-}
-
-class _NawaBootstrapState extends State<NawaBootstrap>
-    with TickerProviderStateMixin {
-  late final AnimationController _pulse;
-  late final AnimationController _orbit;
-  late final AnimationController _intro;
-  late final Animation<Offset> _slideName;
-  late final Animation<double> _fadeName;
-  bool _ready = false;
-  bool _fadeOut = false;
-  bool _showSplash = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulse = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-    _orbit = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2400),
-    )..repeat();
-    _intro = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 950),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _intro.forward();
-    });
-    _slideName = Tween<Offset>(
-      begin: const Offset(0.95, 0),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _intro, curve: Curves.easeOutCubic));
-    _fadeName = CurvedAnimation(parent: _intro, curve: Curves.easeIn);
-    unawaited(_initializeServices());
+  // Read local state before the first frame; network and service setup is deferred.
+  final localState = await Future.wait<dynamic>([
+    SavedAccountStore.activeHandle().then<dynamic>((value) => value, onError: (_) => null),
+    AccountStore.cachedActiveUser().then<dynamic>((value) => value, onError: (_) => null),
+    SharedPreferences.getInstance().then<dynamic>((value) => value, onError: (_) => null),
+    AppFontController.loadCached().then<dynamic>((_) => null, onError: (_) => null),
+  ]);
+  final activeHandle = (localState[0] as String?)?.trim();
+  if (localState[1] is Map) initialUser = Map<String, dynamic>.from(localState[1] as Map);
+  final preferences = localState[2] as SharedPreferences?;
+  final accountKey = activeHandle == null || activeHandle.isEmpty ? 'default' : activeHandle;
+  final accountScope = accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+  if (preferences != null) {
+    final rawTheme = preferences.getString('nawa_theme_mode_$accountScope') ??
+        preferences.getString('nawa_theme_mode') ?? 'system';
+    initialThemeMode = rawTheme == 'dark'
+        ? ThemeMode.dark
+        : rawTheme == 'light'
+            ? ThemeMode.light
+            : ThemeMode.system;
+    initialLanguage = preferences.getString('nawa_language_$accountScope') ?? 'ps';
+    initialCalendar = preferences.getString('nawa_calendar_$accountScope') ?? 'gregorian';
   }
+  AppLanguage.set(initialLanguage);
+  AppCalendar.set(initialCalendar);
 
-  Future<void> _initializeServices() async {
-    await Future.wait([
-      () async { try { await lk.LiveKitClient.initialize(); } catch (_) {} }(),
-      () async { try { await RasanayNotifications.initialize(); } catch (_) {} }(),
-      () async { try { await FirebasePushService.initialize(); } catch (_) {} }(),
-      () async { try { await AfghanRasanayNotificationScheduler.initialize(); } catch (_) {} }(),
-    ]);
-    if (!mounted) return;
-    setState(() => _ready = true);
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
-    setState(() => _fadeOut = true);
-    await Future<void>.delayed(const Duration(milliseconds: 420));
-    if (mounted) setState(() => _showSplash = false);
-  }
+  try {
+    initialApi = await RasanayApi.create(accountKey: accountKey);
+    final userId = txt(initialUser?['id'], txt(initialUser?['uid']));
+    if (preferences != null && userId.isNotEmpty) {
+      final rawFeed = preferences.getString('feed_cache_\${userId}_fy');
+      if (rawFeed != null && rawFeed.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawFeed);
+          if (decoded is List) {
+            initialApi!.swr['bootstrap_feed_\${userId}_fy'] =
+                decoded.map((value) => obj(value)).where((value) => value.isNotEmpty).toList();
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
 
-  @override
-  Widget build(BuildContext context) => Directionality(
-        textDirection: TextDirection.ltr,
-        child: Stack(
-          fit: StackFit.expand,
-        children: [
-          if (_ready) const RasanayApp(),
-          if (_showSplash)
-            Positioned.fill(
-              child: AnimatedOpacity(
-                opacity: _fadeOut ? 0 : 1,
-                duration: const Duration(milliseconds: 520),
-                curve: Curves.easeInOut,
-                child: ColoredBox(
-                  color: const Color(0xFF000000),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 204,
-                          height: 204,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              AnimatedBuilder(
-                                animation: _pulse,
-                                builder: (context, _) => Container(
-                                  width: 170 + (_pulse.value * 14),
-                                  height: 170 + (_pulse.value * 14),
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFF0088FF).withOpacity(0.24 + (_pulse.value * 0.16)),
-                                        blurRadius: 34,
-                                        spreadRadius: 4,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              RotationTransition(
-                                turns: _orbit,
-                                child: Container(
-                                  width: 194,
-                                  height: 194,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: SweepGradient(
-                                      colors: [
-                                        const Color(0xFF0088FF).withOpacity(0.0),
-                                        const Color(0xFF0088FF).withOpacity(0.85),
-                                        const Color(0xFF38BDF8),
-                                        Colors.white.withOpacity(0.92),
-                                        const Color(0xFF0088FF).withOpacity(0.0),
-                                      ],
-                                      stops: const [0.0, 0.45, 0.72, 0.85, 1.0],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                width: 182,
-                                height: 182,
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Color(0xFF000000),
-                                ),
-                              ),
-                              ScaleTransition(
-                                scale: Tween<double>(begin: 0.76, end: 1.0).animate(
-                                  CurvedAnimation(parent: _intro, curve: Curves.easeOutBack),
-                                ),
-                                child: AnimatedBuilder(
-                                  animation: _pulse,
-                                  builder: (context, child) => Transform.scale(
-                                    scale: 0.96 + (_pulse.value * 0.05),
-                                    child: child,
-                                  ),
-                                  child: ClipOval(
-                                    child: Image.asset(
-                                      'assets/images/nawa_logo.png',
-                                      width: 154,
-                                      height: 154,
-                                      fit: BoxFit.contain,
-                                      errorBuilder: (_, __, ___) => const Text(
-                                        'N',
-                                        style: TextStyle(
-                                          color: Color(0xFF0088FF),
-                                          fontSize: 66,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        SlideTransition(
-                          position: _slideName,
-                          child: FadeTransition(
-                            opacity: _fadeName,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: const [
-                                Text(
-                                  'Nawa',
-                                  textDirection: TextDirection.ltr,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 35,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 2.5,
-                                  ),
-                                ),
-                                SizedBox(height: 4),
-                                Text(
-                                  'نوا',
-                                  style: TextStyle(
-                                    color: Color(0xFF38BDF8),
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 1.0,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-        ),
-      );
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    _orbit.dispose();
-    _intro.dispose();
-    super.dispose();
-  }
+  runApp(RasanayApp(
+    initialApi: initialApi,
+    initialUser: initialUser,
+    initialThemeMode: initialThemeMode,
+    initialLanguage: initialLanguage,
+    initialCalendar: initialCalendar,
+  ));
 }
 
 class _SnappyPageTransitionsBuilder extends PageTransitionsBuilder {
@@ -701,7 +545,19 @@ class _XBalancedScrollPhysics extends ClampingScrollPhysics {
 }
 
 class RasanayApp extends StatefulWidget {
-  const RasanayApp({super.key});
+  const RasanayApp({
+    super.key,
+    this.initialApi,
+    this.initialUser,
+    this.initialThemeMode = ThemeMode.system,
+    this.initialLanguage = 'ps',
+    this.initialCalendar = 'gregorian',
+  });
+  final RasanayApi? initialApi;
+  final Map<String, dynamic>? initialUser;
+  final ThemeMode initialThemeMode;
+  final String initialLanguage;
+  final String initialCalendar;
   @override
   State<RasanayApp> createState() => _RasanayAppState();
 }
@@ -710,8 +566,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   RasanayApi? api;
   Map<String, dynamic>? me;
   String language = 'ps';
-  ThemeMode themeMode = ThemeMode.light;
-  bool loading = true;
+  ThemeMode themeMode = ThemeMode.system;
   bool forceUpdateLocked = false;
   bool checkingUpdate = false;
   Map<String, dynamic> updateInfo = {};
@@ -724,13 +579,30 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    api = widget.initialApi;
+    me = widget.initialUser;
+    language = widget.initialLanguage;
+    themeMode = widget.initialThemeMode;
+    AppLanguage.set(language);
+    AppCalendar.set(widget.initialCalendar);
     WidgetsBinding.instance.addObserver(this);
     AppLanguage.notifier.addListener(_languageChanged);
     AppCalendar.notifier.addListener(_calendarChanged);
     RasanayNotifications.setNotificationOpenHandler(_handlePushNotificationOpen);
-    unawaited(_initDeepLinks());
-    unawaited(VideoAutoplayPolicy.initialize());
-    start();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_initializeServices());
+      unawaited(_initDeepLinks());
+      unawaited(VideoAutoplayPolicy.initialize());
+      unawaited(start());
+    });
+  }
+
+  Future<void> _initializeServices() async {
+    unawaited(() async { try { await lk.LiveKitClient.initialize(); } catch (_) {} }());
+    unawaited(() async { try { await RasanayNotifications.initialize(); } catch (_) {} }());
+    unawaited(() async { try { await FirebasePushService.initialize(); } catch (_) {} }());
+    unawaited(() async { try { await AfghanRasanayNotificationScheduler.initialize(); } catch (_) {} }());
   }
 
   void _languageChanged() {
@@ -1014,86 +886,83 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   }
 
   Future<void> start() async {
-    unawaited(AppFontController.loadCached());
-    try {
-      final active = await SavedAccountStore.activeHandle();
-      final client = await RasanayApi.create(accountKey: active ?? 'default');
-      // Restore display-only account data before waiting for the network.
-      final cachedUser = await AccountStore.cachedActiveUser();
-      if (cachedUser != null && mounted) {
+    var client = api;
+    if (client == null) {
+      try {
+        final active = await SavedAccountStore.activeHandle();
+        client = await RasanayApi.create(accountKey: active ?? 'default');
+        if (!mounted) {
+          client.close();
+          return;
+        }
         setState(() {
           api = client;
-          me = cachedUser;
-          loading = false;
+          startupError = null;
+        });
+      } catch (error) {
+        if (mounted) setState(() => startupError = '$error');
+        return;
+      }
+    }
+    unawaited(_refreshSession(client));
+  }
+
+  Future<void> _refreshSession(RasanayApi client) async {
+    try {
+      final response = await client.session().timeout(const Duration(seconds: 8));
+      final user = extractUser(response);
+      if (user == null) return;
+      final userId = txt(user['id'], txt(user['uid']));
+      if (mounted) {
+        setState(() {
+          me = user;
           startupError = null;
         });
       }
-      var restoredFromCache = false;
-      Map<String, dynamic>? user;
-      try {
-        user = extractUser(await client.session().timeout(const Duration(seconds: 4)));
-      } catch (_) {
-        user = cachedUser;
-        restoredFromCache = user != null;
-        if (user == null) rethrow;
+      unawaited(SavedAccountStore.save(user, sessionKey: client.accountKey));
+      if (userId.isNotEmpty) {
+        unawaited(AccountStore.saveAccount(user, cookieKey: client.accountKey));
+        unawaited(AccountStore.setActiveAccountId(userId));
       }
-      if (user == null && cachedUser != null) {
-        user = cachedUser;
-        restoredFromCache = true;
-      }
-      if (user != null && !restoredFromCache) {
-        await SavedAccountStore.save(user, sessionKey: client.accountKey);
-        final userId = txt(user['id'], txt(user['uid']));
-        if (userId.isNotEmpty) {
-          await AccountStore.saveAccount(user, cookieKey: client.accountKey);
-          await AccountStore.setActiveAccountId(userId);
-        }
-      }
-      var lang = 'ps';
-      var calendar = 'gregorian';
-      var theme = ThemeMode.light;
-      if (user != null && !restoredFromCache) {
-        try {
-          final settings = await client.settings();
-          lang = txt(settings['language'], 'ps');
-          calendar = txt(settings['calendar'], 'gregorian');
-          final rawTheme = txt(settings['theme'], 'auto');
-          theme = rawTheme == 'dark'
-              ? ThemeMode.dark
-              : rawTheme == 'light'
-                  ? ThemeMode.light
-                  : ThemeMode.system;
-        } catch (_) {}
-      }
-      if (!restoredFromCache) {
-        unawaited(AppFontController.sync(client));
-        await checkForcedUpdate(client);
-      }
-      AppLanguage.set(lang);
-      AppCalendar.set(calendar);
-      if (!mounted) return;
-      setState(() {
-        api = client;
-        me = user;
-        language = lang;
-        themeMode = theme;
-        loading = false;
-        startupError = null;
-      });
-      final signedInId = txt(user?['id'], txt(user?['uid']));
       _drainPendingDeepLink();
-      if (user != null && signedInId.isNotEmpty) {
-        if (!restoredFromCache) {
-          try { await FirebasePushService.bindAccount(client, signedInId); } catch (_) {}
-        }
-        _drainPendingPushOpen();
+      _drainPendingPushOpen();
+      unawaited(_syncAccountSettings(client, user));
+      unawaited(checkForcedUpdate(client));
+      unawaited(AppFontController.sync(client));
+      if (userId.isNotEmpty) {
+        unawaited(() async {
+          try {
+            await FirebasePushService.bindAccount(client, userId);
+            _drainPendingPushOpen();
+          } catch (_) {}
+        }());
       }
-    } catch (e) {
-      if (mounted) setState(() {
-        loading = false;
-        startupError = '$e';
-      });
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        final staleUser = me;
+        if (mounted && staleUser != null) setState(() => me = null);
+        final handle = txt(staleUser?['h'], txt(staleUser?['handle']));
+        final userId = txt(staleUser?['id'], txt(staleUser?['uid']));
+        if (handle.isNotEmpty) unawaited(SavedAccountStore.remove(handle));
+        if (userId.isNotEmpty) unawaited(AccountStore.removeAccount(userId));
+        unawaited(AccountStore.setActiveAccountId(null));
+      }
+    } catch (_) {
+      // Network failures keep the cached session available offline.
     }
+  }
+
+  Future<void> _syncAccountSettings(RasanayApi client, Map<String, dynamic> user) async {
+    if (yes(user['_restricted'])) return;
+    try {
+      final settings = await client.settings();
+      if (AppLanguage.selectedBeforeLogin) {
+        settings['language'] = AppLanguage.current;
+        AppLanguage.selectedBeforeLogin = false;
+        unawaited(client.saveSettings(settings));
+      }
+      if (mounted) applySettings(settings);
+    } catch (_) {}
   }
 
   Future<void> openLogin({bool? signup}) async {
@@ -1206,9 +1075,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
 
   void applySettings(Map<String, dynamic> settings) {
     final lang = txt(settings['language'], language);
-    AppLanguage.set(lang);
-    AppCalendar.set(txt(settings['calendar'], AppCalendar.current));
+    final calendar = txt(settings['calendar'], AppCalendar.current);
     final t = txt(settings['theme'], 'auto');
+    AppLanguage.set(lang);
+    AppCalendar.set(calendar);
     if (!mounted) return;
     setState(() {
       language = lang;
@@ -1218,6 +1088,20 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
               ? ThemeMode.light
               : ThemeMode.system;
     });
+    unawaited(_cacheAccountSettings(lang, calendar, t));
+  }
+
+  Future<void> _cacheAccountSettings(String lang, String calendar, String theme) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final scope = (api?.accountKey ?? 'default')
+          .toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+      await Future.wait([
+        preferences.setString('nawa_language_$scope', lang),
+        preferences.setString('nawa_calendar_$scope', calendar),
+        preferences.setString('nawa_theme_mode_$scope', theme),
+      ]);
+    } catch (_) {}
   }
 
   Future<void> logout() async {
@@ -1320,11 +1204,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
           ),
         );
       },
-      home: loading
-          ? const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            )
-          : api == null
+      home: api == null
               ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
               : forceUpdateLocked
                   ? ForceUpdatePage(
@@ -1472,7 +1352,7 @@ class _AppealPageState extends State<AppealPage> {
         ],
       ),
       body: loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
         : ListView(
             padding: const EdgeInsets.all(18),
             children: [
@@ -3386,7 +3266,7 @@ class _ReelsPageState extends State<ReelsPage> {
   @override
   Widget build(BuildContext context) {
     if (loading && items.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2));
     }
     if (items.isEmpty && error != null) {
       return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -3623,7 +3503,51 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   VideoPlayerController? controller;
   bool failed = false, visible = false, userPaused = false, manualPlay = false, _initStarted = false;
   bool muted = false;
+  bool _playRequested = false;
+  bool _lastPlaying = false;
+  bool _lastBuffering = false;
+  VideoPlayerController? _listenedController;
   Duration _lastKnownDuration = Duration.zero;
+
+  void _attachPlayerListener(VideoPlayerController player) {
+    _listenedController?.removeListener(_handlePlayerValueChanged);
+    _listenedController = player;
+    _lastPlaying = player.value.isPlaying;
+    _lastBuffering = player.value.isBuffering;
+    player.addListener(_handlePlayerValueChanged);
+  }
+
+  void _handlePlayerValueChanged() {
+    final player = _listenedController;
+    if (!mounted || player == null) return;
+    final value = player.value;
+    final wasRequested = _playRequested;
+    if (value.isPlaying) _playRequested = false;
+    final changed = _lastPlaying != value.isPlaying ||
+        _lastBuffering != value.isBuffering ||
+        wasRequested != _playRequested;
+    _lastPlaying = value.isPlaying;
+    _lastBuffering = value.isBuffering;
+    if (changed) setState(() {});
+  }
+
+  void _requestPlay(VideoPlayerController player) {
+    if (player.value.isPlaying || _playRequested) return;
+    _playRequested = true;
+    if (mounted) setState(() {});
+    unawaited(player.play().catchError((_) {
+      if (mounted) setState(() => _playRequested = false);
+    }));
+  }
+
+  void _requestPause(VideoPlayerController player) {
+    _playRequested = false;
+    unawaited(player.pause());
+    if (mounted) setState(() {});
+  }
+
+  bool _showCenterPlay(VideoPlayerValue value) =>
+      !value.isPlaying && !value.isBuffering && !_playRequested;
 
   Duration _effectiveDuration(VideoPlayerValue value) {
     if (value.duration > Duration.zero) {
@@ -3672,7 +3596,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     if (!visible) {
       manualPlay = false;
       final player = controller;
-      if (player?.value.isPlaying == true) unawaited(player!.pause());
+      if (player?.value.isPlaying == true) _requestPause(player!);
     } else {
       if (!_initStarted && VideoAutoplayPolicy.canAutoplay) {
         _ensureInitialized();
@@ -3689,38 +3613,38 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     final resumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     if (widget.fullScreen) {
       if (resumed && widget.autoStart) {
-        if (!player.value.isPlaying) unawaited(player.play());
-      } else if (player.value.isPlaying) {
-        unawaited(player.pause());
+        if (!player.value.isPlaying && !_playRequested) _requestPlay(player);
+      } else if (player.value.isPlaying || _playRequested) {
+        _requestPause(player);
       }
       return;
     }
     final active = visible && resumed;
     if (!active) {
-      if (player.value.isPlaying) unawaited(player.pause());
+      if (player.value.isPlaying || _playRequested) _requestPause(player);
       return;
     }
     final canAutoplay = VideoAutoplayPolicy.canAutoplay;
-    if ((manualPlay || (widget.autoPlayOnWifi && canAutoplay)) && !userPaused && !player.value.isPlaying) {
-      unawaited(player.play());
+    if ((manualPlay || (widget.autoPlayOnWifi && canAutoplay)) &&
+        !userPaused && !player.value.isPlaying && !_playRequested) {
+      _requestPlay(player);
     } else if (!canAutoplay && !manualPlay && player.value.isPlaying) {
-      unawaited(player.pause());
+      _requestPause(player);
     }
   }
 
   void _togglePlayback() {
     final player = controller;
     if (player == null) return;
-    if (player.value.isPlaying) {
+    if (player.value.isPlaying || _playRequested) {
       userPaused = true;
       manualPlay = false;
-      unawaited(player.pause());
+      _requestPause(player);
     } else {
       userPaused = false;
       manualPlay = true;
-      unawaited(player.play());
+      _requestPlay(player);
     }
-    setState(() {});
   }
 
   String _videoClock(Duration value) {
@@ -3799,6 +3723,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       final player = source!;
       controller = player;
       if (!player.value.isInitialized) await player.initialize();
+      _attachPlayerListener(player);
       await player.setVolume(muted ? 0.0 : 1.0);
       if (!mounted || version != loadVersion) return;
       if (player.value.duration > Duration.zero) {
@@ -3806,6 +3731,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       }
       if (!player.value.isInitialized ||
           (player.value.duration <= Duration.zero && (widget.durationSeconds ?? 0) <= 0)) {
+        _listenedController?.removeListener(_handlePlayerValueChanged);
+        _listenedController = null;
         controller = null;
         widget.onControllerChanged?.call(null);
         await player.dispose();
@@ -3830,6 +3757,9 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url || oldWidget.filePath != widget.filePath || oldWidget.api != widget.api) {
       final old = controller;
+      _listenedController?.removeListener(_handlePlayerValueChanged);
+      _listenedController = null;
+      _playRequested = false;
       controller = null; failed = false; userPaused = false; manualPlay = false; _initStarted = false; _lastKnownDuration = Duration.zero;
       if (old != null) {
         widget.onControllerChanged?.call(null);
@@ -3862,6 +3792,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     VideoAutoplayPolicy.cellular.removeListener(_networkChanged);
     VideoAutoplayPolicy.cellularAllowed.removeListener(_networkChanged);
     loadVersion++;
+    _listenedController?.removeListener(_handlePlayerValueChanged);
+    _listenedController = null;
     final old = controller;
     controller = null;
     if (old != null) {
@@ -3922,7 +3854,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               children: [
                 Center(
                   child: _initStarted
-                      ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(width: 56, child: LinearProgressIndicator(minHeight: 2))
                       : Container(
                           width: 54,
                           height: 54,
@@ -3979,7 +3911,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                 alignment: Alignment.center,
                 children: [
                   Center(child: AspectRatio(aspectRatio: ratio, child: video)),
-                  if (!player.value.isPlaying)
+                  if (_showCenterPlay(player.value))
                     Material(
                       color: Colors.black54,
                       shape: const CircleBorder(),
@@ -4063,7 +3995,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               )
             : AspectRatio(aspectRatio:ratio,child:Stack(alignment:Alignment.center,children:[
                 Positioned.fill(child:video),
-                if(!player.value.isPlaying)
+                if(_showCenterPlay(player.value))
                   Material(color:Colors.black54,shape:const CircleBorder(),child:IconButton(
                     color:Colors.white,iconSize:42,onPressed:_togglePlayback,icon:const Icon(Icons.play_arrow_rounded))),
                 Positioned(left:8,right:8,bottom:5,child:VideoProgressIndicator(player,allowScrubbing:true,
@@ -5231,10 +5163,10 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   }
 
   Future<void> _loadAccountFeed() async {
-    _onboardingTopics = await _loadSavedTopics();
-    await _restoreCachedFeed();
-    await MutedWordsStore.loadFor(widget.api);
-    if (mounted) await load(refresh: true);
+    final topicsFuture = _loadSavedTopics();
+    unawaited(MutedWordsStore.loadFor(widget.api));
+    unawaited(load(refresh: true));
+    _onboardingTopics = await topicsFuture;
     if (mounted) unawaited(_maybeShowInterestOnboarding());
   }
 
@@ -5248,6 +5180,13 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     WidgetsBinding.instance.addObserver(this);
     scroll.addListener(_scrollListen);
     MutedWordsStore.words.addListener(_mutedWordsChanged);
+    final bootstrapUserId = txt(widget.me?['id'], txt(widget.me?['uid'], 'guest'));
+    final bootstrapFeed = widget.api.swr['bootstrap_feed_${bootstrapUserId}_fy'];
+    if (bootstrapFeed is List) {
+      items = bootstrapFeed.map(obj).where((post) => post.isNotEmpty).toList();
+      loading = items.isEmpty;
+    }
+    unawaited(_restoreCachedFeed());
     unawaited(_loadAccountFeed());
     unawaited(_initializeConnectivity());
     unawaited(loadFollowedLiveSessions());
@@ -5857,7 +5796,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
                     : error != null && !_offline
                         ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
                         : items.isNotEmpty
@@ -5911,7 +5850,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
             if (more)
               const SliverToBoxAdapter(
                 child: Padding(padding: EdgeInsets.all(22),
-                  child: Center(child: CircularProgressIndicator())),
+                  child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))),
               ),
           ],
         ),
@@ -6094,7 +6033,7 @@ class _StoriesStripState extends State<StoriesStrip> {
           if (loading)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 18),
-              child: Center(child: SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2))),
+              child: SizedBox(width: 42, child: LinearProgressIndicator(minHeight: 2)),
             )
           else
             ...visible.map((value) {
@@ -7220,7 +7159,7 @@ class _PostCardState extends State<PostCard> {
             _buildPostText(txt(post['text'])),
           _linkPreviewCard(),
           if (post['quote'] != null)
-            _QuoteCard(api: widget.api, quote: obj(post['quote'])),
+            _QuoteCard(api: widget.api, quote: obj(post['quote']), onProfile: widget.onProfile),
           if (videoPath.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
@@ -7983,50 +7922,132 @@ class _Avatar extends StatelessWidget {
 }
 
 class _QuoteCard extends StatelessWidget {
-  const _QuoteCard({required this.api, required this.quote});
+  const _QuoteCard({
+    required this.api,
+    required this.quote,
+    required this.onProfile,
+    this.autoPlayOnWifi = true,
+  });
   final RasanayApi api;
   final Map<String, dynamic> quote;
+  final ValueChanged<String> onProfile;
+  final bool autoPlayOnWifi;
+
   @override
   Widget build(BuildContext context) {
     final user = obj(quote['user']);
+    final handle = txt(user['h'], txt(user['handle']));
+    final name = txt(user['n'], txt(user['name'], handle));
     final qVideo = txt(quote['video'], txt(quote['video_path']));
-    if (!yes(quote['deleted']) && qVideo.isNotEmpty) {
+    final images = RasanayApi.list(quote['images'])
+        .map((value) => txt(value)).where((value) => value.isNotEmpty).toList();
+    if (images.isEmpty && txt(quote['img']).isNotEmpty) images.add(txt(quote['img']));
+    final body = txt(quote['text']);
+
+    Widget authorHeader({bool overlay = false}) => InkWell(
+      onTap: handle.isEmpty ? null : () => onProfile(handle),
+      borderRadius: BorderRadius.circular(18),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        _Avatar(api: api, user: user, size: overlay ? 18 : 30),
+        SizedBox(width: overlay ? 6 : 8),
+        Flexible(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(
+                name.isEmpty ? tr('اصلي پوسټ') : name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: overlay ? Colors.white : null,
+                  fontSize: overlay ? 12 : 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              )),
+              if (yes(user['v'])) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.verified_rounded,
+                  size: overlay ? 13 : 15,
+                  color: txt(user['verified_tier']) == 'gold'
+                      ? const Color(0xFFD4AF37)
+                      : txt(user['verified_tier']) == 'gray'
+                          ? const Color(0xFF9AA4AE)
+                          : verifiedBlue,
+                ),
+              ],
+            ]),
+            if (!overlay && handle.isNotEmpty)
+              Text(
+                '@$handle',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.ltr,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        )),
+      ]),
+    );
+
+    if (yes(quote['deleted'])) {
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 9),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).dividerColor),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          tr('اصلي پوسټ حذف شوی یا نور شتون نه لري.'),
+          style: TextStyle(color: Theme.of(context).hintColor, fontStyle: FontStyle.italic),
+        ),
+      );
+    }
+
+    if (qVideo.isNotEmpty) {
       return Padding(
         padding: const EdgeInsets.only(top: 9),
-        child: Stack(
-          children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (body.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: Text(body, style: const TextStyle(fontSize: 14, height: 1.4)),
+            ),
+          Stack(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: VideoPostPlayer(
                 api: api,
                 url: qVideo,
-                postId: 'quote-${txt(quote['id'])}',
-                autoPlayOnWifi: true,
+                postId: 'quote-\${txt(quote['id'])}',
+                durationSeconds: numOf(quote['video_duration'] ?? quote['duration']),
+                autoPlayOnWifi: autoPlayOnWifi,
               ),
             ),
             PositionedDirectional(
               bottom: 10,
               start: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.68),
-                  borderRadius: BorderRadius.circular(16),
+              child: Material(
+                color: Colors.black.withOpacity(0.70),
+                borderRadius: BorderRadius.circular(18),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  child: authorHeader(overlay: true),
                 ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  _Avatar(api: api, user: user, size: 18),
-                  const SizedBox(width: 6),
-                  Text(
-                    txt(user['n'], txt(user['h'])),
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                ]),
               ),
             ),
+          ]),
+          if (images.isNotEmpty) ...[
+            const SizedBox(height: 7),
+            _PhotoGrid(api: api, paths: images.take(4).toList(), postId: txt(quote['id'])),
           ],
-        ),
+        ]),
       );
     }
+
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 9),
@@ -8036,24 +8057,23 @@ class _QuoteCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (yes(quote['deleted']))
-          Text(
-            tr('اصلي پوسټ حذف شوی یا نور شتون نه لري.'),
-            style: TextStyle(color: Theme.of(context).hintColor, fontStyle: FontStyle.italic),
-          )
-        else ...[
-          VerifiedName(
-            name: txt(user['n']),
-            verified: yes(user['v']),
-            verifiedTier: txt(user['verified_tier'], 'blue'),
-            miniBadge: txt(user['mini_badge']),
-            miniBadgeLogo: txt(user['organization_logo']),
-            isSpokesperson: yes(user['is_spokesperson']),
-            organizationName: txt(user['organization_name']),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          Text(txt(quote['text'])),
+        authorHeader(),
+        if (body.isNotEmpty) ...[
+          const SizedBox(height: 7),
+          Text(body, style: const TextStyle(fontSize: 14, height: 1.45)),
         ],
+        if (images.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _PhotoGrid(api: api, paths: images.take(4).toList(), postId: txt(quote['id'])),
+        ],
+        if (body.isEmpty && images.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: Text(
+              tr('اصلي پوسټ کې متن یا رسنۍ نشته.'),
+              style: TextStyle(color: Theme.of(context).hintColor, fontStyle: FontStyle.italic),
+            ),
+          ),
       ]),
     );
   }
@@ -10457,67 +10477,39 @@ class _ComposePageState extends State<ComposePage> {
               ]),
             ),
           if (quote != null)
-            Builder(builder: (ctx) {
-              final qUser = obj(quote!['user']);
-              final qVideo = txt(quote!['video'], txt(quote!['video_path']));
-              if (qVideo.isNotEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: VideoPostPlayer(
-                          api: widget.api,
-                          url: qVideo,
-                          postId: 'compose-quote-${txt(quote!['id'])}',
-                          autoPlayOnWifi: false,
-                        ),
-                      ),
-                      PositionedDirectional(
-                        top: 8,
-                        end: 8,
-                        child: Material(
-                          color: Colors.black54,
-                          shape: const CircleBorder(),
-                          child: IconButton(
-                            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(Icons.close, color: Colors.white, size: 18),
-                            onPressed: busy ? null : () => setState(() => quote = null),
-                          ),
-                        ),
-                      ),
-                      PositionedDirectional(
-                        bottom: 10,
-                        start: 10,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.68),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            _Avatar(api: widget.api, user: qUser, size: 18),
-                            const SizedBox(width: 6),
-                            Text(
-                              txt(qUser['n'], txt(qUser['h'])),
-                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-                            ),
-                          ]),
-                        ),
-                      ),
-                    ],
+            Stack(children: [
+              _QuoteCard(
+                api: widget.api,
+                quote: quote!,
+                onProfile: (handle) {
+                  if (handle.isEmpty) return;
+                  Navigator.push(context, MaterialPageRoute(
+                    builder: (_) => ProfilePage(
+                      api: widget.api,
+                      handle: handle,
+                      me: widget.user,
+                      onLogin: ({bool? signup}) async {},
+                      onProfile: (_) {},
+                    ),
+                  ));
+                },
+                autoPlayOnWifi: false,
+              ),
+              PositionedDirectional(
+                top: 12,
+                end: 3,
+                child: Material(
+                  color: Theme.of(context).colorScheme.surface.withOpacity(.92),
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: busy ? null : () => setState(() => quote = null),
                   ),
-                );
-              }
-              return Card(child: ListTile(
-                leading: const Icon(Icons.format_quote_rounded),
-                title: Text(txt(qUser['n'], 'اصلي پوسټ')),
-                subtitle: Text(txt(quote!['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
-                trailing: IconButton(onPressed: busy ? null : () => setState(() => quote = null),
-                  icon: const Icon(Icons.close))));
-            }),
+                ),
+              ),
+            ]),
           ...List.generate(threadParts.length, (index) => Padding(
             padding: const EdgeInsetsDirectional.only(start: 6, top: 8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -10883,7 +10875,7 @@ class _QuotePickerSheetState extends State<_QuotePickerSheet> with SingleTickerP
 
   Widget _buildList(String key) {
     if (_loading.contains(key) && !_cache.containsKey(key)) {
-      return const Center(child: CircularProgressIndicator());
+      return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2));
     }
     if (_errors.containsKey(key) && !_cache.containsKey(key)) {
       return Center(
@@ -11526,7 +11518,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
     if (loading) {
       return Scaffold(
         backgroundColor: _xTimelineBackground(context),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
       );
     }
     if (error != null) {
@@ -12901,7 +12893,7 @@ class _ExplorePageState extends State<ExplorePage> {
                         child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                       ),
                     if (results.isEmpty && loading)
-                      const Padding(padding: EdgeInsets.all(25), child: Center(child: CircularProgressIndicator()))
+                      const Padding(padding: EdgeInsets.all(25), child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)))
                     else if (results.isEmpty && error == null)
                       _EmptyPanel(tr('پايلې ونه موندل شوې.'))
                     else
@@ -13905,7 +13897,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (loading) {
       return Scaffold(
         backgroundColor: _xTimelineBackground(context),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
       );
     }
     final user = obj(data?['user']);
@@ -14950,7 +14942,7 @@ class _FollowListPageState extends State<FollowListPage> {
       const Divider(height: 1),
       Expanded(
         child: loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
           : error != null
             ? _ErrorPanel(message: error!, retry: load)
             : RefreshIndicator(
@@ -15419,7 +15411,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         Expanded(
           child: items.isEmpty
               ? loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
                   : error != null
                       ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
                       : more
@@ -15763,7 +15755,7 @@ class _ChatsPageState extends State<ChatsPage> {
         onUnlocked: () { if (!mounted) return; setState(() {}); load(); },
       );
     }
-    if (loading) return const Center(child: CircularProgressIndicator());
+    if (loading) return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2));
     if (error != null) return _ErrorPanel(message: error!, retry: load);
     return Stack(children: [
       RefreshIndicator(
@@ -16223,7 +16215,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     if (!_pinUnlocked) {
       if (_pinUserId.isEmpty) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return const Scaffold(body: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)));
       }
       return DmPinLockScreen(
         api: widget.api,
@@ -16564,7 +16556,7 @@ class _SendPostToChatPageState extends State<SendPostToChatPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('په پیغام کې شریکول')),
     body: loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
         : error != null
             ? _ErrorPanel(message: error!, retry: load)
             : chats.isEmpty
@@ -16659,7 +16651,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     if (loading) {
       return Scaffold(
         backgroundColor: _xTimelineBackground(context),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
       );
     }
     if (error != null) {
@@ -17902,9 +17894,7 @@ class _SettingsPageState extends State<SettingsPage> {
           if (loading) {
             return const Scaffold(
               
-              body: Center(
-                child: CircularProgressIndicator(),
-              ),
+              body: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
             );
           }
           if (error != null) {
@@ -18253,7 +18243,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
       title: const Text('خوندي شوي حسابونه'),
     ),
     body: loading
-      ? const Center(child: CircularProgressIndicator())
+      ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
       : ListView(children: [
           ...accounts.map((item) {
             final handle = txt(item['handle']);
@@ -18408,7 +18398,7 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
       ],
       if (busy) const Padding(
         padding: EdgeInsets.all(12),
-        child: Center(child: CircularProgressIndicator()),
+        child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
       ),
       if (error != null)
         Padding(
@@ -18712,7 +18702,7 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
       surfaceTintColor: Colors.transparent,
       title: const Text('د تعقیب غوښتنې'),
     ),
-    body: loading ? const Center(child: CircularProgressIndicator())
+    body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
         : requests.isEmpty ? const _EmptyPanel('اوس د تعقیب غوښتنه نشته.')
         : ListView.builder(
             itemCount: requests.length,
@@ -18800,7 +18790,7 @@ class _SessionsPageState extends State<SessionsPage> {
         ),
       ],
     ),
-    body: loading ? const Center(child: CircularProgressIndicator())
+    body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
       : ListView.builder(
           itemCount: sessions.length,
           itemBuilder: (context, i) {
@@ -18864,7 +18854,7 @@ class _BlockListsPageState extends State<BlockListsPage> {
       surfaceTintColor: Colors.transparent,
       title: const Text('بلاک او خاموش شوي'),
     ),
-    body: loading ? const Center(child: CircularProgressIndicator()) : ListView(children: [
+    body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)) : ListView(children: [
       const ListTile(title: Text('بلاک شوي حسابونه')),
       ...RasanayApi.list(data['blocked']).map((v) => entry(v, 'unblockUser', 'بلاک لرې کول')),
       const Divider(),
@@ -19692,7 +19682,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
       ))),
       const SizedBox(height: 8),
       Text(tr('زما اعلانونه'), style: Theme.of(context).textTheme.titleMedium),
-      if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+      if (loading) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(minHeight: 2))
       else if (items.isEmpty) _EmptyPanel(tr('تر اوسه مو اعلان نه دی لېږلی.'))
       else ...items.map((value) {
         final item = obj(value);
@@ -20491,7 +20481,7 @@ class _AdminPageState extends State<AdminPage> {
             future: widget.api.adminVerificationImage(id),
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
-                return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
+                return const SizedBox(height: 180, child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)));
               }
               if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
                 return Padding(padding: const EdgeInsets.all(18),
@@ -20515,7 +20505,7 @@ class _AdminPageState extends State<AdminPage> {
             future: widget.api.adminPaymentReceipt(id, type: type),
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
-                return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
+                return const SizedBox(height: 180, child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)));
               }
               if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
                 return Padding(
@@ -20577,7 +20567,7 @@ class _AdminPageState extends State<AdminPage> {
               ),
             ),
           if (loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)))
           else if (error != null && !_hasCurrentTabData())
             Expanded(child: _ErrorPanel(message: error!, retry: load))
           else
@@ -21448,7 +21438,7 @@ class _ListsPageState extends State<ListsPage> {
           FutureBuilder<List<dynamic>>(
             future: widget.api.listMembers(txt(item['id'])),
             builder: (context, snapshot) {
-              if (!snapshot.hasData) return const Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator());
+              if (!snapshot.hasData) return const Padding(padding: EdgeInsets.all(16), child: SizedBox(width: double.infinity, child: LinearProgressIndicator(minHeight: 2)));
               if (snapshot.data!.isEmpty) return Padding(padding: const EdgeInsets.all(16), child: Text(tr('تر اوسه غړی نشته')));
               return ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 230),
@@ -21511,7 +21501,7 @@ class _ListsPageState extends State<ListsPage> {
       actions: [
       IconButton(onPressed: edit, tooltip: tr('نوی لېست'), icon: const Icon(Icons.add)),
     ]),
-    body: loading ? const Center(child: CircularProgressIndicator())
+    body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
       : error != null ? _ErrorPanel(message: error!, retry: load)
       : items.isEmpty ? _EmptyPanel(tr('تر اوسه لېست نشته.'))
       : RefreshIndicator(
@@ -21582,7 +21572,7 @@ class _ListTimelinePageState extends State<ListTimelinePage> {
       backgroundColor: _xTimelineBackground(context),
       title: Text(txt(widget.list['name'], tr('لېست'))),
     ),
-    body: loading ? const Center(child: CircularProgressIndicator())
+    body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
       : error != null ? _ErrorPanel(message: error!, retry: load)
       : posts.isEmpty ? _EmptyPanel(tr('په دې لېست کې پوسټ نشته.'))
       : RefreshIndicator(
@@ -21684,7 +21674,7 @@ class _CommunitiesPageState extends State<CommunitiesPage> {
           ),
         ),
       ),
-      Expanded(child: loading ? const Center(child: CircularProgressIndicator())
+      Expanded(child: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
         : error != null ? _ErrorPanel(message: error!, retry: load)
         : items.isEmpty ? _EmptyPanel(tr('تر اوسه انجمن نشته.'))
         : RefreshIndicator(
@@ -21959,7 +21949,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
             icon: const Icon(Icons.admin_panel_settings_outlined)),
       ],
     ),
-    body: loading ? const Center(child: CircularProgressIndicator())
+    body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
       : error != null ? _ErrorPanel(message: error!, retry: load)
       : Column(children: [
         if (txt(community['banner']).isNotEmpty)
@@ -22691,7 +22681,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
                 : null,
           ),
           if (mediaBusy) const Padding(
-            padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()),
+            padding: EdgeInsets.all(12), child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
           ),
           if (mediaMessage != null && mediaMessage!.isNotEmpty)
             Padding(
@@ -22868,7 +22858,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
       child: Scaffold(
       backgroundColor: audio ? const Color(0xFF0B0911) : null,
       appBar: audio ? null : AppBar(title: Text(tr('ژوندۍ خپرونه'))),
-      body: loading ? const Center(child: CircularProgressIndicator())
+      body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
         : error != null ? _ErrorPanel(message: error!, retry: load)
         : audio ? _spaceRoomBody(host, joined, canSpeak)
         : ListView(padding: const EdgeInsets.all(18), children: [
@@ -22883,7 +22873,7 @@ class _LiveSessionPageState extends State<LiveSessionPage> {
           const SizedBox(height: 18),
           if (!audio) _remoteVideo(),
           if (mediaBusy) const Center(child: Padding(
-            padding: EdgeInsets.all(12), child: CircularProgressIndicator(),
+            padding: EdgeInsets.all(12), child: LinearProgressIndicator(minHeight: 2),
           )),
           if (mediaMessage != null && mediaMessage!.isNotEmpty)
             Padding(
@@ -23120,7 +23110,7 @@ class _SpacePreJoinSheetState extends State<SpacePreJoinSheet> {
           style: const TextStyle(color: Colors.white60, fontSize: 12)),
         const SizedBox(height: 17),
         if (loading)
-          const Expanded(child: Center(child: CircularProgressIndicator()))
+          const Expanded(child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)))
         else if (error != null)
           Expanded(child: Center(child: Text(error!, style: const TextStyle(color: Color(0xFFFF9292)))))
         else
@@ -23415,7 +23405,7 @@ class _LiveSessionsPageState extends State<LiveSessionsPage> {
         ),
         Expanded(
           child: loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
               : error != null
                   ? _ErrorPanel(message: error!, retry: load)
                   : visible.isEmpty
@@ -23580,7 +23570,7 @@ class _OfflineVideosPageState extends State<OfflineVideosPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('آفلاین ویډیوګانې')),
       body: loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
           : files.isEmpty
               ? const Center(child: Text('لا هېڅ آفلاین ویډیو نه ده خوندي شوې.'))
               : ListView.separated(

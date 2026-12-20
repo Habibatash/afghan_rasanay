@@ -2390,7 +2390,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
     $sql = "SELECT p.id, p.text, p.img, p.video_path, p.video_duration,
                    p.reply_policy, p.location_name, p.tagged_user_ids, p.content_disclosure, p.alt_text,
                    p.created, p.edited, p.is_pinned, p.quote_post_id, $viewsField AS views,
-                   q.text AS quote_text, q.img AS quote_img, q.created AS quote_created,
+                   q.text AS quote_text, q.img AS quote_img, q.video_path AS quote_video_path, q.video_duration AS quote_video_duration, q.created AS quote_created,
                    qu.id AS quote_author, qu.handle AS quote_handle, qu.name AS quote_name, qu.bio AS quote_bio,
                    qu.verified AS quote_verified, qu.avatar AS quote_avatar, qu.cover AS quote_cover,
                    qu.website AS quote_website, qu.location AS quote_location, qu.private_account AS quote_private,
@@ -2442,6 +2442,18 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             $imagesByPost[(int)$im['post_id']][] = $im['image_path'];
         }
     }
+    // Load media rows for quoted posts so each quote is a complete post payload.
+    $quoteIds = array_values(array_unique(array_filter(array_map(
+        function ($row) { return (int)($row['quote_post_id'] ?? 0); },
+        $rows
+    ))));
+    $quoteImagesByPost = [];
+    if ($quoteIds) {
+        $quoteMarks = implode(',', array_fill(0, count($quoteIds), '?'));
+        foreach (q("SELECT post_id,image_path FROM post_images WHERE post_id IN ($quoteMarks) ORDER BY sort_order,id", $quoteIds)->fetchAll() as $im) {
+            $quoteImagesByPost[(int)$im['post_id']][] = $im['image_path'];
+        }
+    }
     $res = [];
     foreach ($rows as $r) {
         $author = userJ([
@@ -2465,8 +2477,15 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         $quoted = null;
         if (!empty($r['quote_post_id'])) {
             if (!empty($r['quote_author'])) {
+                $quoteImgs = array_map('optimizeMediaUrl', $quoteImagesByPost[(int)$r['quote_post_id']] ?? []);
+                if (!$quoteImgs && !empty($r['quote_img'])) $quoteImgs = [optimizeMediaUrl($r['quote_img'])];
                 $quoted = [
-                    'id'=>(string)$r['quote_post_id'], 'text'=>(string)$r['quote_text'], 'img'=>!empty($r['quote_img']) ? optimizeMediaUrl($r['quote_img']) : null,
+                    'id'=>(string)$r['quote_post_id'],
+                    'text'=>(string)$r['quote_text'],
+                    'img'=>!empty($r['quote_img']) ? optimizeMediaUrl($r['quote_img']) : null,
+                    'images'=>$quoteImgs,
+                    'video'=>!empty($r['quote_video_path']) ? mediaPublicUrl($r['quote_video_path']) : null,
+                    'video_duration'=>isset($r['quote_video_duration']) ? (int)$r['quote_video_duration'] : null,
                     'user'=>userJ([
                         'id'=>$r['quote_author'],'handle'=>$r['quote_handle'],'name'=>$r['quote_name'],
                         'bio'=>$r['quote_bio'],'verified'=>$r['quote_verified'],'avatar'=>$r['quote_avatar'],

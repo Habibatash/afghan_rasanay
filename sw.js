@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='nawa-shell-';
-const CACHE_NAME=CACHE_PREFIX+'v20261221-2';
+const CACHE_NAME=CACHE_PREFIX+'v20261221-3-i18n';
 const CORE_ASSETS=['/','/index.html','/offline.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
 const MAX_CACHED_ASSETS=100;
 self.addEventListener('install',event=>{

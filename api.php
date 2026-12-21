@@ -553,6 +553,24 @@ function guardSpammyText($text) {
         fail('ناسمه یا تکراري منځپانګه نه شي خپرېدای');
     }
 }
+function validProfileWebsiteUrl($value): bool {
+    $value = trim((string)$value);
+    if ($value === '') return true;
+    if (strlen($value) > 200 || preg_match('/[\x00-\x20]/', $value) || !preg_match('#^https?://#i', $value)) return false;
+    if (filter_var($value, FILTER_VALIDATE_URL) === false) return false;
+    $parts = parse_url($value);
+    if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) return false;
+    if (!in_array(strtolower((string)$parts['scheme']), ['http', 'https'], true)) return false;
+    if (isset($parts['user']) || isset($parts['pass'])) return false;
+    $host = strtolower(rtrim((string)$parts['host'], '.'));
+    if ($host === '' || strlen($host) > 253 || strpos($host, '.') === false) return false;
+    $labels = explode('.', $host);
+    foreach ($labels as $label) {
+        if ($label === '' || strlen($label) > 63 || !preg_match('/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i', $label)) return false;
+    }
+    $tld = end($labels);
+    return is_string($tld) && (bool)preg_match('/^(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i', $tld);
+}
 function userJ($r) {
     // Feed, search and comment queries sometimes select only display fields.
     // Load the badge/org metadata once per user/request so every screen uses
@@ -570,17 +588,14 @@ function userJ($r) {
         }
         $r = array_merge($badgeMetaCache[$uidForMeta], $r);
     }
-    // Repair legacy rows on first profile serialization. Valid historical dates/countries stay unchanged.
+    // Repair only a missing creation timestamp. A missing country remains unknown.
     $storedCreated = (int)($r['created'] ?? 0);
-    $storedCountry = trim((string)($r['country'] ?? ''));
-    if ($uidForMeta > 0 && ($storedCreated <= 0 || $storedCountry === '')) {
+    if ($uidForMeta > 0 && $storedCreated <= 0) {
         $fallbackCreated = now();
-        q("UPDATE users SET created=CASE WHEN created IS NULL OR created<=0 THEN ? ELSE created END, country=CASE WHEN country IS NULL OR TRIM(country)='' THEN 'افغانستان' ELSE country END WHERE id=?", [$fallbackCreated, $uidForMeta]);
-        if ($storedCreated <= 0) $r['created'] = $fallbackCreated;
-        if ($storedCountry === '') $r['country'] = 'افغانستان';
+        q("UPDATE users SET created=CASE WHEN created IS NULL OR created<=0 THEN ? ELSE created END WHERE id=?", [$fallbackCreated, $uidForMeta]);
+        $r['created'] = $fallbackCreated;
         if (isset($badgeMetaCache[$uidForMeta])) {
-            $badgeMetaCache[$uidForMeta]['created'] = $r['created'] ?? $fallbackCreated;
-            $badgeMetaCache[$uidForMeta]['country'] = $r['country'] ?? 'افغانستان';
+            $badgeMetaCache[$uidForMeta]['created'] = $fallbackCreated;
         }
     }
     expirePaidBadgeRow($r);
@@ -621,7 +636,7 @@ function userJ($r) {
         'website' => isset($r['website']) ? $r['website'] : '',
         'location' => isset($r['location']) ? $r['location'] : '',
         'created' => isset($r['created']) ? (int)$r['created'] : null,
-        'country' => trim((string)($r['country'] ?? '')) !== '' ? (string)$r['country'] : 'افغانستان',
+        'country' => trim((string)($r['country'] ?? '')) !== '' ? (string)$r['country'] : '',
         'private' => isset($r['private_account']) ? (int) $r['private_account'] : 0,
         'role' => $role,
         'verified_tier' => $tier,
@@ -6229,7 +6244,7 @@ try {
         $location = isset($b['location']) ? trim($b['location']) : null;
         $dob = array_key_exists('dob', $b) ? validBirthDate($b['dob']) : null;
         if (len($bio) > 160) fail('پېژندنه تر ۱۶۰ توریو اوږده نه شي');
-        if (len($website) > 200 || ($website !== null && $website !== '' && (!filter_var($website, FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($website, PHP_URL_SCHEME)), ['http', 'https'], true)))) fail('د وېبپاڼې پته سمه نه ده');
+        if (len($website) > 200 || ($website !== null && $website !== '' && !validProfileWebsiteUrl($website))) fail('د وېبپاڼې پته سمه نه ده');
         if (len($location) > 80) fail('ځای تر ۸۰ توریو اوږد نه شي');
         $old = q('SELECT avatar, cover, website, location FROM users WHERE id = ?', [$meId])->fetch();
         if ($website === null) $website = $old['website'];

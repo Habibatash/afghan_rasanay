@@ -16086,6 +16086,7 @@ class ChatsPage extends StatelessWidget {
     required this.currentUser,
     required this.onProfile,
     required this.onRead,
+    required this.onSelectTab,
   });
 
   final RasanayApi api;
@@ -16093,6 +16094,7 @@ class ChatsPage extends StatelessWidget {
   final Map<String, dynamic> currentUser;
   final ValueChanged<String> onProfile;
   final Future<void> Function() onRead;
+  final ValueChanged<int> onSelectTab;
 
   @override
   Widget build(BuildContext context) {
@@ -16102,6 +16104,7 @@ class ChatsPage extends StatelessWidget {
       currentUser: currentUser,
       onRead: onRead,
       onProfile: onProfile,
+      onSelectTab: onSelectTab,
       onOpenDm: (user) async {
         await Navigator.push<void>(
           context,

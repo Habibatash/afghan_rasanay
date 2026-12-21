@@ -55,6 +55,31 @@ String _chatId(Map<String, dynamic> chat) {
       _chatStr(isGroup ? chat['id'] : _chatMap(chat['user'])['id']);
 }
 
+Widget _chatBottomNavigationBar(BuildContext context, ValueChanged<int> onSelectTab) {
+  if (MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
+  return SafeArea(
+    top: false,
+    minimum: const EdgeInsets.only(bottom: 4),
+    child: NavigationBar(
+      height: 52,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: Colors.transparent,
+      elevation: 0,
+      selectedIndex: 4,
+      onDestinationSelected: onSelectTab,
+      destinations: [
+        NavigationDestination(icon: const Icon(Icons.home_outlined, size: 24), selectedIcon: const Icon(Icons.home_rounded, size: 25), label: _chatText('کور', 'خانه', 'Home')),
+        NavigationDestination(icon: const Icon(Icons.search_rounded, size: 24), selectedIcon: const Icon(Icons.search_rounded, size: 25), label: _chatText('کشف', 'جستجو', 'Search')),
+        NavigationDestination(icon: const Icon(Icons.video_library_outlined, size: 24), selectedIcon: const Icon(Icons.video_library_rounded, size: 25), label: _chatText('ویډیوګانې', 'ویدیوها', 'Videos')),
+        NavigationDestination(icon: const Icon(Icons.notifications_none_rounded, size: 24), selectedIcon: const Icon(Icons.notifications_rounded, size: 25), label: _chatText('خبرتیاوې', 'اعلان‌ها', 'Notifications')),
+        NavigationDestination(icon: const Icon(Icons.mail_outline_rounded, size: 24), selectedIcon: const Icon(Icons.mail_rounded, size: 25), label: _chatText('چټ', 'گپ', 'Chat')),
+      ],
+    ),
+  );
+}
+
 String _chatArchivedKey(String userId) => 'chat_archived_' + userId;
 String _chatSettingKey(String userId, String name) =>
     'chat_setting_' + userId + '_' + name;
@@ -133,6 +158,7 @@ class ChatExperiencePage extends StatefulWidget {
     required this.onRead,
     required this.onOpenDm,
     required this.onProfile,
+    required this.onSelectTab,
   });
 
   final RasanayApi api;
@@ -141,6 +167,7 @@ class ChatExperiencePage extends StatefulWidget {
   final Future<void> Function() onRead;
   final Future<void> Function(Map<String, dynamic> user) onOpenDm;
   final ValueChanged<String> onProfile;
+  final ValueChanged<int> onSelectTab;
 
   @override
   State<ChatExperiencePage> createState() => _ChatExperiencePageState();
@@ -434,6 +461,7 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
         builder: (_) => ChatSettingsPage(
           api: widget.api,
           userId: widget.userId,
+          onSelectTab: widget.onSelectTab,
         ),
       ),
     );
@@ -446,6 +474,7 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
       MaterialPageRoute(
         builder: (_) => ChatRequestsPage(
           onChangeSettings: _openSettings,
+          onSelectTab: widget.onSelectTab,
         ),
       ),
     );
@@ -457,6 +486,8 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
       MaterialPageRoute(
         builder: (_) => ChatNewMessagePage(
           api: widget.api,
+          userId: widget.userId,
+          onSelectTab: widget.onSelectTab,
           onOpenDm: (user) async {
             await widget.onOpenDm(user);
             await _loadChats();
@@ -525,7 +556,7 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
           border: Border.all(color: Theme.of(context).dividerColor),
-          color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.55),
+          color: Colors.transparent,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -573,7 +604,6 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
     final name = isGroup
         ? _chatStr(chat['title'], _chatText('ګروپ', 'گروه', 'Group'))
         : _chatName(user);
-
     return InkWell(
       onTap: () async {
         if (isGroup) {
@@ -584,90 +614,59 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
         }
       },
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 8, 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(18, 14, 16, 14),
         child: Row(
           children: [
             _chatAvatar(
               context,
               widget.api,
               isGroup ? <String, dynamic>{'n': name} : user,
-              size: 50,
+              size: 58,
               group: isGroup,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 13),
             Expanded(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: isGroup
-                            ? Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
-                              )
-                            : _chatVerifiedName(
-                                context,
-                                user,
-                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
-                              ),
-                      ),
-                      if (timestamp.isNotEmpty)
-                        Text(
-                          timestamp,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      const SizedBox(width: 5),
-                      if (unread)
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: _chatBlue,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                    ],
+                  _chatVerifiedName(
+                    context,
+                    isGroup ? <String, dynamic>{'n': name} : user,
+                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          preview,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                      PopupMenuButton<String>(
-                        tooltip: _chatText('نورې لارې', 'گزینه‌های بیشتر', 'More options'),
-                        padding: EdgeInsets.zero,
-                        iconSize: 19,
-                        onSelected: (value) {
-                          if (value == 'archive') _archive(chat);
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'archive',
-                            child: Text(_chatText('ارشیف کول', 'بایگانی گفتگو', 'Archive chat')),
-                          ),
-                        ],
-                      ),
-                    ],
+                  const SizedBox(height: 5),
+                  Text(
+                    preview,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.25,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
+                    ),
                   ),
                 ],
               ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (timestamp.isNotEmpty)
+                  Text(
+                    timestamp,
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                const SizedBox(height: 7),
+                if (unread)
+                  const DecoratedBox(
+                    decoration: BoxDecoration(color: _chatBlue, shape: BoxShape.circle),
+                    child: SizedBox(width: 8, height: 8),
+                  ),
+              ],
             ),
           ],
         ),
@@ -730,23 +729,45 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 7, 12, 10),
-            child: Row(
-              children: [
-                InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => widget.onProfile(_chatHandle(widget.currentUser)),
-                  child: _chatAvatar(context, widget.api, widget.currentUser, size: 38),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Text(
-                    _chatText('چټ', 'گپ', 'Chat'),
-                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: -.25),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 5, 16, 9),
+            child: SizedBox(
+              height: 54,
+              child: Row(
+                children: [
+                  InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => widget.onProfile(_chatHandle(widget.currentUser)),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        _chatAvatar(context, widget.api, widget.currentUser, size: 42),
+                        Positioned(
+                          left: -2,
+                          top: 2,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: _chatBlue,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 1.5),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                _filterPill(),
-              ],
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        _chatText('چټ', 'گپ', 'Chat'),
+                        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.3),
+                      ),
+                    ),
+                  ),
+                  _filterPill(),
+                ],
+              ),
             ),
           ),
           Padding(
@@ -802,29 +823,26 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
                           )
                         : RefreshIndicator(
                             onRefresh: _loadChats,
-                            child: ListView.separated(
+                            child: ListView.builder(
                               physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.only(bottom: 10),
                               itemCount: visible.length,
-                              separatorBuilder: (_, __) => Divider(
-                                height: 1,
-                                indent: 78,
-                                color: Theme.of(context).dividerColor.withOpacity(.55),
-                              ),
                               itemBuilder: (context, index) => _chatRow(_chatMap(visible[index])),
                             ),
                           ),
           ),
           Align(
-            alignment: AlignmentDirectional.bottomEnd,
+            alignment: AlignmentDirectional.bottomStart,
             child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(0, 0, 16, 12),
-              child: FloatingActionButton.extended(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 0, 14),
+              child: FloatingActionButton(
                 heroTag: 'chat-new-message',
                 backgroundColor: _chatBlue,
                 foregroundColor: Colors.white,
+                elevation: 4,
                 onPressed: _openNewMessage,
-                icon: const Icon(Icons.edit_rounded, size: 19),
-                label: Text(_chatText('نوی پیغام', 'پیام جدید', 'New Message')),
+                tooltip: _chatText('نوی پیغام', 'پیام جدید', 'New Message'),
+                child: const Icon(Icons.add_comment_rounded, size: 29),
               ),
             ),
           ),
@@ -940,11 +958,14 @@ class ChatNewMessagePage extends StatefulWidget {
   const ChatNewMessagePage({
     super.key,
     required this.api,
+    required this.userId,
+    required this.onSelectTab,
     required this.onOpenDm,
     required this.onOpenGroup,
   });
-
   final RasanayApi api;
+  final String userId;
+  final ValueChanged<int> onSelectTab;
   final Future<void> Function(Map<String, dynamic> user) onOpenDm;
   final Future<void> Function(Map<String, dynamic> group) onOpenGroup;
 
@@ -983,7 +1004,7 @@ class _ChatNewMessagePageState extends State<ChatNewMessagePage> {
       _loading = true;
       _error = null;
     });
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
+    _debounce = Timer(const Duration(milliseconds: 280), () async {
       try {
         final result = await widget.api.search(term, 'people');
         if (!mounted || request != _requestId) return;
@@ -1011,7 +1032,10 @@ class _ChatNewMessagePageState extends State<ChatNewMessagePage> {
     final group = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
-        builder: (_) => ChatCreateGroupPage(api: widget.api),
+        builder: (_) => ChatCreateGroupPage(
+          api: widget.api,
+          onSelectTab: widget.onSelectTab,
+        ),
       ),
     );
     if (group == null || !mounted) return;
@@ -1019,73 +1043,110 @@ class _ChatNewMessagePageState extends State<ChatNewMessagePage> {
     await widget.onOpenGroup(group);
   }
 
+  Future<void> _openRequests() => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatRequestsPage(
+            onSelectTab: widget.onSelectTab,
+            onChangeSettings: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ChatSettingsPage(
+                  api: widget.api,
+                  userId: widget.userId,
+                  onSelectTab: widget.onSelectTab,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
+          centerTitle: true,
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: _chatText('شاته', 'بازگشت', 'Back'),
+            onPressed: () => Navigator.maybePop(context),
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
           title: Text(_chatText('نوی پیغام', 'پیام جدید', 'New Message')),
           actions: [
-            IconButton(
-              tooltip: _chatText('تړل', 'بستن', 'Close'),
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close_rounded),
+            TextButton(
+              onPressed: _openRequests,
+              child: Text(_chatText('غوښتنې', 'درخواست‌ها', 'Requests')),
             ),
+            const SizedBox(width: 7),
           ],
         ),
         body: SafeArea(
+          top: false,
+          bottom: false,
           child: Column(
             children: [
-Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
-                child: Material(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.6),
-                  borderRadius: BorderRadius.circular(16),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: _createGroup,
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: const BoxDecoration(color: _chatBlue, shape: BoxShape.circle),
-                            child: const Icon(Icons.groups_rounded, color: Colors.white),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(_chatText('ګروپ جوړ کړئ', 'ایجاد گروه', 'Create Group'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _chatText('له څو کسانو سره نوې خبرې پیل کړئ', 'گفتگوی تازه با چند نفر بسازید', 'Start a conversation with multiple people'),
-                                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right_rounded),
-                        ],
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 8),
+                child: Container(
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.72),
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: TextField(
+                    controller: _search,
+                    autofocus: true,
+                    onChanged: _searchChanged,
+                    textDirection: _search.text.trim().startsWith('@')
+                        ? TextDirection.ltr
+                        : AppLanguage.direction,
+                    textAlign: _search.text.trim().startsWith('@')
+                        ? TextAlign.left
+                        : (AppLanguage.direction == TextDirection.rtl ? TextAlign.right : TextAlign.left),
+                    decoration: InputDecoration(
+                      hintText: _chatText(
+                        'ته: نوم، @کارن نوم یا شمېره',
+                        'به: نام، @نام‌کاربری یا شماره',
+                        'To: name, @handle or phone number',
                       ),
+                      hintStyle: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 15,
+                      ),
+                      contentPadding: const EdgeInsetsDirectional.fromSTEB(20, 16, 20, 14),
+                      border: InputBorder.none,
                     ),
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 5, 16, 12),
-                child: TextField(
-                  controller: _search,
-                  autofocus: true,
-                  textDirection: _search.text.trim().startsWith('@') ? TextDirection.ltr : AppLanguage.direction,
-                  onChanged: _searchChanged,
-                  decoration: InputDecoration(
-                    hintText: _chatText('نوم یا @کارن نوم ولټوئ', 'نام یا @نام‌کاربری را جستجو کنید', 'Search name or @handle'),
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    filled: true,
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+              InkWell(
+                onTap: _createGroup,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(18, 12, 18, 12),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 26,
+                        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        child: Icon(
+                          Icons.groups_2_outlined,
+                          size: 27,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          _chatText('ګروپ جوړ کړئ', 'ایجاد گروه', 'Create group'),
+                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_left_rounded,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1100,36 +1161,57 @@ Padding(
                                   padding: const EdgeInsets.all(28),
                                   child: Text(
                                     _search.text.trim().isEmpty
-                                        ? _chatText('د خلکو د موندلو لپاره نوم یا @کارن نوم ولیکئ.', 'برای یافتن افراد نام یا @نام‌کاربری را بنویسید.', 'Enter a name or @handle to find people.')
+                                        ? _chatText('د خلکو د موندلو لپاره نوم یا @کارن نوم ولیکئ.', 'برای یافتن افراد نام یا @نام‌کاربری را بنویسید.', 'Search for a name or @handle.')
                                         : _chatText('کارن ونه موندل شو.', 'کاربری پیدا نشد.', 'No users found.'),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                                   ),
                                 ),
                               )
-                            : ListView.separated(
+                            : ListView.builder(
                                 itemCount: _users.length,
-                                separatorBuilder: (_, __) => const Divider(height: 1, indent: 76),
                                 itemBuilder: (context, index) {
                                   final user = _chatMap(_users[index]);
                                   final handle = _chatHandle(user);
-                                  return ListTile(
+                                  return InkWell(
                                     onTap: () => _selectUser(user),
-                                    leading: _chatAvatar(context, widget.api, user),
-                                    title: _chatVerifiedName(context, user),
-                                    subtitle: handle.isEmpty
-                                        ? null
-                                        : Directionality(
-                                            textDirection: TextDirection.ltr,
-                                            child: Align(
-                                              alignment: AlignmentDirectional.centerStart,
-                                              child: Text(
-                                                '@' + handle,
-                                                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5),
-                                              ),
+                                    child: Padding(
+                                      padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 10),
+                                      child: Row(
+                                        children: [
+                                          _chatAvatar(context, widget.api, user, size: 54),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                _chatVerifiedName(
+                                                  context,
+                                                  user,
+                                                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                                                ),
+                                                if (handle.isNotEmpty) ...[
+                                                  const SizedBox(height: 3),
+                                                  Directionality(
+                                                    textDirection: TextDirection.ltr,
+                                                    child: Align(
+                                                      alignment: AlignmentDirectional.centerStart,
+                                                      child: Text(
+                                                        '@' + handle,
+                                                        style: TextStyle(
+                                                          fontSize: 13.5,
+                                                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
                                             ),
                                           ),
-                                    trailing: const Icon(Icons.chevron_right_rounded),
+                                        ],
+                                      ),
+                                    ),
                                   );
                                 },
                               ),
@@ -1137,12 +1219,18 @@ Padding(
             ],
           ),
         ),
+        bottomNavigationBar: _chatBottomNavigationBar(context, widget.onSelectTab),
       );
 }
 
 class ChatCreateGroupPage extends StatefulWidget {
-  const ChatCreateGroupPage({super.key, required this.api});
+  const ChatCreateGroupPage({
+    super.key,
+    required this.api,
+    required this.onSelectTab,
+  });
   final RasanayApi api;
+  final ValueChanged<int> onSelectTab;
 
   @override
   State<ChatCreateGroupPage> createState() => _ChatCreateGroupPageState();
@@ -1172,6 +1260,7 @@ class _ChatCreateGroupPageState extends State<ChatCreateGroupPage> {
 
   void _searchChanged(String value) {
     _debounce?.cancel();
+    final request = ++_requestId;
     final term = value.trim();
     if (term.isEmpty) {
       setState(() {
@@ -1181,12 +1270,11 @@ class _ChatCreateGroupPageState extends State<ChatCreateGroupPage> {
       });
       return;
     }
-    final request = ++_requestId;
     setState(() {
       _loading = true;
       _error = null;
     });
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
+    _debounce = Timer(const Duration(milliseconds: 280), () async {
       try {
         final result = await widget.api.search(term, 'people');
         if (!mounted || request != _requestId) return;
@@ -1219,7 +1307,7 @@ class _ChatCreateGroupPageState extends State<ChatCreateGroupPage> {
 
   Future<void> _done() async {
     final title = _title.text.trim();
-    final ids = _selected.map((user) => _chatStr(user['id'])).where((id) => id.isNotEmpty).toList();
+    final ids = _selected.map((u) => _chatStr(u['id'])).where((id) => id.isNotEmpty).toList();
     if (title.isEmpty || ids.isEmpty || _creating) return;
     setState(() {
       _creating = true;
@@ -1227,97 +1315,135 @@ class _ChatCreateGroupPageState extends State<ChatCreateGroupPage> {
     });
     try {
       final result = await widget.api.createGroup(title: title, memberIds: ids);
-      final group = _chatMap(result['group']);
       if (!mounted) return;
-      Navigator.pop(context, group);
+      Navigator.pop(context, _chatMap(result['group']));
     } catch (error) {
-      if (mounted) setState(() {
-        _creating = false;
-        _error = error.toString();
-      });
+      if (mounted) {
+        setState(() {
+          _creating = false;
+          _error = error.toString();
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: Text(_chatText('ګروپ جوړ کړئ', 'ایجاد گروه', 'Create Group')),
-          actions: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 12),
-              child: Center(
-                child: FilledButton(
-                  onPressed: _creating || _selected.isEmpty || _title.text.trim().isEmpty ? null : _done,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _chatBlue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                    minimumSize: const Size(0, 36),
-                    shape: const StadiumBorder(),
-                  ),
-                  child: _creating
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : Text(_chatText('بشپړ', 'انجام', 'Done')),
-                ),
+          centerTitle: true,
+          leading: IconButton(
+            onPressed: () => Navigator.maybePop(context),
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_chatText('ګروپ جوړ کړئ', 'ایجاد گروه', 'Create group'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              Text(
+                _chatText('غړي ورزیات کړئ', 'افزودن اعضا', 'Add members'),
+                style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: _creating || _selected.isEmpty || _title.text.trim().isEmpty ? null : _done,
+              child: _creating
+                  ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(_chatText('انجام', 'انجام شد', 'Done'), style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
+            const SizedBox(width: 8),
           ],
         ),
         body: SafeArea(
+          top: false,
+          bottom: false,
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                child: TextField(
-                  controller: _title,
-                  maxLength: 80,
-                  onChanged: (_) => setState(() {}),
-                  textDirection: AppLanguage.direction,
-                  decoration: InputDecoration(
-                    labelText: _chatText('د ګروپ نوم', 'نام گروه', 'Group name'),
-                    hintText: _chatText('د ګروپ نوم ولیکئ', 'نام گروه را وارد کنید', 'Enter a group name'),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                    counterText: '',
+                padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 7),
+                child: Container(
+                  height: 53,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.72),
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: TextField(
+                    controller: _search,
+                    onChanged: _searchChanged,
+                    textDirection: _search.text.trim().startsWith('@') ? TextDirection.ltr : AppLanguage.direction,
+                    decoration: InputDecoration(
+                      hintText: _chatText('جستجو', 'جستجو', 'Search'),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 22),
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                    ),
                   ),
                 ),
               ),
               Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
-                child: TextField(
-                  controller: _search,
-                  textDirection: _search.text.trim().startsWith('@') ? TextDirection.ltr : AppLanguage.direction,
-                  onChanged: _searchChanged,
-                  decoration: InputDecoration(
-                    hintText: _chatText('خلک ولټوئ یا @کارن نوم ولیکئ', 'افراد یا @نام‌کاربری را جستجو کنید', 'Search people or @handle'),
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    isDense: true,
-                    filled: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+                padding: const EdgeInsetsDirectional.fromSTEB(18, 5, 18, 7),
+                child: Container(
+                  height: 53,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.72),
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: TextField(
+                    controller: _title,
+                    maxLength: 80,
+                    onChanged: (_) => setState(() {}),
+                    textDirection: AppLanguage.direction,
+                    decoration: InputDecoration(
+                      hintText: _chatText('د ګروپ نوم', 'نام گروه', 'Group name'),
+                      prefixIcon: const Icon(Icons.edit_outlined, size: 21),
+                      counterText: '',
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                    ),
                   ),
                 ),
               ),
               if (_selected.isNotEmpty)
                 SizedBox(
-                  height: 66,
+                  height: 62,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 5, 16, 6),
                     itemCount: _selected.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 7),
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
                       final user = _selected[index];
-                      return InputChip(
-                        avatar: _chatAvatar(context, widget.api, user, size: 25),
-                        label: Text(_chatName(user), overflow: TextOverflow.ellipsis),
-                        onDeleted: () => _toggleUser(user),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      return Container(
+                        padding: const EdgeInsetsDirectional.fromSTEB(7, 4, 9, 4),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.8),
+                          borderRadius: BorderRadius.circular(28),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _chatAvatar(context, widget.api, user, size: 30),
+                            const SizedBox(width: 7),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 105),
+                              child: Text(_chatName(user), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            ),
+                            const SizedBox(width: 5),
+                            InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => _toggleUser(user),
+                              child: const Padding(padding: EdgeInsets.all(2), child: Icon(Icons.close_rounded, size: 15)),
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),
                 ),
               if (_error != null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
                   child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ),
               Expanded(
@@ -1334,29 +1460,54 @@ class _ChatCreateGroupPageState extends State<ChatCreateGroupPage> {
                               ),
                             ),
                           )
-                        : ListView.separated(
+                        : ListView.builder(
                             itemCount: _users.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1, indent: 76),
                             itemBuilder: (context, index) {
                               final user = _chatMap(_users[index]);
                               final selected = _isSelected(user);
                               final handle = _chatHandle(user);
-                              return ListTile(
+                              return InkWell(
                                 onTap: () => _toggleUser(user),
-                                leading: _chatAvatar(context, widget.api, user),
-                                title: _chatVerifiedName(context, user),
-                                subtitle: handle.isEmpty
-                                    ? null
-                                    : Directionality(
-                                        textDirection: TextDirection.ltr,
-                                        child: Align(
-                                          alignment: AlignmentDirectional.centerStart,
-                                          child: Text('@' + handle, style: const TextStyle(fontSize: 12)),
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 10),
+                                  child: Row(
+                                    children: [
+                                      _chatAvatar(context, widget.api, user, size: 54),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            _chatVerifiedName(context, user, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                                            if (handle.isNotEmpty) ...[
+                                              const SizedBox(height: 3),
+                                              Directionality(
+                                                textDirection: TextDirection.ltr,
+                                                child: Align(
+                                                  alignment: AlignmentDirectional.centerStart,
+                                                  child: Text('@' + handle, style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
-                                trailing: Icon(
-                                  selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                                  color: selected ? _chatBlue : Theme.of(context).colorScheme.onSurfaceVariant,
+                                      const SizedBox(width: 12),
+                                      Container(
+                                        width: 23,
+                                        height: 23,
+                                        decoration: BoxDecoration(
+                                          color: selected ? Colors.black : Colors.transparent,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: selected ? Colors.black : Theme.of(context).colorScheme.outline,
+                                            width: selected ? 0 : 1.6,
+                                          ),
+                                        ),
+                                        child: selected ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               );
                             },
@@ -1365,107 +1516,218 @@ class _ChatCreateGroupPageState extends State<ChatCreateGroupPage> {
             ],
           ),
         ),
+        bottomNavigationBar: _chatBottomNavigationBar(context, widget.onSelectTab),
       );
 }
 
 class ChatRequestsPage extends StatefulWidget {
-  const ChatRequestsPage({super.key, required this.onChangeSettings});
+  const ChatRequestsPage({
+    super.key,
+    required this.onChangeSettings,
+    required this.onSelectTab,
+  });
   final VoidCallback onChangeSettings;
+  final ValueChanged<int> onSelectTab;
 
   @override
   State<ChatRequestsPage> createState() => _ChatRequestsPageState();
 }
 
 class _ChatRequestsPageState extends State<ChatRequestsPage> {
-  @override
-  Widget build(BuildContext context) => DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text(_chatText('غوښتنې', 'درخواست‌ها', 'Requests')),
-            bottom: TabBar(
-              tabs: [
-                Tab(text: _chatText('غوښتنې', 'درخواست‌ها', 'Requests')),
-                Tab(text: _chatText('نور / فلټر شوي', 'سایر / فیلترشده', 'Other / Filtered')),
-              ],
-            ),
-          ),
-          body: SafeArea(
-            child: TabBarView(
-              children: [
-                _requestEmpty(context, false),
-                _requestEmpty(context, true),
-              ],
-            ),
-          ),
-        ),
-      );
+  bool _other = false;
 
-  Widget _requestEmpty(BuildContext context, bool filtered) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              filtered ? Icons.filter_alt_off_outlined : Icons.mail_outline_rounded,
-              size: 45,
-              color: Theme.of(context).colorScheme.onSurfaceVariant.withOpacity(.7),
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          centerTitle: true,
+          leading: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_rounded)),
+          title: Text(
+            _chatText('د پیغام غوښتنې', 'درخواست‌های پیام', 'Message requests'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => setState(() => _other = !_other),
+              child: Text(
+                _other ? _chatText('غوښتنې', 'درخواست‌ها', 'Requests') : _chatText('نور موارد', 'سایر موارد', 'Other'),
+              ),
             ),
-            const SizedBox(height: 13),
-            Text(
-              filtered
-                  ? _chatText('فلټر شوي پیغامونه نشته', 'پیام فیلترشده‌ای نیست', 'No filtered messages')
-                  : _chatText('اوس مهال غوښتنې نشته', 'در حال حاضر درخواستی نیست', 'No requests right now'),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 7),
-            Text(
-              _chatText('کله چې نااشنا کسان پیغام درولېږي، دلته به ښکاره شي.', 'وقتی افراد ناشناس پیام بدهند، اینجا نمایش داده می‌شود.', 'Messages from people you do not follow will appear here.'),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 15),
-            TextButton.icon(
-              onPressed: widget.onChangeSettings,
-              icon: const Icon(Icons.settings_outlined, size: 18),
-              label: Text(_chatText('تنظیمات بدل کړئ', 'تغییر تنظیمات', 'Change settings')),
-            ),
+            const SizedBox(width: 6),
           ],
         ),
-      ),
-    );
-  }
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              Container(
+                width: double.infinity,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.42),
+                padding: const EdgeInsetsDirectional.fromSTEB(22, 18, 22, 17),
+                child: Column(
+                  children: [
+                    Text(
+                      _other
+                          ? _chatText('فلټر شوي پیغامونه دلته ښکاري.', 'پیام‌های فیلترشده در اینجا نمایش داده می‌شوند.', 'Filtered messages appear here.')
+                          : _chatText('تاسو اوس مهال نوې د پیغام غوښتنې نه شئ ترلاسه کولای.', 'در حال حاضر نمی‌توانید درخواست پیام جدید دریافت کنید.', 'You cannot receive new message requests right now.'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14, height: 1.45),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: widget.onChangeSettings,
+                      icon: const Icon(Icons.settings_outlined, size: 17),
+                      label: Text(_chatText('تنظیمات بدل کړئ', 'تغییر تنظیمات', 'Change settings')),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(30),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 94,
+                          height: 94,
+                          decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, shape: BoxShape.circle),
+                          child: Icon(
+                            _other ? Icons.filter_alt_off_outlined : Icons.mark_email_unread_outlined,
+                            size: 44,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 23),
+                        Text(
+                          _other ? _chatText('فلټر شوي پیغامونه نشته', 'پیام فیلترشده‌ای نیست', 'No filtered messages') : _chatText('د پیغام غوښتنې نشته', 'درخواست پیام ندارد', 'No message requests'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 9),
+                        Text(
+                          _other
+                              ? _chatText('کله چې فلټر شوي پیغامونه ولرئ، دلته به ښکاره شي.', 'وقتی پیام فیلترشده داشته باشید، اینجا نمایش داده می‌شود.', 'When you have filtered messages, they will appear here.')
+                              : _chatText('د هغو حسابونو د پیغام غوښتنې دلته ښکاري چې تعقیبوئ یې نه.', 'درخواست پیام از حساب‌هایی که دنبال نمی‌کنید در اینجا نمایش داده می‌شود.', 'Message requests from accounts you do not follow appear here.'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: _chatBottomNavigationBar(context, widget.onSelectTab),
+      );
 }
 
-class ChatSettingsPage extends StatefulWidget {
+class ChatSettingsPage extends StatelessWidget {
   const ChatSettingsPage({
     super.key,
     required this.api,
     required this.userId,
+    required this.onSelectTab,
   });
-
   final RasanayApi api;
   final String userId;
+  final ValueChanged<int> onSelectTab;
 
   @override
-  State<ChatSettingsPage> createState() => _ChatSettingsPageState();
+  Widget build(BuildContext context) {
+    final sections = <({String key, String title, IconData icon})>[
+      (key: 'notifications', title: _chatText('خبرتیاوې', 'آگاه‌سازی‌ها', 'Notifications'), icon: Icons.notifications_none_rounded),
+      (key: 'requests', title: _chatText('د پیغام غوښتنې', 'درخواست‌های پیام', 'Message requests'), icon: Icons.mark_chat_unread_outlined),
+      (key: 'calls', title: _chatText('غږیز او تصویري زنګونه', 'تماس‌های صوتی و تصویری', 'Audio and video calls'), icon: Icons.videocam_outlined),
+      (key: 'passcode', title: _chatText('د چټ پټ کوډ', 'رمز گفتگو', 'Chat passcode'), icon: Icons.lock_outline_rounded),
+      (key: 'data', title: _chatText('د معلوماتو کارونه', 'استفاده از داده‌ها', 'Data usage'), icon: Icons.pie_chart_outline_rounded),
+      (key: 'storage', title: _chatText('د زېرمه ځای', 'فضای ذخیره‌سازی', 'Storage usage'), icon: Icons.storage_rounded),
+      (key: 'history', title: _chatText('د چټ تاریخچه', 'تاریخچه چت', 'Chat history'), icon: Icons.history_rounded),
+      (key: 'privacy', title: _chatText('د محرمیت ځانګړنې', 'ویژگی‌های حریم خصوصی', 'Privacy features'), icon: Icons.lock_outline_rounded),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        centerTitle: true,
+        leading: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_rounded)),
+        title: Text(_chatText('د «چټ» تنظیمات', 'تنظیمات «گپ»', 'Chat settings'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      ),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: ListView.builder(
+          padding: const EdgeInsets.only(top: 16, bottom: 12),
+          itemCount: sections.length,
+          itemBuilder: (context, index) {
+            final item = sections[index];
+            return InkWell(
+              onTap: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => _ChatSettingsSectionPage(
+                    api: api,
+                    userId: userId,
+                    section: item.key,
+                    onSelectTab: onSelectTab,
+                  ),
+                ),
+              ),
+              child: SizedBox(
+                height: 68,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(24, 0, 22, 0),
+                  child: Row(
+                    children: [
+                      Icon(item.icon, size: 25, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 22),
+                      Expanded(child: Text(item.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500))),
+                      Icon(Icons.chevron_left_rounded, size: 23, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      bottomNavigationBar: _chatBottomNavigationBar(context, onSelectTab),
+    );
+  }
 }
 
-class _ChatSettingsPageState extends State<ChatSettingsPage> {
+class _ChatSettingsSectionPage extends StatefulWidget {
+  const _ChatSettingsSectionPage({
+    required this.api,
+    required this.userId,
+    required this.section,
+    required this.onSelectTab,
+  });
+  final RasanayApi api;
+  final String userId;
+  final String section;
+  final ValueChanged<int> onSelectTab;
+
+  @override
+  State<_ChatSettingsSectionPage> createState() => _ChatSettingsSectionPageState();
+}
+
+class _ChatSettingsSectionPageState extends State<_ChatSettingsSectionPage> {
   bool _loading = true;
   bool _notifications = true;
   bool _calls = true;
   bool _readReceipts = true;
+  bool _hasPin = false;
+  bool _downloadAll = false;
   String _requestsFrom = 'everyone';
   String _photos = 'wifi';
   String _videos = 'wifi';
   String _documents = 'wifi';
-  String _uploadQuality = 'standard';
-  bool _hasPin = false;
+  String _quality = 'standard';
   int _cacheBytes = 0;
+
+  String _pref(String key) => _chatSettingKey(widget.userId, key);
 
   @override
   void initState() {
@@ -1476,81 +1738,44 @@ class _ChatSettingsPageState extends State<ChatSettingsPage> {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final pinPattern = RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}$');
-      String? securePin;
+      String? pin;
       try {
-        securePin = await _chatSecureStorage.read(key: _chatPinKey(widget.userId));
+        pin = await _chatSecureStorage.read(key: _chatPinKey(widget.userId));
       } catch (_) {}
-      if (securePin == null || !pinPattern.hasMatch(securePin)) {
-        final legacyPin = prefs.getString('dm_pin_hash_' + widget.userId);
-        if (legacyPin != null && pinPattern.hasMatch(legacyPin)) {
-          securePin = legacyPin;
-          try {
-            await _chatSecureStorage.write(key: _chatPinKey(widget.userId), value: legacyPin);
-            await prefs.remove('dm_pin_hash_' + widget.userId);
-          } catch (_) {}
-        }
-      }
-      if (securePin == null || !pinPattern.hasMatch(securePin)) {
-        try {
-          final remotePin = _chatStr((await widget.api.dmPinHash())['dm_pin_hash']);
-          if (pinPattern.hasMatch(remotePin)) {
-            securePin = remotePin;
-            try {
-              await _chatSecureStorage.write(key: _chatPinKey(widget.userId), value: remotePin);
-            } catch (_) {}
-          }
-        } catch (_) {}
-      }
-
       Map<String, dynamic> remote = <String, dynamic>{};
       try {
         remote = await widget.api.settings();
       } catch (_) {}
-      final rawNotifs = remote['notifications'];
-      final remoteNotifs = rawNotifs is Map
-          ? Map<String, dynamic>.from(rawNotifs)
+      final rawNotifications = remote['notifications'];
+      final notifications = rawNotifications is Map
+          ? Map<String, dynamic>.from(rawNotifications)
           : <String, dynamic>{};
-      final remotePrivacy = _chatStr(remote['message_privacy']);
-      final remoteQuality = _chatStr(remote['chat_data_quality']);
-      final values = <String, dynamic>{
-        'notifications': remoteNotifs.containsKey('messages')
-            ? _chatYes(remoteNotifs['messages'])
-            : prefs.getBool(_chatSettingKey(widget.userId, 'notifications')) ?? true,
-        'calls': prefs.getBool(_chatSettingKey(widget.userId, 'calls')) ?? true,
-        'readReceipts': remote.containsKey('read_receipts')
-            ? _chatYes(remote['read_receipts'])
-            : prefs.getBool(_chatSettingKey(widget.userId, 'read_receipts')) ?? true,
-        'requests': remotePrivacy == 'followers'
-            ? 'following'
-            : remotePrivacy == 'nobody'
-                ? 'nobody'
-                : remotePrivacy == 'everyone'
-                    ? 'everyone'
-                    : prefs.getString(_chatSettingKey(widget.userId, 'requests_from')) ?? 'everyone',
-        'photos': prefs.getString(_chatSettingKey(widget.userId, 'photos')) ?? 'wifi',
-        'videos': prefs.getString(_chatSettingKey(widget.userId, 'videos')) ?? 'wifi',
-        'documents': prefs.getString(_chatSettingKey(widget.userId, 'documents')) ?? 'wifi',
-        'quality': remoteQuality == 'data_saver' || remoteQuality == 'high'
-            ? remoteQuality
-            : remoteQuality == 'auto'
-                ? 'standard'
-                : prefs.getString(_chatSettingKey(widget.userId, 'upload_quality')) ?? 'standard',
-      };
+      final privacy = _chatStr(remote['message_privacy'], 'everyone');
+      final remoteQuality = _chatStr(remote['chat_data_quality'], 'auto');
       if (!mounted) return;
       setState(() {
-        _notifications = values['notifications'] as bool;
-        _calls = values['calls'] as bool;
-        _readReceipts = values['readReceipts'] as bool;
-        _requestsFrom = values['requests'] as String;
-        _photos = values['photos'] as String;
-        _videos = values['videos'] as String;
-        _documents = values['documents'] as String;
-        _uploadQuality = values['quality'] as String;
-        _hasPin = securePin != null && pinPattern.hasMatch(securePin);
+        _notifications = notifications.containsKey('messages')
+            ? _chatYes(notifications['messages'])
+            : prefs.getBool(_pref('notifications')) ?? true;
+        _calls = prefs.getBool(_pref('calls')) ?? true;
+        _readReceipts = remote.containsKey('read_receipts')
+            ? _chatYes(remote['read_receipts'])
+            : prefs.getBool(_pref('read_receipts')) ?? true;
+        _requestsFrom = privacy == 'followers' ? 'following' : privacy;
+        if (!['everyone', 'following', 'nobody'].contains(_requestsFrom)) {
+          _requestsFrom = prefs.getString(_pref('requests_from')) ?? 'everyone';
+        }
+        _photos = prefs.getString(_pref('photos')) ?? 'wifi';
+        _videos = prefs.getString(_pref('videos')) ?? 'wifi';
+        _documents = prefs.getString(_pref('documents')) ?? 'wifi';
+        _quality = remoteQuality == 'high' || remoteQuality == 'data_saver'
+            ? remoteQuality
+            : prefs.getString(_pref('upload_quality')) ?? 'standard';
+        _hasPin = pin != null && RegExp(r'^v1:[a-f0-9]{32}:[a-f0-9]{64}$').hasMatch(pin);
+        _downloadAll = prefs.getBool(_pref('download_all_chats')) ?? false;
         _loading = false;
       });
-      await _refreshCacheSize();
+      if (widget.section == 'storage') await _refreshCacheSize();
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -1558,113 +1783,42 @@ class _ChatSettingsPageState extends State<ChatSettingsPage> {
 
   Future<void> _saveBool(String key, bool value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_chatSettingKey(widget.userId, key), value);
+    await prefs.setBool(_pref(key), value);
   }
 
   Future<void> _saveString(String key, String value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_chatSettingKey(widget.userId, key), value);
+    await prefs.setString(_pref(key), value);
   }
 
-  Future<void> _saveServerPreferences({
-    bool? notifications,
-    bool? readReceipts,
-    String? requestsFrom,
-    String? quality,
-  }) async {
+  Future<void> _saveRemote({bool? notifications, bool? readReceipts, String? requestsFrom, String? quality}) async {
     final current = await widget.api.settings();
-    final rawNotifs = current['notifications'];
-    final nextNotifs = rawNotifs is Map
-        ? Map<String, dynamic>.from(rawNotifs)
-        : <String, dynamic>{
-            'likes': true,
-            'replies': true,
-            'follows': true,
-            'mentions': true,
-            'reposts': true,
-            'messages': true,
-          };
-    if (notifications != null) nextNotifs['messages'] = notifications;
+    final raw = current['notifications'];
+    final nextNotifications = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{'likes': true, 'replies': true, 'follows': true, 'mentions': true, 'reposts': true, 'messages': true};
+    if (notifications != null) nextNotifications['messages'] = notifications;
     final nextPrivacy = requestsFrom == null
         ? _chatStr(current['message_privacy'], 'everyone')
-        : requestsFrom == 'following'
-            ? 'followers'
-            : requestsFrom;
+        : requestsFrom == 'following' ? 'followers' : requestsFrom;
     final nextQuality = quality == null
         ? _chatStr(current['chat_data_quality'], 'auto')
-        : quality == 'standard'
-            ? 'auto'
-            : quality;
+        : quality == 'standard' ? 'auto' : quality;
     await widget.api.saveSettings({
       ...current,
-      'notifications': nextNotifs,
+      'notifications': nextNotifications,
       'message_privacy': nextPrivacy,
       'read_receipts': readReceipts ?? _chatYes(current['read_receipts']),
       'chat_data_quality': nextQuality,
     });
   }
 
-  Future<void> _refreshCacheSize() async {
-    try {
-      final temporary = await getTemporaryDirectory();
-      final directory = Directory(temporary.path + '/nawa_img_cache');
-      var total = 0;
-      if (await directory.exists()) {
-        await for (final entity in directory.list(recursive: true, followLinks: false)) {
-          if (entity is File) total += await entity.length();
-        }
-      }
-      if (mounted) setState(() => _cacheBytes = total);
-    } catch (_) {}
-  }
-
-  String _formatBytes(int bytes) {
-    if (bytes < 1024) {
-      return bytes.toString() + ' B';
-    }
-    if (bytes < 1024 * 1024) {
-      return (bytes / 1024).toStringAsFixed(1) + ' KB';
-    }
-    return (bytes / (1024 * 1024)).toStringAsFixed(1) + ' MB';
-  }
-
-  Future<void> _clearCache() async {
-    try {
-      final temporary = await getTemporaryDirectory();
-      final directory = Directory(temporary.path + '/nawa_img_cache');
-      if (await directory.exists()) {
-        await for (final entity in directory.list(recursive: true, followLinks: false)) {
-          if (entity is File) {
-            try {
-              await entity.delete();
-            } catch (_) {}
-          }
-        }
-      }
-      PaintingBinding.instance.imageCache.clear();
-      PaintingBinding.instance.imageCache.clearLiveImages();
-      await _refreshCacheSize();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_chatText('د رسنیو زېرمه پاکه شوه.', 'حافظه رسانه پاک شد.', 'Media cache cleared.'))),
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-      }
-    }
-  }
-
-  String _pinDigest(String pin, String salt) => _chatPinDigest(pin, widget.userId, salt);
-
   Future<void> _setPin(bool enabled) async {
     if (!enabled) {
       try {
         await widget.api.setDmPinHash('');
       } catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-        }
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
         return;
       }
       await _chatSecureStorage.delete(key: _chatPinKey(widget.userId));
@@ -1674,47 +1828,25 @@ class _ChatSettingsPageState extends State<ChatSettingsPage> {
       if (mounted) setState(() => _hasPin = false);
       return;
     }
-
     final first = TextEditingController();
     final second = TextEditingController();
-    String? dialogError;
-    final saved = await showDialog<bool>(
+    String? error;
+    final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
           title: Text(_chatText('۴ عددي پټ کوډ جوړ کړئ', 'رمز ۴ رقمی بسازید', 'Set a 4-digit passcode')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: first,
-                keyboardType: TextInputType.number,
-                textDirection: TextDirection.ltr,
-                maxLength: 4,
-                obscureText: true,
-                decoration: InputDecoration(labelText: _chatText('پټ کوډ', 'رمز', 'Passcode'), counterText: ''),
-              ),
-              TextField(
-                controller: second,
-                keyboardType: TextInputType.number,
-                textDirection: TextDirection.ltr,
-                maxLength: 4,
-                obscureText: true,
-                decoration: InputDecoration(labelText: _chatText('بیا یې ولیکئ', 'تکرار رمز', 'Confirm passcode'), counterText: ''),
-              ),
-              if (dialogError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 7),
-                  child: Text(dialogError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                ),
-            ],
-          ),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: first, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, maxLength: 4, obscureText: true, decoration: InputDecoration(labelText: _chatText('پټ کوډ', 'رمز', 'Passcode'), counterText: '')),
+            TextField(controller: second, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, maxLength: 4, obscureText: true, decoration: InputDecoration(labelText: _chatText('بیا یې ولیکئ', 'تکرار رمز', 'Confirm passcode'), counterText: '')),
+            if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(_chatText('لغوه', 'لغو', 'Cancel'))),
             FilledButton(
               onPressed: () {
                 if (!RegExp(r'^[0-9]{4}$').hasMatch(first.text) || first.text != second.text) {
-                  setDialogState(() => dialogError = _chatText('دواړه کوډونه باید یو شان ۴ عددي وي.', 'هر دو رمز باید یکسان و ۴ رقمی باشند.', 'Both entries must be the same 4-digit code.'));
+                  setDialogState(() => error = _chatText('دواړه کوډونه باید یو شان ۴ عددي وي.', 'هر دو رمز باید یکسان و ۴ رقمی باشند.', 'Both entries must be the same 4-digit code.'));
                   return;
                 }
                 Navigator.pop(dialogContext, true);
@@ -1725,236 +1857,284 @@ class _ChatSettingsPageState extends State<ChatSettingsPage> {
         ),
       ),
     );
-    if (saved == true) {
+    if (accepted == true) {
       final random = math.Random.secure();
       final salt = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-      final value = 'v1:' + salt + ':' + _pinDigest(first.text, salt);
-      await _chatSecureStorage.write(key: _chatPinKey(widget.userId), value: value);
+      final hash = 'v1:' + salt + ':' + _chatPinDigest(first.text, widget.userId, salt);
+      await _chatSecureStorage.write(key: _chatPinKey(widget.userId), value: hash);
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('dm_pin_hash_' + widget.userId);
       try {
-        await widget.api.setDmPinHash(value);
-      } catch (_) {}
+        await widget.api.setDmPinHash(hash);
+      } catch (failure) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failure.toString())));
+      }
       if (mounted) setState(() => _hasPin = true);
     }
     first.dispose();
     second.dispose();
   }
 
-  Widget _section(String title, List<Widget> children) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(4, 3, 4, 8),
-            child: Text(
-              title.toUpperCase(),
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w800,
-                fontSize: 11,
-                letterSpacing: .7,
-              ),
-            ),
-          ),
-          Material(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.42),
-            borderRadius: BorderRadius.circular(16),
-            clipBehavior: Clip.antiAlias,
-            child: Column(children: children),
-          ),
+  Future<void> _refreshCacheSize() async {
+    try {
+      final temp = await getTemporaryDirectory();
+      final dir = Directory(temp.path + '/nawa_img_cache');
+      var bytes = 0;
+      if (await dir.exists()) {
+        await for (final entity in dir.list(recursive: true, followLinks: false)) {
+          if (entity is File) bytes += await entity.length();
+        }
+      }
+      if (mounted) setState(() => _cacheBytes = bytes);
+    } catch (_) {}
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toStringAsFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toStringAsFixed(1) + ' MB';
+  }
+
+  Future<void> _clearCache() async {
+    try {
+      final temp = await getTemporaryDirectory();
+      final dir = Directory(temp.path + '/nawa_img_cache');
+      if (await dir.exists()) {
+        await for (final entity in dir.list(recursive: true, followLinks: false)) {
+          if (entity is File) {
+            try { await entity.delete(); } catch (_) {}
+          }
+        }
+      }
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+      await _refreshCacheSize();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_chatText('د رسنیو زېرمه پاکه شوه.', 'حافظه رسانه پاک شد.', 'Media cache cleared.'))),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
+  String _title() {
+    switch (widget.section) {
+      case 'notifications': return _chatText('خبرتیاوې', 'آگاه‌سازی‌ها', 'Notifications');
+      case 'requests': return _chatText('د پیغام غوښتنې', 'درخواست‌های پیام', 'Message requests');
+      case 'calls': return _chatText('غږیز او تصویري زنګونه', 'تماس‌های صوتی و تصویری', 'Audio and video calls');
+      case 'passcode': return _chatText('د چټ پټ کوډ', 'رمز گفتگو', 'Chat passcode');
+      case 'data': return _chatText('د معلوماتو کارونه', 'استفاده از داده‌ها', 'Data usage');
+      case 'storage': return _chatText('د زېرمه ځای', 'فضای ذخیره‌سازی', 'Storage usage');
+      case 'history': return _chatText('د چټ تاریخچه', 'تاریخچه چت', 'Chat history');
+      case 'privacy': return _chatText('د محرمیت ځانګړنې', 'ویژگی‌های حریم خصوصی', 'Privacy features');
+      default: return _chatText('تنظیمات', 'تنظیمات', 'Settings');
+    }
+  }
+
+  Widget _line() => Divider(height: 1, indent: 20, endIndent: 20, color: Theme.of(context).dividerColor.withOpacity(.45));
+
+  Widget _choice(String title, String value, ValueChanged<String> onChanged) {
+    return ListTile(
+      title: Text(title),
+      trailing: DropdownButton<String>(
+        value: value,
+        underline: const SizedBox.shrink(),
+        items: [
+          DropdownMenuItem(value: 'wifi', child: Text(_chatText('یوازې وای فای', 'فقط وای‌فای', 'Wi-Fi only'))),
+          DropdownMenuItem(value: 'all', child: Text(_chatText('وای فای او موبایل', 'وای‌فای و اینترنت همراه', 'Wi-Fi & mobile data'))),
         ],
+        onChanged: (next) { if (next != null) onChanged(next); },
       ),
     );
   }
 
-  Widget _divider() => Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withOpacity(.5));
-
-  Widget _downloadChoice(String title, String value, ValueChanged<String> onChanged) {
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 12, 4),
-      child: Row(
-        children: [
-          Expanded(child: Text(title, style: const TextStyle(fontSize: 14))),
-          DropdownButton<String>(
-            value: value,
-            underline: const SizedBox.shrink(),
-            items: [
-              DropdownMenuItem(value: 'wifi', child: Text(_chatText('یوازې وای فای', 'فقط وای‌فای', 'Wi-Fi only'))),
-              DropdownMenuItem(value: 'all', child: Text(_chatText('وای فای او موبایل', 'وای‌فای و اینترنت همراه', 'Wi-Fi & mobile data'))),
-            ],
-            onChanged: (next) {
-              if (next != null) onChanged(next);
+  List<Widget> _items() {
+    switch (widget.section) {
+      case 'notifications':
+        return [
+          SwitchListTile.adaptive(
+            value: _notifications,
+            onChanged: (value) async {
+              setState(() => _notifications = value);
+              await _saveBool('notifications', value);
+              try { await _saveRemote(notifications: value); } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+              }
             },
+            secondary: const Icon(Icons.notifications_none_rounded),
+            title: Text(_chatText('د چټ خبرتیاوې', 'اعلان‌های گفتگو', 'Chat push notifications')),
           ),
-        ],
-      ),
-    );
+        ];
+      case 'requests':
+        return [
+          for (final value in ['everyone', 'following', 'nobody'])
+            RadioListTile<String>(
+              value: value,
+              groupValue: _requestsFrom,
+              onChanged: (next) async {
+                if (next == null) return;
+                setState(() => _requestsFrom = next);
+                await _saveString('requests_from', next);
+                try { await _saveRemote(requestsFrom: next); } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                }
+              },
+              title: Text(
+                value == 'everyone'
+                    ? _chatText('ټول', 'همه', 'Everyone')
+                    : value == 'following'
+                        ? _chatText('هغه کسان چې تعقیبوئ', 'افرادی که دنبال می‌کنید', 'People you follow')
+                        : _chatText('هېڅوک', 'هیچ‌کس', 'Nobody'),
+              ),
+            ),
+        ];
+      case 'calls':
+        return [
+          SwitchListTile.adaptive(
+            value: _calls,
+            onChanged: (value) async {
+              setState(() => _calls = value);
+              await _saveBool('calls', value);
+            },
+            secondary: const Icon(Icons.videocam_outlined),
+            title: Text(_chatText('غږیز او تصویري زنګونه', 'تماس صوتی و تصویری', 'Enable audio and video calls')),
+          ),
+        ];
+      case 'passcode':
+        return [
+          SwitchListTile.adaptive(
+            value: _hasPin,
+            onChanged: _setPin,
+            secondary: const Icon(Icons.lock_outline_rounded),
+            title: Text(_chatText('۴ عددي پټ کوډ', 'رمز ۴ رقمی', '4-digit passcode')),
+            subtitle: Text(_chatText('اختیاري؛ په خوندي زېرمه کې ساتل کېږي.', 'اختیاری؛ در حافظه امن دستگاه نگهداری می‌شود.', 'Optional; stored in secure device storage.')),
+          ),
+        ];
+      case 'data':
+        return [
+          _choice(_chatText('انځورونه', 'عکس‌ها', 'Photos'), _photos, (v) async { setState(() => _photos = v); await _saveString('photos', v); }),
+          _line(),
+          _choice(_chatText('ویډیوګانې', 'ویدیوها', 'Videos'), _videos, (v) async { setState(() => _videos = v); await _saveString('videos', v); }),
+          _line(),
+          _choice(_chatText('اسناد', 'اسناد', 'Documents'), _documents, (v) async { setState(() => _documents = v); await _saveString('documents', v); }),
+          _line(),
+          ListTile(
+            title: Text(_chatText('د پورته کولو کیفیت', 'کیفیت بارگذاری', 'Upload quality')),
+            trailing: DropdownButton<String>(
+              value: _quality,
+              underline: const SizedBox.shrink(),
+              items: [
+                DropdownMenuItem(value: 'data_saver', child: Text(_chatText('د معلوماتو سپما', 'صرفه‌جویی داده', 'Data saver'))),
+                DropdownMenuItem(value: 'standard', child: Text(_chatText('معیاري', 'معیاری', 'Standard'))),
+                DropdownMenuItem(value: 'high', child: Text(_chatText('لوړ', 'بالا', 'High'))),
+              ],
+              onChanged: (v) async {
+                if (v == null) return;
+                setState(() => _quality = v);
+                await _saveString('upload_quality', v);
+                try { await _saveRemote(quality: v); } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                }
+              },
+            ),
+          ),
+        ];
+      case 'storage':
+        return [
+          ListTile(
+            leading: const Icon(Icons.storage_rounded),
+            title: Text(_chatText('د رسنیو زېرمه', 'حافظه رسانه', 'Media cache')),
+            subtitle: Text(_formatBytes(_cacheBytes)),
+            trailing: TextButton(onPressed: _clearCache, child: Text(_chatText('پاکول', 'پاک‌کردن', 'Clear'))),
+          ),
+        ];
+      case 'history':
+        return [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 22, 20, 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_chatText('بشپړه تاریخچه', 'تاریخچه کامل', 'Full history'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 9),
+                Text(
+                  _chatText('د خپلو ټولو چټونو د تاریخچې کتلو او اداره کولو لپاره دا برخه وکاروئ.', 'از این بخش برای مرور و مدیریت تاریخچه گفتگوهای خود استفاده کنید.', 'Review and manage your complete chat history here.'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45),
+                ),
+              ],
+            ),
+          ),
+          SwitchListTile.adaptive(
+            value: _downloadAll,
+            onChanged: (v) async { setState(() => _downloadAll = v); await _saveBool('download_all_chats', v); },
+            secondary: const Icon(Icons.download_outlined),
+            title: Text(_chatText('ټول چټونه ښکته کول', 'دانلود همه چت‌ها', 'Download all chats')),
+          ),
+          _line(),
+          ListTile(
+            leading: const Icon(Icons.check_circle_outline_rounded),
+            title: Text(_chatText('چټونه وټاکئ', 'انتخاب چت‌ها', 'Select chats')),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ChatArchivedChatsPage(api: widget.api, userId: widget.userId, onSelectTab: widget.onSelectTab),
+              ),
+            ),
+          ),
+          const SizedBox(height: 25),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 20, 8),
+            child: Text(_chatText('ارشیف', 'آرشیو', 'Archive'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.archive_outlined),
+            title: Text(_chatText('ارشیف شوي چټونه', 'چت‌های آرشیف‌شده', 'Archived chats')),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ChatArchivedChatsPage(api: widget.api, userId: widget.userId, onSelectTab: widget.onSelectTab),
+              ),
+            ),
+          ),
+        ];
+      case 'privacy':
+        return [
+          SwitchListTile.adaptive(
+            value: _readReceipts,
+            onChanged: (v) async {
+              setState(() => _readReceipts = v);
+              await _saveBool('read_receipts', v);
+              try { await _saveRemote(readReceipts: v); } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+              }
+            },
+            secondary: const Icon(Icons.done_all_rounded),
+            title: Text(_chatText('د لوستلو رسېدونه', 'رسید خواندن پیام', 'Read receipts')),
+          ),
+        ];
+      default:
+        return const [];
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Scaffold(body: SafeArea(child: Center(child: CircularProgressIndicator())));
     return Scaffold(
-      appBar: AppBar(title: Text(_chatText('د چټ تنظیمات', 'تنظیمات گفتگو', 'Chat settings'))),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.only(top: 8, bottom: 20),
-          children: [
-            _section(_chatText('خبرتیاوې', 'اعلان‌ها', 'Notifications'), [
-              SwitchListTile.adaptive(
-                value: _notifications,
-                onChanged: (value) async {
-                  setState(() => _notifications = value);
-                  await _saveBool('notifications', value);
-                  try {
-                    await _saveServerPreferences(notifications: value);
-                  } catch (error) {
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-                  }
-                },
-                secondary: const Icon(Icons.notifications_none_rounded),
-                title: Text(_chatText('د چټ خبرتیاوې', 'اعلان‌های گفتگو', 'Chat notifications')),
-              ),
-            ]),
-            _section(_chatText('د پیغام غوښتنې', 'درخواست‌های پیام', 'Message requests'), [
-              ListTile(
-                leading: const Icon(Icons.mail_outline_rounded),
-                title: Text(_chatText('له چا څخه غوښتنې ومنل شي', 'درخواست‌ها از طرف چه کسانی', 'Allow message requests from')),
-                subtitle: Text(
-                  _requestsFrom == 'nobody'
-                      ? _chatText('هېڅوک', 'هیچ‌کس', 'Nobody')
-                      : _requestsFrom == 'following'
-                          ? _chatText('هغه کسان چې تعقیبوئ', 'افرادی که دنبال می‌کنید', 'Following')
-                          : _chatText('ټول', 'همه', 'Everyone'),
-                ),
-                trailing: DropdownButton<String>(
-                  value: _requestsFrom,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    DropdownMenuItem(value: 'everyone', child: Text(_chatText('ټول', 'همه', 'Everyone'))),
-                    DropdownMenuItem(value: 'following', child: Text(_chatText('تعقیب شوي', 'دنبال‌شده‌ها', 'Following'))),
-                    DropdownMenuItem(value: 'nobody', child: Text(_chatText('هېڅوک', 'هیچ‌کس', 'Nobody'))),
-                  ],
-                  onChanged: (value) async {
-                    if (value == null) return;
-                    setState(() => _requestsFrom = value);
-                    await _saveString('requests_from', value);
-                    try {
-                      await _saveServerPreferences(requestsFrom: value);
-                    } catch (error) {
-                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-                    }
-                  },
-                ),
-              ),
-            ]),
-            _section(_chatText('غږیز او ویډیويي زنګونه', 'تماس صوتی و تصویری', 'Audio & video calls'), [
-              SwitchListTile.adaptive(
-                value: _calls,
-                onChanged: (value) async {
-                  setState(() => _calls = value);
-                  await _saveBool('calls', value);
-                },
-                secondary: const Icon(Icons.call_outlined),
-                title: Text(_chatText('زنګونو ته اجازه ورکول', 'فعال‌بودن تماس‌ها', 'Enable audio and video calls')),
-              ),
-            ]),
-            _section(_chatText('د چټ پټ کوډ', 'رمز گفتگو', 'Chat passcode lock'), [
-              SwitchListTile.adaptive(
-                value: _hasPin,
-                onChanged: _setPin,
-                secondary: const Icon(Icons.lock_outline_rounded),
-                title: Text(_chatText('۴ عددي پټ کوډ', 'رمز ۴ رقمی', '4-digit passcode')),
-                subtitle: Text(_chatText('اختیاري؛ کوډ په خوندي محلي زېرمه کې ساتل کېږي.', 'اختیاری؛ رمز در حافظه امن دستگاه ذخیره می‌شود.', 'Optional; stored securely on this device.')),
-              ),
-            ]),
-            _section(_chatText('د معلوماتو کارونه', 'مصرف داده', 'Data usage'), [
-              _downloadChoice(_chatText('انځورونه', 'عکس‌ها', 'Photos'), _photos, (value) async {
-                setState(() => _photos = value);
-                await _saveString('photos', value);
-              }),
-              _divider(),
-              _downloadChoice(_chatText('ویډیوګانې', 'ویدیوها', 'Videos'), _videos, (value) async {
-                setState(() => _videos = value);
-                await _saveString('videos', value);
-              }),
-              _divider(),
-              _downloadChoice(_chatText('اسناد', 'اسناد', 'Documents'), _documents, (value) async {
-                setState(() => _documents = value);
-                await _saveString('documents', value);
-              }),
-              _divider(),
-              ListTile(
-                leading: const Icon(Icons.high_quality_outlined),
-                title: Text(_chatText('د پورته کولو کیفیت', 'کیفیت بارگذاری', 'Upload quality')),
-                trailing: DropdownButton<String>(
-                  value: _uploadQuality,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    DropdownMenuItem(value: 'data_saver', child: Text(_chatText('د معلوماتو سپما', 'صرفه‌جویی داده', 'Data saver'))),
-                    DropdownMenuItem(value: 'standard', child: Text(_chatText('معیاري', 'معیاری', 'Standard'))),
-                    DropdownMenuItem(value: 'high', child: Text(_chatText('لوړ', 'بالا', 'High'))),
-                  ],
-                  onChanged: (value) async {
-                    if (value == null) return;
-                    setState(() => _uploadQuality = value);
-                    await _saveString('upload_quality', value);
-                    try {
-                      await _saveServerPreferences(quality: value);
-                    } catch (error) {
-                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-                    }
-                  },
-                ),
-              ),
-            ]),
-            _section(_chatText('زېرمه', 'حافظه', 'Storage usage'), [
-              ListTile(
-                leading: const Icon(Icons.storage_rounded),
-                title: Text(_chatText('د رسنیو زېرمه', 'حافظه رسانه', 'Media cache')),
-                subtitle: Text(_formatBytes(_cacheBytes)),
-                trailing: TextButton(
-                  onPressed: _clearCache,
-                  child: Text(_chatText('پاکول', 'پاک‌کردن', 'Clear')),
-                ),
-              ),
-            ]),
-            _section(_chatText('د چټ تاریخ', 'تاریخچه گفتگو', 'Chat history'), [
-              ListTile(
-                leading: const Icon(Icons.archive_outlined),
-                title: Text(_chatText('ارشیف شوي چټونه', 'گفتگوهای بایگانی‌شده', 'Archived chats')),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ChatArchivedChatsPage(api: widget.api, userId: widget.userId),
-                  ),
-                ),
-              ),
-            ]),
-            _section(_chatText('محرمیت', 'حریم خصوصی', 'Privacy'), [
-              SwitchListTile.adaptive(
-                value: _readReceipts,
-                onChanged: (value) async {
-                  setState(() => _readReceipts = value);
-                  await _saveBool('read_receipts', value);
-                  try {
-                    await _saveServerPreferences(readReceipts: value);
-                  } catch (error) {
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-                  }
-                },
-                secondary: const Icon(Icons.done_all_rounded),
-                title: Text(_chatText('د لوستلو رسېدونه', 'رسید خواندن پیام', 'Read receipts')),
-                subtitle: Text(_chatText('دا غوره‌توب له حساب سره همغږی کېږي.', 'این گزینه با حساب شما همگام می‌شود.', 'This preference is synced with your account.')),
-              ),
-            ]),
-          ],
-        ),
+      appBar: AppBar(
+        centerTitle: true,
+        leading: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_rounded)),
+        title: Text(_title(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
       ),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+            : ListView(padding: const EdgeInsets.only(top: 10, bottom: 22), children: _items()),
+      ),
+      bottomNavigationBar: _chatBottomNavigationBar(context, widget.onSelectTab),
     );
   }
 }
@@ -1964,10 +2144,12 @@ class ChatArchivedChatsPage extends StatefulWidget {
     super.key,
     required this.api,
     required this.userId,
+    required this.onSelectTab,
   });
 
   final RasanayApi api;
   final String userId;
+  final ValueChanged<int> onSelectTab;
 
   @override
   State<ChatArchivedChatsPage> createState() => _ChatArchivedChatsPageState();
@@ -2012,7 +2194,12 @@ class _ChatArchivedChatsPageState extends State<ChatArchivedChatsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(_chatText('ارشیف شوي چټونه', 'گفتگوهای بایگانی‌شده', 'Archived chats'))),
+        appBar: AppBar(
+          centerTitle: true,
+          leading: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_rounded)),
+          title: Text(_chatText('ارشیف شوي چټونه', 'گفتگوهای بایگانی‌شده', 'Archived chats')),
+        ),
+        bottomNavigationBar: _chatBottomNavigationBar(context, widget.onSelectTab),
         body: SafeArea(
           child: _loading
               ? const Center(child: CircularProgressIndicator(strokeWidth: 2))

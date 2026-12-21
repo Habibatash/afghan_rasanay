@@ -2090,6 +2090,18 @@ class _AppShellState extends State<AppShell> {
         userId: txt(user['id']),
         onProfile: openProfile,
         onRead: refreshBadges,
+        onSelectTab: (value) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          if (!mounted) return;
+          setState(() {
+            index = value;
+            _showTopBar = true;
+            if (value == 3) counts['notifications'] = 0;
+            if (value == 4) counts['messages'] = 0;
+          });
+          if (value == 3) unawaited(widget.api.markNotificationsRead().catchError((_) {}));
+          if (value == 4) unawaited(widget.api.markMessagesRead().catchError((_) {}));
+        },
       ),
     ];
     final safeIndex = index.clamp(0, 4).toInt();

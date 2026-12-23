@@ -518,20 +518,21 @@ jobs:
                   continue
               source = gradle_file.read_text(encoding="utf-8")
               if gradle_file.name.endswith(".kts"):
-                  mirrors = (
-                      'maven { url = uri("https://maven.aliyun.com/repository/central") }\\n'
-                      'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\\n'
-                      'maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }'
-                  )
+                  mirror_lines = [
+                      'maven { url = uri("https://maven.aliyun.com/repository/central") }',
+                      'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',
+                      'maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }',
+                  ]
               else:
-                  mirrors = (
-                      "maven { url 'https://maven.aliyun.com/repository/central' }\\n"
-                      "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\\n"
-                      "maven { url 'https://repo.huaweicloud.com/repository/maven/' }"
-                  )
+                  mirror_lines = [
+                      "maven { url 'https://maven.aliyun.com/repository/central' }",
+                      "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }",
+                      "maven { url 'https://repo.huaweicloud.com/repository/maven/' }",
+                  ]
+              mirrors = "\n".join(mirror_lines)
               source, count = re.subn(
-                  r"(?m)^([ \\t]*)mavenCentral\\(\\)\\s*$",
-                  lambda match: match.group(1) + mirrors.replace("\\n", "\\n" + match.group(1)) + "\\n" + match.group(0),
+                  r"(?m)^([ \t]*)mavenCentral\(\)\s*$",
+                  lambda match: match.group(1) + mirrors.replace("\n", "\n" + match.group(1)) + "\n" + match.group(0),
                   source,
               )
               if count:

@@ -24418,7 +24418,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
         Text('د نن خوندي شوې کڅوړه · '+saved.length.toString()+' پوسټونه',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
         for(final item in saved)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(txt(obj(item['author'])['name'])+' · @'+txt(obj(item['author'])['handle'])),
-          Text(txt(item['text']),textDirection:TextDirection.auto,style:const TextStyle(height:1.6)),
+          Text(txt(item['text']),,style:const TextStyle(height:1.6)),
           Text(DateTime.fromMillisecondsSinceEpoch(numOf(item['created'])).toLocal().toString().split('.').first),
         ]))),
       ])));
@@ -24450,7 +24450,7 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
   @override void initState(){super.initState();_load();}
   Future<void> _load() async {
     setState(()=>loading=true);
-    try{final r=await widget.api.pocketCandidates(source:source);if(mounted)setState(()=>{items=RasanayApi.list(r['items']).map(obj).toList(),selected.clear(),loading=false});}
+    try{final r=await widget.api.pocketCandidates(source:source);if(mounted)setState(() { items=RasanayApi.list(r['items']).map(obj).toList(); selected.clear(); loading=false; });}
     catch(e){if(mounted){setState(()=>loading=false);showAppSnackBar(context,'$e');}}
   }
   String _escape(String v)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -24498,7 +24498,7 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
         return CheckboxListTile(value:checked,controlAffinity:ListTileControlAffinity.leading,
           onChanged:(v){setState((){if(v==true&&selected.length>=15){showAppSnackBar(context,'تر ۱۵ ډېر پوسټونه نه شئ ټاکلی.');return;}if(v==true)selected.add(id);else selected.remove(id);});},
           title:Text(txt(obj(post['author'])['name'])+' · @'+txt(obj(post['author'])['handle'])),
-          subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis,textDirection:TextDirection.auto));
+          subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis,));
       },
     ))),
   ]);
@@ -24509,7 +24509,7 @@ class _NawaSolvedQuestionsTab extends StatefulWidget {
   @override State<_NawaSolvedQuestionsTab> createState()=>_NawaSolvedQuestionsTabState();
 }
 class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
-  final search=TextEditingController();List<Map<String,dynamic>> items=[];String category='all',status='all',?cursor;bool hasMore=false,loading=true;
+  final search=TextEditingController();List<Map<String,dynamic>> items=[];String category='all',status='all';String? cursor;bool hasMore=false,loading=true;
   @override void initState(){super.initState();_load();}
   @override void dispose(){search.dispose();super.dispose();}
   Future<void> _load({bool append=false}) async {
@@ -24553,7 +24553,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
           const Divider(height:24),const Text('ځوابونه',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
           if(answers.isEmpty)const Text('تر اوسه ځواب نشته.'),
           for(final answer in answers)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text(txt(answer['text']),textDirection:TextDirection.auto),
+            Text(txt(answer['text']),),
             Text(txt(answer['user_name'])+' · @'+txt(answer['user_handle'])),
             if(yes(question['can_solve']))Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(
               onPressed:txt(question['accepted_comment_id'])==txt(answer['id'])?null:()async{

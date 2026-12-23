@@ -24384,24 +24384,104 @@ class _NawaTopicEmptyPanel extends StatelessWidget {
         style: FilledButton.styleFrom(foregroundColor: brand, backgroundColor: brand.withOpacity(.10), shape: const StadiumBorder())),
     ]),
   ));
+}
 
 class NawaInnovationsPage extends StatelessWidget {
   const NawaInnovationsPage({super.key, required this.api});
   final RasanayApi api;
+
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 5,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('د نوا ځانګړنې'), bottom: const TabBar(
-        isScrollable: true,
-        tabs: [Tab(text:'مشاعره'),Tab(text:'د نن کڅوړه'),Tab(text:'Pocket Editions'),Tab(text:'حل شوې پوښتنې'),Tab(text:'وسایل')],
-      )),
-      body: TabBarView(children: [
-        _NawaMushairaTab(api:api),_NawaTodayPackTab(api:api),_NawaPocketTab(api:api),_NawaSolvedQuestionsTab(api:api),const _NawaToolsTab(),
-      ]),
-    ),
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: AppLanguage.notifier,
+    builder: (context, _) {
+      final baseTheme = Theme.of(context);
+      final scheme = baseTheme.colorScheme.copyWith(primary: brand, secondary: brand);
+      return DefaultTabController(
+        length: 5,
+        child: Theme(
+          data: baseTheme.copyWith(
+            colorScheme: scheme,
+            cardTheme: CardThemeData(
+              color: scheme.surface,
+              elevation: 1.4,
+              shadowColor: brand.withOpacity(.09),
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: scheme.outlineVariant.withOpacity(.62)),
+              ),
+            ),
+          ),
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(_nawaUi('د نوا ځانګړنې', 'ویژگی‌های نوا', 'Nawa Features')),
+              bottom: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 9),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicator: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(14)),
+                labelColor: Colors.white,
+                unselectedLabelColor: scheme.onSurfaceVariant,
+                tabs: [
+                  Tab(child: _NawaTabPill(_nawaUi('مشاعره', 'مشاعره', 'Mushaira'))),
+                  Tab(child: _NawaTabPill(_nawaUi('کڅوړه', 'بسته', 'Pack'))),
+                  Tab(child: _NawaTabPill(_nawaUi('پاکټ ګڼه', 'نسخهٔ جیبی', 'Pocket'))),
+                  Tab(child: _NawaTabPill(_nawaUi('پوښتنې', 'پرسش‌ها', 'Questions'))),
+                  Tab(child: _NawaTabPill(_nawaUi('وسایل', 'ابزارها', 'Tools'))),
+                ],
+              ),
+            ),
+            body: TabBarView(children: [
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaMushairaTab(api: api)),
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaTodayPackTab(api: api)),
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaPocketTab(api: api)),
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaSolvedQuestionsTab(api: api)),
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => const _NawaToolsTab()),
+            ]),
+          ),
+        ),
+      );
+    },
   );
 }
+
+class _NawaTabPill extends StatelessWidget {
+  const _NawaTabPill(this.label);
+  final String label;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    child: Text(label, maxLines: 1, softWrap: false),
+  );
+}
+
+class _NawaIconBadge extends StatelessWidget {
+  const _NawaIconBadge({required this.icon, this.color = brand, this.size = 46});
+  final IconData icon;
+  final Color color;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color.withOpacity(.11), borderRadius: BorderRadius.circular(15)),
+    child: Icon(icon, color: color, size: size * .52),
+  );
+}
+
+Widget _nawaPillChoice({required String label, required bool selected, required VoidCallback onTap}) => ChoiceChip(
+  label: Text(label, maxLines: 1),
+  selected: selected,
+  showCheckmark: false,
+  onSelected: (_) => onTap(),
+  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: selected ? brand : null),
+  backgroundColor: Colors.transparent,
+  selectedColor: brand.withOpacity(.12),
+  shape: StadiumBorder(side: BorderSide(color: selected ? brand.withOpacity(.55) : Colors.grey.withOpacity(.35))),
+);
 
 class _NawaMushairaTab extends StatefulWidget {
   const _NawaMushairaTab({required this.api});

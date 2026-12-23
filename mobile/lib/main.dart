@@ -24418,7 +24418,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
         Text('د نن خوندي شوې کڅوړه · '+saved.length.toString()+' پوسټونه',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
         for(final item in saved)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(txt(obj(item['author'])['name'])+' · @'+txt(obj(item['author'])['handle'])),
-          Text(txt(item['text']),,style:const TextStyle(height:1.6)),
+          Text(txt(item['text']),style:const TextStyle(height:1.6)),
           Text(DateTime.fromMillisecondsSinceEpoch(numOf(item['created'])).toLocal().toString().split('.').first),
         ]))),
       ])));

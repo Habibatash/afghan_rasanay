@@ -298,10 +298,12 @@ class RasanayApi {
     String tab = 'fy',
     String? cursor,
     List<String>? topics,
+    String? topic,
   }) async =>
       map(await get('feedPage', {
         'tab': tab,
         'cursor': cursor,
+        if (topic != null) 'topic': topic,
         if (topics != null && topics.isNotEmpty) 'topics': topics.join(','),
       }));
 
@@ -427,6 +429,7 @@ class RasanayApi {
     String text,
     List<String> images, {
     String? replyPolicy,
+    String? topic,
     String? locationName,
     List<String>? taggedUserIds,
     Map<String, dynamic>? contentDisclosure,
@@ -436,6 +439,7 @@ class RasanayApi {
   }) async =>
       map(await send('post', {
         'text': text,
+        if (topic != null && topic.isNotEmpty) 'topic': topic,
         'images': images,
         if (replyPolicy != null && replyPolicy.isNotEmpty) 'reply_policy': replyPolicy,
         if (locationName != null && locationName.isNotEmpty) 'location_name': locationName,

@@ -5244,12 +5244,22 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   String _selectedNawaTopic = 'all';
   bool _syncingNawaOfflineQueue = false;
 
-  List<Map<String, dynamic>> get topicItems {
-    final topic = NawaTopicFeedFilter.topics.firstWhere(
-      (value) => value.id == _selectedNawaTopic,
-      orElse: () => NawaTopicFeedFilter.topics.first,
-    );
-    return items.where((post) => topic.matches(txt(post['text']))).toList();
+  // The server filters by topic, so loaded items already match.
+  List<Map<String, dynamic>> get topicItems => items;
+  int _topicGen = 0;
+  String? get _topicParam => _selectedNawaTopic == 'all' ? null : _selectedNawaTopic;
+
+  void _applyTopic(String id) {
+    poll?.cancel();
+    setState(() {
+      _selectedNawaTopic = id;
+      _topicGen++;
+      items.clear();
+      cursor = null;
+      more = false;
+      loadingMore = false;
+    });
+    unawaited(load(refresh: true));
   }
 
   List<Map<String, dynamic>> get visibleItems =>
@@ -5307,7 +5317,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
       },
     );
     if (!mounted || selected == null || selected == _selectedNawaTopic) return;
-    setState(() => _selectedNawaTopic = selected);
+    _applyTopic(selected);
   }
 
   void _mutedWordsChanged() {
@@ -5527,7 +5537,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () => Navigator.pop(sheetCtx, false),
-                          child: const Text('تېرېدل'),
+                          child: Text(_nawaUi('لغوه', 'لغو', 'Cancel')),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -5535,7 +5545,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                         flex: 2,
                         child: FilledButton(
                           onPressed: () => Navigator.pop(sheetCtx, true),
-                          child: const Text('پیل کول'),
+                          child: Text(_nawaUi('پیل', 'شروع', 'Start')),
                         ),
                       ),
                     ],
@@ -5840,11 +5850,14 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
       error = null;
     });
     try {
+      final topicGen = _topicGen;
       final data = await widget.api.feed(
         tab: tab,
         cursor: refresh ? null : cursor,
         topics: tab == 'fy' ? _onboardingTopics : null,
+        topic: _topicParam,
       ).timeout(const Duration(seconds: 5));
+      if (topicGen != _topicGen) return;
       final values = RasanayApi.list(data['items']).map(obj).toList();
       if (!mounted) return;
       setState(() {
@@ -5864,7 +5877,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
         since = (refresh || since == 0) ? (maxItemStamp > nowMs ? maxItemStamp : nowMs) : maxItemStamp;
       });
       if (refresh || cursor == null || items.length <= values.length) {
-        unawaited(_saveCachedFeed(items));
+        if (_selectedNawaTopic == 'all') unawaited(_saveCachedFeed(items));
       }
       _setOffline(false);
       startPolling();
@@ -5883,7 +5896,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     if (!more || loadingMore || cursor == null) return;
     setState(() => loadingMore = true);
     try {
-      final data = await widget.api.feed(tab: tab, cursor: cursor, topics: tab == 'fy' ? _onboardingTopics : null);
+      final topicGen = _topicGen;
+      final data = await widget.api.feed(tab: tab, cursor: cursor, topics: tab == 'fy' ? _onboardingTopics : null, topic: _topicParam);
+      if (topicGen != _topicGen) return;
       final values = RasanayApi.list(data['items']).map(obj).toList();
       if (mounted) setState(() {
         items.addAll(values);
@@ -5898,7 +5913,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
 
   void startPolling() {
     poll?.cancel();
-    if (widget.me == null || followingTab ||
+    if (widget.me == null || followingTab || _selectedNawaTopic != 'all' ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
     poll = Timer.periodic(const Duration(seconds: 60), (_) async {
       unawaited(loadFollowedLiveSessions());
@@ -6235,8 +6250,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                     ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
                     : error != null && !_offline
                         ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
-                        : _selectedNawaTopic != 'all' && items.isNotEmpty && topicItems.isEmpty
-                            ? _NawaTopicEmptyPanel(onReset: () => setState(() => _selectedNawaTopic = 'all'))
+                        : _selectedNawaTopic != 'all' && items.isEmpty
+                            ? _NawaTopicEmptyPanel(onReset: () => _applyTopic('all'))
                             : items.isNotEmpty && topicItems.isNotEmpty && visibleItems.isEmpty
                                 ? _EmptyPanel(_nawaUi('د خاموشو کلمو له امله پوسټونه پټ شوي دي.', 'پست‌ها به دلیل واژه‌های بی‌صدا پنهان شده‌اند.', 'Posts are hidden by muted words.'))
                                 : _offline
@@ -8873,6 +8888,7 @@ class ComposePage extends StatefulWidget {
 
 class _ComposePageState extends State<ComposePage> {
   final text = TextEditingController();
+  String _topic = '';
   final pollOptionControllers = <TextEditingController>[TextEditingController(), TextEditingController()];
   bool pollEnabled = false;
   int pollDurationSeconds = 86400;
@@ -10708,6 +10724,7 @@ class _ComposePageState extends State<ComposePage> {
     final snapScheduledAt = scheduledAt;
     final snapImages = List<String>.from(images);
     final snapReplyPolicy = replyPolicy;
+    final snapTopic = _topic;
     final snapLocation = locationName.isEmpty ? null : locationName;
     final snapTaggedIds = taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList();
     final snapDisclosure = <String, dynamic>{
@@ -10743,6 +10760,7 @@ class _ComposePageState extends State<ComposePage> {
           images: snapImages,
           scheduledAt: snapScheduledAt,
           replyPolicy: snapReplyPolicy,
+          topic: snapTopic,
           locationName: snapLocation,
           taggedUserIds: snapTaggedIds,
           contentDisclosure: snapDisclosure,
@@ -11004,6 +11022,17 @@ class _ComposePageState extends State<ComposePage> {
                         ),
 
                       ],
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        for (final t in NawaTopicFeedFilter.topics.where((t) => t.id != 'all'))
+                          Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: ChoiceChip(
+                            label: Text(t.labelFor(AppLanguage.current)),
+                            selected: _topic == t.id,
+                            onSelected: (on) => setState(() => _topic = on ? t.id : ''),
+                          )),
+                      ]),
                     ),
                     const SizedBox(height: 6),
                     TextField(
@@ -24386,8 +24415,41 @@ class _NawaTopicEmptyPanel extends StatelessWidget {
   ));
 }
 
+const _nawaBlue = Color(0xFF0088FF);
+
 class NawaInnovationsPage extends StatelessWidget {
   const NawaInnovationsPage({super.key, required this.api});
+  final RasanayApi api;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(colorScheme: theme.colorScheme.copyWith(primary: _nawaBlue, onPrimary: Colors.white)),
+      child: _NawaInnovationsBody(api: api),
+    );
+  }
+}
+
+class _NawaCard extends StatelessWidget {
+  const _NawaCard({required this.child, this.color});
+  final Widget child;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        color: color,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+        child: child,
+      );
+}
+
+class _NawaInnovationsBody extends StatelessWidget {
+  const _NawaInnovationsBody({super.key, required this.api});
   final RasanayApi api;
 
   @override
@@ -24395,7 +24457,7 @@ class NawaInnovationsPage extends StatelessWidget {
     animation: AppLanguage.notifier,
     builder: (context, _) {
       final baseTheme = Theme.of(context);
-      final scheme = baseTheme.colorScheme.copyWith(primary: brand, secondary: brand);
+      final scheme = baseTheme.colorScheme.copyWith(primary: _nawaBlue, secondary: _nawaBlue);
       return DefaultTabController(
         length: 5,
         child: Theme(
@@ -24404,7 +24466,7 @@ class NawaInnovationsPage extends StatelessWidget {
             cardTheme: CardThemeData(
               color: scheme.surface,
               elevation: 1.4,
-              shadowColor: brand.withOpacity(.09),
+              shadowColor: _nawaBlue.withOpacity(.09),
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -24421,7 +24483,7 @@ class NawaInnovationsPage extends StatelessWidget {
                 padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 9),
                 labelPadding: const EdgeInsets.symmetric(horizontal: 5),
                 indicatorSize: TabBarIndicatorSize.tab,
-                indicator: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(14)),
+                indicator: BoxDecoration(color: _nawaBlue, borderRadius: BorderRadius.circular(999)),
                 labelColor: Colors.white,
                 unselectedLabelColor: scheme.onSurfaceVariant,
                 tabs: [
@@ -24458,7 +24520,7 @@ class _NawaTabPill extends StatelessWidget {
 }
 
 class _NawaIconBadge extends StatelessWidget {
-  const _NawaIconBadge({required this.icon, this.color = brand, this.size = 46});
+  const _NawaIconBadge({required this.icon, this.color = _nawaBlue, this.size = 46});
   final IconData icon;
   final Color color;
   final double size;
@@ -24466,7 +24528,7 @@ class _NawaIconBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: size,
     height: size,
-    decoration: BoxDecoration(color: color.withOpacity(.11), borderRadius: BorderRadius.circular(15)),
+    decoration: BoxDecoration(color: color.withOpacity(.11), shape: BoxShape.circle),
     child: Icon(icon, color: color, size: size * .52),
   );
 }
@@ -24477,10 +24539,10 @@ Widget _nawaPillChoice({required String label, required bool selected, required 
   showCheckmark: false,
   onSelected: (_) => onTap(),
   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: selected ? brand : null),
+  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: selected ? _nawaBlue : null),
   backgroundColor: Colors.transparent,
-  selectedColor: brand.withOpacity(.12),
-  shape: StadiumBorder(side: BorderSide(color: selected ? brand.withOpacity(.55) : Colors.grey.withOpacity(.35))),
+  selectedColor: _nawaBlue.withOpacity(.12),
+  shape: StadiumBorder(side: BorderSide(color: selected ? _nawaBlue.withOpacity(.55) : Colors.grey.withOpacity(.35))),
 );
 
 class _NawaMushairaTab extends StatefulWidget {
@@ -24554,7 +24616,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
     onRefresh:chain==null?_loadChains:()=>_open(txt(chain!['id'])),
     child:ListView(padding:const EdgeInsets.all(14),children:[
       if(chain==null)...[
-        Card(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+        _NawaCard(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
           const _NawaIconBadge(icon:Icons.auto_awesome_rounded),
           const SizedBox(width:12),
           Expanded(child:Text(_nawaUi('هر نوی بیت د مخکیني بیت له وروستي توري پیلېږي.','هر بیت تازه با حرف پایانی بیت قبلی آغاز می‌شود.','Each new verse starts with the last letter of the previous verse.'),style:const TextStyle(fontWeight:FontWeight.w600))),
@@ -24562,7 +24624,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
           FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:Text(_nawaUi('نوې مشاعره','مشاعرهٔ تازه','New'))),
         ]))),
         if(loading)const LinearProgressIndicator(),
-        for(final c in chains)Card(child:ListTile(
+        for(final c in chains)_NawaCard(child:ListTile(
           title:Text(txt(c['title']),textDirection:TextDirection.rtl),
           subtitle:Text(txt(c['author_name'])+' · '+txt(c['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')+' · '+_nawaUi('غوره: ','برگزیده: ','Featured: ')+txt(c['best_line_text'],_nawaUi('تر اوسه نشته','هنوز موجود نیست','Not yet available')),maxLines:3,overflow:TextOverflow.ellipsis),
           trailing:const Icon(Icons.chevron_right),onTap:()=>_open(txt(c['id'])))),
@@ -24573,19 +24635,19 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
           Expanded(child:Text(txt(chain!['title']),style:const TextStyle(fontWeight:FontWeight.bold))),
           IconButton(onPressed:_share,tooltip:_nawaUi('د شریکولو کارت','کارت اشتراک‌گذاری','Share card'),icon:const Icon(Icons.share_outlined)),
         ]),
-        Card(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
-          CircleAvatar(backgroundColor:brand,child:Text(txt(chain!['last_normalized_char']),style:const TextStyle(color:Colors.white,fontSize:20))),
+        _NawaCard(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+          CircleAvatar(backgroundColor:_nawaBlue,child:Text(txt(chain!['last_normalized_char']),style:const TextStyle(color:Colors.white,fontSize:20))),
           const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(_nawaUi('راتلونکی بیت باید له دې توري پیل شي','بیت بعدی باید با این حرف آغاز شود','Next verse must start with this letter')),
-            Text('«'+txt(chain!['last_normalized_char'])+'»',style:const TextStyle(color:brand,fontSize:22,fontWeight:FontWeight.bold)),
+            Text('«'+txt(chain!['last_normalized_char'])+'»',style:const TextStyle(color:_nawaBlue,fontSize:22,fontWeight:FontWeight.bold)),
           ])),Text(txt(chain!['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')),
         ]))),
-        if(bestLine!=null)Card(color:Theme.of(context).colorScheme.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        if(bestLine!=null)_NawaCard(color:Theme.of(context).colorScheme.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(_nawaUi('غوره بیت او د لیکوال کریډیټ','بیت برگزیده و نام نویسنده','Featured verse and author credit'),style:const TextStyle(fontWeight:FontWeight.bold)),
           Text(txt(bestLine!['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
           Text(txt(bestLine!['author_name'])+' · '+txt(bestLine!['likes'])+' '+_nawaUi('خوښونې','پسند','likes')),
         ]))),
-        for(final line in lines)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        for(final line in lines)_NawaCard(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(txt(line['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
           Row(children:[Expanded(child:Text(txt(line['author_name'])+' @'+txt(line['author_handle']))),
             IconButton(onPressed:()=>_like(line),icon:Icon(yes(line['liked'])?Icons.favorite:Icons.favorite_border,color:yes(line['liked'])?Colors.redAccent:null)),
@@ -24817,7 +24879,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
               ),
               for (final item in saved)
-                Card(
+                _NawaCard(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(
@@ -24858,7 +24920,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
         ? _nawaUi('اندازه د انټرنېټ له وصلېدو وروسته اټکل کېږي','اندازه پس از اتصال به اینترنت محاسبه می‌شود','Size is estimated when online')
         : _nawaUi('شاوخوا ','حدود ','About ')+(size/1024).toStringAsFixed(1)+' KB · '+txt(preview['count'])+' '+_nawaUi('متنونه','متن','items');
     return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 22), children: [
-      Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+      _NawaCard(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         const _NawaIconBadge(icon: Icons.offline_bolt_rounded, size: 52),
         const SizedBox(width: 14),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -24867,7 +24929,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
           Text(_nawaUi('عامه پوسټونه خوندي کړئ او وروسته یې بې‌انټرنېټه ولولئ.','پست‌های عمومی را ذخیره کنید و بعداً آفلاین بخوانید.','Save public posts and read them offline later.')),
         ])),
       ]))),
-      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+      _NawaCard(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
         Row(children: [
           const _NawaIconBadge(icon: Icons.data_usage_rounded, color: Color(0xFF16A6A1), size: 42),
           const SizedBox(width: 12),
@@ -24891,11 +24953,11 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
         label: Text(_nawaUi('خوندي شوې کڅوړه آفلاین ولولئ','خواندن بستهٔ ذخیره‌شده به‌صورت آفلاین','Read saved pack offline')),
         style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46),shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
       ),
-      Card(child: ListTile(
+      _NawaCard(child: ListTile(
         leading: const _NawaIconBadge(icon: Icons.sync_rounded, color: Color(0xFF8B72D8), size: 42),
         title: Text(_nawaUi('د همغږۍ په تمه عملونه','عملیات در انتظار همگام‌سازی','Pending sync actions')),
         subtitle: Text(_nawaUi('آفلاین خوښونې او ځوابونه به د بیا نښلېدو پر مهال ولېږل شي.','پسندها و پاسخ‌های آفلاین پس از اتصال همگام می‌شوند.','Offline likes and replies sync when you reconnect.')),
-        trailing: Text('$pending',style: const TextStyle(fontWeight: FontWeight.w800,color: brand)),
+        trailing: Text('$pending',style: const TextStyle(fontWeight: FontWeight.w800,color: _nawaBlue)),
         onTap: _loadSaved,
       )),
     ]);
@@ -24943,7 +25005,7 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
     }catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>exporting=false);}
   }
   @override Widget build(BuildContext context)=>Column(children:[
-    Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    _NawaCard(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
         const _NawaIconBadge(icon:Icons.auto_stories_rounded,color:Color(0xFF2C9E83)),
         const SizedBox(width:12),
@@ -24966,7 +25028,7 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
           onPressed:selected.isEmpty||exporting?null:_export,
           icon:exporting?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.ios_share_rounded,size:18),
           label:Text(exporting?_nawaUi('چمتو کېږي…','در حال آماده‌سازی…','Preparing…'):_nawaUi('صادر کړئ','صادر کنید','Export')),
-          style:FilledButton.styleFrom(foregroundColor:brand,backgroundColor:brand.withOpacity(.10),
+          style:FilledButton.styleFrom(foregroundColor:_nawaBlue,backgroundColor:_nawaBlue.withOpacity(.10),
             padding:const EdgeInsets.symmetric(horizontal:13,vertical:10),visualDensity:VisualDensity.compact,
             shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))),
         ),
@@ -24979,8 +25041,8 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
         if(items.isEmpty)return Center(child:Padding(padding:const EdgeInsets.all(28),child:Text(
           _nawaUi('عامه پوسټونه ونه موندل شول.','پست عمومی پیدا نشد.','No public posts are available.'),textAlign:TextAlign.center)));
         final post=items[i],id=txt(post['id']),checked=selected.contains(id);
-        return Card(child:CheckboxListTile(
-          value:checked,controlAffinity:ListTileControlAffinity.leading,activeColor:brand,
+        return _NawaCard(child:CheckboxListTile(
+          value:checked,controlAffinity:ListTileControlAffinity.leading,activeColor:_nawaBlue,
           onChanged:(v){setState((){if(v==true&&selected.length>=15){showAppSnackBar(context,_nawaUi('تر ۱۵ ډېر پوسټونه نه شئ ټاکلی.','بیش از ۱۵ پست نمی‌توانید انتخاب کنید.','You can select up to 15 posts.'));return;}if(v==true)selected.add(id);else selected.remove(id);});},
           title:Text(txt(obj(post['author'])['name'])+' · @'+txt(obj(post['author'])['handle']),maxLines:1,overflow:TextOverflow.ellipsis),
           subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis),
@@ -25084,7 +25146,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
           ),
           const Divider(height:24),Text(_nawaUi('ځوابونه','پاسخ‌ها','Answers'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
           if(answers.isEmpty)Text(_nawaUi('تر اوسه ځواب نشته.','هنوز پاسخی نیست.','No answers yet.')),
-          for(final answer in answers)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          for(final answer in answers)_NawaCard(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text(txt(answer['text']),),
             Row(children:[
               Expanded(child:Text(txt(answer['user_name'])+' · @'+txt(answer['user_handle']))),
@@ -25128,7 +25190,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
     }catch(e){if(mounted)showAppSnackBar(context,'$e');}
   }
   @override Widget build(BuildContext context)=>Column(children:[
-    Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    _NawaCard(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
         const _NawaIconBadge(icon:Icons.quiz_outlined,color:Color(0xFF1688D4)),
         const SizedBox(width:12),
@@ -25160,7 +25222,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
           _nawaUi('د دې لټون لپاره پوښتنې نشته.','برای این جستجو پرسشی نیست.','No questions found.'),textAlign:TextAlign.center)));
         if(i>=items.length)return Center(child:TextButton(onPressed:()=>_load(append:true),child:Text(_nawaUi('نورې پوښتنې','پرسش‌های بیشتر','More questions'))));
         final item=items[i],id=txt(item['post_id']),solved=item['status']=='solved';
-        return Card(child:ListTile(
+        return _NawaCard(child:ListTile(
           contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
           title:Text(txt(item['title']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),
           subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -25200,21 +25262,21 @@ class _NawaToolsTabState extends State<_NawaToolsTab> {
     }catch(e){if(mounted)showAppSnackBar(context,'$e');}
   }
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.fromLTRB(8,12,8,20),children:[
-    Card(child:ListTile(
+    _NawaCard(child:ListTile(
       contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
       leading:const CircleAvatar(backgroundColor:Color(0x1A8B72D8),child:Icon(Icons.cleaning_services_rounded,color:Color(0xFF8B72D8))),
       title:Text(_nawaUi('د انځور حافظه پاکول','پاک‌کردن حافظهٔ تصویر','Clear image cache'),style:const TextStyle(fontWeight:FontWeight.w700)),
       subtitle:Text(_nawaUi('د ننوتلو معلومات او حساب نه حذف کوي.','اطلاعات ورود و حساب شما حذف نمی‌شود.','Your sign-in and account data stay untouched.')),
       trailing:const Icon(Icons.chevron_right_rounded),onTap:_clear,
     )),
-    Card(child:ListTile(
+    _NawaCard(child:ListTile(
       contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
       leading:const CircleAvatar(backgroundColor:Color(0x1A1688D4),child:Icon(Icons.system_update_alt_rounded,color:Color(0xFF1688D4))),
       title:Text(_nawaUi('د نوا نوې نسخه وګورئ','بررسی نسخهٔ تازهٔ نوا','Check for Nawa updates'),style:const TextStyle(fontWeight:FontWeight.w700)),
       subtitle:Text(_nawaUi('د خپرونو رسمي پاڼه ګوري؛ نصب ستاسې په خوښه دی.','نسخه‌های رسمی را بررسی می‌کند؛ نصب با انتخاب شماست.','Checks official releases; installing is always your choice.')),
       trailing:const Icon(Icons.chevron_right_rounded),onTap:_update,
     )),
-    Card(child:ListTile(
+    _NawaCard(child:ListTile(
       contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
       leading:const CircleAvatar(backgroundColor:Color(0x1A16A6A1),child:Icon(Icons.sync_rounded,color:Color(0xFF16A6A1))),
       title:Text(_nawaUi('آفلاین عملونه','عملیات آفلاین','Offline actions'),style:const TextStyle(fontWeight:FontWeight.w700)),

@@ -459,6 +459,14 @@ video.post-video{background:var(--card)}
 :root[data-theme="light"] .toast :is(.toast-message,button){color:#0f1419!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .bar{background:rgba(0,0,0,.72)!important}}
 @media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .toast{background:rgba(247,249,249,.78)!important;border-color:rgba(15,20,25,.14)!important}:root:not([data-theme="dark"]) .toast :is(.toast-message,button){color:#0f1419!important}}
+.nawa-tabs{display:flex!important;overflow-x:auto;gap:8px;padding:8px 12px;scrollbar-width:none}
+.nawa-tabs button{flex:0 0 auto!important;white-space:nowrap;border-radius:999px!important;padding:8px 16px!important}
+.nawa-tabs button.on{background:#0088ff!important;color:#fff!important}
+:has(>.nawa-tabs)>.card{border-radius:16px;border:1px solid var(--line);margin:10px 12px}
+:has(>.nawa-tabs) .btn{background:#0088ff;color:#fff}
+.nawa-pills{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;gap:8px;scrollbar-width:none}
+.nawa-pills>*{flex:0 0 auto;white-space:nowrap;border-radius:999px!important}
+.nawa-count{display:flex;align-items:center;gap:8px}.nawa-count p{flex:1;margin:0;white-space:nowrap}.nawa-count button{width:auto!important;flex:0 0 auto;padding:7px 14px!important}
 </style>
 </head>
 <body data-auth="1">
@@ -793,8 +801,8 @@ var api={
  publicDeletionRequest:function(data){return call("publicDeletionRequest",null,data)},
  login:async function(h,pw){var user;try{user=await call("login",null,{h:h,pw:pw})}catch(e){if(e.message.indexOf("(2FA)")<0)throw e;var c=prompt(e.message);if(!c)throw e;user=await call("login",null,{h:h,pw:pw,code:c.trim()})}if(user){rememberAccount(user.h||h,user);rememberWebSession(user)}return user},
  logout:async function(){var h=localStorage.getItem('ar_active_account')||'';var result=await call("logout",null,{});forgetWebSession(h);return result},
- feed:function(tab){var q={tab:tab};var tp=getActiveTopicParam();if(tab==="fy"&&tp)q.topics=tp;return call("feed",q)},
- feedPage:function(tab,cursor){var q={tab:tab};if(cursor)q.cursor=cursor;var tp=getActiveTopicParam();if(tab==="fy"&&tp)q.topics=tp;return call("feedPage",q)},
+ feed:function(tab){var q={tab:tab};if(S.topic)q.topic=S.topic;var tp=getActiveTopicParam();if(tab==="fy"&&tp)q.topics=tp;return call("feed",q)},
+ feedPage:function(tab,cursor){var q={tab:tab};if(S.topic)q.topic=S.topic;if(cursor)q.cursor=cursor;var tp=getActiveTopicParam();if(tab==="fy"&&tp)q.topics=tp;return call("feedPage",q)},
  feedNew:function(tab,since){return call("feed_new",{tab:tab,since:since||0})},
  trendingTags:function(){return call("trendingTags")},
  linkPreview:function(url){return call("linkPreview",{url:url})},
@@ -814,7 +822,7 @@ var api={
  communityTimeline:function(id,cursor){var q={id:id};if(cursor)q.cursor=cursor;return call("communityTimeline",q)},
  communityPost:function(id,text){return call("communityPost",null,{id:id,text:text})},
  dmCall:function(d){return call("dmCall",null,d)},
- post:function(text,images,reply,pollOptions,pollDuration){var d={text:text,images:images||[],reply_policy:reply||"everyone"};if(pollOptions&&pollOptions.length){d.poll_options=pollOptions;d.poll_duration=pollDuration||86400}return call("post",null,d)},
+ post:function(text,images,reply,pollOptions,pollDuration){var d={text:text,images:images||[],reply_policy:reply||"everyone"};if(pollOptions&&pollOptions.length){d.poll_options=pollOptions;d.poll_duration=pollDuration||86400}if(S.composeTopic){d.topic=S.composeTopic;S.composeTopic=""}return call("post",null,d)},
  pollVote:function(pid,optionId){return call("pollVote",null,{post_id:pid,option_id:optionId})},
  pollResults:function(pid){return call("pollResults",{id:pid})},
  editPost:function(pid,text){return call("editPost",null,{pid:pid,text:text})},
@@ -1772,7 +1780,8 @@ var V={
   restrictedBanner+
   (me&&!isRestricted?'<div class="live-create-row"><button data-act="start-live" data-type="audio">خبرو خونه جوړول</button><button data-act="start-live" data-type="video">ژوندۍ ویډیو</button></div>':'')+
   composeOrGuest+
-  '<div id="feed-list">'+list(shownFeedItems, data.items.length&&!shownFeedItems.length?'د خاموشو کلمو له امله پوسټونه پټ شوي دي. د خاموشو کلمو لېست په امستنو کې بدلولای شئ.':'لا هېڅ پوسټ نشته. لومړی پوسټ ولیکئ یا څوک تعقیب کړئ.')+'</div>'+
+  nawaTopicPill()+
+  '<div id="feed-list">'+list(shownFeedItems, S.topic&&!data.items.length?nawaTopicEmpty():data.items.length&&!shownFeedItems.length?'د خاموشو کلمو له امله پوسټونه پټ شوي دي. د خاموشو کلمو لېست په امستنو کې بدلولای شئ.':'لا هېڅ پوسټ نشته. لومړی پوسټ ولیکئ یا څوک تعقیب کړئ.')+'</div>'+
   (data.has_more?'<div id="more-sentinel" class="more"><button class="fol" data-act="load-more">نور پوسټونه</button></div>':'');
  },
  explore:async function(){  var sg=await api.suggest(),h=hdr('کشف')+'<label class="fld">'+ic('search')+'<input id="q" value="'+esc(S.q)+'" placeholder="په نوا کې لټون" aria-label="لټون"></label><div class="search-tabs"><button data-act="topic-tab" data-q="#اخبار">اخبار</button><button data-act="topic-tab" data-q="#ورزش">ورزش</button><button data-act="search-tab" data-tab="people" class="'+(S.searchTab==='people'?'on':'')+'">خلک</button><button data-act="search-tab" data-tab="posts" class="'+(S.searchTab==='posts'?'on':'')+'">پوسټونه</button><button data-act="search-tab" data-tab="hashtags" class="'+(S.searchTab==='hashtags'?'on':'')+'">هشتګونه</button><button data-act="search-tab" data-tab="trending" class="'+(S.searchTab==='trending'?'on':'')+'">'+esc(i18n.trending)+'</button></div><div id="res">';
@@ -2008,9 +2017,11 @@ function nawaPoetryNormalize(input){
 function nawaPoetryFirst(input){var m=nawaPoetryNormalize(input).match(/\p{L}/u);return m?m[0]:""}
 function nawaLocalPack(){try{return JSON.parse(localStorage.getItem("nawa.today.pack.v1")||"null")}catch(e){return null}}
 function nawaOfflineQueueCount(){try{return JSON.parse(localStorage.getItem("nawa.offline.queue.v1")||"[]").length}catch(e){return 0}}
+var NAWA_HUB={"مشاعره":["مشاعره","Mushaira"],"د نن کڅوړه":["بستهٔ امروز","Today’s Pack"],"حل شوې پوښتنې":["پرسش‌های حل‌شده","Solved Questions"],"بېرته":["بازگشت","Back"],"شریکول":["اشتراک‌گذاری","Share"],"راتلونکی بیت له":["بیت بعدی با","Next verse starts with"],"پیلېږي":["آغاز می‌شود","to continue"],"د بیتونو شمېر:":["شمار بیت‌ها:","Verses:"],"غوره بیت":["بیت برگزیده","Featured verse"],"د لیکوال کریډیټ":["نام نویسنده","author credit"],"خوښونې":["پسند","likes"],"خپل بیت ولیکئ":["بیت خود را بنویسید","Write your verse"],"لومړی توری:":["حرف نخست:","First letter:"],"بیت ولیکئ":["بیت بنویسید","Write a verse"],"بیت ورزیات کړئ":["افزودن بیت","Add verse"],"د شعرونو ګډه لړۍ؛ هر نوی بیت باید د مخکیني بیت له وروستي توري سره پیل شي.":["زنجیرهٔ شعر؛ هر بیت تازه باید با حرف پایانی بیت قبلی آغاز شود.","A shared poetry chain; each verse starts with the last letter of the one before."],"نوې مشاعره پیل کړئ":["مشاعرهٔ تازه بسازید","Start a new Mushaira"],"بیتونه":["بیت‌ها","verses"],"راتلونکی توری:":["حرف بعدی:","Next letter:"],"غوره بیت:":["بیت برگزیده:","Featured verse:"],"تر اوسه نشته":["هنوز نیست","None yet"],"لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.":["هنوز مشاعره‌ای نیست؛ نخستین را آغاز کنید.","No Mushaira yet; start the first one."],"انلاین اټکل اوس نه شي ترلاسه کېدای؛ پخوانۍ خوندي شوې کڅوړه آفلاین لوستل کېدای شي.":["برآورد آنلاین در دسترس نیست؛ بستهٔ ذخیره‌شده را آفلاین بخوانید","No online estimate now; read the saved pack offline"],"د عامه متن پوسټونو لنډه کڅوړه، چې یو ځل یې خوندي کړئ او بې انټرنېټه یې ولولئ.":["بستهٔ کوتاه پست‌های متنی عمومی، که یک بار ذخیره کنید و بدون انترنت بخوانید.","A short pack of public text posts: save once and read offline."],"اټکلي اندازه:":["اندازهٔ تقریبی:","Estimated size:"],"د انټرنېټ له وصلېدو وروسته":["پس از وصل شدن انترنت","after reconnecting"],"متنونه":["متن‌ها","texts"],"اندازه د ډاونلوډ له پیل مخکې":["اندازه پیش از دانلود","size before download"],"کڅوړه ډاونلوډ او خوندي کړئ":["دانلود و ذخیرهٔ بسته","Download and save pack"],"خوندي شوې کڅوړه ولولئ":["خواندن بستهٔ ذخیره‌شده","Read saved pack"],"آفلاین همغږي":["همگام‌سازی آفلاین","Offline sync"],"خوښونې/ځوابونه د بیا نښلېدو په تمه دي.":["پسند/پاسخ در انتظار اتصال است.","likes/replies waiting to reconnect."],"تر":["تا","Up to"],"عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه صادرېږي نه.":["پست عمومی انتخاب کنید. حساب‌های خصوصی، پیام‌ها و پست‌های جوامع محدود صادر نمی‌شوند.","public posts. Private accounts, messages and restricted community posts are never exported."],"عامه پوسټونه":["پست‌های عمومی","Public posts"],"خوندي شوي عامه پوسټونه":["پست‌های عمومی ذخیره‌شده","Saved public posts"],"ټاکل شوي:":["انتخاب‌شده:","Selected:"],"د":["",""],"ټولګه ښکته کړئ":["دانلود مجموعه","download"],"ټاکل شوی":["انتخاب‌شده","Selected"],"وټاکئ":["انتخاب","Select"],"د پاسپورټ، کانکور، بورسونو، موبایل او نورو عملي موضوعاتو پوښتنې او د ټولنې ځوابونه.":["پرسش دربارهٔ گذرنامه، کانکور، بورسیه، موبایل و موضوعات عملی","Questions about passports, Kankor, scholarships, phones and practical topics"],"پوښتنې ولټوئ":["جستجوی پرسش‌ها","Search questions"],"لټون":["جستجو","Search"],"ټولې":["همه","All"],"پاسپورټ":["گذرنامه","Passport"],"کانکور":["کانکور","Kankor"],"بورسونه":["بورسیه‌ها","Scholarships"],"موبایل":["موبایل","Mobile"],"پرانیستې":["باز","Open"],"حل شوې":["حل‌شده","Solved"],"نوې پوښتنه وکړئ":["پرسش تازه","Ask a question"],"ځوابونه":["پاسخ‌ها","answers"],"منل شوی ځواب:":["پاسخ پذیرفته‌شده:","Accepted answer:"],"ځوابونه وګورئ":["دیدن پاسخ‌ها","View answers"],"پوښتنه ړنګول":["حذف پرسش","Delete question"],"راپور":["گزارش","Report"],"د لټون له شرطونو سره پوښتنې ونه موندل شوې.":["پرسشی با این شرایط پیدا نشد.","No questions match your search."],"د نوا ځانګړنې":["ویژگی‌های نوا","Nawa Features"],"کڅوړه":["بسته","Pack"],"پاکټ ګڼه":["نسخهٔ جیبی","Pocket"],"پوښتنې":["پرسش‌ها","Questions"]};
+function nawaT(ps){var t=NAWA_HUB[ps],l=activeI18nLanguage();return t&&l==='fa'?t[0]:t&&l==='en'?t[1]:ps}
 function nawaRenderTabs(){
- return '<div class="tabs">'+[
-  ["mushaira","مشاعره"],["pack","د نن کڅوړه"],["pocket","Pocket Editions"],["solved","حل شوې پوښتنې"]
+ return '<div class="tabs nawa-tabs">'+[
+  ["mushaira",""+nawaT("مشاعره")+""],["pack",""+nawaT("کڅوړه")+""],["pocket",nawaT("پاکټ ګڼه")],["solved",""+nawaT("پوښتنې")+""]
  ].map(function(x){return '<button type="button" data-act="nawa-tab" data-tab="'+x[0]+'" class="'+(S.nawaTab===x[0]?"on":"")+'">'+x[1]+'</button>'}).join("")+'</div>';
 }
 V.nawa=async function(){
@@ -2021,42 +2032,42 @@ V.nawa=async function(){
    var c=S.nawaChain;
    if(c){
     var best=S.nawaBestLine;
-    body+='<section class="card"><div class="row"><button class="fol" data-act="nawa-mushaira-back">← بېرته</button><b>'+esc(c.title)+'</b><button class="fol" data-act="nawa-mushaira-share">شریکول</button></div>'
-     +'<h2 style="margin:12px 0">راتلونکی بیت له «'+esc(c.last_normalized_char)+'» پیلېږي</h2><p class="hint">د بیتونو شمېر: '+esc(c.line_count)+'</p></section>';
-    if(best)body+='<section class="card"><b>غوره بیت · د لیکوال کریډیټ</b><p dir="auto">'+esc(best.text)+'</p><small>'+esc(best.author_name)+' · @'+esc(best.author_handle)+' · '+esc(best.likes)+' خوښونې</small></section>';
+    body+='<section class="card"><div class="row"><button class="fol" data-act="nawa-mushaira-back">← '+nawaT("بېرته")+'</button><b>'+esc(c.title)+'</b><button class="fol" data-act="nawa-mushaira-share">'+nawaT("شریکول")+'</button></div>'
+     +'<h2 style="margin:12px 0">'+nawaT("راتلونکی بیت له")+' «'+esc(c.last_normalized_char)+'» '+nawaT("پیلېږي")+'</h2><p class="hint">'+nawaT("د بیتونو شمېر:")+' '+esc(c.line_count)+'</p></section>';
+    if(best)body+='<section class="card"><b>'+nawaT("غوره بیت")+' · '+nawaT("د لیکوال کریډیټ")+'</b><p dir="auto">'+esc(best.text)+'</p><small>'+esc(best.author_name)+' · @'+esc(best.author_handle)+' · '+esc(best.likes)+' '+nawaT("خوښونې")+'</small></section>';
     body+=S.nawaLines.map(function(line){return '<article class="card"><p dir="auto" style="white-space:pre-wrap">'+esc(line.text)+'</p><div class="row"><small>'+esc(line.author_name)+' · @'+esc(line.author_handle)+'</small><button class="fol" data-act="nawa-mushaira-like" data-id="'+esc(line.id)+'">'+(line.liked?"♥":"♡")+' '+esc(line.likes)+'</button></div></article>'}).join("");
-    body+='<section class="card"><label class="set-label">خپل بیت ولیکئ · لومړی توری: '+esc(c.last_normalized_char)+'</label><textarea class="set-input set-textarea" id="nawa-mushaira-line" rows="3" dir="auto" placeholder="بیت ولیکئ"></textarea><button class="btn" data-act="nawa-mushaira-append" data-id="'+esc(c.id)+'">بیت ورزیات کړئ</button></section>';
+    body+='<section class="card"><label class="set-label">'+nawaT("خپل بیت ولیکئ")+' · '+nawaT("لومړی توری:")+' '+esc(c.last_normalized_char)+'</label><textarea class="set-input set-textarea" id="nawa-mushaira-line" rows="3" dir="auto" placeholder="'+nawaT("بیت ولیکئ")+'"></textarea><button class="btn" data-act="nawa-mushaira-append" data-id="'+esc(c.id)+'">'+nawaT("بیت ورزیات کړئ")+'</button></section>';
    }
   }else{
    try{var chainData=await api.mushairaChains();S.nawaChains=chainData.items||[]}catch(e){body+='<div class="err">'+esc(e.message)+'</div>'}
-   body+='<section class="card"><p>د شعرونو ګډه لړۍ؛ هر نوی بیت باید د مخکیني بیت له وروستي توري سره پیل شي.</p><button class="btn" data-act="nawa-mushaira-create">نوې مشاعره پیل کړئ</button></section>';
-   body+=(S.nawaChains||[]).map(function(chain){return '<button class="card" style="display:block;width:100%;text-align:start" data-act="nawa-mushaira-open" data-id="'+esc(chain.id)+'"><b>'+esc(chain.title)+'</b><p>'+esc(chain.author_name)+' · '+esc(chain.line_count)+' بیتونه · راتلونکی توری: '+esc(chain.last_normalized_char)+'</p><small>غوره بیت: '+esc(chain.best_line_text||"تر اوسه نشته")+' · '+esc(chain.total_likes)+' خوښونې</small></button>'}).join("");
-   if(!(S.nawaChains||[]).length)body+='<div class="empty">لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.</div>';
+   body+='<section class="card"><p>'+nawaT("د شعرونو ګډه لړۍ؛ هر نوی بیت باید د مخکیني بیت له وروستي توري سره پیل شي.")+'</p><button class="btn" data-act="nawa-mushaira-create">'+nawaT("نوې مشاعره پیل کړئ")+'</button></section>';
+   body+=(S.nawaChains||[]).map(function(chain){return '<button class="card" style="display:block;width:100%;text-align:start" data-act="nawa-mushaira-open" data-id="'+esc(chain.id)+'"><b>'+esc(chain.title)+'</b><p>'+esc(chain.author_name)+' · '+esc(chain.line_count)+' '+nawaT("بیتونه")+' · '+nawaT("راتلونکی توری:")+' '+esc(chain.last_normalized_char)+'</p><small>'+nawaT("غوره بیت:")+' '+esc(chain.best_line_text||""+nawaT("تر اوسه نشته")+"")+' · '+esc(chain.total_likes)+' '+nawaT("خوښونې")+'</small></button>'}).join("");
+   if(!(S.nawaChains||[]).length)body+='<div class="empty">'+nawaT("لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.")+'</div>';
   }
  }else if(S.nawaTab==="pack"){
   var local=nawaLocalPack();
-  try{S.nawaPackPreview=await api.todayPackPreview()}catch(e){if(!local)body+='<p class="hint">انلاین اټکل اوس نه شي ترلاسه کېدای؛ پخوانۍ خوندي شوې کڅوړه آفلاین لوستل کېدای شي.</p>'}
+  try{S.nawaPackPreview=await api.todayPackPreview()}catch(e){if(!local)body+='<p class="hint">'+nawaT("انلاین اټکل اوس نه شي ترلاسه کېدای؛ پخوانۍ خوندي شوې کڅوړه آفلاین لوستل کېدای شي.")+'</p>'}
   var size=S.nawaPackPreview?Number(S.nawaPackPreview.estimated_bytes||0):(local?Number(local.estimated_bytes||0):0);
   var count=S.nawaPackPreview?Number(S.nawaPackPreview.count||0):(local?Number(local.count||0):0);
-  body+='<section class="card"><h2>د نن کڅوړه</h2><p>د عامه متن پوسټونو لنډه کڅوړه، چې یو ځل یې خوندي کړئ او بې انټرنېټه یې ولولئ.</p><h3>اټکلي اندازه: '+(size?((size/1024).toFixed(1)+' KB'):'د انټرنېټ له وصلېدو وروسته')+'</h3><p class="hint">'+count+' متنونه · اندازه د ډاونلوډ له پیل مخکې</p><button class="btn" data-act="nawa-pack-download">کڅوړه ډاونلوډ او خوندي کړئ</button> <button class="fol" data-act="nawa-pack-read">خوندي شوې کڅوړه ولولئ</button></section>'
-   +'<section class="card"><b>آفلاین همغږي</b><p>'+nawaOfflineQueueCount()+' خوښونې/ځوابونه د بیا نښلېدو په تمه دي.</p></section>';
+  body+='<section class="card"><h2>'+nawaT("د نن کڅوړه")+'</h2><p>'+nawaT("د عامه متن پوسټونو لنډه کڅوړه، چې یو ځل یې خوندي کړئ او بې انټرنېټه یې ولولئ.")+'</p><h3>'+nawaT("اټکلي اندازه:")+' '+(size?((size/1024).toFixed(1)+' KB'):''+nawaT("د انټرنېټ له وصلېدو وروسته")+'')+'</h3><p class="hint">'+count+' '+nawaT("متنونه")+' · '+nawaT("اندازه د ډاونلوډ له پیل مخکې")+'</p><button class="btn" data-act="nawa-pack-download">'+nawaT("کڅوړه ډاونلوډ او خوندي کړئ")+'</button> <button class="fol" data-act="nawa-pack-read">'+nawaT("خوندي شوې کڅوړه ولولئ")+'</button></section>'
+   +'<section class="card"><b>'+nawaT("آفلاین همغږي")+'</b><p>'+nawaOfflineQueueCount()+' '+nawaT("خوښونې/ځوابونه د بیا نښلېدو په تمه دي.")+'</p></section>';
  }else if(S.nawaTab==="pocket"){
   try{var candidates=await api.pocketCandidates(S.nawaPocketSource);S.nawaPocketItems=candidates.items||[]}catch(e){body+='<div class="err">'+esc(e.message)+'</div>'}
-  body+='<section class="card"><h2>Nawa Pocket Editions</h2><p>تر ۱۵ عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه صادرېږي نه.</p>'
-   +'<div class="row"><button class="fol" data-act="nawa-pocket-source" data-source="public">عامه پوسټونه</button><button class="fol" data-act="nawa-pocket-source" data-source="bookmarks">خوندي شوي عامه پوسټونه</button></div>'
-   +'<p>ټاکل شوي: '+S.nawaPocketSelected.length+' / 15</p><button class="btn" data-act="nawa-pocket-export" '+(S.nawaPocketSelected.length?"":"disabled")+'>د HTML ټولګه ښکته کړئ</button></section>';
-  body+=(S.nawaPocketItems||[]).map(function(post){var yes=S.nawaPocketSelected.indexOf(String(post.id))>=0;return '<div class="card row"><div style="flex:1;min-width:0"><b>'+esc(post.author&&post.author.name||"")+' · @'+esc(post.author&&post.author.handle||"")+'</b><p dir="auto" style="white-space:pre-wrap">'+esc(post.text)+'</p></div><button class="fol" data-act="nawa-pocket-toggle" data-id="'+esc(post.id)+'">'+(yes?"✓ ټاکل شوی":"وټاکئ")+'</button></div>'}).join("");
+  body+='<section class="card"><h2>Nawa Pocket Editions</h2><p>'+nawaT("تر")+' ۱۵ '+nawaT("عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه صادرېږي نه.")+'</p>'
+   +'<div class="row"><button class="fol" data-act="nawa-pocket-source" data-source="public">'+nawaT("عامه پوسټونه")+'</button><button class="fol" data-act="nawa-pocket-source" data-source="bookmarks">'+nawaT("خوندي شوي عامه پوسټونه")+'</button></div>'
+   +'<div class="nawa-count"><p>'+nawaT("ټاکل شوي:")+' '+S.nawaPocketSelected.length+' / 15</p><button class="btn" data-act="nawa-pocket-export" '+(S.nawaPocketSelected.length?"":"disabled")+'>'+nawaT("د")+' HTML '+nawaT("ټولګه ښکته کړئ")+'</button></div></section>';
+  body+=(S.nawaPocketItems||[]).map(function(post){var yes=S.nawaPocketSelected.indexOf(String(post.id))>=0;return '<div class="card row"><div style="flex:1;min-width:0"><b>'+esc(post.author&&post.author.name||"")+' · @'+esc(post.author&&post.author.handle||"")+'</b><p dir="auto" style="white-space:pre-wrap">'+esc(post.text)+'</p></div><button class="fol" data-act="nawa-pocket-toggle" data-id="'+esc(post.id)+'">'+(yes?"✓ "+nawaT("ټاکل شوی")+"":""+nawaT("وټاکئ")+"")+'</button></div>'}).join("");
  }else if(S.nawaTab==="solved"){
   try{var qd=await api.solvedLibrary(S.nawaQuestionQuery,S.nawaQuestionCategory,S.nawaQuestionStatus);S.nawaQuestions=qd.items||[]}catch(e){body+='<div class="err">'+esc(e.message)+'</div>'}
-  body+='<section class="card"><h2>حل شوې پوښتنې</h2><p>د پاسپورټ، کانکور، بورسونو، موبایل او نورو عملي موضوعاتو پوښتنې او د ټولنې ځوابونه.</p>'
-   +'<form data-form="nawa-solved-search"><input class="in" name="q" value="'+esc(S.nawaQuestionQuery)+'" placeholder="پوښتنې ولټوئ"><button class="btn" type="submit">لټون</button></form>'
-   +'<div class="row"><button class="fol" data-act="nawa-question-category" data-value="all">ټولې</button><button class="fol" data-act="nawa-question-category" data-value="passport">پاسپورټ</button><button class="fol" data-act="nawa-question-category" data-value="kankor">کانکور</button><button class="fol" data-act="nawa-question-category" data-value="scholarship">بورسونه</button><button class="fol" data-act="nawa-question-category" data-value="phone">موبایل</button></div>'
-   +'<div class="row"><button class="fol" data-act="nawa-question-status" data-value="all">ټولې</button><button class="fol" data-act="nawa-question-status" data-value="open">پرانیستې</button><button class="fol" data-act="nawa-question-status" data-value="solved">حل شوې</button></div>'
-   +'<button class="btn" data-act="nawa-question-create">نوې پوښتنه وکړئ</button></section>';
-  body+=(S.nawaQuestions||[]).map(function(q){var own=Number(q.own)===1;return '<article class="card"><button class="lnk" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'"><b>'+esc(q.title)+'</b></button><p>'+esc(q.author_name)+' · '+esc(q.category)+' · '+esc(q.answer_count)+' ځوابونه</p><p dir="auto">'+esc(q.body)+'</p><b>'+(q.status==="solved"?"حل شوې":"پرانیستې")+'</b> '+(q.accepted_answer?'<p>منل شوی ځواب: '+esc(q.accepted_answer)+'</p>':"")+'<div class="row"><button class="fol" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'">ځوابونه وګورئ</button>'+(own?'<button class="fol" data-act="nawa-question-delete" data-id="'+esc(q.post_id)+'">پوښتنه ړنګول</button>':'<button class="fol" data-act="nawa-question-report" data-id="'+esc(q.post_id)+'">راپور</button>')+'</div></article>'}).join("");
-  if(!S.nawaQuestions.length)body+='<div class="empty">د لټون له شرطونو سره پوښتنې ونه موندل شوې.</div>';
+  body+='<section class="card"><h2>'+nawaT("حل شوې پوښتنې")+'</h2><p>'+nawaT("د پاسپورټ، کانکور، بورسونو، موبایل او نورو عملي موضوعاتو پوښتنې او د ټولنې ځوابونه.")+'</p>'
+   +'<form data-form="nawa-solved-search"><input class="in" name="q" value="'+esc(S.nawaQuestionQuery)+'" placeholder="'+nawaT("پوښتنې ولټوئ")+'"><button class="btn" type="submit">'+nawaT("لټون")+'</button></form>'
+   +'<div class="row nawa-pills"><button class="fol" data-act="nawa-question-category" data-value="all">'+nawaT("ټولې")+'</button><button class="fol" data-act="nawa-question-category" data-value="passport">'+nawaT("پاسپورټ")+'</button><button class="fol" data-act="nawa-question-category" data-value="kankor">'+nawaT("کانکور")+'</button><button class="fol" data-act="nawa-question-category" data-value="scholarship">'+nawaT("بورسونه")+'</button><button class="fol" data-act="nawa-question-category" data-value="phone">'+nawaT("موبایل")+'</button></div>'
+   +'<div class="row nawa-pills"><button class="fol" data-act="nawa-question-status" data-value="all">'+nawaT("ټولې")+'</button><button class="fol" data-act="nawa-question-status" data-value="open">'+nawaT("پرانیستې")+'</button><button class="fol" data-act="nawa-question-status" data-value="solved">'+nawaT("حل شوې")+'</button></div>'
+   +'<button class="btn" data-act="nawa-question-create">'+nawaT("نوې پوښتنه وکړئ")+'</button></section>';
+  body+=(S.nawaQuestions||[]).map(function(q){var own=Number(q.own)===1;return '<article class="card"><button class="lnk" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'"><b>'+esc(q.title)+'</b></button><p>'+esc(q.author_name)+' · '+esc(q.category)+' · '+esc(q.answer_count)+' '+nawaT("ځوابونه")+'</p><p dir="auto">'+esc(q.body)+'</p><b>'+(q.status==="solved"?""+nawaT("حل شوې")+"":""+nawaT("پرانیستې")+"")+'</b> '+(q.accepted_answer?'<p>'+nawaT("منل شوی ځواب:")+' '+esc(q.accepted_answer)+'</p>':"")+'<div class="row"><button class="fol" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'">'+nawaT("ځوابونه وګورئ")+'</button>'+(own?'<button class="fol" data-act="nawa-question-delete" data-id="'+esc(q.post_id)+'">'+nawaT("پوښتنه ړنګول")+'</button>':'<button class="fol" data-act="nawa-question-report" data-id="'+esc(q.post_id)+'">'+nawaT("راپور")+'</button>')+'</div></article>'}).join("");
+  if(!S.nawaQuestions.length)body+='<div class="empty">'+nawaT("د لټون له شرطونو سره پوښتنې ونه موندل شوې.")+'</div>';
  }
- return hdr('د نوا ځانګړنې',tabs)+body;
+ return hdr(''+nawaT("د نوا ځانګړنې")+'',tabs)+body;
 };
 
 V.creator=async function(){
@@ -3077,7 +3088,7 @@ async function act(el,e){
    var d=await api.feedPage(S.tab,null),visible=visibleFeedItems(d.items);
    S.page={kind:'feed',cursor:d.next_cursor,more:d.has_more,tab:S.tab};
    S.newestFeedT=d.items.reduce(function(mx,x){return Math.max(mx,Number(x.activity_t||x.t)||0)},S.newestFeedT);
-   var box=$('#feed-list');if(box)box.innerHTML=list(visible,d.items.length&&!visible.length?'د خاموشو کلمو له امله پوسټونه پټ شوي دي.':'لا هېڅ پوسټ نشته.');
+   var box=$('#feed-list');if(box)box.innerHTML=list(visible,S.topic&&!d.items.length?nawaTopicEmpty():d.items.length&&!visible.length?'د خاموشو کلمو له امله پوسټونه پټ شوي دي.':'لا هېڅ پوسټ نشته.');
    window.scrollTo({top:0,behavior:'smooth'});return;
   }
   if(a==='theme'){closePop();closeDrawer();await saveThemeToggle();return}
@@ -3590,6 +3601,30 @@ document.addEventListener('submit',async function(e){
  catch(x){S.err=x.message;render()}
 });
 
+var NAWA_TOPICS=[['','ټول','همه','All'],['news','خبرونه','خبرها','News'],['tech','ټکنالوژي','فناوری','Tech'],['edu','زده‌کړه','آموزش','Education'],['lit','ادب','ادبیات','Literature'],['sport','ورزش','ورزش','Sport']];
+function nawaL(ps,fa,en){var l=activeI18nLanguage();return l==='fa'?fa:l==='en'?en:ps}
+function nawaName(t){return nawaL(t[1],t[2],t[3])}
+function nawaTopicPill(){var t=NAWA_TOPICS.filter(function(x){return x[0]===(S.topic||'')})[0];return '<div style="padding:8px 12px"><button type="button" data-nt-open style="border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:transparent;color:inherit">☰ '+nawaName(t)+'</button></div>'}
+function nawaTopicEmpty(){return nawaL('په دې موضوع کې لا پوسټ نشته.','در این موضوع هنوز پستی نیست.','No posts in this topic yet.')+' <button type="button" class="fol" data-nt-set="">'+nawaL('فلټر لرې کړئ','حذف فیلتر','Reset Filter')+'</button>'}
+document.addEventListener('click',function(e){
+ var set=e.target.closest('[data-nt-set]'),open=e.target.closest('[data-nt-open]');
+ if(set){var d=set.closest('dialog');if(d)d.remove();S.topic=set.getAttribute('data-nt-set');render();return}
+ if(!open)return;
+ var dlg=document.createElement('dialog');
+ dlg.style.cssText='margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border:0;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));background:var(--bg,#fff);color:inherit';
+ dlg.innerHTML=NAWA_TOPICS.map(function(t){return '<button type="button" data-nt-set="'+t[0]+'" style="display:block;width:100%;text-align:start;padding:12px;border:0;border-radius:12px;background:'+(t[0]===(S.topic||'')?'rgba(0,136,255,.14)':'transparent')+';color:inherit">'+nawaName(t)+'</button>'}).join('');
+ dlg.addEventListener('click',function(ev){if(ev.target===dlg)dlg.remove()});
+ document.body.appendChild(dlg);dlg.showModal();
+});
+new MutationObserver(function(){
+ ['t','modal-t'].forEach(function(id){
+  var a=document.getElementById(id);if(!a||a.dataset.nawaTopic)return;a.dataset.nawaTopic='1';S.composeTopic='';
+  var sel=document.createElement('select');sel.className='set-select';
+  NAWA_TOPICS.forEach(function(t){sel.add(new Option(t[0]?nawaName(t):nawaL('موضوع (اختیاري)','موضوع (اختیاری)','Topic (optional)'),t[0]))});
+  sel.onchange=function(){S.composeTopic=sel.value};
+  a.insertAdjacentElement('afterend',sel);
+ });
+}).observe(document.documentElement,{childList:true,subtree:true});
 function getActiveTopicParam(){
  try{
   var h=(typeof S!=='undefined'&&S.me&&S.me.h)?S.me.h:'';

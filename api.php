@@ -2615,6 +2615,25 @@ function postOne($id) {
     return $a ? $a[0] : null;
 }
 
+function nawaTopicTerms() {
+    return [
+        'tech'=>['ټکنالو','ټیکنالو','اپ','کوډ','انډرایډ','tech','#ai','#app','code','flutter','android','#ټکنالوژي'],
+        'edu'=>['زده','پوهنتون','درس','کتاب','قرآن','study','learn','book','course','#زده\\_کړه'],
+        'lit'=>['شعر','ادب','غزل','بیت','لیکنه','poem','poetry','story','#ادب'],
+        'sport'=>['لوبه','لوبې','کرکټ','فوټبال','cricket','football','sport','#ورزش'],
+        'news'=>['خبر','تازه','راپور','news','report','breaking','#خبرونه']
+    ];
+}
+/* SQL condition for one topic: the saved tag, or keywords for untagged posts. Values are fixed constants. */
+function nawaTopicSql($topic) {
+    $all = nawaTopicTerms();
+    if (!isset($all[$topic])) return null;
+    $like = implode(' OR ', array_map(function($t){ return "p.text LIKE '%".$t."%'"; }, $all[$topic]));
+    try { q('SELECT 1 FROM nawa_post_topics LIMIT 1'); }
+    catch (Throwable $e) { return "($like)"; }
+    return "(EXISTS(SELECT 1 FROM nawa_post_topics pt WHERE pt.post_id = p.id AND pt.topic = '$topic') OR (NOT EXISTS(SELECT 1 FROM nawa_post_topics pt2 WHERE pt2.post_id = p.id) AND ($like)))";
+}
+
 function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid = null) {
     publishDueScheduledPosts();
     $ct = null; $cid = null;
@@ -2644,6 +2663,10 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
         $pFilter = '(p.user_id = :fl_me1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me2))';
         $rFilter = '(r.user_id = :fl_me3 OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me4))';
         $args['fl_me1'] = $meId; $args['fl_me2'] = $meId; $args['fl_me3'] = $meId; $args['fl_me4'] = $meId;
+    }
+    if ($profileUid === null && isset($_GET['topic']) && is_string($_GET['topic']) && ($topicSql = nawaTopicSql($_GET['topic'])) !== null) {
+        $pFilter = "($pFilter) AND $topicSql";
+        $rFilter = "($rFilter) AND $topicSql";
     }
     $pinExpr1 = $profileUid !== null ? 'p.is_pinned' : '0';
     $having = '';
@@ -4254,7 +4277,7 @@ try {
                 return $tb <=> $ta;
             });
         }
-        if ($cursor === null || $cursor === '') {
+        if (($cursor === null || $cursor === '') && empty($_GET['topic'])) {
             $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? ORDER BY a.id ASC LIMIT 20",[now(),now()])->fetchAll();
             // Rotate between all active ads: the choice changes every 5 minutes and differs from user to user.
             if (count($ads) > 1) $ads = [$ads[((int)$meId + intdiv(time(), 300)) % count($ads)]];
@@ -5204,6 +5227,11 @@ try {
                VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)',
               [$meId, $text, now(), $replyPolicy, $locationName, $taggedUserIdsJson, $contentDisclosureJson, $altTextJson]);
             $pid = (int)db()->lastInsertId();
+        $topic = s($b['topic'] ?? '');
+        if (isset(nawaTopicTerms()[$topic])) {
+            try { q('INSERT IGNORE INTO nawa_post_topics (post_id,topic) VALUES (?,?)', [$pid,$topic]); }
+            catch (Throwable $e) { error_log('nawa topic: '.$e->getMessage()); }
+        }
             savePostImages($pid, $images);
             if ($pollOptions !== null) {
                 q('INSERT INTO post_polls (post_id,ends_at,created) VALUES (?,?,?)', [$pid,now()+($pollDuration*1000),now()]);

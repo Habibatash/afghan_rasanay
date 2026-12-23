@@ -24411,17 +24411,184 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
       if(mounted){setState(()=>saved=RasanayApi.list(pack['items']).map(obj).toList());showAppSnackBar(context,'د نن کڅوړه په موبایل کې خوندي شوه.');}
     }catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>loading=false);}
   }
+  Future<void> _persistSavedPack() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(key);
+      final decoded = raw == null ? <String, dynamic>{} : obj(jsonDecode(raw));
+      decoded['version'] = decoded['version'] ?? 1;
+      decoded['items'] = saved;
+      decoded['count'] = saved.length;
+      await prefs.setString(key, jsonEncode(decoded));
+    } catch (_) {}
+  }
+
+  String _packActionId(String kind, String postId) =>
+      'nawa_${DateTime.now().microsecondsSinceEpoch}_${kind}_${postId}';
+
+  Future<void> _togglePackLike(
+    Map<String, dynamic> item,
+    void Function(void Function()) setSheet,
+  ) async {
+    final postId = txt(item['id']);
+    if (postId.isEmpty) return;
+    final wasLiked = yes(item['liked']);
+    final wasCount = numOf(item['likes']);
+    final desired = !wasLiked;
+    setSheet(() {
+      item['liked'] = desired;
+      item['likes'] = (wasCount + (desired ? 1 : -1)).clamp(0, 999999999);
+    });
+    try {
+      final latest = await widget.api.react(postId, 'like');
+      setSheet(() {
+        item['liked'] = yes(latest['liked']);
+        item['likes'] = numOf(latest['likes']);
+      });
+      await _persistSavedPack();
+    } catch (error) {
+      if (nawaIsNetworkFailure(error)) {
+        try {
+          await NawaOfflineQueue.enqueue({
+            'client_action_id': _packActionId('like', postId),
+            'type': 'like',
+            'target_id': postId,
+            'desired_liked': desired,
+          });
+          await _persistSavedPack();
+          pending = await NawaOfflineQueue.pendingCount();
+          if (mounted) {
+            setState(() {});
+            showAppSnackBar(context, AppLanguage.current == 'en'
+                ? 'Like saved offline; it will sync when connected'
+                : 'خوښونه آفلاین خوندي شوه؛ د وصلېدو پر مهال به همغږي شي');
+          }
+          return;
+        } catch (_) {}
+      }
+      setSheet(() {
+        item['liked'] = wasLiked;
+        item['likes'] = wasCount;
+      });
+      if (mounted) showAppSnackBar(context, '$error');
+    }
+  }
+
+  Future<void> _replyToPackItem(Map<String, dynamic> item) async {
+    final postId = txt(item['id']);
+    if (postId.isEmpty) return;
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('د پوسټ ځواب'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 5,
+          maxLength: 4000,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            hintText: 'خپل ځواب ولیکئ',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('لغوه'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('لېږل'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final replyText = value?.trim() ?? '';
+    if (replyText.isEmpty) return;
+    try {
+      await widget.api.comment(postId, replyText);
+      if (mounted) showAppSnackBar(context, 'ځواب ولېږل شو.');
+    } catch (error) {
+      if (nawaIsNetworkFailure(error)) {
+        try {
+          await NawaOfflineQueue.enqueue({
+            'client_action_id': _packActionId('reply', postId),
+            'type': 'reply',
+            'target_id': postId,
+            'parent_id': null,
+            'text': replyText,
+          });
+          pending = await NawaOfflineQueue.pendingCount();
+          if (mounted) {
+            setState(() {});
+            showAppSnackBar(context, AppLanguage.current == 'en'
+                ? 'Reply saved offline; it will sync when connected'
+                : 'ځواب آفلاین خوندي شو؛ د وصلېدو پر مهال به ولېږل شي');
+          }
+          return;
+        } catch (_) {}
+      }
+      if (mounted) showAppSnackBar(context, '$error');
+    }
+  }
+
   void _read() {
-    if(saved.isEmpty){showAppSnackBar(context,'لومړی کڅوړه ډاونلوډ کړئ.');return;}
-    showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,builder:(ctx)=>SizedBox(height:MediaQuery.of(ctx).size.height*.82,
-      child:ListView(padding:const EdgeInsets.all(16),children:[
-        Text('د نن خوندي شوې کڅوړه · '+saved.length.toString()+' پوسټونه',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
-        for(final item in saved)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text(txt(obj(item['author'])['name'])+' · @'+txt(obj(item['author'])['handle'])),
-          Text(txt(item['text']),style:const TextStyle(height:1.6)),
-          Text(DateTime.fromMillisecondsSinceEpoch(numOf(item['created'])).toLocal().toString().split('.').first),
-        ]))),
-      ])));
+    if (saved.isEmpty) {
+      showAppSnackBar(context, 'لومړی کڅوړه ډاونلوډ کړئ.');
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SizedBox(
+          height: MediaQuery.of(ctx).size.height * .82,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'د نن خوندي شوې کڅوړه · ${saved.length} پوسټونه',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+              for (final item in saved)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(txt(obj(item['author'])['name']) + ' · @' + txt(obj(item['author'])['handle'])),
+                        Text(txt(item['text']), style: const TextStyle(height: 1.6)),
+                        Text(DateTime.fromMillisecondsSinceEpoch(numOf(item['created'])).toLocal().toString().split('.').first),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () => _togglePackLike(item, setSheet),
+                              icon: Icon(yes(item['liked']) ? Icons.favorite : Icons.favorite_border),
+                              label: Text('${numOf(item['likes'])} · خوښول'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => _replyToPackItem(item),
+                              icon: const Icon(Icons.reply_outlined),
+                              label: const Text('ځواب'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
   @override Widget build(BuildContext context) {
     final size=numOf(preview['estimated_bytes']);

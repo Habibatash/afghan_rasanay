@@ -2614,8 +2614,59 @@ async function act(el,e){
   }
   if(a==='nawa-pack-read'){
    var localPack=nawaLocalPack();if(!localPack||!Array.isArray(localPack.items)||!localPack.items.length){showToast('تر اوسه په دې وسیله کې کڅوړه نه ده خوندي شوې.');return}
-   var packHtml=localPack.items.map(function(item){var author=item.author||{};return '<article class="card"><small>'+esc(author.name||'')+' · @'+esc(author.handle||'')+'</small><p dir="auto" style="white-space:pre-wrap">'+esc(item.text||'')+'</p><small>'+esc(new Date(Number(item.created||0)).toLocaleString())+'</small></article>'}).join('');
+   var packHtml=localPack.items.map(function(item){
+    var author=item.author||{},id=String(item.id||'');
+    var actions=S.me?'<div class="row"><button type="button" class="fol" data-act="nawa-pack-like" data-id="'+esc(id)+'">'+(item.liked?'♥':'♡')+' '+esc(item.likes||0)+' · خوښول</button><button type="button" class="fol" data-act="nawa-pack-reply" data-id="'+esc(id)+'">ځواب</button></div>':'';
+    return '<article class="card"><small>'+esc(author.name||'')+' · @'+esc(author.handle||'')+'</small><p dir="auto" style="white-space:pre-wrap">'+esc(item.text||'')+'</p><small>'+esc(new Date(Number(item.created||0)).toLocaleString())+'</small>'+actions+'</article>';
+   }).join('');
    openModal('د نن آفلاین کڅوړه',packHtml);return;
+  }
+  if(a==='nawa-pack-like'){
+   if(!S.me)return go('login');
+   var packLikeId=String(el.dataset.id||''),likePack=nawaLocalPack();
+   var likeItem=likePack&&Array.isArray(likePack.items)?likePack.items.find(function(x){return String(x.id)===packLikeId}):null;
+   if(!likeItem||!packLikeId)return;
+   var oldPackLiked=!!likeItem.liked,oldPackLikes=Number(likeItem.likes||0),desiredPackLiked=!oldPackLiked;
+   likeItem.liked=desiredPackLiked;likeItem.likes=Math.max(0,oldPackLikes+(desiredPackLiked?1:-1));
+   localStorage.setItem('nawa.today.pack.v1',JSON.stringify(likePack));
+   el.textContent=(likeItem.liked?'♥':'♡')+' '+likeItem.likes+' · خوښول';
+   try{
+    var packLikeResult=await api.react(packLikeId,'like');
+    likeItem.liked=!!packLikeResult.liked;likeItem.likes=Number(packLikeResult.likes||0);
+    localStorage.setItem('nawa.today.pack.v1',JSON.stringify(likePack));
+    el.textContent=(likeItem.liked?'♥':'♡')+' '+likeItem.likes+' · خوښول';
+    showToast('خوښونه ثبت شوه.');return;
+   }catch(packLikeError){
+    if((packLikeError.status===0||!navigator.onLine)&&window.NawaEnhancements){
+     window.NawaEnhancements.enqueueOfflineAction({
+      client_action_id:'nawa_'+Date.now()+'_'+Math.random().toString(36).slice(2,10),
+      type:'like',target_id:packLikeId,desired_liked:desiredPackLiked
+     });
+     showToast('خوښونه آفلاین خوندي شوه؛ د انټرنېټ له وصلېدو سره همغږي کېږي.');return;
+    }
+    likeItem.liked=oldPackLiked;likeItem.likes=oldPackLikes;
+    localStorage.setItem('nawa.today.pack.v1',JSON.stringify(likePack));
+    el.textContent=(likeItem.liked?'♥':'♡')+' '+likeItem.likes+' · خوښول';
+    showToast(packLikeError.message);return;
+   }
+  }
+  if(a==='nawa-pack-reply'){
+   if(!S.me)return go('login');
+   var packReplyId=String(el.dataset.id||'');if(!packReplyId)return;
+   var packReplyText=prompt('خپل ځواب ولیکئ (تر ۴۰۰۰ تورو):');
+   if(packReplyText===null||!packReplyText.trim())return;
+   packReplyText=packReplyText.trim();
+   try{await api.comment(packReplyId,packReplyText,null);showToast('ځواب ولېږل شو.');return}
+   catch(packReplyError){
+    if((packReplyError.status===0||!navigator.onLine)&&window.NawaEnhancements){
+     window.NawaEnhancements.enqueueOfflineAction({
+      client_action_id:'nawa_'+Date.now()+'_'+Math.random().toString(36).slice(2,10),
+      type:'reply',target_id:packReplyId,parent_id:null,text:packReplyText
+     });
+     showToast('ځواب آفلاین خوندي شو؛ د انټرنېټ له وصلېدو سره لېږل کېږي.');return;
+    }
+    showToast(packReplyError.message);return;
+   }
   }
   if(a==='nawa-pocket-source'){
    if(!S.me)return go('login');

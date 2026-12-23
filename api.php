@@ -3249,7 +3249,8 @@ function nawaPackItems($userId) {
         $user=is_array($post['user']??null)?$post['user']:[];
         $out[]=['id'=>(string)($post['id']??''),'text'=>$text,
                 'author'=>['name'=>(string)($user['n']??''),'handle'=>(string)($user['h']??'')],
-                'created'=>(int)($post['t']??$post['created']??0)];
+                'created'=>(int)($post['t']??$post['created']??0),
+                'liked'=>!empty($post['liked']),'likes'=>(int)($post['likes']??0)];
     }
     return $out;
 }
@@ -3489,7 +3490,7 @@ try {
         $status=isset($_GET['status'])&&is_string($_GET['status'])?trim($_GET['status']):'all';
         if($category!==''&&!in_array($category,['passport','kankor','scholarship','phone','other'],true))fail('کټګوري ناسمه ده');
         if(!in_array($status,['all','open','solved'],true))$status='all';
-        $cursor=(int)($_GET['cursor']??0);$where=["u.private_account=0","u.deactivated_at IS NULL","(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')","NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)"];$args=[];
+        $cursor=(int)($_GET['cursor']??0);$where=["u.private_account=0","u.deactivated_at IS NULL","(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')","NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)","NOT EXISTS(SELECT 1 FROM user_blocks qb WHERE (qb.blocker_id=:q_block_a AND qb.blocked_id=u.id) OR (qb.blocker_id=u.id AND qb.blocked_id=:q_block_b))"];$args=['q_block_a'=>$uid,'q_block_b'=>$uid];
         if($query!==''){$where[]="(sq.title LIKE :q1 OR sq.body LIKE :q2)";$args['q1']='%'.$query.'%';$args['q2']='%'.$query.'%';}
         if($category!==''){$where[]="sq.category=:category";$args['category']=$category;}
         if($status!=='all'){$where[]="sq.status=:status";$args['status']=$status;}
@@ -3507,7 +3508,7 @@ try {
     }
     case 'solvedQuestion': {
         $uid=need(true);$postId=(int)($_GET['post_id']??0);if(!$postId)fail('پوښتنه ونه موندل شوه',404);
-        $question=q("SELECT sq.*,u.name AS author_name,u.handle AS author_handle FROM nawa_solved_questions sq JOIN users u ON u.id=sq.author_id WHERE sq.post_id=? AND (u.private_account=0 OR u.id=?)",[$postId,$uid])->fetch();
+        $question=q("SELECT sq.*,u.name AS author_name,u.handle AS author_handle FROM nawa_solved_questions sq JOIN users u ON u.id=sq.author_id WHERE sq.post_id=? AND (u.private_account=0 OR u.id=?) AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='' OR u.id=?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))",[$postId,$uid,$uid,$uid,$uid])->fetch();
         if(!$question)fail('پوښتنه ونه موندل شوه',404);
         ensureCommentEngagementTables();
         $answers=q("SELECT c.id,c.text,c.created,u.id AS user_id,u.name AS user_name,u.handle AS user_handle FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND c.parent_id IS NULL AND u.deactivated_at IS NULL ORDER BY c.created DESC,c.id DESC LIMIT 20",[$postId])->fetchAll();

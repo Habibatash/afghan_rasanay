@@ -1,0 +1,47 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../lib/nawa_innovations.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('NawaPoetryNormalizer', () {
+    test('normalizes Pashto, Dari, and Arabic letter variants', () {
+      expect(
+        NawaPoetryNormalizer.normalize('ي ے ې ۍ ئ ك آ أ إ ة ۀ'),
+        'ی ی ی ی ی ک ا ا ا ه ه',
+      );
+    });
+
+    test('removes Arabic diacritics and edge punctuation/whitespace', () {
+      expect(NawaPoetryNormalizer.normalize('  ،كِتابٌ؟...  '), 'کتاب');
+    });
+
+    test('finds the first and last letter after normalization', () {
+      expect(NawaPoetryNormalizer.firstLetter('… ئېمان؟'), 'ی');
+      expect(NawaPoetryNormalizer.lastLetter('کِتاب!!!'), 'ب');
+    });
+  });
+
+  group('NawaOfflineQueue', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('deduplicates actions and removes completed action ids', () async {
+      const action = <String, dynamic>{
+        'client_action_id': 'nawa_test_action_0001',
+        'type': 'like',
+        'target_id': '42',
+        'desired_liked': true,
+      };
+      await NawaOfflineQueue.enqueue(action);
+      await NawaOfflineQueue.enqueue(action);
+
+      expect(await NawaOfflineQueue.pendingCount(), 1);
+      expect((await NawaOfflineQueue.read()).single['desired_liked'], isTrue);
+
+      await NawaOfflineQueue.removeProcessed(['nawa_test_action_0001']);
+      expect(await NawaOfflineQueue.pendingCount(), 0);
+    });
+  });
+}

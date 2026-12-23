@@ -1481,7 +1481,6 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'یو ځل ملاتړ': {'fa': 'حمایت یک‌باره', 'en': 'One-time tip'},
   'خوندي خبرې اترې': {'fa': 'گفتگوی امن', 'en': 'Encrypted chat'},
   'د پټ کوډ بیا رغونه': {'fa': 'بازیابی گذرنویسه', 'en': 'Reset passcode'},
-  'دوام': {'fa': 'ادامه', 'en': 'Continue'},
   'غږیز پیغام ·': {'fa': 'پیام صوتی ·', 'en': 'Voice message ·'},
   'نوی ۴ عددي پټ کوډ': {'fa': 'گذرنویسه ۴ رقمی جدید', 'en': 'New 4-digit passcode'},
   'پټ کوډ مو هېر شوی؟': {'fa': 'گذرنویسه خود را فراموش کرده‌اید؟', 'en': 'Forgot your passcode?'},

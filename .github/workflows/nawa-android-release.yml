@@ -431,55 +431,19 @@ jobs:
           settings.write_text(settings_source)
           PY
 
-      - name: کتابتونونه او د اپ Icon
+      - name: Prepare generated-build icons without changing repository launcher assets
         working-directory: mobile-build
         run: |
           flutter pub get
           dart run flutter_launcher_icons
 
-      - name: Export and commit generated Nawa platform icons
-        working-directory: mobile-build
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p ../mobile/android/app/src/main/res ../mobile/android/app/src/main
-          mkdir -p ../mobile/ios/Runner/Assets.xcassets ../mobile/ios/Runner
-          for resource_dir in android/app/src/main/res/mipmap-* android/app/src/main/res/drawable* android/app/src/main/res/values*; do
-            [ -d "$resource_dir" ] || continue
-            target="../mobile/android/app/src/main/res/$(basename "$resource_dir")"
-            mkdir -p "$target"
-            cp -R "$resource_dir/." "$target/"
-          done
-          # Keep the checked-in, security-audited manifest authoritative.
-          grep -Fq 'android:usesCleartextTraffic="false"' ../mobile/android/app/src/main/AndroidManifest.xml
-          if [ -d ios/Runner/Assets.xcassets/AppIcon.appiconset ]; then
-            rm -rf ../mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset
-            cp -R ios/Runner/Assets.xcassets/AppIcon.appiconset ../mobile/ios/Runner/Assets.xcassets/
-          fi
-          cp ios/Runner/Info.plist ../mobile/ios/Runner/Info.plist
-          cd ..
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets favicon.ico mobile/assets mobile/android/app/src/main/res mobile/ios/Runner/Info.plist
-          if [ -d mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset ]; then
-            git add mobile/ios/Runner/Assets.xcassets/AppIcon.appiconset
-          fi
-          if ! git diff --cached --quiet; then
-            git commit -m "Generate Nawa logo and native platform icons"
-            if ! git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              echo "Remote branch advanced; rebasing generated resource commit onto the latest branch."
-              git fetch origin "${GITHUB_REF_NAME}"
-              git rebase "origin/${GITHUB_REF_NAME}"
-              git push origin "HEAD:${GITHUB_REF_NAME}"
-            fi
-          fi
-
+      # Generated icons stay inside mobile-build; never overwrite tracked launcher artwork.
       - name: د Dart او Flutter کتنه
         working-directory: mobile-build
         run: |
           dart format lib test
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
-          flutter test --no-pub || echo "Flutter tests reported failures; continuing to build the requested Android APK."
+          flutter test --no-pub
 
       - name: د تحلیل د خطا کرښې چاپول
         if: failure()

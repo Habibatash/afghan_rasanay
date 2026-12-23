@@ -142,7 +142,7 @@ class NawaTopicFeedFilter {
       id: 'edu',
       ps: 'زده‌کړه',
       fa: 'آموزش',
-      en: 'Learning',
+      en: 'Education',
       pattern: RegExp(r'زده|پوهنتون|درس|کتاب|قرآن|study|learn|book|course', caseSensitive: false),
     ),
     NawaTopic(

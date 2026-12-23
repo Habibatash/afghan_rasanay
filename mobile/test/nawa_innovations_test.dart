@@ -6,6 +6,19 @@ import 'package:afghan_rasanay_app/nawa_innovations.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('NawaTopicFeedFilter', () {
+    test('topic labels are consistent across Pashto, Dari and English', () {
+      final all = NawaTopicFeedFilter.topics.firstWhere((topic) => topic.id == 'all');
+      final education = NawaTopicFeedFilter.topics.firstWhere((topic) => topic.id == 'edu');
+      expect(all.labelFor('ps'), 'ټول');
+      expect(all.labelFor('fa'), 'همه');
+      expect(all.labelFor('en'), 'All');
+      expect(education.labelFor('ps'), 'زده‌کړه');
+      expect(education.labelFor('fa'), 'آموزش');
+      expect(education.labelFor('en'), 'Education');
+    });
+  });
+
   group('NawaPoetryNormalizer', () {
     test('normalizes Pashto, Dari, and Arabic letter variants', () {
       expect(

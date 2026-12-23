@@ -5244,14 +5244,70 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   String _selectedNawaTopic = 'all';
   bool _syncingNawaOfflineQueue = false;
 
-  List<Map<String, dynamic>> get visibleItems {
+  List<Map<String, dynamic>> get topicItems {
     final topic = NawaTopicFeedFilter.topics.firstWhere(
       (value) => value.id == _selectedNawaTopic,
       orElse: () => NawaTopicFeedFilter.topics.first,
     );
-    return items.where((post) =>
-      !MutedWordsStore.mutesPost(post) &&
-      topic.matches(txt(post['text']))).toList();
+    return items.where((post) => topic.matches(txt(post['text']))).toList();
+  }
+
+  List<Map<String, dynamic>> get visibleItems =>
+      topicItems.where((post) => !MutedWordsStore.mutesPost(post)).toList();
+
+  Future<void> _showTopicFilter() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        return Container(
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(color: scheme.outlineVariant.withOpacity(.65)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(child: Container(width: 38, height: 4, decoration: BoxDecoration(
+                    color: scheme.outlineVariant, borderRadius: BorderRadius.circular(99),
+                  ))),
+                  const SizedBox(height: 18),
+                  Text(_nawaUi('د موضوع له مخې فلټر', 'فیلتر بر اساس موضوع', 'Filter by topic'),
+                    style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 5),
+                  Text(_nawaUi('هغه موضوع وټاکئ چې لیدل یې غواړئ.', 'موضوع مورد نظر خود را انتخاب کنید.', 'Choose which topics appear in your feed.'),
+                    style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                  const SizedBox(height: 18),
+                  Wrap(spacing: 9, runSpacing: 10, children: NawaTopicFeedFilter.topics.map((topic) {
+                    final active = _selectedNawaTopic == topic.id;
+                    return ChoiceChip(
+                      label: Text(topic.labelFor(AppLanguage.current)), selected: active,
+                      showCheckmark: false, onSelected: (_) => Navigator.pop(sheetContext, topic.id),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      labelStyle: TextStyle(color: active ? brand : scheme.onSurface, fontWeight: FontWeight.w700),
+                      selectedColor: brand.withOpacity(.13),
+                      backgroundColor: scheme.surfaceContainerHighest.withOpacity(.55),
+                      shape: StadiumBorder(side: BorderSide(color: active ? brand.withOpacity(.55) : scheme.outlineVariant)),
+                    );
+                  }).toList()),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || selected == null || selected == _selectedNawaTopic) return;
+    setState(() => _selectedNawaTopic = selected);
   }
 
   void _mutedWordsChanged() {
@@ -6019,7 +6075,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                         color: Colors.transparent,
                         child: Row(children: [
                           Expanded(child: _FeedTab(
-                            label: 'ستاسو لپاره', active: !followingTab,
+                            label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'), active: !followingTab,
                             onTap: () {
                               if (!followingTab) return;
                               setState(() { followingTab = false; items.clear(); });
@@ -6028,7 +6084,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                             },
                           )),
                           Expanded(child: _FeedTab(
-                            label: 'تعقیب', active: followingTab,
+                            label: _nawaUi('تعقیب', 'دنبال‌شده‌ها', 'Following'), active: followingTab,
                             onTap: () {
                               if (followingTab) return;
                               setState(() { followingTab = true; items.clear(); });
@@ -6042,22 +6098,34 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                     ),
             ),
             SliverToBoxAdapter(
-              child: SizedBox(
-                height: 48,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
-                  children: NawaTopicFeedFilter.topics.map((topic) => Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 7),
-                    child: ChoiceChip(
-                      label: Text(topic.labelFor(AppLanguage.current)),
-                      selected: _selectedNawaTopic == topic.id,
-                      onSelected: (selected) {
-                        if (!selected || _selectedNawaTopic == topic.id) return;
-                        setState(() => _selectedNawaTopic = topic.id);
-                      },
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Material(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.55),
+                    shape: const StadiumBorder(),
+                    child: InkWell(
+                      onTap: _showTopicFilter,
+                      customBorder: const StadiumBorder(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.filter_list_rounded, color: brand, size: 19),
+                          const SizedBox(width: 8),
+                          Text(
+                            _selectedNawaTopic == 'all'
+                                ? _nawaUi('فلټر', 'فیلتر', 'Filter')
+                                : _nawaUi('فلټر', 'فیلتر', 'Filter') + ' · ' +
+                                    NawaTopicFeedFilter.topics.firstWhere((topic) => topic.id == _selectedNawaTopic).labelFor(AppLanguage.current),
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(Icons.expand_more_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18),
+                        ]),
+                      ),
                     ),
-                  )).toList(),
+                  ),
                 ),
               ),
             ),
@@ -6167,15 +6235,13 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                     ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
                     : error != null && !_offline
                         ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
-                        : items.isNotEmpty
-                            ? const _EmptyPanel('د خاموشو کلمو له امله پوسټونه پټ شوي دي.')
-                            : _offline
-                                ? _EmptyPanel(
-                                    AppLanguage.current == 'en'
-                                        ? 'No saved posts yet. Connect to load your feed.'
-                                        : 'خوندي پوسټونه نشته؛ د فیډ د ترلاسه کولو لپاره انټرنیټ سره وصل شئ.',
-                                  )
-                                : const _EmptyPanel('لا تر اوسه پوسټ نشته.'),
+                        : _selectedNawaTopic != 'all' && items.isNotEmpty && topicItems.isEmpty
+                            ? _NawaTopicEmptyPanel(onReset: () => setState(() => _selectedNawaTopic = 'all'))
+                            : items.isNotEmpty && topicItems.isNotEmpty && visibleItems.isEmpty
+                                ? _EmptyPanel(_nawaUi('د خاموشو کلمو له امله پوسټونه پټ شوي دي.', 'پست‌ها به دلیل واژه‌های بی‌صدا پنهان شده‌اند.', 'Posts are hidden by muted words.'))
+                                : _offline
+                                    ? _EmptyPanel(_nawaUi('خوندي پوسټونه نشته؛ د فیډ د ترلاسه کولو لپاره انټرنیټ سره وصل شئ.', 'هنوز پست ذخیره‌شده‌ای نیست. برای دریافت فید وصل شوید.', 'No saved posts yet. Connect to load your feed.'))
+                                    : _EmptyPanel(_nawaUi('لا تر اوسه پوسټ نشته.', 'هنوز پستی وجود ندارد.', 'No posts yet.')),
               )
             else
               SliverList(
@@ -24269,6 +24335,55 @@ class _OfflineVideosPageState extends State<OfflineVideosPage> {
   }
 }
 
+
+String _nawaUi(String pashto, String dari, String english) {
+  switch (AppLanguage.current) {
+    case 'fa':
+      return dari;
+    case 'en':
+      return english;
+    default:
+      return pashto;
+  }
+}
+
+String _nawaCategoryLabel(String category) {
+  switch (category) {
+    case 'passport':
+      return _nawaUi('پاسپورټ', 'گذرنامه', 'Passport');
+    case 'kankor':
+      return _nawaUi('کانکور', 'کانکور', 'University entrance');
+    case 'scholarship':
+      return _nawaUi('بورسونه', 'بورسیه‌ها', 'Scholarships');
+    case 'phone':
+      return _nawaUi('موبایل', 'موبایل', 'Mobile');
+    default:
+      return _nawaUi('نور', 'سایر', 'Other');
+  }
+}
+
+class _NawaTopicEmptyPanel extends StatelessWidget {
+  const _NawaTopicEmptyPanel({required this.onReset});
+  final VoidCallback onReset;
+  @override
+  Widget build(BuildContext context) => Center(child: Padding(
+    padding: const EdgeInsets.all(28),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(width: 58, height: 58,
+        decoration: BoxDecoration(color: brand.withOpacity(.10), borderRadius: BorderRadius.circular(19)),
+        child: const Icon(Icons.filter_alt_off_rounded, color: brand, size: 28)),
+      const SizedBox(height: 14),
+      Text(_nawaUi('په دې موضوع کې تر اوسه پوسټ نشته', 'هنوز پستی در این موضوع نیست', 'No posts in this topic yet'),
+        textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 7),
+      Text(_nawaUi('بله موضوع وټاکئ یا فلټر بېرته پاک کړئ.', 'موضوع دیگری انتخاب کنید یا فیلتر را پاک کنید.', 'Choose another topic or reset the filter.'),
+        textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      const SizedBox(height: 16),
+      FilledButton.tonalIcon(onPressed: onReset, icon: const Icon(Icons.restart_alt_rounded, size: 18),
+        label: Text(_nawaUi('فلټر پاک کړئ', 'پاک‌کردن فیلتر', 'Reset Filter')),
+        style: FilledButton.styleFrom(foregroundColor: brand, backgroundColor: brand.withOpacity(.10), shape: const StadiumBorder())),
+    ]),
+  ));
 
 class NawaInnovationsPage extends StatelessWidget {
   const NawaInnovationsPage({super.key, required this.api});

@@ -837,13 +837,19 @@ jobs:
           fi
           TAG="v${BUILD_NAME}"
 
+          # gh interprets "file#label" as a display label, not a rename.
+          # Give the staged file the exact public asset filename instead.
+          PUBLISH_APK="$RUNNER_TEMP/Nawa.apk"
+          cp -- "$APK_PATH" "$PUBLISH_APK"
+          test -s "$PUBLISH_APK"
+
           export GH_TOKEN="$RELEASES_REPO_TOKEN"
           if gh release view "$TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
             echo "Release $TAG already exists; replacing its Nawa.apk asset."
-            gh release upload "$TAG" "${APK_PATH}#Nawa.apk" --clobber --repo "$TARGET_REPO"
+            gh release upload "$TAG" "$PUBLISH_APK" --clobber --repo "$TARGET_REPO"
           else
             echo "Creating release $TAG and uploading Nawa.apk."
-            gh release create "$TAG" "${APK_PATH}#Nawa.apk" \
+            gh release create "$TAG" "$PUBLISH_APK" \
               --repo "$TARGET_REPO" \
               --title "Nawa $TAG" \
               --notes "Nawa Android release $TAG."

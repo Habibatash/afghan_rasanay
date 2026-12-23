@@ -1,0 +1,777 @@
+From 539b47c4af98c042f8c86e279e57314c100be7dc Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Wed, 23 Dec 2026 14:57:06 +0000
+Subject: [PATCH 1/3] Batch 1: post topics, server filtering, filter sheet,
+ empty state
+
+---
+ api.php                    | 30 ++++++++++++++++++++-
+ index.html                 | 35 +++++++++++++++++++++----
+ mobile/lib/api_client.dart |  4 +++
+ mobile/lib/main.dart       | 53 +++++++++++++++++++++++++++++---------
+ sw.js                      |  2 +-
+ 5 files changed, 105 insertions(+), 19 deletions(-)
+
+diff --git a/api.php b/api.php
+index 6c2afe9..01842d6 100644
+--- a/api.php
++++ b/api.php
+@@ -2615,6 +2615,25 @@ function postOne($id) {
+     return $a ? $a[0] : null;
+ }
+ 
++function nawaTopicTerms() {
++    return [
++        'tech'=>['ټکنالو','ټیکنالو','اپ','کوډ','انډرایډ','tech','#ai','#app','code','flutter','android','#ټکنالوژي'],
++        'edu'=>['زده','پوهنتون','درس','کتاب','قرآن','study','learn','book','course','#زده\\_کړه'],
++        'lit'=>['شعر','ادب','غزل','بیت','لیکنه','poem','poetry','story','#ادب'],
++        'sport'=>['لوبه','لوبې','کرکټ','فوټبال','cricket','football','sport','#ورزش'],
++        'news'=>['خبر','تازه','راپور','news','report','breaking','#خبرونه']
++    ];
++}
++/* SQL condition for one topic: the saved tag, or keywords for untagged posts. Values are fixed constants. */
++function nawaTopicSql($topic) {
++    $all = nawaTopicTerms();
++    if (!isset($all[$topic])) return null;
++    $like = implode(' OR ', array_map(function($t){ return "p.text LIKE '%".$t."%'"; }, $all[$topic]));
++    try { q('SELECT 1 FROM nawa_post_topics LIMIT 1'); }
++    catch (Throwable $e) { return "($like)"; }
++    return "(EXISTS(SELECT 1 FROM nawa_post_topics pt WHERE pt.post_id = p.id AND pt.topic = '$topic') OR (NOT EXISTS(SELECT 1 FROM nawa_post_topics pt2 WHERE pt2.post_id = p.id) AND ($like)))";
++}
++
+ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid = null) {
+     publishDueScheduledPosts();
+     $ct = null; $cid = null;
+@@ -2645,6 +2664,10 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid
+         $rFilter = '(r.user_id = :fl_me3 OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me4))';
+         $args['fl_me1'] = $meId; $args['fl_me2'] = $meId; $args['fl_me3'] = $meId; $args['fl_me4'] = $meId;
+     }
++    if ($profileUid === null && isset($_GET['topic']) && is_string($_GET['topic']) && ($topicSql = nawaTopicSql($_GET['topic'])) !== null) {
++        $pFilter = "($pFilter) AND $topicSql";
++        $rFilter = "($rFilter) AND $topicSql";
++    }
+     $pinExpr1 = $profileUid !== null ? 'p.is_pinned' : '0';
+     $having = '';
+     if ($ct !== null && $cid !== null) {
+@@ -4254,7 +4277,7 @@ try {
+                 return $tb <=> $ta;
+             });
+         }
+-        if ($cursor === null || $cursor === '') {
++        if (($cursor === null || $cursor === '') && empty($_GET['topic'])) {
+             $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? ORDER BY a.id ASC LIMIT 20",[now(),now()])->fetchAll();
+             // Rotate between all active ads: the choice changes every 5 minutes and differs from user to user.
+             if (count($ads) > 1) $ads = [$ads[((int)$meId + intdiv(time(), 300)) % count($ads)]];
+@@ -5204,6 +5227,11 @@ try {
+                VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)',
+               [$meId, $text, now(), $replyPolicy, $locationName, $taggedUserIdsJson, $contentDisclosureJson, $altTextJson]);
+             $pid = (int)db()->lastInsertId();
++        $topic = s($b['topic'] ?? '');
++        if (isset(nawaTopicTerms()[$topic])) {
++            try { q('INSERT IGNORE INTO nawa_post_topics (post_id,topic) VALUES (?,?)', [$pid,$topic]); }
++            catch (Throwable $e) { error_log('nawa topic: '.$e->getMessage()); }
++        }
+             savePostImages($pid, $images);
+             if ($pollOptions !== null) {
+                 q('INSERT INTO post_polls (post_id,ends_at,created) VALUES (?,?,?)', [$pid,now()+($pollDuration*1000),now()]);
+diff --git a/index.html b/index.html
+index 4d9f5f4..05bb5e8 100644
+--- a/index.html
++++ b/index.html
+@@ -793,8 +793,8 @@ var api={
+  publicDeletionRequest:function(data){return call("publicDeletionRequest",null,data)},
+  login:async function(h,pw){var user;try{user=await call("login",null,{h:h,pw:pw})}catch(e){if(e.message.indexOf("(2FA)")<0)throw e;var c=prompt(e.message);if(!c)throw e;user=await call("login",null,{h:h,pw:pw,code:c.trim()})}if(user){rememberAccount(user.h||h,user);rememberWebSession(user)}return user},
+  logout:async function(){var h=localStorage.getItem('ar_active_account')||'';var result=await call("logout",null,{});forgetWebSession(h);return result},
+- feed:function(tab){var q={tab:tab};var tp=getActiveTopicParam();if(tab==="fy"&&tp)q.topics=tp;return call("feed",q)},
+- feedPage:function(tab,cursor){var q={tab:tab};if(cursor)q.cursor=cursor;var tp=getActiveTopicParam();if(tab==="fy"&&tp)q.topics=tp;return call("feedPage",q)},
++ feed:function(tab){var q={tab:tab};if(S.topic)q.topic=S.topic;var tp=getActiveTopicParam();if(tab==="fy"&&tp)q.topics=tp;return call("feed",q)},
++ feedPage:function(tab,cursor){var q={tab:tab};if(S.topic)q.topic=S.topic;if(cursor)q.cursor=cursor;var tp=getActiveTopicParam();if(tab==="fy"&&tp)q.topics=tp;return call("feedPage",q)},
+  feedNew:function(tab,since){return call("feed_new",{tab:tab,since:since||0})},
+  trendingTags:function(){return call("trendingTags")},
+  linkPreview:function(url){return call("linkPreview",{url:url})},
+@@ -814,7 +814,7 @@ var api={
+  communityTimeline:function(id,cursor){var q={id:id};if(cursor)q.cursor=cursor;return call("communityTimeline",q)},
+  communityPost:function(id,text){return call("communityPost",null,{id:id,text:text})},
+  dmCall:function(d){return call("dmCall",null,d)},
+- post:function(text,images,reply,pollOptions,pollDuration){var d={text:text,images:images||[],reply_policy:reply||"everyone"};if(pollOptions&&pollOptions.length){d.poll_options=pollOptions;d.poll_duration=pollDuration||86400}return call("post",null,d)},
++ post:function(text,images,reply,pollOptions,pollDuration){var d={text:text,images:images||[],reply_policy:reply||"everyone"};if(pollOptions&&pollOptions.length){d.poll_options=pollOptions;d.poll_duration=pollDuration||86400}if(S.composeTopic){d.topic=S.composeTopic;S.composeTopic=""}return call("post",null,d)},
+  pollVote:function(pid,optionId){return call("pollVote",null,{post_id:pid,option_id:optionId})},
+  pollResults:function(pid){return call("pollResults",{id:pid})},
+  editPost:function(pid,text){return call("editPost",null,{pid:pid,text:text})},
+@@ -1772,7 +1772,8 @@ var V={
+   restrictedBanner+
+   (me&&!isRestricted?'<div class="live-create-row"><button data-act="start-live" data-type="audio">خبرو خونه جوړول</button><button data-act="start-live" data-type="video">ژوندۍ ویډیو</button></div>':'')+
+   composeOrGuest+
+-  '<div id="feed-list">'+list(shownFeedItems, data.items.length&&!shownFeedItems.length?'د خاموشو کلمو له امله پوسټونه پټ شوي دي. د خاموشو کلمو لېست په امستنو کې بدلولای شئ.':'لا هېڅ پوسټ نشته. لومړی پوسټ ولیکئ یا څوک تعقیب کړئ.')+'</div>'+
++  nawaTopicPill()+
++  '<div id="feed-list">'+list(shownFeedItems, S.topic&&!data.items.length?nawaTopicEmpty():data.items.length&&!shownFeedItems.length?'د خاموشو کلمو له امله پوسټونه پټ شوي دي. د خاموشو کلمو لېست په امستنو کې بدلولای شئ.':'لا هېڅ پوسټ نشته. لومړی پوسټ ولیکئ یا څوک تعقیب کړئ.')+'</div>'+
+   (data.has_more?'<div id="more-sentinel" class="more"><button class="fol" data-act="load-more">نور پوسټونه</button></div>':'');
+  },
+  explore:async function(){  var sg=await api.suggest(),h=hdr('کشف')+'<label class="fld">'+ic('search')+'<input id="q" value="'+esc(S.q)+'" placeholder="په نوا کې لټون" aria-label="لټون"></label><div class="search-tabs"><button data-act="topic-tab" data-q="#اخبار">اخبار</button><button data-act="topic-tab" data-q="#ورزش">ورزش</button><button data-act="search-tab" data-tab="people" class="'+(S.searchTab==='people'?'on':'')+'">خلک</button><button data-act="search-tab" data-tab="posts" class="'+(S.searchTab==='posts'?'on':'')+'">پوسټونه</button><button data-act="search-tab" data-tab="hashtags" class="'+(S.searchTab==='hashtags'?'on':'')+'">هشتګونه</button><button data-act="search-tab" data-tab="trending" class="'+(S.searchTab==='trending'?'on':'')+'">'+esc(i18n.trending)+'</button></div><div id="res">';
+@@ -3077,7 +3078,7 @@ async function act(el,e){
+    var d=await api.feedPage(S.tab,null),visible=visibleFeedItems(d.items);
+    S.page={kind:'feed',cursor:d.next_cursor,more:d.has_more,tab:S.tab};
+    S.newestFeedT=d.items.reduce(function(mx,x){return Math.max(mx,Number(x.activity_t||x.t)||0)},S.newestFeedT);
+-   var box=$('#feed-list');if(box)box.innerHTML=list(visible,d.items.length&&!visible.length?'د خاموشو کلمو له امله پوسټونه پټ شوي دي.':'لا هېڅ پوسټ نشته.');
++   var box=$('#feed-list');if(box)box.innerHTML=list(visible,S.topic&&!d.items.length?nawaTopicEmpty():d.items.length&&!visible.length?'د خاموشو کلمو له امله پوسټونه پټ شوي دي.':'لا هېڅ پوسټ نشته.');
+    window.scrollTo({top:0,behavior:'smooth'});return;
+   }
+   if(a==='theme'){closePop();closeDrawer();await saveThemeToggle();return}
+@@ -3590,6 +3591,30 @@ document.addEventListener('submit',async function(e){
+  catch(x){S.err=x.message;render()}
+ });
+ 
++var NAWA_TOPICS=[['','ټول','همه','All'],['news','خبرونه','خبرها','News'],['tech','ټکنالوژي','فناوری','Tech'],['edu','زده‌کړه','آموزش','Education'],['lit','ادب','ادبیات','Literature'],['sport','ورزش','ورزش','Sport']];
++function nawaL(ps,fa,en){var l=activeI18nLanguage();return l==='fa'?fa:l==='en'?en:ps}
++function nawaName(t){return nawaL(t[1],t[2],t[3])}
++function nawaTopicPill(){var t=NAWA_TOPICS.filter(function(x){return x[0]===(S.topic||'')})[0];return '<div style="padding:8px 12px"><button type="button" data-nt-open style="border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:transparent;color:inherit">☰ '+nawaName(t)+'</button></div>'}
++function nawaTopicEmpty(){return nawaL('په دې موضوع کې لا پوسټ نشته.','در این موضوع هنوز پستی نیست.','No posts in this topic yet.')+' <button type="button" class="fol" data-nt-set="">'+nawaL('فلټر لرې کړئ','حذف فیلتر','Reset Filter')+'</button>'}
++document.addEventListener('click',function(e){
++ var set=e.target.closest('[data-nt-set]'),open=e.target.closest('[data-nt-open]');
++ if(set){var d=set.closest('dialog');if(d)d.remove();S.topic=set.getAttribute('data-nt-set');render();return}
++ if(!open)return;
++ var dlg=document.createElement('dialog');
++ dlg.style.cssText='margin:auto auto 0;width:min(520px,100vw);max-width:100vw;border:0;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));background:var(--bg,#fff);color:inherit';
++ dlg.innerHTML=NAWA_TOPICS.map(function(t){return '<button type="button" data-nt-set="'+t[0]+'" style="display:block;width:100%;text-align:start;padding:12px;border:0;border-radius:12px;background:'+(t[0]===(S.topic||'')?'rgba(0,136,255,.14)':'transparent')+';color:inherit">'+nawaName(t)+'</button>'}).join('');
++ dlg.addEventListener('click',function(ev){if(ev.target===dlg)dlg.remove()});
++ document.body.appendChild(dlg);dlg.showModal();
++});
++new MutationObserver(function(){
++ ['t','modal-t'].forEach(function(id){
++  var a=document.getElementById(id);if(!a||a.dataset.nawaTopic)return;a.dataset.nawaTopic='1';S.composeTopic='';
++  var sel=document.createElement('select');sel.className='set-select';
++  NAWA_TOPICS.forEach(function(t){sel.add(new Option(t[0]?nawaName(t):nawaL('موضوع (اختیاري)','موضوع (اختیاری)','Topic (optional)'),t[0]))});
++  sel.onchange=function(){S.composeTopic=sel.value};
++  a.insertAdjacentElement('afterend',sel);
++ });
++}).observe(document.documentElement,{childList:true,subtree:true});
+ function getActiveTopicParam(){
+  try{
+   var h=(typeof S!=='undefined'&&S.me&&S.me.h)?S.me.h:'';
+diff --git a/mobile/lib/api_client.dart b/mobile/lib/api_client.dart
+index 94bba7a..618ea0e 100644
+--- a/mobile/lib/api_client.dart
++++ b/mobile/lib/api_client.dart
+@@ -298,10 +298,12 @@ class RasanayApi {
+     String tab = 'fy',
+     String? cursor,
+     List<String>? topics,
++    String? topic,
+   }) async =>
+       map(await get('feedPage', {
+         'tab': tab,
+         'cursor': cursor,
++        if (topic != null) 'topic': topic,
+         if (topics != null && topics.isNotEmpty) 'topics': topics.join(','),
+       }));
+ 
+@@ -427,6 +429,7 @@ class RasanayApi {
+     String text,
+     List<String> images, {
+     String? replyPolicy,
++    String? topic,
+     String? locationName,
+     List<String>? taggedUserIds,
+     Map<String, dynamic>? contentDisclosure,
+@@ -436,6 +439,7 @@ class RasanayApi {
+   }) async =>
+       map(await send('post', {
+         'text': text,
++        if (topic != null && topic.isNotEmpty) 'topic': topic,
+         'images': images,
+         if (replyPolicy != null && replyPolicy.isNotEmpty) 'reply_policy': replyPolicy,
+         if (locationName != null && locationName.isNotEmpty) 'location_name': locationName,
+diff --git a/mobile/lib/main.dart b/mobile/lib/main.dart
+index ad05a5c..6f2ae58 100644
+--- a/mobile/lib/main.dart
++++ b/mobile/lib/main.dart
+@@ -5244,12 +5244,22 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+   String _selectedNawaTopic = 'all';
+   bool _syncingNawaOfflineQueue = false;
+ 
+-  List<Map<String, dynamic>> get topicItems {
+-    final topic = NawaTopicFeedFilter.topics.firstWhere(
+-      (value) => value.id == _selectedNawaTopic,
+-      orElse: () => NawaTopicFeedFilter.topics.first,
+-    );
+-    return items.where((post) => topic.matches(txt(post['text']))).toList();
++  // The server filters by topic, so loaded items already match.
++  List<Map<String, dynamic>> get topicItems => items;
++  int _topicGen = 0;
++  String? get _topicParam => _selectedNawaTopic == 'all' ? null : _selectedNawaTopic;
++
++  void _applyTopic(String id) {
++    poll?.cancel();
++    setState(() {
++      _selectedNawaTopic = id;
++      _topicGen++;
++      items.clear();
++      cursor = null;
++      more = false;
++      loadingMore = false;
++    });
++    unawaited(load(refresh: true));
+   }
+ 
+   List<Map<String, dynamic>> get visibleItems =>
+@@ -5307,7 +5317,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+       },
+     );
+     if (!mounted || selected == null || selected == _selectedNawaTopic) return;
+-    setState(() => _selectedNawaTopic = selected);
++    _applyTopic(selected);
+   }
+ 
+   void _mutedWordsChanged() {
+@@ -5840,11 +5850,14 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+       error = null;
+     });
+     try {
++      final topicGen = _topicGen;
+       final data = await widget.api.feed(
+         tab: tab,
+         cursor: refresh ? null : cursor,
+         topics: tab == 'fy' ? _onboardingTopics : null,
++        topic: _topicParam,
+       ).timeout(const Duration(seconds: 5));
++      if (topicGen != _topicGen) return;
+       final values = RasanayApi.list(data['items']).map(obj).toList();
+       if (!mounted) return;
+       setState(() {
+@@ -5864,7 +5877,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+         since = (refresh || since == 0) ? (maxItemStamp > nowMs ? maxItemStamp : nowMs) : maxItemStamp;
+       });
+       if (refresh || cursor == null || items.length <= values.length) {
+-        unawaited(_saveCachedFeed(items));
++        if (_selectedNawaTopic == 'all') unawaited(_saveCachedFeed(items));
+       }
+       _setOffline(false);
+       startPolling();
+@@ -5883,7 +5896,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+     if (!more || loadingMore || cursor == null) return;
+     setState(() => loadingMore = true);
+     try {
+-      final data = await widget.api.feed(tab: tab, cursor: cursor, topics: tab == 'fy' ? _onboardingTopics : null);
++      final topicGen = _topicGen;
++      final data = await widget.api.feed(tab: tab, cursor: cursor, topics: tab == 'fy' ? _onboardingTopics : null, topic: _topicParam);
++      if (topicGen != _topicGen) return;
+       final values = RasanayApi.list(data['items']).map(obj).toList();
+       if (mounted) setState(() {
+         items.addAll(values);
+@@ -5898,7 +5913,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+ 
+   void startPolling() {
+     poll?.cancel();
+-    if (widget.me == null || followingTab ||
++    if (widget.me == null || followingTab || _selectedNawaTopic != 'all' ||
+         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+     poll = Timer.periodic(const Duration(seconds: 60), (_) async {
+       unawaited(loadFollowedLiveSessions());
+@@ -6235,8 +6250,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+                     ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
+                     : error != null && !_offline
+                         ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
+-                        : _selectedNawaTopic != 'all' && items.isNotEmpty && topicItems.isEmpty
+-                            ? _NawaTopicEmptyPanel(onReset: () => setState(() => _selectedNawaTopic = 'all'))
++                        : _selectedNawaTopic != 'all' && items.isEmpty
++                            ? _NawaTopicEmptyPanel(onReset: () => _applyTopic('all'))
+                             : items.isNotEmpty && topicItems.isNotEmpty && visibleItems.isEmpty
+                                 ? _EmptyPanel(_nawaUi('د خاموشو کلمو له امله پوسټونه پټ شوي دي.', 'پست‌ها به دلیل واژه‌های بی‌صدا پنهان شده‌اند.', 'Posts are hidden by muted words.'))
+                                 : _offline
+@@ -8873,6 +8888,7 @@ class ComposePage extends StatefulWidget {
+ 
+ class _ComposePageState extends State<ComposePage> {
+   final text = TextEditingController();
++  String _topic = '';
+   final pollOptionControllers = <TextEditingController>[TextEditingController(), TextEditingController()];
+   bool pollEnabled = false;
+   int pollDurationSeconds = 86400;
+@@ -10708,6 +10724,7 @@ class _ComposePageState extends State<ComposePage> {
+     final snapScheduledAt = scheduledAt;
+     final snapImages = List<String>.from(images);
+     final snapReplyPolicy = replyPolicy;
++    final snapTopic = _topic;
+     final snapLocation = locationName.isEmpty ? null : locationName;
+     final snapTaggedIds = taggedPeople.map((person) => txt(person['id'])).where((id) => id.isNotEmpty).toList();
+     final snapDisclosure = <String, dynamic>{
+@@ -10743,6 +10760,7 @@ class _ComposePageState extends State<ComposePage> {
+           images: snapImages,
+           scheduledAt: snapScheduledAt,
+           replyPolicy: snapReplyPolicy,
++          topic: snapTopic,
+           locationName: snapLocation,
+           taggedUserIds: snapTaggedIds,
+           contentDisclosure: snapDisclosure,
+@@ -11005,6 +11023,17 @@ class _ComposePageState extends State<ComposePage> {
+ 
+                       ],
+                     ),
++                    SingleChildScrollView(
++                      scrollDirection: Axis.horizontal,
++                      child: Row(children: [
++                        for (final t in NawaTopicFeedFilter.topics.where((t) => t.id != 'all'))
++                          Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: ChoiceChip(
++                            label: Text(t.labelFor(AppLanguage.current)),
++                            selected: _topic == t.id,
++                            onSelected: (on) => setState(() => _topic = on ? t.id : ''),
++                          )),
++                      ]),
++                    ),
+                     const SizedBox(height: 6),
+                     TextField(
+                       controller: text,
+diff --git a/sw.js b/sw.js
+index a8fd505..15f8775 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ 'use strict';
+ const CACHE_PREFIX='nawa-shell-';
+-const CACHE_NAME=CACHE_PREFIX+'v20261223-6-phase1-report-delete-dm-mic';
++const CACHE_NAME=CACHE_PREFIX+'v20261223-8-topics';
+ const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
+ const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
+ const MAX_CACHED_ASSETS=100;
+-- 
+2.43.0
+
+
+From 0780e9094ccb68bc5aa7c2126954bf946ea5e74c Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Wed, 23 Dec 2026 14:57:06 +0000
+Subject: [PATCH 2/3] Batch 1: topic migration
+
+---
+ database_migrations/26_nawa_phase2_innovations.sql | 6 ++++++
+ 1 file changed, 6 insertions(+)
+ create mode 100644 database_migrations/26_nawa_phase2_innovations.sql
+
+diff --git a/database_migrations/26_nawa_phase2_innovations.sql b/database_migrations/26_nawa_phase2_innovations.sql
+new file mode 100644
+index 0000000..260e673
+--- /dev/null
++++ b/database_migrations/26_nawa_phase2_innovations.sql
+@@ -0,0 +1,6 @@
++-- Batch 1: post topics. A separate table avoids ALTER TABLE, so re-importing is safe.
++CREATE TABLE IF NOT EXISTS nawa_post_topics (
++  post_id INT UNSIGNED NOT NULL PRIMARY KEY,
++  topic VARCHAR(8) NOT NULL,
++  KEY idx_nawa_topic (topic, post_id)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- 
+2.43.0
+
+
+From 6b36fd4d8552a7f1b739241115ad5c6205f876db Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Wed, 23 Dec 2026 20:05:27 +0000
+Subject: [PATCH 3/3] Batch 2: Nawa Features redesign and ps/fa/en labels
+
+---
+ index.html           | 60 +++++++++++++++------------
+ mobile/lib/main.dart | 97 +++++++++++++++++++++++++++++---------------
+ sw.js                |  2 +-
+ 3 files changed, 101 insertions(+), 58 deletions(-)
+
+diff --git a/index.html b/index.html
+index 05bb5e8..32f1c70 100644
+--- a/index.html
++++ b/index.html
+@@ -459,6 +459,14 @@ video.post-video{background:var(--card)}
+ :root[data-theme="light"] .toast :is(.toast-message,button){color:#0f1419!important}
+ @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .bar{background:rgba(0,0,0,.72)!important}}
+ @media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .toast{background:rgba(247,249,249,.78)!important;border-color:rgba(15,20,25,.14)!important}:root:not([data-theme="dark"]) .toast :is(.toast-message,button){color:#0f1419!important}}
++.nawa-tabs{display:flex!important;overflow-x:auto;gap:8px;padding:8px 12px;scrollbar-width:none}
++.nawa-tabs button{flex:0 0 auto!important;white-space:nowrap;border-radius:999px!important;padding:8px 16px!important}
++.nawa-tabs button.on{background:#0088ff!important;color:#fff!important}
++:has(>.nawa-tabs)>.card{border-radius:16px;border:1px solid var(--line);margin:10px 12px}
++:has(>.nawa-tabs) .btn{background:#0088ff;color:#fff}
++.nawa-pills{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;gap:8px;scrollbar-width:none}
++.nawa-pills>*{flex:0 0 auto;white-space:nowrap;border-radius:999px!important}
++.nawa-count{display:flex;align-items:center;gap:8px}.nawa-count p{flex:1;margin:0;white-space:nowrap}.nawa-count button{width:auto!important;flex:0 0 auto;padding:7px 14px!important}
+ </style>
+ </head>
+ <body data-auth="1">
+@@ -2009,9 +2017,11 @@ function nawaPoetryNormalize(input){
+ function nawaPoetryFirst(input){var m=nawaPoetryNormalize(input).match(/\p{L}/u);return m?m[0]:""}
+ function nawaLocalPack(){try{return JSON.parse(localStorage.getItem("nawa.today.pack.v1")||"null")}catch(e){return null}}
+ function nawaOfflineQueueCount(){try{return JSON.parse(localStorage.getItem("nawa.offline.queue.v1")||"[]").length}catch(e){return 0}}
++var NAWA_HUB={"مشاعره":["مشاعره","Mushaira"],"د نن کڅوړه":["بستهٔ امروز","Today’s Pack"],"حل شوې پوښتنې":["پرسش‌های حل‌شده","Solved Questions"],"بېرته":["بازگشت","Back"],"شریکول":["اشتراک‌گذاری","Share"],"راتلونکی بیت له":["بیت بعدی با","Next verse starts with"],"پیلېږي":["آغاز می‌شود","to continue"],"د بیتونو شمېر:":["شمار بیت‌ها:","Verses:"],"غوره بیت":["بیت برگزیده","Featured verse"],"د لیکوال کریډیټ":["نام نویسنده","author credit"],"خوښونې":["پسند","likes"],"خپل بیت ولیکئ":["بیت خود را بنویسید","Write your verse"],"لومړی توری:":["حرف نخست:","First letter:"],"بیت ولیکئ":["بیت بنویسید","Write a verse"],"بیت ورزیات کړئ":["افزودن بیت","Add verse"],"د شعرونو ګډه لړۍ؛ هر نوی بیت باید د مخکیني بیت له وروستي توري سره پیل شي.":["زنجیرهٔ شعر؛ هر بیت تازه باید با حرف پایانی بیت قبلی آغاز شود.","A shared poetry chain; each verse starts with the last letter of the one before."],"نوې مشاعره پیل کړئ":["مشاعرهٔ تازه بسازید","Start a new Mushaira"],"بیتونه":["بیت‌ها","verses"],"راتلونکی توری:":["حرف بعدی:","Next letter:"],"غوره بیت:":["بیت برگزیده:","Featured verse:"],"تر اوسه نشته":["هنوز نیست","None yet"],"لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.":["هنوز مشاعره‌ای نیست؛ نخستین را آغاز کنید.","No Mushaira yet; start the first one."],"انلاین اټکل اوس نه شي ترلاسه کېدای؛ پخوانۍ خوندي شوې کڅوړه آفلاین لوستل کېدای شي.":["برآورد آنلاین در دسترس نیست؛ بستهٔ ذخیره‌شده را آفلاین بخوانید","No online estimate now; read the saved pack offline"],"د عامه متن پوسټونو لنډه کڅوړه، چې یو ځل یې خوندي کړئ او بې انټرنېټه یې ولولئ.":["بستهٔ کوتاه پست‌های متنی عمومی، که یک بار ذخیره کنید و بدون انترنت بخوانید.","A short pack of public text posts: save once and read offline."],"اټکلي اندازه:":["اندازهٔ تقریبی:","Estimated size:"],"د انټرنېټ له وصلېدو وروسته":["پس از وصل شدن انترنت","after reconnecting"],"متنونه":["متن‌ها","texts"],"اندازه د ډاونلوډ له پیل مخکې":["اندازه پیش از دانلود","size before download"],"کڅوړه ډاونلوډ او خوندي کړئ":["دانلود و ذخیرهٔ بسته","Download and save pack"],"خوندي شوې کڅوړه ولولئ":["خواندن بستهٔ ذخیره‌شده","Read saved pack"],"آفلاین همغږي":["همگام‌سازی آفلاین","Offline sync"],"خوښونې/ځوابونه د بیا نښلېدو په تمه دي.":["پسند/پاسخ در انتظار اتصال است.","likes/replies waiting to reconnect."],"تر":["تا","Up to"],"عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه صادرېږي نه.":["پست عمومی انتخاب کنید. حساب‌های خصوصی، پیام‌ها و پست‌های جوامع محدود صادر نمی‌شوند.","public posts. Private accounts, messages and restricted community posts are never exported."],"عامه پوسټونه":["پست‌های عمومی","Public posts"],"خوندي شوي عامه پوسټونه":["پست‌های عمومی ذخیره‌شده","Saved public posts"],"ټاکل شوي:":["انتخاب‌شده:","Selected:"],"د":["",""],"ټولګه ښکته کړئ":["دانلود مجموعه","download"],"ټاکل شوی":["انتخاب‌شده","Selected"],"وټاکئ":["انتخاب","Select"],"د پاسپورټ، کانکور، بورسونو، موبایل او نورو عملي موضوعاتو پوښتنې او د ټولنې ځوابونه.":["پرسش دربارهٔ گذرنامه، کانکور، بورسیه، موبایل و موضوعات عملی","Questions about passports, Kankor, scholarships, phones and practical topics"],"پوښتنې ولټوئ":["جستجوی پرسش‌ها","Search questions"],"لټون":["جستجو","Search"],"ټولې":["همه","All"],"پاسپورټ":["گذرنامه","Passport"],"کانکور":["کانکور","Kankor"],"بورسونه":["بورسیه‌ها","Scholarships"],"موبایل":["موبایل","Mobile"],"پرانیستې":["باز","Open"],"حل شوې":["حل‌شده","Solved"],"نوې پوښتنه وکړئ":["پرسش تازه","Ask a question"],"ځوابونه":["پاسخ‌ها","answers"],"منل شوی ځواب:":["پاسخ پذیرفته‌شده:","Accepted answer:"],"ځوابونه وګورئ":["دیدن پاسخ‌ها","View answers"],"پوښتنه ړنګول":["حذف پرسش","Delete question"],"راپور":["گزارش","Report"],"د لټون له شرطونو سره پوښتنې ونه موندل شوې.":["پرسشی با این شرایط پیدا نشد.","No questions match your search."],"د نوا ځانګړنې":["ویژگی‌های نوا","Nawa Features"],"کڅوړه":["بسته","Pack"],"پاکټ ګڼه":["نسخهٔ جیبی","Pocket"],"پوښتنې":["پرسش‌ها","Questions"]};
++function nawaT(ps){var t=NAWA_HUB[ps],l=activeI18nLanguage();return t&&l==='fa'?t[0]:t&&l==='en'?t[1]:ps}
+ function nawaRenderTabs(){
+- return '<div class="tabs">'+[
+-  ["mushaira","مشاعره"],["pack","د نن کڅوړه"],["pocket","Pocket Editions"],["solved","حل شوې پوښتنې"]
++ return '<div class="tabs nawa-tabs">'+[
++  ["mushaira",""+nawaT("مشاعره")+""],["pack",""+nawaT("کڅوړه")+""],["pocket",nawaT("پاکټ ګڼه")],["solved",""+nawaT("پوښتنې")+""]
+  ].map(function(x){return '<button type="button" data-act="nawa-tab" data-tab="'+x[0]+'" class="'+(S.nawaTab===x[0]?"on":"")+'">'+x[1]+'</button>'}).join("")+'</div>';
+ }
+ V.nawa=async function(){
+@@ -2022,42 +2032,42 @@ V.nawa=async function(){
+    var c=S.nawaChain;
+    if(c){
+     var best=S.nawaBestLine;
+-    body+='<section class="card"><div class="row"><button class="fol" data-act="nawa-mushaira-back">← بېرته</button><b>'+esc(c.title)+'</b><button class="fol" data-act="nawa-mushaira-share">شریکول</button></div>'
+-     +'<h2 style="margin:12px 0">راتلونکی بیت له «'+esc(c.last_normalized_char)+'» پیلېږي</h2><p class="hint">د بیتونو شمېر: '+esc(c.line_count)+'</p></section>';
+-    if(best)body+='<section class="card"><b>غوره بیت · د لیکوال کریډیټ</b><p dir="auto">'+esc(best.text)+'</p><small>'+esc(best.author_name)+' · @'+esc(best.author_handle)+' · '+esc(best.likes)+' خوښونې</small></section>';
++    body+='<section class="card"><div class="row"><button class="fol" data-act="nawa-mushaira-back">← '+nawaT("بېرته")+'</button><b>'+esc(c.title)+'</b><button class="fol" data-act="nawa-mushaira-share">'+nawaT("شریکول")+'</button></div>'
++     +'<h2 style="margin:12px 0">'+nawaT("راتلونکی بیت له")+' «'+esc(c.last_normalized_char)+'» '+nawaT("پیلېږي")+'</h2><p class="hint">'+nawaT("د بیتونو شمېر:")+' '+esc(c.line_count)+'</p></section>';
++    if(best)body+='<section class="card"><b>'+nawaT("غوره بیت")+' · '+nawaT("د لیکوال کریډیټ")+'</b><p dir="auto">'+esc(best.text)+'</p><small>'+esc(best.author_name)+' · @'+esc(best.author_handle)+' · '+esc(best.likes)+' '+nawaT("خوښونې")+'</small></section>';
+     body+=S.nawaLines.map(function(line){return '<article class="card"><p dir="auto" style="white-space:pre-wrap">'+esc(line.text)+'</p><div class="row"><small>'+esc(line.author_name)+' · @'+esc(line.author_handle)+'</small><button class="fol" data-act="nawa-mushaira-like" data-id="'+esc(line.id)+'">'+(line.liked?"♥":"♡")+' '+esc(line.likes)+'</button></div></article>'}).join("");
+-    body+='<section class="card"><label class="set-label">خپل بیت ولیکئ · لومړی توری: '+esc(c.last_normalized_char)+'</label><textarea class="set-input set-textarea" id="nawa-mushaira-line" rows="3" dir="auto" placeholder="بیت ولیکئ"></textarea><button class="btn" data-act="nawa-mushaira-append" data-id="'+esc(c.id)+'">بیت ورزیات کړئ</button></section>';
++    body+='<section class="card"><label class="set-label">'+nawaT("خپل بیت ولیکئ")+' · '+nawaT("لومړی توری:")+' '+esc(c.last_normalized_char)+'</label><textarea class="set-input set-textarea" id="nawa-mushaira-line" rows="3" dir="auto" placeholder="'+nawaT("بیت ولیکئ")+'"></textarea><button class="btn" data-act="nawa-mushaira-append" data-id="'+esc(c.id)+'">'+nawaT("بیت ورزیات کړئ")+'</button></section>';
+    }
+   }else{
+    try{var chainData=await api.mushairaChains();S.nawaChains=chainData.items||[]}catch(e){body+='<div class="err">'+esc(e.message)+'</div>'}
+-   body+='<section class="card"><p>د شعرونو ګډه لړۍ؛ هر نوی بیت باید د مخکیني بیت له وروستي توري سره پیل شي.</p><button class="btn" data-act="nawa-mushaira-create">نوې مشاعره پیل کړئ</button></section>';
+-   body+=(S.nawaChains||[]).map(function(chain){return '<button class="card" style="display:block;width:100%;text-align:start" data-act="nawa-mushaira-open" data-id="'+esc(chain.id)+'"><b>'+esc(chain.title)+'</b><p>'+esc(chain.author_name)+' · '+esc(chain.line_count)+' بیتونه · راتلونکی توری: '+esc(chain.last_normalized_char)+'</p><small>غوره بیت: '+esc(chain.best_line_text||"تر اوسه نشته")+' · '+esc(chain.total_likes)+' خوښونې</small></button>'}).join("");
+-   if(!(S.nawaChains||[]).length)body+='<div class="empty">لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.</div>';
++   body+='<section class="card"><p>'+nawaT("د شعرونو ګډه لړۍ؛ هر نوی بیت باید د مخکیني بیت له وروستي توري سره پیل شي.")+'</p><button class="btn" data-act="nawa-mushaira-create">'+nawaT("نوې مشاعره پیل کړئ")+'</button></section>';
++   body+=(S.nawaChains||[]).map(function(chain){return '<button class="card" style="display:block;width:100%;text-align:start" data-act="nawa-mushaira-open" data-id="'+esc(chain.id)+'"><b>'+esc(chain.title)+'</b><p>'+esc(chain.author_name)+' · '+esc(chain.line_count)+' '+nawaT("بیتونه")+' · '+nawaT("راتلونکی توری:")+' '+esc(chain.last_normalized_char)+'</p><small>'+nawaT("غوره بیت:")+' '+esc(chain.best_line_text||""+nawaT("تر اوسه نشته")+"")+' · '+esc(chain.total_likes)+' '+nawaT("خوښونې")+'</small></button>'}).join("");
++   if(!(S.nawaChains||[]).length)body+='<div class="empty">'+nawaT("لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.")+'</div>';
+   }
+  }else if(S.nawaTab==="pack"){
+   var local=nawaLocalPack();
+-  try{S.nawaPackPreview=await api.todayPackPreview()}catch(e){if(!local)body+='<p class="hint">انلاین اټکل اوس نه شي ترلاسه کېدای؛ پخوانۍ خوندي شوې کڅوړه آفلاین لوستل کېدای شي.</p>'}
++  try{S.nawaPackPreview=await api.todayPackPreview()}catch(e){if(!local)body+='<p class="hint">'+nawaT("انلاین اټکل اوس نه شي ترلاسه کېدای؛ پخوانۍ خوندي شوې کڅوړه آفلاین لوستل کېدای شي.")+'</p>'}
+   var size=S.nawaPackPreview?Number(S.nawaPackPreview.estimated_bytes||0):(local?Number(local.estimated_bytes||0):0);
+   var count=S.nawaPackPreview?Number(S.nawaPackPreview.count||0):(local?Number(local.count||0):0);
+-  body+='<section class="card"><h2>د نن کڅوړه</h2><p>د عامه متن پوسټونو لنډه کڅوړه، چې یو ځل یې خوندي کړئ او بې انټرنېټه یې ولولئ.</p><h3>اټکلي اندازه: '+(size?((size/1024).toFixed(1)+' KB'):'د انټرنېټ له وصلېدو وروسته')+'</h3><p class="hint">'+count+' متنونه · اندازه د ډاونلوډ له پیل مخکې</p><button class="btn" data-act="nawa-pack-download">کڅوړه ډاونلوډ او خوندي کړئ</button> <button class="fol" data-act="nawa-pack-read">خوندي شوې کڅوړه ولولئ</button></section>'
+-   +'<section class="card"><b>آفلاین همغږي</b><p>'+nawaOfflineQueueCount()+' خوښونې/ځوابونه د بیا نښلېدو په تمه دي.</p></section>';
++  body+='<section class="card"><h2>'+nawaT("د نن کڅوړه")+'</h2><p>'+nawaT("د عامه متن پوسټونو لنډه کڅوړه، چې یو ځل یې خوندي کړئ او بې انټرنېټه یې ولولئ.")+'</p><h3>'+nawaT("اټکلي اندازه:")+' '+(size?((size/1024).toFixed(1)+' KB'):''+nawaT("د انټرنېټ له وصلېدو وروسته")+'')+'</h3><p class="hint">'+count+' '+nawaT("متنونه")+' · '+nawaT("اندازه د ډاونلوډ له پیل مخکې")+'</p><button class="btn" data-act="nawa-pack-download">'+nawaT("کڅوړه ډاونلوډ او خوندي کړئ")+'</button> <button class="fol" data-act="nawa-pack-read">'+nawaT("خوندي شوې کڅوړه ولولئ")+'</button></section>'
++   +'<section class="card"><b>'+nawaT("آفلاین همغږي")+'</b><p>'+nawaOfflineQueueCount()+' '+nawaT("خوښونې/ځوابونه د بیا نښلېدو په تمه دي.")+'</p></section>';
+  }else if(S.nawaTab==="pocket"){
+   try{var candidates=await api.pocketCandidates(S.nawaPocketSource);S.nawaPocketItems=candidates.items||[]}catch(e){body+='<div class="err">'+esc(e.message)+'</div>'}
+-  body+='<section class="card"><h2>Nawa Pocket Editions</h2><p>تر ۱۵ عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه صادرېږي نه.</p>'
+-   +'<div class="row"><button class="fol" data-act="nawa-pocket-source" data-source="public">عامه پوسټونه</button><button class="fol" data-act="nawa-pocket-source" data-source="bookmarks">خوندي شوي عامه پوسټونه</button></div>'
+-   +'<p>ټاکل شوي: '+S.nawaPocketSelected.length+' / 15</p><button class="btn" data-act="nawa-pocket-export" '+(S.nawaPocketSelected.length?"":"disabled")+'>د HTML ټولګه ښکته کړئ</button></section>';
+-  body+=(S.nawaPocketItems||[]).map(function(post){var yes=S.nawaPocketSelected.indexOf(String(post.id))>=0;return '<div class="card row"><div style="flex:1;min-width:0"><b>'+esc(post.author&&post.author.name||"")+' · @'+esc(post.author&&post.author.handle||"")+'</b><p dir="auto" style="white-space:pre-wrap">'+esc(post.text)+'</p></div><button class="fol" data-act="nawa-pocket-toggle" data-id="'+esc(post.id)+'">'+(yes?"✓ ټاکل شوی":"وټاکئ")+'</button></div>'}).join("");
++  body+='<section class="card"><h2>Nawa Pocket Editions</h2><p>'+nawaT("تر")+' ۱۵ '+nawaT("عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه صادرېږي نه.")+'</p>'
++   +'<div class="row"><button class="fol" data-act="nawa-pocket-source" data-source="public">'+nawaT("عامه پوسټونه")+'</button><button class="fol" data-act="nawa-pocket-source" data-source="bookmarks">'+nawaT("خوندي شوي عامه پوسټونه")+'</button></div>'
++   +'<div class="nawa-count"><p>'+nawaT("ټاکل شوي:")+' '+S.nawaPocketSelected.length+' / 15</p><button class="btn" data-act="nawa-pocket-export" '+(S.nawaPocketSelected.length?"":"disabled")+'>'+nawaT("د")+' HTML '+nawaT("ټولګه ښکته کړئ")+'</button></div></section>';
++  body+=(S.nawaPocketItems||[]).map(function(post){var yes=S.nawaPocketSelected.indexOf(String(post.id))>=0;return '<div class="card row"><div style="flex:1;min-width:0"><b>'+esc(post.author&&post.author.name||"")+' · @'+esc(post.author&&post.author.handle||"")+'</b><p dir="auto" style="white-space:pre-wrap">'+esc(post.text)+'</p></div><button class="fol" data-act="nawa-pocket-toggle" data-id="'+esc(post.id)+'">'+(yes?"✓ "+nawaT("ټاکل شوی")+"":""+nawaT("وټاکئ")+"")+'</button></div>'}).join("");
+  }else if(S.nawaTab==="solved"){
+   try{var qd=await api.solvedLibrary(S.nawaQuestionQuery,S.nawaQuestionCategory,S.nawaQuestionStatus);S.nawaQuestions=qd.items||[]}catch(e){body+='<div class="err">'+esc(e.message)+'</div>'}
+-  body+='<section class="card"><h2>حل شوې پوښتنې</h2><p>د پاسپورټ، کانکور، بورسونو، موبایل او نورو عملي موضوعاتو پوښتنې او د ټولنې ځوابونه.</p>'
+-   +'<form data-form="nawa-solved-search"><input class="in" name="q" value="'+esc(S.nawaQuestionQuery)+'" placeholder="پوښتنې ولټوئ"><button class="btn" type="submit">لټون</button></form>'
+-   +'<div class="row"><button class="fol" data-act="nawa-question-category" data-value="all">ټولې</button><button class="fol" data-act="nawa-question-category" data-value="passport">پاسپورټ</button><button class="fol" data-act="nawa-question-category" data-value="kankor">کانکور</button><button class="fol" data-act="nawa-question-category" data-value="scholarship">بورسونه</button><button class="fol" data-act="nawa-question-category" data-value="phone">موبایل</button></div>'
+-   +'<div class="row"><button class="fol" data-act="nawa-question-status" data-value="all">ټولې</button><button class="fol" data-act="nawa-question-status" data-value="open">پرانیستې</button><button class="fol" data-act="nawa-question-status" data-value="solved">حل شوې</button></div>'
+-   +'<button class="btn" data-act="nawa-question-create">نوې پوښتنه وکړئ</button></section>';
+-  body+=(S.nawaQuestions||[]).map(function(q){var own=Number(q.own)===1;return '<article class="card"><button class="lnk" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'"><b>'+esc(q.title)+'</b></button><p>'+esc(q.author_name)+' · '+esc(q.category)+' · '+esc(q.answer_count)+' ځوابونه</p><p dir="auto">'+esc(q.body)+'</p><b>'+(q.status==="solved"?"حل شوې":"پرانیستې")+'</b> '+(q.accepted_answer?'<p>منل شوی ځواب: '+esc(q.accepted_answer)+'</p>':"")+'<div class="row"><button class="fol" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'">ځوابونه وګورئ</button>'+(own?'<button class="fol" data-act="nawa-question-delete" data-id="'+esc(q.post_id)+'">پوښتنه ړنګول</button>':'<button class="fol" data-act="nawa-question-report" data-id="'+esc(q.post_id)+'">راپور</button>')+'</div></article>'}).join("");
+-  if(!S.nawaQuestions.length)body+='<div class="empty">د لټون له شرطونو سره پوښتنې ونه موندل شوې.</div>';
+- }
+- return hdr('د نوا ځانګړنې',tabs)+body;
++  body+='<section class="card"><h2>'+nawaT("حل شوې پوښتنې")+'</h2><p>'+nawaT("د پاسپورټ، کانکور، بورسونو، موبایل او نورو عملي موضوعاتو پوښتنې او د ټولنې ځوابونه.")+'</p>'
++   +'<form data-form="nawa-solved-search"><input class="in" name="q" value="'+esc(S.nawaQuestionQuery)+'" placeholder="'+nawaT("پوښتنې ولټوئ")+'"><button class="btn" type="submit">'+nawaT("لټون")+'</button></form>'
++   +'<div class="row nawa-pills"><button class="fol" data-act="nawa-question-category" data-value="all">'+nawaT("ټولې")+'</button><button class="fol" data-act="nawa-question-category" data-value="passport">'+nawaT("پاسپورټ")+'</button><button class="fol" data-act="nawa-question-category" data-value="kankor">'+nawaT("کانکور")+'</button><button class="fol" data-act="nawa-question-category" data-value="scholarship">'+nawaT("بورسونه")+'</button><button class="fol" data-act="nawa-question-category" data-value="phone">'+nawaT("موبایل")+'</button></div>'
++   +'<div class="row nawa-pills"><button class="fol" data-act="nawa-question-status" data-value="all">'+nawaT("ټولې")+'</button><button class="fol" data-act="nawa-question-status" data-value="open">'+nawaT("پرانیستې")+'</button><button class="fol" data-act="nawa-question-status" data-value="solved">'+nawaT("حل شوې")+'</button></div>'
++   +'<button class="btn" data-act="nawa-question-create">'+nawaT("نوې پوښتنه وکړئ")+'</button></section>';
++  body+=(S.nawaQuestions||[]).map(function(q){var own=Number(q.own)===1;return '<article class="card"><button class="lnk" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'"><b>'+esc(q.title)+'</b></button><p>'+esc(q.author_name)+' · '+esc(q.category)+' · '+esc(q.answer_count)+' '+nawaT("ځوابونه")+'</p><p dir="auto">'+esc(q.body)+'</p><b>'+(q.status==="solved"?""+nawaT("حل شوې")+"":""+nawaT("پرانیستې")+"")+'</b> '+(q.accepted_answer?'<p>'+nawaT("منل شوی ځواب:")+' '+esc(q.accepted_answer)+'</p>':"")+'<div class="row"><button class="fol" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'">'+nawaT("ځوابونه وګورئ")+'</button>'+(own?'<button class="fol" data-act="nawa-question-delete" data-id="'+esc(q.post_id)+'">'+nawaT("پوښتنه ړنګول")+'</button>':'<button class="fol" data-act="nawa-question-report" data-id="'+esc(q.post_id)+'">'+nawaT("راپور")+'</button>')+'</div></article>'}).join("");
++  if(!S.nawaQuestions.length)body+='<div class="empty">'+nawaT("د لټون له شرطونو سره پوښتنې ونه موندل شوې.")+'</div>';
++ }
++ return hdr(''+nawaT("د نوا ځانګړنې")+'',tabs)+body;
+ };
+ 
+ V.creator=async function(){
+diff --git a/mobile/lib/main.dart b/mobile/lib/main.dart
+index 6f2ae58..a725432 100644
+--- a/mobile/lib/main.dart
++++ b/mobile/lib/main.dart
+@@ -5537,7 +5537,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+                       Expanded(
+                         child: OutlinedButton(
+                           onPressed: () => Navigator.pop(sheetCtx, false),
+-                          child: const Text('تېرېدل'),
++                          child: Text(_nawaUi('لغوه', 'لغو', 'Cancel')),
+                         ),
+                       ),
+                       const SizedBox(width: 10),
+@@ -5545,7 +5545,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+                         flex: 2,
+                         child: FilledButton(
+                           onPressed: () => Navigator.pop(sheetCtx, true),
+-                          child: const Text('پیل کول'),
++                          child: Text(_nawaUi('پیل', 'شروع', 'Start')),
+                         ),
+                       ),
+                     ],
+@@ -24415,16 +24415,49 @@ class _NawaTopicEmptyPanel extends StatelessWidget {
+   ));
+ }
+ 
++const _nawaBlue = Color(0xFF0088FF);
++
+ class NawaInnovationsPage extends StatelessWidget {
+   const NawaInnovationsPage({super.key, required this.api});
+   final RasanayApi api;
+ 
++  @override
++  Widget build(BuildContext context) {
++    final theme = Theme.of(context);
++    return Theme(
++      data: theme.copyWith(colorScheme: theme.colorScheme.copyWith(primary: _nawaBlue, onPrimary: Colors.white)),
++      child: _NawaInnovationsBody(api: api),
++    );
++  }
++}
++
++class _NawaCard extends StatelessWidget {
++  const _NawaCard({required this.child, this.color});
++  final Widget child;
++  final Color? color;
++
++  @override
++  Widget build(BuildContext context) => Card(
++        color: color,
++        elevation: 0,
++        shape: RoundedRectangleBorder(
++          borderRadius: BorderRadius.circular(16),
++          side: BorderSide(color: Theme.of(context).dividerColor),
++        ),
++        child: child,
++      );
++}
++
++class _NawaInnovationsBody extends StatelessWidget {
++  const _NawaInnovationsBody({super.key, required this.api});
++  final RasanayApi api;
++
+   @override
+   Widget build(BuildContext context) => AnimatedBuilder(
+     animation: AppLanguage.notifier,
+     builder: (context, _) {
+       final baseTheme = Theme.of(context);
+-      final scheme = baseTheme.colorScheme.copyWith(primary: brand, secondary: brand);
++      final scheme = baseTheme.colorScheme.copyWith(primary: _nawaBlue, secondary: _nawaBlue);
+       return DefaultTabController(
+         length: 5,
+         child: Theme(
+@@ -24433,7 +24466,7 @@ class NawaInnovationsPage extends StatelessWidget {
+             cardTheme: CardThemeData(
+               color: scheme.surface,
+               elevation: 1.4,
+-              shadowColor: brand.withOpacity(.09),
++              shadowColor: _nawaBlue.withOpacity(.09),
+               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+               shape: RoundedRectangleBorder(
+                 borderRadius: BorderRadius.circular(16),
+@@ -24450,7 +24483,7 @@ class NawaInnovationsPage extends StatelessWidget {
+                 padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 9),
+                 labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+                 indicatorSize: TabBarIndicatorSize.tab,
+-                indicator: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(14)),
++                indicator: BoxDecoration(color: _nawaBlue, borderRadius: BorderRadius.circular(999)),
+                 labelColor: Colors.white,
+                 unselectedLabelColor: scheme.onSurfaceVariant,
+                 tabs: [
+@@ -24487,7 +24520,7 @@ class _NawaTabPill extends StatelessWidget {
+ }
+ 
+ class _NawaIconBadge extends StatelessWidget {
+-  const _NawaIconBadge({required this.icon, this.color = brand, this.size = 46});
++  const _NawaIconBadge({required this.icon, this.color = _nawaBlue, this.size = 46});
+   final IconData icon;
+   final Color color;
+   final double size;
+@@ -24495,7 +24528,7 @@ class _NawaIconBadge extends StatelessWidget {
+   Widget build(BuildContext context) => Container(
+     width: size,
+     height: size,
+-    decoration: BoxDecoration(color: color.withOpacity(.11), borderRadius: BorderRadius.circular(15)),
++    decoration: BoxDecoration(color: color.withOpacity(.11), shape: BoxShape.circle),
+     child: Icon(icon, color: color, size: size * .52),
+   );
+ }
+@@ -24506,10 +24539,10 @@ Widget _nawaPillChoice({required String label, required bool selected, required
+   showCheckmark: false,
+   onSelected: (_) => onTap(),
+   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+-  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: selected ? brand : null),
++  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: selected ? _nawaBlue : null),
+   backgroundColor: Colors.transparent,
+-  selectedColor: brand.withOpacity(.12),
+-  shape: StadiumBorder(side: BorderSide(color: selected ? brand.withOpacity(.55) : Colors.grey.withOpacity(.35))),
++  selectedColor: _nawaBlue.withOpacity(.12),
++  shape: StadiumBorder(side: BorderSide(color: selected ? _nawaBlue.withOpacity(.55) : Colors.grey.withOpacity(.35))),
+ );
+ 
+ class _NawaMushairaTab extends StatefulWidget {
+@@ -24583,7 +24616,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
+     onRefresh:chain==null?_loadChains:()=>_open(txt(chain!['id'])),
+     child:ListView(padding:const EdgeInsets.all(14),children:[
+       if(chain==null)...[
+-        Card(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
++        _NawaCard(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+           const _NawaIconBadge(icon:Icons.auto_awesome_rounded),
+           const SizedBox(width:12),
+           Expanded(child:Text(_nawaUi('هر نوی بیت د مخکیني بیت له وروستي توري پیلېږي.','هر بیت تازه با حرف پایانی بیت قبلی آغاز می‌شود.','Each new verse starts with the last letter of the previous verse.'),style:const TextStyle(fontWeight:FontWeight.w600))),
+@@ -24591,7 +24624,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
+           FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:Text(_nawaUi('نوې مشاعره','مشاعرهٔ تازه','New'))),
+         ]))),
+         if(loading)const LinearProgressIndicator(),
+-        for(final c in chains)Card(child:ListTile(
++        for(final c in chains)_NawaCard(child:ListTile(
+           title:Text(txt(c['title']),textDirection:TextDirection.rtl),
+           subtitle:Text(txt(c['author_name'])+' · '+txt(c['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')+' · '+_nawaUi('غوره: ','برگزیده: ','Featured: ')+txt(c['best_line_text'],_nawaUi('تر اوسه نشته','هنوز موجود نیست','Not yet available')),maxLines:3,overflow:TextOverflow.ellipsis),
+           trailing:const Icon(Icons.chevron_right),onTap:()=>_open(txt(c['id'])))),
+@@ -24602,19 +24635,19 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
+           Expanded(child:Text(txt(chain!['title']),style:const TextStyle(fontWeight:FontWeight.bold))),
+           IconButton(onPressed:_share,tooltip:_nawaUi('د شریکولو کارت','کارت اشتراک‌گذاری','Share card'),icon:const Icon(Icons.share_outlined)),
+         ]),
+-        Card(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+-          CircleAvatar(backgroundColor:brand,child:Text(txt(chain!['last_normalized_char']),style:const TextStyle(color:Colors.white,fontSize:20))),
++        _NawaCard(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
++          CircleAvatar(backgroundColor:_nawaBlue,child:Text(txt(chain!['last_normalized_char']),style:const TextStyle(color:Colors.white,fontSize:20))),
+           const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+             Text(_nawaUi('راتلونکی بیت باید له دې توري پیل شي','بیت بعدی باید با این حرف آغاز شود','Next verse must start with this letter')),
+-            Text('«'+txt(chain!['last_normalized_char'])+'»',style:const TextStyle(color:brand,fontSize:22,fontWeight:FontWeight.bold)),
++            Text('«'+txt(chain!['last_normalized_char'])+'»',style:const TextStyle(color:_nawaBlue,fontSize:22,fontWeight:FontWeight.bold)),
+           ])),Text(txt(chain!['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')),
+         ]))),
+-        if(bestLine!=null)Card(color:Theme.of(context).colorScheme.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
++        if(bestLine!=null)_NawaCard(color:Theme.of(context).colorScheme.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+           Text(_nawaUi('غوره بیت او د لیکوال کریډیټ','بیت برگزیده و نام نویسنده','Featured verse and author credit'),style:const TextStyle(fontWeight:FontWeight.bold)),
+           Text(txt(bestLine!['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
+           Text(txt(bestLine!['author_name'])+' · '+txt(bestLine!['likes'])+' '+_nawaUi('خوښونې','پسند','likes')),
+         ]))),
+-        for(final line in lines)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
++        for(final line in lines)_NawaCard(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+           Text(txt(line['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
+           Row(children:[Expanded(child:Text(txt(line['author_name'])+' @'+txt(line['author_handle']))),
+             IconButton(onPressed:()=>_like(line),icon:Icon(yes(line['liked'])?Icons.favorite:Icons.favorite_border,color:yes(line['liked'])?Colors.redAccent:null)),
+@@ -24846,7 +24879,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
+                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+               ),
+               for (final item in saved)
+-                Card(
++                _NawaCard(
+                   child: Padding(
+                     padding: const EdgeInsets.all(12),
+                     child: Column(
+@@ -24887,7 +24920,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
+         ? _nawaUi('اندازه د انټرنېټ له وصلېدو وروسته اټکل کېږي','اندازه پس از اتصال به اینترنت محاسبه می‌شود','Size is estimated when online')
+         : _nawaUi('شاوخوا ','حدود ','About ')+(size/1024).toStringAsFixed(1)+' KB · '+txt(preview['count'])+' '+_nawaUi('متنونه','متن','items');
+     return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 22), children: [
+-      Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
++      _NawaCard(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+         const _NawaIconBadge(icon: Icons.offline_bolt_rounded, size: 52),
+         const SizedBox(width: 14),
+         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+@@ -24896,7 +24929,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
+           Text(_nawaUi('عامه پوسټونه خوندي کړئ او وروسته یې بې‌انټرنېټه ولولئ.','پست‌های عمومی را ذخیره کنید و بعداً آفلاین بخوانید.','Save public posts and read them offline later.')),
+         ])),
+       ]))),
+-      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
++      _NawaCard(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+         Row(children: [
+           const _NawaIconBadge(icon: Icons.data_usage_rounded, color: Color(0xFF16A6A1), size: 42),
+           const SizedBox(width: 12),
+@@ -24920,11 +24953,11 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
+         label: Text(_nawaUi('خوندي شوې کڅوړه آفلاین ولولئ','خواندن بستهٔ ذخیره‌شده به‌صورت آفلاین','Read saved pack offline')),
+         style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46),shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+       ),
+-      Card(child: ListTile(
++      _NawaCard(child: ListTile(
+         leading: const _NawaIconBadge(icon: Icons.sync_rounded, color: Color(0xFF8B72D8), size: 42),
+         title: Text(_nawaUi('د همغږۍ په تمه عملونه','عملیات در انتظار همگام‌سازی','Pending sync actions')),
+         subtitle: Text(_nawaUi('آفلاین خوښونې او ځوابونه به د بیا نښلېدو پر مهال ولېږل شي.','پسندها و پاسخ‌های آفلاین پس از اتصال همگام می‌شوند.','Offline likes and replies sync when you reconnect.')),
+-        trailing: Text('$pending',style: const TextStyle(fontWeight: FontWeight.w800,color: brand)),
++        trailing: Text('$pending',style: const TextStyle(fontWeight: FontWeight.w800,color: _nawaBlue)),
+         onTap: _loadSaved,
+       )),
+     ]);
+@@ -24972,7 +25005,7 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
+     }catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>exporting=false);}
+   }
+   @override Widget build(BuildContext context)=>Column(children:[
+-    Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
++    _NawaCard(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Row(children:[
+         const _NawaIconBadge(icon:Icons.auto_stories_rounded,color:Color(0xFF2C9E83)),
+         const SizedBox(width:12),
+@@ -24995,7 +25028,7 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
+           onPressed:selected.isEmpty||exporting?null:_export,
+           icon:exporting?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.ios_share_rounded,size:18),
+           label:Text(exporting?_nawaUi('چمتو کېږي…','در حال آماده‌سازی…','Preparing…'):_nawaUi('صادر کړئ','صادر کنید','Export')),
+-          style:FilledButton.styleFrom(foregroundColor:brand,backgroundColor:brand.withOpacity(.10),
++          style:FilledButton.styleFrom(foregroundColor:_nawaBlue,backgroundColor:_nawaBlue.withOpacity(.10),
+             padding:const EdgeInsets.symmetric(horizontal:13,vertical:10),visualDensity:VisualDensity.compact,
+             shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))),
+         ),
+@@ -25008,8 +25041,8 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
+         if(items.isEmpty)return Center(child:Padding(padding:const EdgeInsets.all(28),child:Text(
+           _nawaUi('عامه پوسټونه ونه موندل شول.','پست عمومی پیدا نشد.','No public posts are available.'),textAlign:TextAlign.center)));
+         final post=items[i],id=txt(post['id']),checked=selected.contains(id);
+-        return Card(child:CheckboxListTile(
+-          value:checked,controlAffinity:ListTileControlAffinity.leading,activeColor:brand,
++        return _NawaCard(child:CheckboxListTile(
++          value:checked,controlAffinity:ListTileControlAffinity.leading,activeColor:_nawaBlue,
+           onChanged:(v){setState((){if(v==true&&selected.length>=15){showAppSnackBar(context,_nawaUi('تر ۱۵ ډېر پوسټونه نه شئ ټاکلی.','بیش از ۱۵ پست نمی‌توانید انتخاب کنید.','You can select up to 15 posts.'));return;}if(v==true)selected.add(id);else selected.remove(id);});},
+           title:Text(txt(obj(post['author'])['name'])+' · @'+txt(obj(post['author'])['handle']),maxLines:1,overflow:TextOverflow.ellipsis),
+           subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis),
+@@ -25113,7 +25146,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
+           ),
+           const Divider(height:24),Text(_nawaUi('ځوابونه','پاسخ‌ها','Answers'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+           if(answers.isEmpty)Text(_nawaUi('تر اوسه ځواب نشته.','هنوز پاسخی نیست.','No answers yet.')),
+-          for(final answer in answers)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
++          for(final answer in answers)_NawaCard(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+             Text(txt(answer['text']),),
+             Row(children:[
+               Expanded(child:Text(txt(answer['user_name'])+' · @'+txt(answer['user_handle']))),
+@@ -25157,7 +25190,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
+     }catch(e){if(mounted)showAppSnackBar(context,'$e');}
+   }
+   @override Widget build(BuildContext context)=>Column(children:[
+-    Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
++    _NawaCard(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+       Row(children:[
+         const _NawaIconBadge(icon:Icons.quiz_outlined,color:Color(0xFF1688D4)),
+         const SizedBox(width:12),
+@@ -25189,7 +25222,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
+           _nawaUi('د دې لټون لپاره پوښتنې نشته.','برای این جستجو پرسشی نیست.','No questions found.'),textAlign:TextAlign.center)));
+         if(i>=items.length)return Center(child:TextButton(onPressed:()=>_load(append:true),child:Text(_nawaUi('نورې پوښتنې','پرسش‌های بیشتر','More questions'))));
+         final item=items[i],id=txt(item['post_id']),solved=item['status']=='solved';
+-        return Card(child:ListTile(
++        return _NawaCard(child:ListTile(
+           contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+           title:Text(txt(item['title']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),
+           subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+@@ -25229,21 +25262,21 @@ class _NawaToolsTabState extends State<_NawaToolsTab> {
+     }catch(e){if(mounted)showAppSnackBar(context,'$e');}
+   }
+   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.fromLTRB(8,12,8,20),children:[
+-    Card(child:ListTile(
++    _NawaCard(child:ListTile(
+       contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+       leading:const CircleAvatar(backgroundColor:Color(0x1A8B72D8),child:Icon(Icons.cleaning_services_rounded,color:Color(0xFF8B72D8))),
+       title:Text(_nawaUi('د انځور حافظه پاکول','پاک‌کردن حافظهٔ تصویر','Clear image cache'),style:const TextStyle(fontWeight:FontWeight.w700)),
+       subtitle:Text(_nawaUi('د ننوتلو معلومات او حساب نه حذف کوي.','اطلاعات ورود و حساب شما حذف نمی‌شود.','Your sign-in and account data stay untouched.')),
+       trailing:const Icon(Icons.chevron_right_rounded),onTap:_clear,
+     )),
+-    Card(child:ListTile(
++    _NawaCard(child:ListTile(
+       contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+       leading:const CircleAvatar(backgroundColor:Color(0x1A1688D4),child:Icon(Icons.system_update_alt_rounded,color:Color(0xFF1688D4))),
+       title:Text(_nawaUi('د نوا نوې نسخه وګورئ','بررسی نسخهٔ تازهٔ نوا','Check for Nawa updates'),style:const TextStyle(fontWeight:FontWeight.w700)),
+       subtitle:Text(_nawaUi('د خپرونو رسمي پاڼه ګوري؛ نصب ستاسې په خوښه دی.','نسخه‌های رسمی را بررسی می‌کند؛ نصب با انتخاب شماست.','Checks official releases; installing is always your choice.')),
+       trailing:const Icon(Icons.chevron_right_rounded),onTap:_update,
+     )),
+-    Card(child:ListTile(
++    _NawaCard(child:ListTile(
+       contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+       leading:const CircleAvatar(backgroundColor:Color(0x1A16A6A1),child:Icon(Icons.sync_rounded,color:Color(0xFF16A6A1))),
+       title:Text(_nawaUi('آفلاین عملونه','عملیات آفلاین','Offline actions'),style:const TextStyle(fontWeight:FontWeight.w700)),
+diff --git a/sw.js b/sw.js
+index 15f8775..e96fbdf 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ 'use strict';
+ const CACHE_PREFIX='nawa-shell-';
+-const CACHE_NAME=CACHE_PREFIX+'v20261223-8-topics';
++const CACHE_NAME=CACHE_PREFIX+'v20261223-9-hub';
+ const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
+ const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
+ const MAX_CACHED_ASSETS=100;
+-- 
+2.43.0
+

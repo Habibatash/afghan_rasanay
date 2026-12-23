@@ -1,0 +1,1256 @@
+From d01211f1fc7f6959496725eb7bb19730c4df44c2 Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Wed, 23 Dec 2026 12:43:48 +0000
+Subject: [PATCH 1/3] Phase 1 (part): Mushaira chains, API, web and Flutter
+
+---
+ api.php                                       |  47 +++++-
+ .../25_nawa_phase1_innovations.sql            |  11 ++
+ mobile/lib/main.dart                          |   9 ++
+ mobile/lib/mushaira.dart                      | 137 ++++++++++++++++++
+ nawa-enhancements.js                          |  64 ++++++++
+ sw.js                                         |   2 +-
+ 6 files changed, 268 insertions(+), 2 deletions(-)
+ create mode 100644 database_migrations/25_nawa_phase1_innovations.sql
+ create mode 100644 mobile/lib/mushaira.dart
+
+diff --git a/api.php b/api.php
+index 7b1ee13..6ea1f93 100644
+--- a/api.php
++++ b/api.php
+@@ -3245,7 +3245,7 @@ $POSTS = [
+     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
+     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
+     'createCommunity','joinCommunity','leaveCommunity','communityPost',
+-    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','markMessagesRead'
++    'mushairaAdd','mushairaLike','relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','markMessagesRead'
+ ];
+ if (in_array($route, $POSTS, true)) {
+     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
+@@ -3269,6 +3269,51 @@ try {
+         out(['notes'=>$rows,'canWrite'=>(int)$p[0]['user']['id']!==$meId]);
+     }
+ 
++    case 'mushairaList': {
++        need();
++        out(['chains'=>q('SELECT c.id, COUNT(l.id) AS total, (SELECT body FROM nawa_mushaira_lines WHERE chain_id=c.id AND seq=1) AS opening FROM nawa_mushaira_chains c JOIN nawa_mushaira_lines l ON l.chain_id=c.id GROUP BY c.id ORDER BY MAX(l.created) DESC LIMIT 30')->fetchAll(PDO::FETCH_ASSOC)]);
++    }
++    case 'mushairaChain': {
++        $meId=need(); $cid=(int)($_GET['id'] ?? 0);
++        $end=q('SELECT last_ch FROM nawa_mushaira_lines WHERE chain_id=? ORDER BY seq DESC LIMIT 1',[$cid])->fetchColumn();
++        if ($end===false) fail('مشاعره ونه موندل شوه',404);
++        $lines=q('SELECT l.id,l.seq,l.body,u.name,u.handle,(SELECT COUNT(*) FROM nawa_mushaira_likes k WHERE k.line_id=l.id) AS likes FROM nawa_mushaira_lines l JOIN users u ON u.id=l.user_id WHERE l.chain_id=? AND u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY l.seq LIMIT 500',[$cid,$meId,$meId])->fetchAll(PDO::FETCH_ASSOC);
++        out(['lines'=>$lines,'next'=>$end]);
++    }
++    case 'mushairaAdd': {
++        $meId=need(); $b=body(); throttle('mushaira:'.$meId,30,3600);
++        $cid=(int)($b['chain_id'] ?? 0); $text=s($b['text'] ?? '');
++        if (len($text)<4 || len($text)>280) fail('بیت باید له ۴ تر ۲۸۰ تورو وي');
++        $clean=strtr(preg_replace('/[\p{M}\x{0640}\x{200C}\x{0621}]/u','',$text),['ي'=>'ی','ى'=>'ی','ے'=>'ی','ې'=>'ی','ۍ'=>'ی','ئ'=>'ی','ك'=>'ک','آ'=>'ا','أ'=>'ا','إ'=>'ا','ٱ'=>'ا','ة'=>'ه','ۀ'=>'ه','ہ'=>'ه','ھ'=>'ه','ؤ'=>'و']);
++        if (!preg_match_all('/\p{L}/u',$clean,$m)) fail('بیت ولیکئ');
++        $first=$m[0][0]; $last=end($m[0]);
++        db()->beginTransaction();
++        try {
++            $seq=1;
++            if ($cid) {
++                $prev=q('SELECT seq,last_ch FROM nawa_mushaira_lines WHERE chain_id=? ORDER BY seq DESC LIMIT 1',[$cid])->fetch();
++                if (!$prev) { db()->rollBack(); fail('مشاعره ونه موندل شوه',404); }
++                if ($first!==$prev['last_ch']) { db()->rollBack(); fail('بیت باید په «'.$prev['last_ch'].'» پیل شي'); }
++                $seq=(int)$prev['seq']+1;
++            } else {
++                q('INSERT INTO nawa_mushaira_chains (user_id,created) VALUES (?,?)',[$meId,now()]);
++                $cid=(int)db()->lastInsertId();
++            }
++            q('INSERT INTO nawa_mushaira_lines (chain_id,user_id,seq,body,last_ch,created) VALUES (?,?,?,?,?,?)',[$cid,$meId,$seq,$text,$last,now()]);
++            db()->commit();
++        } catch (PDOException $e) {
++            if (db()->inTransaction()) db()->rollBack();
++            fail('بل چا مخکې ولیکل؛ تازه یې کړئ',409);
++        }
++        out(['ok'=>true,'chain_id'=>$cid]);
++    }
++    case 'mushairaLike': {
++        $meId=need(); $b=body(); throttle('mlike:'.$meId,120,3600); $lid=(int)($b['line_id'] ?? 0);
++        if (!q('SELECT 1 FROM nawa_mushaira_lines WHERE id=? AND user_id<>?',[$lid,$meId])->fetch()) fail('دا بیت نه شئ خوښولی');
++        if (!q('DELETE FROM nawa_mushaira_likes WHERE line_id=? AND user_id=?',[$lid,$meId])->rowCount()) q('INSERT IGNORE INTO nawa_mushaira_likes VALUES (?,?)',[$lid,$meId]);
++        out(['ok'=>true]);
++    }
++
+     case 'noteCreate': {
+         $meId=need(); $b=body(); throttle('note:'.$meId,10,3600);
+         $pid=(int)($b['post_id'] ?? 0); $text=s($b['text'] ?? '');
+diff --git a/database_migrations/25_nawa_phase1_innovations.sql b/database_migrations/25_nawa_phase1_innovations.sql
+new file mode 100644
+index 0000000..e49e1ee
+--- /dev/null
++++ b/database_migrations/25_nawa_phase1_innovations.sql
+@@ -0,0 +1,11 @@
++CREATE TABLE IF NOT EXISTS nawa_mushaira_chains (
++ id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, created BIGINT NOT NULL
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
++CREATE TABLE IF NOT EXISTS nawa_mushaira_lines (
++ id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, chain_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL,
++ seq INT UNSIGNED NOT NULL, body VARCHAR(280) NOT NULL, last_ch VARCHAR(4) NOT NULL, created BIGINT NOT NULL,
++ UNIQUE KEY uq_chain_seq (chain_id, seq)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
++CREATE TABLE IF NOT EXISTS nawa_mushaira_likes (
++ line_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, PRIMARY KEY (line_id, user_id)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+diff --git a/mobile/lib/main.dart b/mobile/lib/main.dart
+index 70664ff..0e5ec1d 100644
+--- a/mobile/lib/main.dart
++++ b/mobile/lib/main.dart
+@@ -48,6 +48,7 @@ import 'x_pages.dart';
+ import 'settings_extra.dart';
+ import 'permissions_service.dart';
+ import 'chat_experience.dart';
++import 'mushaira.dart';
+ 
+ const brand = Color(0xFF0088FF);
+ final TextTheme _cachedLightTextTheme = GoogleFonts.ibmPlexSansArabicTextTheme().copyWith(
+@@ -2345,6 +2346,14 @@ class _AppShellState extends State<AppShell> {
+                             _pushDrawerPage(const OfflineVideosPage());
+                           },
+                         ),
++                      ListTile(
++                        leading: const Icon(Icons.auto_stories_outlined),
++                        title: const Text('مشاعره', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
++                        onTap: () {
++                          Navigator.pop(context);
++                          _pushDrawerPage(MushairaPage(api: widget.api));
++                        },
++                      ),
+                       ListTile(
+                         leading: const Icon(Icons.list_alt_outlined),
+                         title: const Text('لېستونه', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+diff --git a/mobile/lib/mushaira.dart b/mobile/lib/mushaira.dart
+new file mode 100644
+index 0000000..27b9673
+--- /dev/null
++++ b/mobile/lib/mushaira.dart
+@@ -0,0 +1,137 @@
++import 'package:flutter/material.dart';
++import 'package:share_plus/share_plus.dart';
++
++import 'api_client.dart';
++
++/// Same folding as the server, used for the live hint only.
++String? mushairaFirstLetter(String text) {
++  var t = text.replaceAll(RegExp(r'[\p{M}\u0640\u200C\u0621]', unicode: true), '');
++  const folds = {'ي': 'ی', 'ى': 'ی', 'ے': 'ی', 'ې': 'ی', 'ۍ': 'ی', 'ئ': 'ی', 'ك': 'ک', 'آ': 'ا', 'أ': 'ا', 'إ': 'ا', 'ٱ': 'ا', 'ة': 'ه', 'ۀ': 'ه', 'ہ': 'ه', 'ھ': 'ه', 'ؤ': 'و'};
++  folds.forEach((a, b) => t = t.replaceAll(a, b));
++  return RegExp(r'\p{L}', unicode: true).firstMatch(t)?.group(0);
++}
++
++class MushairaPage extends StatefulWidget {
++  const MushairaPage({super.key, required this.api, this.chainId = 0});
++  final ApiClient api;
++  final int chainId;
++  @override
++  State<MushairaPage> createState() => _MushairaPageState();
++}
++
++class _MushairaPageState extends State<MushairaPage> {
++  final _input = TextEditingController();
++  late int _chain = widget.chainId;
++  List<dynamic> _items = [];
++  String _next = '';
++  String? _error;
++  bool _busy = false;
++
++  @override
++  void initState() {
++    super.initState();
++    _load();
++  }
++
++  @override
++  void dispose() {
++    _input.dispose();
++    super.dispose();
++  }
++
++  Future<void> _run(Future<void> Function() work) async {
++    if (_busy) return;
++    setState(() => _busy = true);
++    try {
++      await work();
++      _error = null;
++    } catch (e) {
++      _error = e.toString();
++    }
++    if (mounted) setState(() => _busy = false);
++  }
++
++  Future<void> _fetch() async {
++    final dynamic r = _chain == 0
++        ? await widget.api.get('mushairaList')
++        : await widget.api.get('mushairaChain', {'id': '$_chain'});
++    _items = List<dynamic>.from(r[_chain == 0 ? 'chains' : 'lines'] as List);
++    _next = _chain == 0 ? '' : '${r['next']}';
++  }
++
++  Future<void> _load() => _run(_fetch);
++
++  Future<void> _post() => _run(() async {
++        final dynamic r = await widget.api.send('mushairaAdd', {'chain_id': _chain, 'text': _input.text});
++        _chain = int.parse('${r['chain_id']}');
++        _input.clear();
++        await _fetch();
++      });
++
++  @override
++  Widget build(BuildContext context) {
++    final first = mushairaFirstLetter(_input.text);
++    final mismatch = _next.isNotEmpty && first != null && first != _next;
++    return Scaffold(
++      appBar: AppBar(title: Text(_chain == 0 ? 'مشاعره' : 'مشاعره · ${_items.length}')),
++      body: SafeArea(
++        child: Column(children: [
++          if (_busy) const LinearProgressIndicator(),
++          if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!)),
++          Expanded(
++            child: RefreshIndicator(
++              onRefresh: _load,
++              child: ListView.builder(
++                physics: const AlwaysScrollableScrollPhysics(),
++                itemCount: _items.length,
++                itemBuilder: (context, i) {
++                  final m = Map<String, dynamic>.from(_items[i] as Map);
++                  if (_chain == 0) {
++                    return ListTile(
++                      title: Text('${m['opening'] ?? ''}'),
++                      trailing: Text('${m['total']}'),
++                      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MushairaPage(api: widget.api, chainId: int.parse('${m['id']}')))),
++                    );
++                  }
++                  return ListTile(
++                    title: Text('${m['body']}'),
++                    subtitle: Text('@${m['handle']}'),
++                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
++                      TextButton.icon(
++                        icon: const Icon(Icons.favorite_border, size: 18),
++                        label: Text('${m['likes']}'),
++                        onPressed: () => _run(() async {
++                          await widget.api.send('mushairaLike', {'line_id': int.parse('${m['id']}')});
++                          await _fetch();
++                        }),
++                      ),
++                      IconButton(
++                        icon: const Icon(Icons.share_outlined, size: 18),
++                        onPressed: () => Share.share('«${m['body']}» — @${m['handle']}\nنوا مشاعره'),
++                      ),
++                    ]),
++                  );
++                },
++              ),
++            ),
++          ),
++          Padding(
++            padding: const EdgeInsets.all(8),
++            child: TextField(
++              controller: _input,
++              maxLength: 280,
++              minLines: 1,
++              maxLines: 3,
++              onChanged: (_) => setState(() {}),
++              decoration: InputDecoration(
++                labelText: _next.isEmpty ? 'نوې مشاعره' : 'په «$_next» پیل کړئ',
++                errorText: mismatch ? 'بیت باید په «$_next» پیل شي' : null,
++                suffixIcon: IconButton(icon: const Icon(Icons.send), onPressed: _busy || mismatch ? null : _post),
++              ),
++            ),
++          ),
++        ]),
++      ),
++    );
++  }
++}
+diff --git a/nawa-enhancements.js b/nawa-enhancements.js
+index 05b6843..446ec65 100644
+--- a/nawa-enhancements.js
++++ b/nawa-enhancements.js
+@@ -279,4 +279,68 @@
+   } else {
+     boot();
+   }
++
++  /* Mushaira chains */
++  function mushaira() {
++    var d = document.createElement('dialog');
++    d.style.cssText = 'width:min(520px,94vw);max-height:86vh;border-radius:18px;border:1px solid var(--line,#888);background:var(--bg,#fff);color:inherit;padding:14px';
++    document.body.appendChild(d);
++    d.addEventListener('close', function () { d.remove(); });
++    function el(tag, text, click) {
++      var e = document.createElement(tag);
++      e.textContent = text || '';
++      e.dir = 'auto';
++      if (click) e.onclick = click;
++      d.appendChild(e);
++      return e;
++    }
++    function fail(e) { alert(e.message); }
++    function composer(cid, next) {
++      var box = el('textarea');
++      box.maxLength = 280;
++      box.style.cssText = 'display:block;width:100%;min-height:64px;margin:8px 0';
++      box.placeholder = next ? pick('په دې توري پیل کړئ: ', 'با این حرف آغاز کنید: ', 'Start with: ') + next : pick('نوې مشاعره پیل کړئ', 'مشاعرهٔ تازه', 'Start a new chain');
++      var send = el('button', pick('ولیکئ', 'ارسال', 'Post'), function () {
++        send.disabled = true;
++        call('mushairaAdd', null, { chain_id: cid, text: box.value }).then(function (r) { open(r.chain_id); }).catch(function (e) { send.disabled = false; fail(e); });
++      });
++    }
++    function head(back) {
++      d.textContent = '';
++      el('button', '✕', function () { d.close(); });
++      if (back) el('button', '←', list);
++      el('h3', pick('مشاعره', 'مشاعره', 'Mushaira'));
++    }
++    function list() {
++      call('mushairaList').then(function (r) {
++        head(false);
++        composer(0, '');
++        r.chains.forEach(function (c) { el('p', c.opening + ' · ' + c.total, function () { open(c.id); }).style.cursor = 'pointer'; });
++      }).catch(fail);
++    }
++    function open(id) {
++      call('mushairaChain', { id: id }).then(function (r) {
++        head(true);
++        el('b', pick('بیتونه: ', 'بیت‌ها: ', 'Lines: ') + r.lines.length);
++        r.lines.forEach(function (l) {
++          el('p', l.body + ' — @' + l.handle);
++          el('button', '♥ ' + l.likes, function () { call('mushairaLike', null, { line_id: l.id }).then(function () { open(id); }).catch(fail); });
++          el('button', 'WhatsApp', function () {
++            window.open('https://wa.me/?text=' + encodeURIComponent('«' + l.body + '» — @' + l.handle + '\n' + pick('نوا مشاعره', 'مشاعرهٔ نوا', 'Nawa Mushaira') + ': ' + location.origin), '_blank', 'noopener');
++          });
++        });
++        composer(id, r.next);
++      }).catch(fail);
++    }
++    d.showModal();
++    list();
++  }
++  function addMushairaButton() {
++    var b = document.createElement('button');
++    b.textContent = 'مشاعره';
++    b.style.cssText = 'position:fixed;left:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:40;border-radius:999px;padding:8px 14px;border:1px solid var(--line,#888);background:var(--bg,#fff);color:inherit';
++    b.onclick = mushaira;
++    document.body.appendChild(b);
++  }
++  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addMushairaButton); else addMushairaButton();
+ })();
+diff --git a/sw.js b/sw.js
+index 0639f8d..b001ec1 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ 'use strict';
+ const CACHE_PREFIX='nawa-shell-';
+-const CACHE_NAME=CACHE_PREFIX+'v20261223-4-legal-pages';
++const CACHE_NAME=CACHE_PREFIX+'v20261223-5-mushaira';
+ const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
+ const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
+ const MAX_CACHED_ASSETS=100;
+-- 
+2.43.0
+
+
+From 7d70f170809233ddd1d22cfdc98e2b527d031aef Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Wed, 23 Dec 2026 12:48:59 +0000
+Subject: [PATCH 2/3] Phase 1: report/delete, Solved Questions, helper wiring,
+ DM mic toggle
+
+---
+ api.php                                       |  64 +++++++-
+ .../25_nawa_phase1_innovations.sql            |  13 ++
+ mobile/lib/main.dart                          |  51 +++++-
+ mobile/lib/mushaira.dart                      |   2 +
+ mobile/lib/solved_questions.dart              | 147 ++++++++++++++++++
+ nawa-enhancements.js                          |  43 +++++
+ sw.js                                         |   2 +-
+ 7 files changed, 312 insertions(+), 10 deletions(-)
+ create mode 100644 mobile/lib/solved_questions.dart
+
+diff --git a/api.php b/api.php
+index 6ea1f93..a9977cb 100644
+--- a/api.php
++++ b/api.php
+@@ -3245,7 +3245,7 @@ $POSTS = [
+     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
+     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
+     'createCommunity','joinCommunity','leaveCommunity','communityPost',
+-    'mushairaAdd','mushairaLike','relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','markMessagesRead'
++    'mushairaAdd','mushairaLike','qaAsk','qaAnswer','qaSolve','nawaReport','nawaDelete','relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','markMessagesRead'
+ ];
+ if (in_array($route, $POSTS, true)) {
+     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
+@@ -3271,13 +3271,13 @@ try {
+ 
+     case 'mushairaList': {
+         need();
+-        out(['chains'=>q('SELECT c.id, COUNT(l.id) AS total, (SELECT body FROM nawa_mushaira_lines WHERE chain_id=c.id AND seq=1) AS opening FROM nawa_mushaira_chains c JOIN nawa_mushaira_lines l ON l.chain_id=c.id GROUP BY c.id ORDER BY MAX(l.created) DESC LIMIT 30')->fetchAll(PDO::FETCH_ASSOC)]);
++        out(['chains'=>q('SELECT c.id, COUNT(l.id) AS total, (SELECT body FROM nawa_mushaira_lines WHERE chain_id=c.id ORDER BY seq LIMIT 1) AS opening FROM nawa_mushaira_chains c JOIN nawa_mushaira_lines l ON l.chain_id=c.id GROUP BY c.id ORDER BY MAX(l.created) DESC LIMIT 30')->fetchAll(PDO::FETCH_ASSOC)]);
+     }
+     case 'mushairaChain': {
+         $meId=need(); $cid=(int)($_GET['id'] ?? 0);
+         $end=q('SELECT last_ch FROM nawa_mushaira_lines WHERE chain_id=? ORDER BY seq DESC LIMIT 1',[$cid])->fetchColumn();
+         if ($end===false) fail('مشاعره ونه موندل شوه',404);
+-        $lines=q('SELECT l.id,l.seq,l.body,u.name,u.handle,(SELECT COUNT(*) FROM nawa_mushaira_likes k WHERE k.line_id=l.id) AS likes FROM nawa_mushaira_lines l JOIN users u ON u.id=l.user_id WHERE l.chain_id=? AND u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY l.seq LIMIT 500',[$cid,$meId,$meId])->fetchAll(PDO::FETCH_ASSOC);
++        $lines=q('SELECT l.id,l.seq,l.body,(l.user_id=?) AS own,u.name,u.handle,(SELECT COUNT(*) FROM nawa_mushaira_likes k WHERE k.line_id=l.id) AS likes FROM nawa_mushaira_lines l JOIN users u ON u.id=l.user_id WHERE l.chain_id=? AND u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY l.seq LIMIT 500',[$meId,$cid,$meId,$meId])->fetchAll(PDO::FETCH_ASSOC);
+         out(['lines'=>$lines,'next'=>$end]);
+     }
+     case 'mushairaAdd': {
+@@ -3314,6 +3314,64 @@ try {
+         out(['ok'=>true]);
+     }
+ 
++    case 'qaList': {
++        $meId=need(); $term='%'.addcslashes(s($_GET['q'] ?? ''),'%_\\').'%'; $cat=s($_GET['cat'] ?? ''); $solved=!empty($_GET['solved']);
++        $sql='SELECT x.id,x.title,x.body,x.category,x.solved_answer_id,u.handle,(x.user_id=?) AS own FROM nawa_questions x JOIN users u ON u.id=x.user_id WHERE u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) AND (x.title LIKE ? OR x.body LIKE ?)';
++        $args=[$meId,$meId,$meId,$term,$term];
++        if ($cat!=='') { $sql.=' AND x.category=?'; $args[]=$cat; }
++        if ($solved) $sql.=' AND x.solved_answer_id IS NOT NULL';
++        out(['questions'=>q($sql.' ORDER BY x.created DESC LIMIT 40',$args)->fetchAll(PDO::FETCH_ASSOC)]);
++    }
++    case 'qaAnswers': {
++        $meId=need();
++        out(['answers'=>q('SELECT a.id,a.body,u.handle,(a.user_id=?) AS own FROM nawa_answers a JOIN users u ON u.id=a.user_id WHERE a.question_id=? AND u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY a.id LIMIT 200',[$meId,(int)($_GET['id'] ?? 0),$meId,$meId])->fetchAll(PDO::FETCH_ASSOC)]);
++    }
++    case 'qaAsk': {
++        $meId=need(); $b=body(); throttle('qask:'.$meId,8,3600);
++        $t=s($b['title'] ?? ''); $x=s($b['body'] ?? ''); $cat=s($b['category'] ?? '');
++        if (!in_array($cat,['passport','kankor','scholarship','phone','other'],true) || len($t)<8 || len($t)>160 || len($x)>2000) fail('سرلیک له ۸ تر ۱۶۰ تورو او سمه کټګوري ولیکئ');
++        q('INSERT INTO nawa_questions (user_id,category,title,body,created) VALUES (?,?,?,?,?)',[$meId,$cat,$t,$x,now()]);
++        out(['ok'=>true]);
++    }
++    case 'qaAnswer': {
++        $meId=need(); $b=body(); throttle('qans:'.$meId,30,3600); $qid=(int)($b['question_id'] ?? 0); $x=s($b['body'] ?? '');
++        if (len($x)<2 || len($x)>2000 || !q('SELECT 1 FROM nawa_questions WHERE id=?',[$qid])->fetch()) fail('ځواب ناسم دی');
++        q('INSERT INTO nawa_answers (question_id,user_id,body,created) VALUES (?,?,?,?)',[$qid,$meId,$x,now()]);
++        out(['ok'=>true]);
++    }
++    case 'qaSolve': {
++        $meId=need(); $b=body(); throttle('qsolve:'.$meId,60,3600);
++        $a=q('SELECT a.id,a.question_id,x.user_id FROM nawa_answers a JOIN nawa_questions x ON x.id=a.question_id WHERE a.id=?',[(int)($b['answer_id'] ?? 0)])->fetch();
++        if (!$a) fail('ځواب ونه موندل شو',404);
++        if ((int)$a['user_id']!==$meId) needStaff();
++        q('UPDATE nawa_questions SET solved_answer_id=? WHERE id=?',[$a['id'],$a['question_id']]);
++        out(['ok'=>true]);
++    }
++    case 'nawaReport': {
++        $meId=need(); $b=body(); throttle('nreport:'.$meId,12,3600); $type=s($b['type'] ?? ''); $id=(int)($b['id'] ?? 0);
++        if (!in_array($type,['line','question','answer'],true) || $id<1) fail('ناسم راپور');
++        q('INSERT IGNORE INTO nawa_content_reports VALUES (?,?,?,?)',[$meId,$type,$id,now()]);
++        out(['ok'=>true]);
++    }
++    case 'nawaDelete': {
++        $meId=need(); $b=body(); $type=s($b['type'] ?? ''); $id=(int)($b['id'] ?? 0);
++        $tables=['line'=>'nawa_mushaira_lines','question'=>'nawa_questions','answer'=>'nawa_answers'];
++        if (!isset($tables[$type])) fail('ناسم ډول');
++        $owner=q('SELECT user_id FROM '.$tables[$type].' WHERE id=?',[$id])->fetchColumn();
++        if ($owner===false) fail('ونه موندل شو',404);
++        if ((int)$owner!==$meId) needStaff();
++        q('DELETE FROM '.$tables[$type].' WHERE id=?',[$id]);
++        if ($type==='line') q('DELETE FROM nawa_mushaira_likes WHERE line_id=?',[$id]);
++        if ($type==='question') q('DELETE FROM nawa_answers WHERE question_id=?',[$id]);
++        if ($type==='answer') q('UPDATE nawa_questions SET solved_answer_id=NULL WHERE solved_answer_id=?',[$id]);
++        q('DELETE FROM nawa_content_reports WHERE type=? AND target_id=?',[$type,$id]);
++        out(['ok'=>true]);
++    }
++    case 'nawaReports': {
++        need(); needStaff();
++        out(['reports'=>q("SELECT r.type,r.target_id AS id,COUNT(*) AS total,COALESCE(MAX(l.body),MAX(x.title),MAX(a.body)) AS body FROM nawa_content_reports r LEFT JOIN nawa_mushaira_lines l ON r.type='line' AND l.id=r.target_id LEFT JOIN nawa_questions x ON r.type='question' AND x.id=r.target_id LEFT JOIN nawa_answers a ON r.type='answer' AND a.id=r.target_id GROUP BY r.type,r.target_id ORDER BY total DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC)]);
++    }
++
+     case 'noteCreate': {
+         $meId=need(); $b=body(); throttle('note:'.$meId,10,3600);
+         $pid=(int)($b['post_id'] ?? 0); $text=s($b['text'] ?? '');
+diff --git a/database_migrations/25_nawa_phase1_innovations.sql b/database_migrations/25_nawa_phase1_innovations.sql
+index e49e1ee..f045792 100644
+--- a/database_migrations/25_nawa_phase1_innovations.sql
++++ b/database_migrations/25_nawa_phase1_innovations.sql
+@@ -9,3 +9,16 @@ CREATE TABLE IF NOT EXISTS nawa_mushaira_lines (
+ CREATE TABLE IF NOT EXISTS nawa_mushaira_likes (
+  line_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, PRIMARY KEY (line_id, user_id)
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
++CREATE TABLE IF NOT EXISTS nawa_questions (
++ id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, category VARCHAR(20) NOT NULL,
++ title VARCHAR(160) NOT NULL, body VARCHAR(2000) NOT NULL, solved_answer_id INT UNSIGNED NULL, created BIGINT NOT NULL,
++ KEY idx_q_cat (category, created)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
++CREATE TABLE IF NOT EXISTS nawa_answers (
++ id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, question_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL,
++ body VARCHAR(2000) NOT NULL, created BIGINT NOT NULL, KEY idx_a_q (question_id)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
++CREATE TABLE IF NOT EXISTS nawa_content_reports (
++ reporter_id INT UNSIGNED NOT NULL, type VARCHAR(10) NOT NULL, target_id INT UNSIGNED NOT NULL, created BIGINT NOT NULL,
++ PRIMARY KEY (reporter_id, type, target_id)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+diff --git a/mobile/lib/main.dart b/mobile/lib/main.dart
+index 0e5ec1d..9ad75bd 100644
+--- a/mobile/lib/main.dart
++++ b/mobile/lib/main.dart
+@@ -49,6 +49,8 @@ import 'settings_extra.dart';
+ import 'permissions_service.dart';
+ import 'chat_experience.dart';
+ import 'mushaira.dart';
++import 'solved_questions.dart';
++import 'nawa_innovations.dart';
+ 
+ const brand = Color(0xFF0088FF);
+ final TextTheme _cachedLightTextTheme = GoogleFonts.ibmPlexSansArabicTextTheme().copyWith(
+@@ -841,6 +843,12 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
+     try {
+       final package = await PackageInfo.fromPlatform();
+       final build = int.tryParse(package.buildNumber) ?? 0;
++      NawaReleaseUpdater.checkLatest(currentVersion: package.version).then((info) {
++        if (info != null && mounted) {
++          showAppSnackBar(context, 'نوې نسخه: ${info.tagName}', actionLabel: 'ښکته کړئ',
++              onAction: () => openWebLink(Uri.parse(info.apkUrl ?? info.releaseUrl)));
++        }
++      });
+       final remote = await client.appUpdateInfo();
+       final minimum = numOf(remote['min_version_code']);
+       final required = yes(remote['force_update']) && minimum > 0 && build < minimum;
+@@ -2346,6 +2354,16 @@ class _AppShellState extends State<AppShell> {
+                             _pushDrawerPage(const OfflineVideosPage());
+                           },
+                         ),
++                      ListTile(
++                        leading: const Icon(Icons.help_outline),
++                        title: const Text('حل شوې پوښتنې'),
++                        onTap: () { Navigator.pop(context); _pushDrawerPage(SolvedQuestionsPage(api: widget.api)); },
++                      ),
++                      ListTile(
++                        leading: const Icon(Icons.cleaning_services_outlined),
++                        title: const Text('کېش پاکول'),
++                        onTap: () { NawaCacheManager.clearImageMemoryCache(); Navigator.pop(context); },
++                      ),
+                       ListTile(
+                         leading: const Icon(Icons.auto_stories_outlined),
+                         title: const Text('مشاعره', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+@@ -5185,7 +5203,13 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+   Timer? _offlineRetryTimer;
+   String get tab => followingTab ? 'fl' : 'fy';
+ 
+-  List<Map<String, dynamic>> get visibleItems => items
++  String _topic = 'all';
++  List<Map<String, dynamic>> get visibleItems {
++    final topic = NawaTopicFeedFilter.topics.firstWhere((t) => t.id == _topic);
++    return _unfilteredItems.where((p) => topic.matches(txt(p['text']))).toList();
++  }
++
++  List<Map<String, dynamic>> get _unfilteredItems => items
+       .where((post) => !MutedWordsStore.mutesPost(post))
+       .toList();
+ 
+@@ -6041,6 +6065,18 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
+                   ]),
+                 ),
+               ),
++            SliverToBoxAdapter(child: SingleChildScrollView(
++              scrollDirection: Axis.horizontal,
++              padding: const EdgeInsets.symmetric(horizontal: 8),
++              child: Row(children: [
++                for (final t in NawaTopicFeedFilter.topics)
++                  Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ChoiceChip(
++                    label: Text(t.labelFor(AppLanguage.direction == TextDirection.ltr ? 'en' : 'ps')),
++                    selected: _topic == t.id,
++                    onSelected: (_) => setState(() => _topic = t.id),
++                  )),
++              ]),
++            )),
+             if (visibleItems.isEmpty)
+               SliverFillRemaining(
+                 hasScrollBody: false,
+@@ -16754,8 +16790,11 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
+                 counterText: '',
+               ),
+             )),
+-            if (!_e2eeEnabled)
+-              DmVoiceRecordButton(
++            const SizedBox(width: 4),
++            ValueListenableBuilder<TextEditingValue>(
++              valueListenable: text,
++              builder: (context, value, _) => !_e2eeEnabled && value.text.trim().isEmpty
++                  ? DmVoiceRecordButton(
+                 enabled: !sending,
+                 onSend: (path, durationSeconds) async {
+                   await widget.api.sendVoiceMessage(
+@@ -16765,13 +16804,13 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
+                   );
+                   await load();
+                 },
+-              ),
+-            const SizedBox(width: 4),
+-            IconButton.filled(
++              )
++                  : IconButton.filled(
+               tooltip: tr('پیغام لېږل'),
+               onPressed: sending ? null : sendMessage,
+               icon: const Icon(Icons.send),
+             ),
++            ),
+           ]),
+         ),
+       ),
+diff --git a/mobile/lib/mushaira.dart b/mobile/lib/mushaira.dart
+index 27b9673..e32116e 100644
+--- a/mobile/lib/mushaira.dart
++++ b/mobile/lib/mushaira.dart
+@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
+ import 'package:share_plus/share_plus.dart';
+ 
+ import 'api_client.dart';
++import 'solved_questions.dart';
+ 
+ /// Same folding as the server, used for the live hint only.
+ String? mushairaFirstLetter(String text) {
+@@ -109,6 +110,7 @@ class _MushairaPageState extends State<MushairaPage> {
+                         icon: const Icon(Icons.share_outlined, size: 18),
+                         onPressed: () => Share.share('«${m['body']}» — @${m['handle']}\nنوا مشاعره'),
+                       ),
++                      NawaItemMenu(api: widget.api, type: 'line', item: m, onDeleted: _load),
+                     ]),
+                   );
+                 },
+diff --git a/mobile/lib/solved_questions.dart b/mobile/lib/solved_questions.dart
+new file mode 100644
+index 0000000..8a93a60
+--- /dev/null
++++ b/mobile/lib/solved_questions.dart
+@@ -0,0 +1,147 @@
++import 'package:flutter/material.dart';
++
++import 'api_client.dart';
++
++const _categories = ['passport', 'kankor', 'scholarship', 'phone', 'other'];
++bool _yes(dynamic v) => '$v' == '1' || v == true;
++
++/// Report (everyone) and delete (owner; the server also allows staff).
++class NawaItemMenu extends StatelessWidget {
++  const NawaItemMenu({super.key, required this.api, required this.type, required this.item, required this.onDeleted});
++  final ApiClient api;
++  final String type;
++  final Map<String, dynamic> item;
++  final VoidCallback onDeleted;
++
++  @override
++  Widget build(BuildContext context) => PopupMenuButton<String>(
++        onSelected: (route) async {
++          final messenger = ScaffoldMessenger.of(context);
++          try {
++            await api.send(route, {'type': type, 'id': int.parse('${item['id']}')});
++            if (route == 'nawaDelete') onDeleted();
++            if (route == 'nawaReport') messenger.showSnackBar(const SnackBar(content: Text('راپور ولېږل شو')));
++          } catch (e) {
++            messenger.showSnackBar(SnackBar(content: Text('$e')));
++          }
++        },
++        itemBuilder: (_) => [
++          const PopupMenuItem(value: 'nawaReport', child: Text('راپور')),
++          if (_yes(item['own'])) const PopupMenuItem(value: 'nawaDelete', child: Text('ړنګول')),
++        ],
++      );
++}
++
++class SolvedQuestionsPage extends StatefulWidget {
++  const SolvedQuestionsPage({super.key, required this.api, this.question});
++  final ApiClient api;
++  final Map<String, dynamic>? question;
++  @override
++  State<SolvedQuestionsPage> createState() => _SolvedQuestionsPageState();
++}
++
++class _SolvedQuestionsPageState extends State<SolvedQuestionsPage> {
++  final _search = TextEditingController();
++  final _title = TextEditingController();
++  final _body = TextEditingController();
++  List<Map<String, dynamic>> _items = [];
++  String _category = 'other';
++  bool _solvedOnly = false;
++  String? _error;
++
++  Map<String, dynamic>? get _q => widget.question;
++
++  @override
++  void initState() {
++    super.initState();
++    _run();
++  }
++
++  @override
++  void dispose() {
++    _search.dispose();
++    _title.dispose();
++    _body.dispose();
++    super.dispose();
++  }
++
++  Future<void> _run([Future<void> Function()? work]) async {
++    try {
++      if (work != null) await work();
++      final dynamic r = _q == null
++          ? await widget.api.get('qaList', {'q': _search.text, 'solved': _solvedOnly ? '1' : ''})
++          : await widget.api.get('qaAnswers', {'id': '${_q!['id']}'});
++      _items = [for (final x in r[_q == null ? 'questions' : 'answers'] as List) Map<String, dynamic>.from(x as Map)];
++      _error = null;
++    } catch (e) {
++      _error = '$e';
++    }
++    if (mounted) setState(() {});
++  }
++
++  void _submit() => _run(() async {
++        if (_q == null) {
++          await widget.api.send('qaAsk', {'category': _category, 'title': _title.text, 'body': _body.text});
++          _title.clear();
++        } else {
++          await widget.api.send('qaAnswer', {'question_id': int.parse('${_q!['id']}'), 'body': _body.text});
++        }
++        _body.clear();
++      });
++
++  @override
++  Widget build(BuildContext context) {
++    final q = _q;
++    return Scaffold(
++      appBar: AppBar(title: const Text('حل شوې پوښتنې')),
++      body: ListView(padding: const EdgeInsets.all(12), children: [
++        if (_error != null) Text(_error!),
++        if (q == null) ...[
++          TextField(controller: _search, onSubmitted: (_) => _run(), decoration: const InputDecoration(labelText: 'لټون', prefixIcon: Icon(Icons.search))),
++          SwitchListTile(title: const Text('یوازې حل شوې'), value: _solvedOnly, onChanged: (v) { _solvedOnly = v; _run(); }),
++          DropdownButton<String>(
++            value: _category,
++            items: [for (final c in _categories) DropdownMenuItem(value: c, child: Text(c))],
++            onChanged: (v) => setState(() => _category = v!),
++          ),
++          TextField(controller: _title, maxLength: 160, decoration: const InputDecoration(labelText: 'ستاسو پوښتنه')),
++        ] else
++          ListTile(
++            title: Text('${q['title']}'),
++            subtitle: Text('${q['body']}'),
++            trailing: NawaItemMenu(api: widget.api, type: 'question', item: q, onDeleted: () => Navigator.pop(context)),
++          ),
++        TextField(controller: _body, maxLength: 2000, minLines: 1, maxLines: 5, decoration: InputDecoration(labelText: q == null ? 'تفصیل' : 'ځواب')),
++        FilledButton(onPressed: _submit, child: const Text('ولېږئ')),
++        for (final x in _items)
++          ListTile(
++            leading: (q == null ? x['solved_answer_id'] != null : '${x['id']}' == '${q['solved_answer_id']}')
++                ? const Icon(Icons.check_circle, color: Colors.green)
++                : null,
++            title: Text('${q == null ? x['title'] : x['body']}'),
++            subtitle: Text('@${x['handle']}'),
++            onTap: q != null
++                ? null
++                : () async {
++                    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SolvedQuestionsPage(api: widget.api, question: x)));
++                    await _run();
++                  },
++            trailing: q == null
++                ? null
++                : Row(mainAxisSize: MainAxisSize.min, children: [
++                    if (_yes(q['own']))
++                      IconButton(
++                        tooltip: 'حل شو',
++                        icon: const Icon(Icons.done_all),
++                        onPressed: () => _run(() async {
++                          await widget.api.send('qaSolve', {'answer_id': int.parse('${x['id']}')});
++                          q['solved_answer_id'] = x['id'];
++                        }),
++                      ),
++                    NawaItemMenu(api: widget.api, type: 'answer', item: x, onDeleted: _run),
++                  ]),
++          ),
++      ]),
++    );
++  }
++}
+diff --git a/nawa-enhancements.js b/nawa-enhancements.js
+index 446ec65..cb319ac 100644
+--- a/nawa-enhancements.js
++++ b/nawa-enhancements.js
+@@ -314,6 +314,8 @@
+     function list() {
+       call('mushairaList').then(function (r) {
+         head(false);
++        el('button', pick('حل شوې پوښتنې', 'پرسش‌های حل‌شده', 'Solved Questions'), function () { questions('', false); });
++        staff();
+         composer(0, '');
+         r.chains.forEach(function (c) { el('p', c.opening + ' · ' + c.total, function () { open(c.id); }).style.cursor = 'pointer'; });
+       }).catch(fail);
+@@ -325,6 +327,7 @@
+         r.lines.forEach(function (l) {
+           el('p', l.body + ' — @' + l.handle);
+           el('button', '♥ ' + l.likes, function () { call('mushairaLike', null, { line_id: l.id }).then(function () { open(id); }).catch(fail); });
++          actions('line', l, function () { open(id); });
+           el('button', 'WhatsApp', function () {
+             window.open('https://wa.me/?text=' + encodeURIComponent('«' + l.body + '» — @' + l.handle + '\n' + pick('نوا مشاعره', 'مشاعرهٔ نوا', 'Nawa Mushaira') + ': ' + location.origin), '_blank', 'noopener');
+           });
+@@ -332,6 +335,46 @@
+         composer(id, r.next);
+       }).catch(fail);
+     }
++    function actions(type, x, done) {
++      el('button', pick('راپور', 'گزارش', 'Report'), function () { call('nawaReport', null, { type: type, id: x.id }).then(function () { alert(pick('راپور ولېږل شو', 'گزارش ارسال شد', 'Reported')); }).catch(fail); });
++      if (Number(x.own)) el('button', pick('ړنګول', 'حذف', 'Delete'), function () { if (confirm(pick('ړنګ شي؟', 'حذف شود؟', 'Delete?'))) call('nawaDelete', null, { type: type, id: x.id }).then(done).catch(fail); });
++    }
++    function staff() {
++      call('nawaReports').then(function (r) {
++        r.reports.forEach(function (x) { el('p', '⚑ ' + x.total + ' · ' + (x.body || '')); x.own = 1; actions(x.type, x, list); });
++      }).catch(function () {});
++    }
++    function field(tag, hint) { var f = el(tag); f.placeholder = hint; f.style.cssText = 'display:block;width:100%;margin:6px 0'; return f; }
++    function questions(term, solved) {
++      call('qaList', { q: term, solved: solved ? 1 : '' }).then(function (r) {
++        head(true);
++        var find = field('input', pick('لټون', 'جستجو', 'Search'));
++        find.value = term;
++        el('button', '🔍', function () { questions(find.value, solved); });
++        el('button', solved ? pick('ټولې', 'همه', 'All') : pick('یوازې حل شوې', 'فقط حل‌شده', 'Solved only'), function () { questions(find.value, !solved); });
++        var cat = el('select');
++        ['passport', 'kankor', 'scholarship', 'phone', 'other'].forEach(function (c) { cat.add(new Option(c, c)); });
++        var title = field('input', pick('ستاسو پوښتنه', 'پرسش شما', 'Your question'));
++        var body = field('textarea', pick('تفصیل', 'جزئیات', 'Details'));
++        el('button', pick('وپوښتئ', 'بپرسید', 'Ask'), function () { call('qaAsk', null, { category: cat.value, title: title.value, body: body.value }).then(function () { questions('', false); }).catch(fail); });
++        r.questions.forEach(function (x) { el('p', (x.solved_answer_id ? '✅ ' : '') + x.title + ' · ' + x.category, function () { question(x); }).style.cursor = 'pointer'; });
++      }).catch(fail);
++    }
++    function question(x) {
++      call('qaAnswers', { id: x.id }).then(function (r) {
++        head(true);
++        el('b', x.title);
++        el('p', x.body);
++        actions('question', x, function () { questions('', false); });
++        r.answers.forEach(function (a) {
++          el('p', (a.id == x.solved_answer_id ? '✅ ' : '') + a.body + ' — @' + a.handle);
++          if (Number(x.own)) el('button', pick('حل شو', 'حل شد', 'Mark solved'), function () { call('qaSolve', null, { answer_id: a.id }).then(function () { x.solved_answer_id = a.id; question(x); }).catch(fail); });
++          actions('answer', a, function () { question(x); });
++        });
++        var reply = field('textarea', pick('ځواب', 'پاسخ', 'Answer'));
++        el('button', pick('ولېږئ', 'ارسال', 'Send'), function () { call('qaAnswer', null, { question_id: x.id, body: reply.value }).then(function () { question(x); }).catch(fail); });
++      }).catch(fail);
++    }
+     d.showModal();
+     list();
+   }
+diff --git a/sw.js b/sw.js
+index b001ec1..21e55c9 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ 'use strict';
+ const CACHE_PREFIX='nawa-shell-';
+-const CACHE_NAME=CACHE_PREFIX+'v20261223-5-mushaira';
++const CACHE_NAME=CACHE_PREFIX+'v20261223-6-phase1';
+ const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
+ const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
+ const MAX_CACHED_ASSETS=100;
+-- 
+2.43.0
+
+
+From 142aaed9cd19b2eb81a92436df36d424ba225904 Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Wed, 23 Dec 2026 12:53:27 +0000
+Subject: [PATCH 3/3] Phase 1: Today's Pack, Pocket Editions, offline queue
+
+---
+ api.php                                       |  19 ++
+ .../25_nawa_phase1_innovations.sql            |   3 +
+ mobile/lib/main.dart                          |   6 +
+ mobile/lib/today_pack.dart                    | 184 ++++++++++++++++++
+ nawa-enhancements.js                          |  95 +++++++++
+ sw.js                                         |   2 +-
+ 6 files changed, 308 insertions(+), 1 deletion(-)
+ create mode 100644 mobile/lib/today_pack.dart
+
+diff --git a/api.php b/api.php
+index a9977cb..b8bcc2d 100644
+--- a/api.php
++++ b/api.php
+@@ -3372,6 +3372,22 @@ try {
+         out(['reports'=>q("SELECT r.type,r.target_id AS id,COUNT(*) AS total,COALESCE(MAX(l.body),MAX(x.title),MAX(a.body)) AS body FROM nawa_content_reports r LEFT JOIN nawa_mushaira_lines l ON r.type='line' AND l.id=r.target_id LEFT JOIN nawa_questions x ON r.type='question' AND x.id=r.target_id LEFT JOIN nawa_answers a ON r.type='answer' AND a.id=r.target_id GROUP BY r.type,r.target_id ORDER BY total DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC)]);
+     }
+ 
++    case 'pack': {
++        $meId=need(); throttle('pack:'.$meId,90,3600);
++        $w="u.private_account=0 AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') AND p.text<>''
++            AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))
++            AND NOT EXISTS(SELECT 1 FROM reports r WHERE r.target_type='post' AND r.target_id=p.id AND r.status='open')
++            AND NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)";
++        $args=[$meId,$meId,$meId];
++        $ids=array_slice(array_values(array_filter(array_map('intval',explode(',',s($_GET['ids'] ?? ''))))),0,15);
++        if ($ids) { $w.=' AND p.id IN ('.implode(',',$ids).')'; }
++        elseif (($_GET['source'] ?? '')==='bookmarks') { $w.=' AND EXISTS(SELECT 1 FROM bookmarks m WHERE m.post_id=p.id AND m.user_id=?)'; $args[]=$meId; }
++        else { $w.=' AND p.created>?'; $args[]=now()-86400000; }
++        $posts=q("SELECT p.id,p.text,p.created,u.name,u.handle,EXISTS(SELECT 1 FROM likes k WHERE k.post_id=p.id AND k.user_id=?) AS liked FROM posts p JOIN users u ON u.id=p.user_id WHERE $w ORDER BY p.created DESC LIMIT 60",$args)->fetchAll(PDO::FETCH_ASSOC);
++        if (!empty($_GET['size'])) out(['count'=>count($posts),'bytes'=>strlen(json_encode(['posts'=>$posts],JSON_UNESCAPED_UNICODE))]);
++        out(['posts'=>$posts]);
++    }
++
+     case 'noteCreate': {
+         $meId=need(); $b=body(); throttle('note:'.$meId,10,3600);
+         $pid=(int)($b['post_id'] ?? 0); $text=s($b['text'] ?? '');
+@@ -6270,6 +6286,8 @@ try {
+     case 'comment': {
+         requireIpNotBlacklisted();
+         $meId = need(); $b = body();
++        $cidKey = substr(s($b['client_id'] ?? ''), 0, 40);
++        if ($cidKey !== '' && q('SELECT 1 FROM nawa_sync_log WHERE user_id=? AND client_id=?', [$meId, $cidKey])->fetch()) out(['ok'=>true]);
+         requireCurrentTerms($meId);
+         $pid = filter_var(isset($b['pid']) ? $b['pid'] : null, FILTER_VALIDATE_INT);
+         ensureCommentEngagementTables();
+@@ -6313,6 +6331,7 @@ try {
+         foreach(array_unique($replyTargets) as $replyTarget) if ($replyTarget!==$meId) notify($replyTarget,'reply',$meId,$pid,'نوې تبصره یا ځواب');
+         notifyAccountSubscribers($meId,'reply',$pid,'نوی ځواب ولیکه');
+         if (preg_match_all('/(?<![a-zA-Z0-9_])@([a-zA-Z0-9_.-]{2,30})/',$text,$mentions)) foreach(array_unique(array_map(function($h){return strtolower(rtrim($h,'.-'));},$mentions[1])) as $handle){$target=q('SELECT id FROM users WHERE handle=?',[$handle])->fetchColumn();if($target&&(int)$target!==$meId&&!isBlockedPair($meId,(int)$target))notify((int)$target,'mention',$meId,$pid,'تاسې په یوه تبصره کې یاد شوي یاست.');}
++        if ($cidKey !== '') q('INSERT IGNORE INTO nawa_sync_log VALUES (?,?,?)', [$meId, $cidKey, now()]);
+         out(['id'=>(string)$cid,'img'=>$imgPath?optimizeMediaUrl($imgPath,900):null]);
+     }
+ 
+diff --git a/database_migrations/25_nawa_phase1_innovations.sql b/database_migrations/25_nawa_phase1_innovations.sql
+index f045792..aa5d252 100644
+--- a/database_migrations/25_nawa_phase1_innovations.sql
++++ b/database_migrations/25_nawa_phase1_innovations.sql
+@@ -22,3 +22,6 @@ CREATE TABLE IF NOT EXISTS nawa_content_reports (
+  reporter_id INT UNSIGNED NOT NULL, type VARCHAR(10) NOT NULL, target_id INT UNSIGNED NOT NULL, created BIGINT NOT NULL,
+  PRIMARY KEY (reporter_id, type, target_id)
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
++CREATE TABLE IF NOT EXISTS nawa_sync_log (
++ user_id INT UNSIGNED NOT NULL, client_id VARCHAR(40) NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (user_id, client_id)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+diff --git a/mobile/lib/main.dart b/mobile/lib/main.dart
+index 9ad75bd..4c5a619 100644
+--- a/mobile/lib/main.dart
++++ b/mobile/lib/main.dart
+@@ -49,6 +49,7 @@ import 'settings_extra.dart';
+ import 'permissions_service.dart';
+ import 'chat_experience.dart';
+ import 'mushaira.dart';
++import 'today_pack.dart';
+ import 'solved_questions.dart';
+ import 'nawa_innovations.dart';
+ 
+@@ -2354,6 +2355,11 @@ class _AppShellState extends State<AppShell> {
+                             _pushDrawerPage(const OfflineVideosPage());
+                           },
+                         ),
++                      ListTile(
++                        leading: const Icon(Icons.offline_pin_outlined),
++                        title: const Text('د نن کڅوړه'),
++                        onTap: () { Navigator.pop(context); _pushDrawerPage(TodayPackPage(api: widget.api, userId: txt(user['id']))); },
++                      ),
+                       ListTile(
+                         leading: const Icon(Icons.help_outline),
+                         title: const Text('حل شوې پوښتنې'),
+diff --git a/mobile/lib/today_pack.dart b/mobile/lib/today_pack.dart
+new file mode 100644
+index 0000000..afb53e9
+--- /dev/null
++++ b/mobile/lib/today_pack.dart
+@@ -0,0 +1,184 @@
++import 'dart:async';
++import 'dart:convert';
++import 'dart:io';
++import 'dart:math';
++
++import 'package:flutter/material.dart';
++import 'package:path_provider/path_provider.dart';
++import 'package:share_plus/share_plus.dart';
++
++import 'api_client.dart';
++import 'nawa_innovations.dart';
++
++class TodayPackPage extends StatefulWidget {
++  const TodayPackPage({super.key, required this.api, required this.userId});
++  final ApiClient api;
++  final String userId;
++  @override
++  State<TodayPackPage> createState() => _TodayPackPageState();
++}
++
++class _TodayPackPageState extends State<TodayPackPage> {
++  List<Map<String, dynamic>> _posts = [];
++  final Set<String> _picked = {};
++  Timer? _timer;
++  bool _flushing = false;
++
++  @override
++  void initState() {
++    super.initState();
++    _load();
++    _flush();
++    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _flush());
++  }
++
++  @override
++  void dispose() {
++    _timer?.cancel();
++    super.dispose();
++  }
++
++  Future<File> _file() async => File('${(await getApplicationSupportDirectory()).path}/nawa_pack_${widget.userId}.json');
++
++  List<Map<String, dynamic>> _rows(dynamic list) => [for (final x in list as List) Map<String, dynamic>.from(x as Map)];
++
++  void _say(String message) {
++    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
++  }
++
++  Future<void> _load() async {
++    try {
++      final posts = _rows(jsonDecode(await (await _file()).readAsString()));
++      if (mounted) setState(() => _posts = posts);
++    } catch (_) {
++      // Nothing downloaded yet.
++    }
++  }
++
++  Future<void> _download(String source) async {
++    try {
++      final dynamic info = await widget.api.get('pack', {'source': source, 'size': '1'});
++      if (!mounted) return;
++      final ok = await showDialog<bool>(
++        context: context,
++        builder: (c) => AlertDialog(
++          content: Text('${info['count']} پوسټونه · ~${(int.parse('${info['bytes']}') / 1024).ceil()} KB'),
++          actions: [
++            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('لغوه')),
++            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('ښکته کړئ')),
++          ],
++        ),
++      );
++      if (ok != true) return;
++      final dynamic r = await widget.api.get('pack', {'source': source});
++      final posts = _rows(r['posts']);
++      await (await _file()).writeAsString(jsonEncode(posts), flush: true);
++      if (mounted) setState(() { _posts = posts; _picked.clear(); });
++    } catch (e) {
++      _say('$e');
++    }
++  }
++
++  Future<void> _queue(String type, String pid, [String text = '']) async {
++    final random = Random().nextInt(1 << 30);
++    await NawaOfflineQueue.enqueue({'uid': widget.userId, 'type': type, 'pid': pid, 'text': text, 'cid': '${DateTime.now().microsecondsSinceEpoch}-$random'});
++    await _flush();
++  }
++
++  Future<void> _flush() async {
++    if (_flushing) return;
++    _flushing = true;
++    try {
++      for (final item in await NawaOfflineQueue.read()) {
++        if (item['uid'] != widget.userId) continue;
++        try {
++          final pid = int.parse('${item['pid']}');
++          if (item['type'] == 'reply') {
++            await widget.api.send('comment', {'pid': pid, 'text': item['text'], 'client_id': item['cid']});
++          } else {
++            final dynamic r = await widget.api.send('react', {'pid': pid, 'kind': 'like'});
++            // react is a toggle: undo if this removed an existing like.
++            if (r['liked'] == false || r['liked'] == 0) await widget.api.send('react', {'pid': pid, 'kind': 'like'});
++          }
++        } on ApiException catch (e) {
++          final code = e.statusCode ?? 0;
++          if (code < 400 || code >= 500 || code == 401 || code == 429) continue;
++        } catch (_) {
++          continue;
++        }
++        final rest = (await NawaOfflineQueue.read()).where((x) => x['cid'] != item['cid']).toList();
++        await NawaOfflineQueue.clear();
++        for (final x in rest) {
++          await NawaOfflineQueue.enqueue(x);
++        }
++      }
++    } finally {
++      _flushing = false;
++    }
++  }
++
++  Future<void> _reply(String pid) async {
++    var text = '';
++    final ok = await showDialog<bool>(
++      context: context,
++      builder: (c) => AlertDialog(
++        content: TextField(autofocus: true, maxLines: 4, onChanged: (v) => text = v, decoration: const InputDecoration(labelText: 'ځواب')),
++        actions: [FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('ولېږئ'))],
++      ),
++    );
++    if (ok == true && text.trim().isNotEmpty) await _queue('reply', pid, text.trim());
++  }
++
++  Future<void> _export() async {
++    try {
++      // Re-check online so posts that stopped being public are left out.
++      final dynamic r = await widget.api.get('pack', {'ids': _picked.join(',')});
++      const esc = HtmlEscape();
++      final body = _rows(r['posts']).map((p) {
++        final date = DateTime.fromMillisecondsSinceEpoch(int.parse('${p['created']}')).toIso8601String().substring(0, 10);
++        return '<article><b dir="auto">${esc.convert('${p['name']}')}</b> <bdi dir="ltr">@${esc.convert('${p['handle']}')}</bdi><br><small>$date</small><p dir="auto" style="white-space:pre-wrap">${esc.convert('${p['text']}')}</p><hr></article>';
++      }).join();
++      final file = File('${(await getTemporaryDirectory()).path}/nawa-pocket.html');
++      await file.writeAsString('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nawa Pocket Edition</title><body style="max-width:40em;margin:auto;padding:16px;font-family:sans-serif"><h1>نوا</h1>$body');
++      await Share.shareXFiles([XFile(file.path, mimeType: 'text/html')]);
++    } catch (e) {
++      _say('$e');
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) => Scaffold(
++        appBar: AppBar(title: const Text('د نن کڅوړه'), actions: [
++          IconButton(tooltip: 'HTML', icon: const Icon(Icons.ios_share), onPressed: _picked.isEmpty ? null : _export),
++        ]),
++        body: ListView(children: [
++          Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
++            FilledButton(onPressed: () => _download('day'), child: const Text('د نن پوسټونه')),
++            OutlinedButton(onPressed: () => _download('bookmarks'), child: const Text('خوندي شوي')),
++          ]),
++          for (final p in _posts)
++            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++              CheckboxListTile(
++                value: _picked.contains('${p['id']}'),
++                onChanged: (v) => setState(() {
++                  if (v != true) {
++                    _picked.remove('${p['id']}');
++                  } else if (_picked.length < 15) {
++                    _picked.add('${p['id']}');
++                  }
++                }),
++                title: Text('${p['name']} @${p['handle']}'),
++                subtitle: Text('${p['text']}'),
++              ),
++              Row(children: [
++                IconButton(
++                  icon: Icon('${p['liked']}' == '1' ? Icons.favorite : Icons.favorite_border),
++                  onPressed: '${p['liked']}' == '1' ? null : () { setState(() => p['liked'] = 1); _queue('like', '${p['id']}'); },
++                ),
++                IconButton(icon: const Icon(Icons.reply), onPressed: () => _reply('${p['id']}')),
++              ]),
++              const Divider(height: 1),
++            ]),
++        ]),
++      );
++}
+diff --git a/nawa-enhancements.js b/nawa-enhancements.js
+index cb319ac..cf40ff7 100644
+--- a/nawa-enhancements.js
++++ b/nawa-enhancements.js
+@@ -387,3 +387,98 @@
+   }
+   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addMushairaButton); else addMushairaButton();
+ })();
++
++/* Today's Pack, Pocket Editions and offline like/reply queue */
++(function () {
++  'use strict';
++  var QK = 'nawa.pack.queue', busy = false;
++  function get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
++  function put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert(e.message); } }
++  function uid() {
++    return call('session').then(function (u) { var id = u && (u.id || (u.user && u.user.id)); if (id) put('nawa.pack.uid', id); return id; })
++      .catch(function () { return get('nawa.pack.uid', 0); });
++  }
++  function run(item) {
++    if (item.type === 'reply') return call('comment', null, { pid: item.pid, text: item.text, client_id: item.cid });
++    var like = function () { return call('react', null, { pid: item.pid, kind: 'like' }); };
++    return like().then(function (r) { if (r && !r.liked) return like(); });
++  }
++  function flush() {
++    if (busy || !navigator.onLine || !get(QK, []).length) return;
++    busy = true;
++    uid().then(function (me) {
++      var chain = Promise.resolve();
++      get(QK, []).filter(function (x) { return x.uid == me; }).forEach(function (x) {
++        chain = chain.then(function () {
++          var done = function () { put(QK, get(QK, []).filter(function (y) { return y.cid !== x.cid; })); };
++          return run(x).then(done, function (e) { if (e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429) done(); });
++        });
++      });
++      return chain;
++    }).then(function () { busy = false; }, function () { busy = false; });
++  }
++  function queue(me, type, pid, text) {
++    var q = get(QK, []);
++    q.push({ uid: me, type: type, pid: pid, text: text, cid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) });
++    put(QK, q.slice(-50));
++    flush();
++  }
++  function esc(v) { return String(v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
++  function exportHtml(ids) {
++    call('pack', { ids: ids.join(',') }).then(function (r) {
++      var html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nawa Pocket Edition</title><body style="max-width:40em;margin:auto;padding:16px;font-family:sans-serif"><h1>نوا</h1>' +
++        r.posts.map(function (p) { return '<article><b dir="auto">' + esc(p.name) + '</b> <bdi dir="ltr">@' + esc(p.handle) + '</bdi><br><small>' + new Date(Number(p.created)).toLocaleDateString() + '</small><p dir="auto" style="white-space:pre-wrap">' + esc(p.text) + '</p><hr></article>'; }).join('');
++      var a = document.createElement('a');
++      a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
++      a.download = 'nawa-pocket.html';
++      a.click();
++    }).catch(function (e) { alert(e.message); });
++  }
++  function open() {
++    uid().then(function (me) {
++      if (!me) return alert('لومړی ننوځئ');
++      var d = document.createElement('dialog'), picked = {}, key = 'nawa.pack.' + me;
++      d.style.cssText = 'width:min(520px,94vw);max-height:86vh;border-radius:18px;background:var(--bg,#fff);color:inherit;padding:14px';
++      document.body.appendChild(d);
++      d.addEventListener('close', function () { d.remove(); });
++      function el(tag, text, click) { var e = document.createElement(tag); e.textContent = text || ''; e.dir = 'auto'; if (click) e.onclick = click; d.appendChild(e); return e; }
++      function download(source) {
++        call('pack', { source: source, size: 1 }).then(function (i) {
++          if (!confirm(i.count + ' · ~' + Math.ceil(i.bytes / 1024) + ' KB ↓')) return;
++          return call('pack', { source: source }).then(function (r) { put(key, r.posts); picked = {}; draw(); });
++        }).catch(function (e) { alert(e.message); });
++      }
++      function draw() {
++        d.textContent = '';
++        el('button', '✕', function () { d.close(); });
++        el('h3', 'د نن کڅوړه');
++        el('button', 'د نن پوسټونه', function () { download('day'); });
++        el('button', 'خوندي شوي', function () { download('bookmarks'); });
++        el('button', 'HTML ⤓', function () { var ids = Object.keys(picked); if (ids.length) exportHtml(ids); });
++        get(key, []).forEach(function (p) {
++          var box = el('input');
++          box.type = 'checkbox';
++          box.checked = !!picked[p.id];
++          box.onchange = function () { if (box.checked && Object.keys(picked).length >= 15) box.checked = false; if (box.checked) picked[p.id] = 1; else delete picked[p.id]; };
++          el('b', ' ' + p.name + ' @' + p.handle);
++          el('p', p.text).style.whiteSpace = 'pre-wrap';
++          el('button', Number(p.liked) ? '♥' : '♡', function () { if (Number(p.liked)) return; p.liked = 1; this.textContent = '♥'; queue(me, 'like', Number(p.id), ''); });
++          el('button', 'ځواب', function () { var t = prompt('ځواب'); if (t && t.trim()) queue(me, 'reply', Number(p.id), t.trim()); });
++        });
++      }
++      d.showModal();
++      draw();
++      flush();
++    });
++  }
++  function boot() {
++    var b = document.createElement('button');
++    b.textContent = 'کڅوړه';
++    b.style.cssText = 'position:fixed;left:12px;bottom:calc(122px + env(safe-area-inset-bottom,0px));z-index:40;border-radius:999px;padding:8px 14px;border:1px solid var(--line,#888);background:var(--bg,#fff);color:inherit';
++    b.onclick = open;
++    document.body.appendChild(b);
++    window.addEventListener('online', flush);
++    flush();
++  }
++  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
++})();
+diff --git a/sw.js b/sw.js
+index 21e55c9..9134ebf 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ 'use strict';
+ const CACHE_PREFIX='nawa-shell-';
+-const CACHE_NAME=CACHE_PREFIX+'v20261223-6-phase1';
++const CACHE_NAME=CACHE_PREFIX+'v20261223-7-pack';
+ const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
+ const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
+ const MAX_CACHED_ASSETS=100;
+-- 
+2.43.0
+

@@ -12,6 +12,13 @@ on:
       - "manifest.webmanifest"
       - "offline.html"
       - "favicon.ico"
+      - "nawa-enhancements.js"
+      - "help.html"
+      - "privacy.html"
+      - "terms.html"
+      - "cookies.html"
+      - "community-rules.html"
+      - "account-deletion.html"
       - "assets/**"
       - "backend/**"
       - ".well-known/**"
@@ -72,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p package-out/htdocs/uploads
-          cp api.php share.php index.html .htaccess sw.js manifest.webmanifest offline.html favicon.ico package-out/htdocs/
+          cp api.php share.php index.html nawa-enhancements.js .htaccess sw.js manifest.webmanifest offline.html help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html favicon.ico package-out/htdocs/
           cp -a assets backend .well-known package-out/htdocs/
           cp uploads/.htaccess package-out/htdocs/uploads/.htaccess
           if find package-out/htdocs/uploads -mindepth 1 ! -name '.htaccess' -print -quit | grep -q .; then
@@ -84,7 +91,7 @@ jobs:
             echo "Refusing to package protected config.php" >&2
             exit 1
           fi
-          for required in api.php share.php index.html .htaccess uploads/.htaccess sw.js manifest.webmanifest offline.html favicon.ico assets/apple-touch-icon.png assets/icon-192.png assets/icon-512.png assets/nawa_logo.png backend/schema.sql backend/webauthn_helper.php .well-known/assetlinks.json; do
+          for required in api.php share.php index.html nawa-enhancements.js .htaccess uploads/.htaccess sw.js manifest.webmanifest offline.html help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html favicon.ico assets/apple-touch-icon.png assets/icon-192.png assets/icon-512.png assets/nawa_logo.png backend/schema.sql backend/webauthn_helper.php .well-known/assetlinks.json; do
             unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Fxq "htdocs/$required" || {
               echo "Missing required package path: $required" >&2
               exit 1

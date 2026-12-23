@@ -180,6 +180,37 @@ jobs:
           )
           PY
 
+      - name: Show analyzer duplicate-map context
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("lib/app_utils.dart")
+          lines = path.read_text(encoding="utf-8").splitlines()
+          print("=== app_utils.dart lines 1465-1505 ===")
+          for number in range(1465, min(1505, len(lines)) + 1):
+              print(f"{number}: {lines[number - 1]}")
+          print("=== Possible duplicate keys per const map ===")
+          map_start = None
+          keys = {}
+          for number, line in enumerate(lines, 1):
+              if re.search(r"const\\s+Map<.*?>\\s+\\w+\\s*=\\s*\\{", line):
+                  map_start = number
+                  keys = {}
+              match = re.match(r"\\s*'((?:[^'\\\\]|\\\\.)*)'\\s*:", line)
+              if map_start and match:
+                  key = match.group(1)
+                  if key in keys:
+                      print(f"{path}:{number}: duplicate {key!r}; first at line {keys[key]}")
+                  else:
+                      keys[key] = number
+              if map_start and line.strip() == "};":
+                  map_start = None
+          PY
+
       - name: Run the exact Flutter analyze and test commands
         working-directory: mobile
         shell: bash

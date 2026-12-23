@@ -24449,7 +24449,7 @@ class _NawaCard extends StatelessWidget {
 }
 
 class _NawaInnovationsBody extends StatelessWidget {
-  const _NawaInnovationsBody({super.key, required this.api});
+  const _NawaInnovationsBody({required this.api});
   final RasanayApi api;
 
   @override

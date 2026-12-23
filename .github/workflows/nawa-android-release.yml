@@ -512,16 +512,17 @@ jobs:
           if not settings_path.is_file():
               raise SystemExit("Generated android/settings.gradle.kts was not found.")
           settings_source = settings_path.read_text(encoding="utf-8")
+          dependency_block = "dependencyResolutionManagement"
           mirror_lines = [
               'maven { url = uri("https://maven.aliyun.com/repository/central") }',
               'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',
               'maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }',
           ]
-          dependency_block = "dependencyResolutionManagement"
+          mode_line = "repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.PREFER_SETTINGS)"
           if dependency_block not in settings_source:
               block_lines = [
                   "dependencyResolutionManagement {",
-                  "    repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.PREFER_SETTINGS)",
+                  "    " + mode_line,
                   "    repositories {",
                   "        google()",
                   *["        " + line for line in mirror_lines],
@@ -531,33 +532,48 @@ jobs:
               ]
               settings_source += "\n\n" + "\n".join(block_lines) + "\n"
           else:
-              if "RepositoriesMode.PREFER_SETTINGS" not in settings_source:
-                  settings_source = re.sub(
-                      r"(?m)^(\\s*dependencyResolutionManagement\\s*\\{)",
-                      lambda match: match.group(1) + "\n    repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.PREFER_SETTINGS)",
-                      settings_source,
-                      count=1,
+              block_start = settings_source.find(dependency_block)
+              block_open = settings_source.find("{", block_start)
+              if block_open < 0:
+                  raise SystemExit("dependencyResolutionManagement opening brace was not found.")
+              mode_start = settings_source.find("repositoriesMode.set(", block_open)
+              if mode_start >= 0:
+                  mode_end = settings_source.find(")", mode_start)
+                  if mode_end < 0:
+                      raise SystemExit("repositoriesMode.set statement was malformed.")
+                  settings_source = (
+                      settings_source[:mode_start]
+                      + mode_line
+                      + settings_source[mode_end + 1:]
                   )
-              if "maven.aliyun.com/repository/central" not in settings_source:
-                  pattern = r"(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)"
-                  if not re.search(pattern, settings_source):
-                      raise SystemExit("dependencyResolutionManagement has no repositories block.")
-                  settings_source = re.sub(
-                      pattern,
-                      lambda match: match.group(1) + "\n" + "\n".join("        " + line for line in mirror_lines),
-                      settings_source,
-                      count=1,
+              else:
+                  settings_source = (
+                      settings_source[:block_open + 1]
+                      + "\n    " + mode_line
+                      + settings_source[block_open + 1:]
+                  )
+              block_start = settings_source.find(dependency_block)
+              repo_start = settings_source.find("repositories {", block_start)
+              if repo_start < 0:
+                  raise SystemExit("dependencyResolutionManagement repositories block was not found.")
+              repo_open = repo_start + len("repositories {")
+              repositories_tail = settings_source[repo_open:]
+              if "maven.aliyun.com/repository/central" not in repositories_tail:
+                  settings_source = (
+                      settings_source[:repo_open]
+                      + "\n"
+                      + "\n".join("        " + line for line in mirror_lines)
+                      + settings_source[repo_open:]
                   )
           settings_path.write_text(settings_source, encoding="utf-8")
           if (
-              "RepositoriesMode.PREFER_SETTINGS" not in settings_source
+              mode_line not in settings_source
               or "maven.aliyun.com/repository/central" not in settings_source
               or "maven-central.storage-download.googleapis.com/maven2/" not in settings_source
               or "repo.huaweicloud.com/repository/maven/" not in settings_source
           ):
               raise SystemExit("Gradle settings mirror configuration was not applied completely.")
           print("Configured dependencyResolutionManagement with PREFER_SETTINGS and three Maven mirrors.")
-          PY_CHECK = settings_path.read_text(encoding="utf-8")
           print("Verified generated Android settings:", settings_path)
 
           notification_projects = list(cache_root.glob("flutter_local_notifications-*/android/build.gradle")) + list(cache_root.glob("flutter_local_notifications-*/android/build.gradle.kts"))

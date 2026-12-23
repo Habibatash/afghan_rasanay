@@ -24752,8 +24752,8 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
           minLines: 2,
           maxLines: 5,
           maxLength: 4000,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            border: const OutlineInputBorder(),
             hintText: _nawaUi('خپل ځواب ولیکئ','پاسخ خود را بنویسید','Write your reply'),
           ),
         ),
@@ -24899,21 +24899,6 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
         onTap: _loadSaved,
       )),
     ]);
-  }  @override Widget build(BuildContext context) {
-    final size=numOf(preview['estimated_bytes']);
-    return ListView(padding:const EdgeInsets.all(16),children:[
-      const Icon(Icons.offline_bolt_outlined,size:48,color:brand),
-      const Text('د نن کڅوړه',textAlign:TextAlign.center,style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
-      const Text('د خبرونو او عامه پوسټونو متن لومړی خوندي کړئ؛ وروسته یې له انټرنېټ پرته ولولئ.',textAlign:TextAlign.center),
-      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
-        Text(preview.isEmpty?'اندازه د انټرنېټ له وصلېدو وروسته اټکل کېږي':'شاوخوا '+(size/1024).toStringAsFixed(1)+' KB · '+txt(preview['count'])+' متنونه',
-          style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
-        const Text('اټکلي اندازه د ډاونلوډ له پیل مخکې ښودل کېږي.',textAlign:TextAlign.center),
-      ]))),
-      FilledButton.icon(onPressed:loading?null:_download,icon:const Icon(Icons.download_for_offline_outlined),label:Text(loading?'ډاونلوډ روان دی…':'د نن کڅوړه ډاونلوډ کړئ')),
-      OutlinedButton.icon(onPressed:_read,icon:const Icon(Icons.menu_book_outlined),label:const Text('خوندي شوې کڅوړه آفلاین ولولئ')),
-      ListTile(leading:const Icon(Icons.sync),title:const Text('د همغږۍ په تمه عملونه'),subtitle:const Text('آفلاین خوښونې او متن ځوابونه به د بیا نښلېدو پر مهال ولېږل شي.'),trailing:Text(pending.toString()),onTap:_loadSaved),
-    ]);
   }
 }
 
@@ -25000,26 +24985,6 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
           title:Text(txt(obj(post['author'])['name'])+' · @'+txt(obj(post['author'])['handle']),maxLines:1,overflow:TextOverflow.ellipsis),
           subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis),
         ));
-      },
-    ))),
-  ]);  @override Widget build(BuildContext context)=>Column(children:[
-    Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      const Text('تر ۱۵ پورې عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه نه صادریږي.'),
-      Wrap(spacing:8,children:[
-        ChoiceChip(label:const Text('عامه پوسټونه'),selected:source=='public',onSelected:(_){if(source!='public'){source='public';_load();}}),
-        ChoiceChip(label:const Text('خوندي شوي عامه پوسټونه'),selected:source=='bookmarks',onSelected:(_){if(source!='bookmarks'){source='bookmarks';_load();}}),
-      ]),
-      Row(children:[Expanded(child:Text('ټاکل شوي: '+selected.length.toString()+' / 15')),
-        FilledButton.icon(onPressed:selected.isEmpty||exporting?null:_export,icon:const Icon(Icons.share_outlined),label:Text(exporting?'چمتو کېږي…':'Pocket Edition صادر کړئ'))]),
-    ])),
-    const Divider(height:1),
-    Expanded(child:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:_load,child:ListView.builder(
-      itemCount:items.length,itemBuilder:(context,i){
-        final post=items[i],id=txt(post['id']),checked=selected.contains(id);
-        return CheckboxListTile(value:checked,controlAffinity:ListTileControlAffinity.leading,
-          onChanged:(v){setState((){if(v==true&&selected.length>=15){showAppSnackBar(context,'تر ۱۵ ډېر پوسټونه نه شئ ټاکلی.');return;}if(v==true)selected.add(id);else selected.remove(id);});},
-          title:Text(txt(obj(post['author'])['name'])+' · @'+txt(obj(post['author'])['handle'])),
-          subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis,));
       },
     ))),
   ]);
@@ -25214,7 +25179,6 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
       },
     ))),
   ]);
-  ]);
 }
 
 class _NawaToolsTab extends StatefulWidget {
@@ -25258,9 +25222,6 @@ class _NawaToolsTabState extends State<_NawaToolsTab> {
       trailing:IconButton(onPressed:_refresh,tooltip:_nawaUi('تازه کول','تازه‌سازی','Refresh'),icon:const Icon(Icons.refresh_rounded)),
       onTap:_refresh,
     )),
-  ]);  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
-    Card(child:ListTile(leading:const Icon(Icons.cleaning_services_outlined),title:const Text('د انځور حافظه پاکول'),subtitle:const Text('د ننوتلو معلومات او حساب نه حذف کوي.'),onTap:_clear)),
-    Card(child:ListTile(leading:const Icon(Icons.system_update_alt),title:const Text('د نوا نوې نسخه وګورئ'),subtitle:const Text('د خپرونو رسمي پاڼه ګوري؛ نصب ستاسې په خوښه دی.'),onTap:_update)),
-    Card(child:ListTile(leading:const Icon(Icons.sync),title:const Text('آفلاین عملونه'),subtitle:Text(pending.toString()+' عملونه د همغږۍ په تمه دي.'),trailing:IconButton(onPressed:_refresh,icon:const Icon(Icons.refresh)),onTap:_refresh)),
   ]);
 }
+

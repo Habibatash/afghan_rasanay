@@ -24313,8 +24313,8 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
     final values=await showDialog<Map<String,String>>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
       title:const Text('نوې مشاعره پیل کړئ'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:title,decoration:const InputDecoration(labelText:'سرلیک')),
-        TextField(controller:first,minLines:2,maxLines:4,textDirection:TextDirection.rtl,decoration:const InputDecoration(labelText:'لومړی بیت')),
+        TextField(controller:title,onChanged:(_)=>setD((){}),decoration:const InputDecoration(labelText:'سرلیک')),
+        TextField(controller:first,onChanged:(_)=>setD((){}),minLines:2,maxLines:4,textDirection:TextDirection.rtl,decoration:const InputDecoration(labelText:'لومړی بیت')),
         DropdownButton<String>(value:language,isExpanded:true,items:const[
           DropdownMenuItem(value:'ps',child:Text('پښتو')),DropdownMenuItem(value:'fa',child:Text('دري')),DropdownMenuItem(value:'ar',child:Text('عربي')),
         ],onChanged:(v)=>setD(()=>language=v??'ps')),
@@ -24509,9 +24509,14 @@ class _NawaSolvedQuestionsTab extends StatefulWidget {
   @override State<_NawaSolvedQuestionsTab> createState()=>_NawaSolvedQuestionsTabState();
 }
 class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
-  final search=TextEditingController();List<Map<String,dynamic>> items=[];String category='all',status='all';String? cursor;bool hasMore=false,loading=true;
+  final search=TextEditingController();
+  final answerController=TextEditingController();
+  List<Map<String,dynamic>> items=[];
+  String category='all',status='all';
+  String? cursor;
+  bool hasMore=false,loading=true;
   @override void initState(){super.initState();_load();}
-  @override void dispose(){search.dispose();super.dispose();}
+  @override void dispose(){search.dispose();answerController.dispose();super.dispose();}
   Future<void> _load({bool append=false}) async {
     if(!append&&mounted)setState(()=>loading=true);
     try{final r=await widget.api.solvedLibrary(query:search.text.trim(),category:category,status:status,cursor:append?cursor:null);
@@ -24525,8 +24530,8 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
     final ok=await showDialog<bool>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
       title:const Text('نوې پوښتنه وکړئ'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:title,maxLength:120,decoration:const InputDecoration(labelText:'سرلیک')),
-        TextField(controller:body,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'د پوښتنې تفصیل')),
+        TextField(controller:title,onChanged:(_)=>setD((){}),maxLength:120,decoration:const InputDecoration(labelText:'سرلیک')),
+        TextField(controller:body,onChanged:(_)=>setD((){}),minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'د پوښتنې تفصیل')),
         DropdownButton<String>(value:cat,isExpanded:true,items:const[
           DropdownMenuItem(value:'passport',child:Text('پاسپورټ')),DropdownMenuItem(value:'kankor',child:Text('کانکور')),
           DropdownMenuItem(value:'scholarship',child:Text('بورسونه')),DropdownMenuItem(value:'phone',child:Text('موبایل')),
@@ -24550,6 +24555,27 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
           Text(txt(question['title']),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
           Text(txt(question['author_name'])+' · '+txt(question['category'])+' · '+txt(question['status'])),
           Text(txt(question['body']),style:const TextStyle(height:1.6)),
+          const Divider(height:24),const Text('خپل ځواب ولیکئ',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+          TextField(controller:answerController,minLines:2,maxLines:4,maxLength:4000,
+            
+            decoration:const InputDecoration(border:OutlineInputBorder(),hintText:'د پوښتنې په اړه عملي ځواب ولیکئ.')),
+          FilledButton.icon(
+            onPressed:() async {
+              final value=answerController.text.trim();
+              if(value.isEmpty)return;
+              try {
+                await widget.api.comment(id,value);
+                answerController.clear();
+                final latest=await widget.api.solvedQuestion(id);
+                setSheet(() {
+                  question=obj(latest['question']);
+                  answers=RasanayApi.list(latest['answers']).map(obj).toList();
+                });
+              } catch(e) { showAppSnackBar(sc,'$e'); }
+            },
+            icon:const Icon(Icons.send),
+            label:const Text('ځواب ولېږئ'),
+          ),
           const Divider(height:24),const Text('ځوابونه',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
           if(answers.isEmpty)const Text('تر اوسه ځواب نشته.'),
           for(final answer in answers)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

@@ -506,43 +506,59 @@ jobs:
                       gradle_file.write_text(source, encoding="utf-8")
                       patched.append(str(gradle_file))
 
-          # Patch the generated root Android buildscript and allprojects repositories too.
-          # Flutter's template may use project-level repositories, which bypass settings.gradle mirrors.
-          root_gradle_files = [
-              Path("android/build.gradle"),
-              Path("android/build.gradle.kts"),
+          # Force dependency resolution through reliable Maven mirrors in Gradle settings.
+          # Generated Flutter templates may not have a root build.gradle mavenCentral() block.
+          settings_path = Path("android/settings.gradle.kts")
+          if not settings_path.is_file():
+              raise SystemExit("Generated android/settings.gradle.kts was not found.")
+          settings_source = settings_path.read_text(encoding="utf-8")
+          mirror_lines = [
+              'maven { url = uri("https://maven.aliyun.com/repository/central") }',
+              'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',
+              'maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }',
           ]
-          root_patched = []
-          for gradle_file in root_gradle_files:
-              if not gradle_file.is_file():
-                  continue
-              source = gradle_file.read_text(encoding="utf-8")
-              if gradle_file.name.endswith(".kts"):
-                  mirror_lines = [
-                      'maven { url = uri("https://maven.aliyun.com/repository/central") }',
-                      'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',
-                      'maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }',
-                  ]
-              else:
-                  mirror_lines = [
-                      "maven { url 'https://maven.aliyun.com/repository/central' }",
-                      "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }",
-                      "maven { url 'https://repo.huaweicloud.com/repository/maven/' }",
-                  ]
-              mirrors = "\n".join(mirror_lines)
-              source, count = re.subn(
-                  r"(?m)^([ \t]*)mavenCentral\(\)\s*$",
-                  lambda match: match.group(1) + mirrors.replace("\n", "\n" + match.group(1)) + "\n" + match.group(0),
-                  source,
-              )
-              if count:
-                  gradle_file.write_text(source, encoding="utf-8")
-                  root_patched.append(str(gradle_file))
-          if not root_patched:
-              raise SystemExit("Root Android Gradle file had no mavenCentral() repository to mirror.")
-          print("Maven Central mirrors inserted into generated root Gradle repositories:")
-          for file_path in root_patched:
-              print(file_path)
+          dependency_block = "dependencyResolutionManagement"
+          if dependency_block not in settings_source:
+              block_lines = [
+                  "dependencyResolutionManagement {",
+                  "    repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.PREFER_SETTINGS)",
+                  "    repositories {",
+                  "        google()",
+                  *["        " + line for line in mirror_lines],
+                  "        mavenCentral()",
+                  "    }",
+                  "}",
+              ]
+              settings_source += "\n\n" + "\n".join(block_lines) + "\n"
+          else:
+              if "RepositoriesMode.PREFER_SETTINGS" not in settings_source:
+                  settings_source = re.sub(
+                      r"(?m)^(\\s*dependencyResolutionManagement\\s*\\{)",
+                      lambda match: match.group(1) + "\n    repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.PREFER_SETTINGS)",
+                      settings_source,
+                      count=1,
+                  )
+              if "maven.aliyun.com/repository/central" not in settings_source:
+                  pattern = r"(dependencyResolutionManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{)"
+                  if not re.search(pattern, settings_source):
+                      raise SystemExit("dependencyResolutionManagement has no repositories block.")
+                  settings_source = re.sub(
+                      pattern,
+                      lambda match: match.group(1) + "\n" + "\n".join("        " + line for line in mirror_lines),
+                      settings_source,
+                      count=1,
+                  )
+          settings_path.write_text(settings_source, encoding="utf-8")
+          if (
+              "RepositoriesMode.PREFER_SETTINGS" not in settings_source
+              or "maven.aliyun.com/repository/central" not in settings_source
+              or "maven-central.storage-download.googleapis.com/maven2/" not in settings_source
+              or "repo.huaweicloud.com/repository/maven/" not in settings_source
+          ):
+              raise SystemExit("Gradle settings mirror configuration was not applied completely.")
+          print("Configured dependencyResolutionManagement with PREFER_SETTINGS and three Maven mirrors.")
+          PY_CHECK = settings_path.read_text(encoding="utf-8")
+          print("Verified generated Android settings:", settings_path)
 
           notification_projects = list(cache_root.glob("flutter_local_notifications-*/android/build.gradle")) + list(cache_root.glob("flutter_local_notifications-*/android/build.gradle.kts"))
           if not notification_projects:

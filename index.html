@@ -1342,6 +1342,14 @@ async function optimisticReact(pid,kind){
    if(S.view==='bookmarks'&&!updated.bm){var node=document.querySelector('article.post[data-id="'+CSS.escape(String(pid))+'"]');if(node)node.remove()}
   }
  }catch(e){
+  if(kind==='like'&&(e.status===0||!navigator.onLine)&&window.NawaEnhancements){
+   window.NawaEnhancements.enqueueOfflineAction({
+    client_action_id:'nawa_'+Date.now()+'_'+Math.random().toString(36).slice(2,10),
+    type:'like',target_id:String(pid),desired_liked:!!(p&&p.liked)
+   });
+   showToast('خوښونه آفلاین خوندي شوه؛ د انټرنېټ له وصلېدو سره همغږي کېږي.');
+   return;
+  }
   if(snap)replacePostInPlace(snap);
   showToast(e.message);
  }finally{
@@ -1999,7 +2007,7 @@ function nawaPoetryNormalize(input){
 }
 function nawaPoetryFirst(input){var m=nawaPoetryNormalize(input).match(/\p{L}/u);return m?m[0]:""}
 function nawaLocalPack(){try{return JSON.parse(localStorage.getItem("nawa.today.pack.v1")||"null")}catch(e){return null}}
-function nawaOfflineQueueCount(){try{return JSON.parse(localStorage.getItem("nawa-offline-queue-v1")||"[]").length}catch(e){return 0}}
+function nawaOfflineQueueCount(){try{return JSON.parse(localStorage.getItem("nawa.offline.queue.v1")||"[]").length}catch(e){return 0}}
 function nawaRenderTabs(){
  return '<div class="tabs">'+[
   ["mushaira","مشاعره"],["pack","د نن کڅوړه"],["pocket","Pocket Editions"],["solved","حل شوې پوښتنې"]
@@ -3202,7 +3210,16 @@ async function act(el,e){
    var c=$('#c');if(!c||!c.value.trim())return;
    webCommentSubmitting=true;var commentButton=$('#cgo');if(commentButton)commentButton.disabled=true;
    try{await api.comment(S.pid,c.value,S.replyTo);S.replyTo=null;return render()}
-   catch(x){var commentError=$('#cerr');if(commentError)commentError.textContent=x.message;return}
+   catch(x){
+    if((x.status===0||!navigator.onLine)&&window.NawaEnhancements){
+     window.NawaEnhancements.enqueueOfflineAction({
+      client_action_id:'nawa_'+Date.now()+'_'+Math.random().toString(36).slice(2,10),
+      type:'reply',target_id:String(S.pid),parent_id:S.replyTo||null,text:c.value.trim()
+     });
+     c.value='';S.replyTo=null;showToast('ځواب آفلاین خوندي شو؛ د انټرنېټ له وصلېدو سره لېږل کېږي.');return;
+    }
+    var commentError=$('#cerr');if(commentError)commentError.textContent=x.message;return
+   }
    finally{webCommentSubmitting=false;var sendButton=$('#cgo'),replyInput=$('#c');if(sendButton)sendButton.disabled=!(replyInput&&replyInput.value.trim())}
   }
   if(a==='poll-vote'){
@@ -3690,6 +3707,15 @@ var send=api.post;api.post=async function(){var r=await send.apply(this,argument
 <script>(function(){
 new MutationObserver(function(){var f=document.querySelector('form[data-form="compose-modal"]');if(!f||f.querySelector('[name="reply_policy"]'))return;var row=f.querySelector('.row');if(row)row.insertAdjacentHTML('beforebegin','<label class="reply-who">څوک ځواب ورکړي؟ <select class="set-select" name="reply_policy"><option value="everyone">هر څوک</option><option value="following">هغه چې زه یې تعقیبوم</option><option value="verified">تایید شوي حسابونه</option><option value="mentioned">یوازې یاد شوي کسان</option></select></label>')}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener('click',function(e){var b=e.target.closest('[data-act="like"]');if(!b||b.classList.contains('on'))return;var i=b.querySelector('svg');if(i&&i.animate)i.animate([{transform:'scale(.6)'},{transform:'scale(1.45)',filter:'drop-shadow(0 0 6px #F91880)'},{transform:'scale(1)'}],{duration:450,easing:'ease-out'})},true);
+window.addEventListener('load',function(){
+ if(window.NawaEnhancements&&typeof window.NawaEnhancements.configureOfflineSync==='function'){
+  window.NawaEnhancements.configureOfflineSync(async function(actions){
+   var result=await api.offlineActionsSync(actions);
+   return result.results||[];
+  });
+ }
+});
+
 document.addEventListener('click',function(e){var b=e.target.closest('[data-act="topic-tab"]');if(!b)return;S.q=b.dataset.q;S.searchTab='posts';render()});
 })()</script>
 <script>(function(){

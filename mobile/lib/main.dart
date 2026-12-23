@@ -24510,17 +24510,19 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
   Future<void> _create() async {
     final title=TextEditingController(),first=TextEditingController();var language='ps';
     final values=await showDialog<Map<String,String>>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
-      title:const Text('نوې مشاعره پیل کړئ'),
+      title:Text(_nawaUi('نوې مشاعره پیل کړئ','مشاعرهٔ تازه بسازید','Start a new Mushaira')),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:title,onChanged:(_)=>setD((){}),decoration:const InputDecoration(labelText:'سرلیک')),
-        TextField(controller:first,onChanged:(_)=>setD((){}),minLines:2,maxLines:4,textDirection:TextDirection.rtl,decoration:const InputDecoration(labelText:'لومړی بیت')),
-        DropdownButton<String>(value:language,isExpanded:true,items:const[
-          DropdownMenuItem(value:'ps',child:Text('پښتو')),DropdownMenuItem(value:'fa',child:Text('دري')),DropdownMenuItem(value:'ar',child:Text('عربي')),
+        TextField(controller:title,onChanged:(_)=>setD((){}),decoration:InputDecoration(labelText:_nawaUi('سرلیک','عنوان','Title'))),
+        TextField(controller:first,onChanged:(_)=>setD((){}),minLines:2,maxLines:4,textDirection:AppLanguage.direction,decoration:InputDecoration(labelText:_nawaUi('لومړی بیت','بیت نخست','Opening verse'))),
+        DropdownButton<String>(value:language,isExpanded:true,items:[
+          DropdownMenuItem(value:'ps',child:Text(_nawaUi('پښتو','پښتو','Pashto'))),
+          DropdownMenuItem(value:'fa',child:Text(_nawaUi('دري','دری','Dari'))),
+          DropdownMenuItem(value:'ar',child:Text(_nawaUi('عربي','عربی','Arabic'))),
         ],onChanged:(v)=>setD(()=>language=v??'ps')),
       ])),
       actions:[
-        TextButton(onPressed:()=>Navigator.pop(dc),child:const Text('بېرته')),
-        FilledButton(onPressed:()=>title.text.trim().length<2||first.text.trim().length<2?null:Navigator.pop(dc,{'title':title.text.trim(),'line':first.text.trim(),'language':language}),child:const Text('پیل')),
+        TextButton(onPressed:()=>Navigator.pop(dc),child:Text(_nawaUi('لغوه','لغو','Cancel'))),
+        FilledButton(onPressed:()=>title.text.trim().length<2||first.text.trim().length<2?null:Navigator.pop(dc,{'title':title.text.trim(),'line':first.text.trim(),'language':language}),child:Text(_nawaUi('پیل','شروع','Start'))),
       ],
     )));
     if(values!=null){try{await widget.api.mushairaCreate(title:values['title']!,line:values['line']!,language:values['language']!);await _loadChains();}catch(e){if(mounted)showAppSnackBar(context,'$e');}}
@@ -24529,7 +24531,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
   Future<void> _append() async {
     if(chain==null||sending)return;final text=lineController.text.trim();if(text.isEmpty)return;
     final required=txt(chain!['last_normalized_char']),first=NawaPoetryNormalizer.firstLetter(text);
-    if(first!=required){showAppSnackBar(context,'د بیت لومړی توری باید «'+required+'» وي.');return;}
+    if(first!=required){showAppSnackBar(context,_nawaUi('د بیت لومړی توری باید «'+required+'» وي.','حرف نخست بیت باید «'+required+'» باشد.','The verse must start with «'+required+'».'));return;}
     setState(()=>sending=true);
     try{await widget.api.mushairaAppend(txt(chain!['id']),text);lineController.clear();await _open(txt(chain!['id']));}
     catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>sending=false);}
@@ -24542,38 +24544,46 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
   }
   Future<void> _share() async {
     if(chain==null)return;final best=bestLine??(lines.isNotEmpty?lines.first:<String,dynamic>{});
-    await Share.share(['نوا | مشاعره',txt(chain!['title']),'د بیتونو شمېر: '+txt(chain!['line_count']),
-      if(best.isNotEmpty)'غوره بیت — '+txt(best['author_name'])+' (@'+txt(best['author_handle'])+')',
-      if(best.isNotEmpty)txt(best['text']),'په نوا کې له موږ سره مشاعره وغځوئ.'].join('\n\n'),subject:'Nawa Mushaira');
+    await Share.share([_nawaUi('نوا | مشاعره','نوا | مشاعره','Nawa | Mushaira'),txt(chain!['title']),
+      _nawaUi('د بیتونو شمېر: ','شمار بیت‌ها: ','Verses: ')+txt(chain!['line_count']),
+      if(best.isNotEmpty)_nawaUi('غوره بیت — ','بیت برگزیده — ','Featured verse — ')+txt(best['author_name'])+' (@'+txt(best['author_handle'])+')',
+      if(best.isNotEmpty)txt(best['text']),
+      _nawaUi('په نوا کې له موږ سره مشاعره وغځوئ.','مشاعره را در نوا ادامه دهید.','Continue this poetry chain on Nawa.')].join('\n\n'),subject:_nawaUi('نوا مشاعره','مشاعره نوا','Nawa Mushaira'));
   }
   @override Widget build(BuildContext context)=>RefreshIndicator(
     onRefresh:chain==null?_loadChains:()=>_open(txt(chain!['id'])),
     child:ListView(padding:const EdgeInsets.all(14),children:[
       if(chain==null)...[
-        Row(children:[const Expanded(child:Text('هر نوی بیت د مخکیني بیت له وروستي توري پیلېږي.')),FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:const Text('نوې مشاعره'))]),
+        Card(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+          const _NawaIconBadge(icon:Icons.auto_awesome_rounded),
+          const SizedBox(width:12),
+          Expanded(child:Text(_nawaUi('هر نوی بیت د مخکیني بیت له وروستي توري پیلېږي.','هر بیت تازه با حرف پایانی بیت قبلی آغاز می‌شود.','Each new verse starts with the last letter of the previous verse.'),style:const TextStyle(fontWeight:FontWeight.w600))),
+          const SizedBox(width:8),
+          FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:Text(_nawaUi('نوې مشاعره','مشاعرهٔ تازه','New'))),
+        ]))),
         if(loading)const LinearProgressIndicator(),
         for(final c in chains)Card(child:ListTile(
           title:Text(txt(c['title']),textDirection:TextDirection.rtl),
           subtitle:Text(txt(c['author_name'])+' · '+txt(c['line_count'])+' بیتونه · غوره: '+txt(c['best_line_text'],'تر اوسه نشته'),maxLines:3,overflow:TextOverflow.ellipsis),
           trailing:const Icon(Icons.chevron_right),onTap:()=>_open(txt(c['id'])))),
-        if(!loading&&chains.isEmpty)const Padding(padding:EdgeInsets.all(24),child:Text('لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.',textAlign:TextAlign.center)),
+        if(!loading&&chains.isEmpty)Padding(padding:const EdgeInsets.all(24),child:Text(_nawaUi('لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.','هنوز مشاعره‌ای نیست؛ نخستین مورد را بسازید.','No poetry chains yet. Start the first one.'),textAlign:TextAlign.center)),
       ]else...[
         Row(children:[
-          IconButton(onPressed:()=>setState(()=>chain=null),icon:const Icon(Icons.arrow_back)),
+          IconButton(onPressed:()=>setState(()=>chain=null),tooltip:_nawaUi('بېرته','بازگشت','Back'),icon:const Icon(Icons.arrow_back)),
           Expanded(child:Text(txt(chain!['title']),style:const TextStyle(fontWeight:FontWeight.bold))),
-          IconButton(onPressed:_share,tooltip:'د WhatsApp شریکولو کارت',icon:const Icon(Icons.share_outlined)),
+          IconButton(onPressed:_share,tooltip:_nawaUi('د شریکولو کارت','کارت اشتراک‌گذاری','Share card'),icon:const Icon(Icons.share_outlined)),
         ]),
         Card(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
           CircleAvatar(backgroundColor:brand,child:Text(txt(chain!['last_normalized_char']),style:const TextStyle(color:Colors.white,fontSize:20))),
           const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('راتلونکی بیت باید له دې توري پیل شي'),
+            Text(_nawaUi('راتلونکی بیت باید له دې توري پیل شي','بیت بعدی باید با این حرف آغاز شود','Next verse must start with this letter')),
             Text('«'+txt(chain!['last_normalized_char'])+'»',style:const TextStyle(color:brand,fontSize:22,fontWeight:FontWeight.bold)),
           ])),Text(txt(chain!['line_count'])+' بیتونه'),
         ]))),
         if(bestLine!=null)Card(color:Theme.of(context).colorScheme.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('غوره بیت او د لیکوال کریډیټ',style:TextStyle(fontWeight:FontWeight.bold)),
+          Text(_nawaUi('غوره بیت او د لیکوال کریډیټ','بیت برگزیده و نام نویسنده','Featured verse and author credit'),style:const TextStyle(fontWeight:FontWeight.bold)),
           Text(txt(bestLine!['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
-          Text(txt(bestLine!['author_name'])+' · '+txt(bestLine!['likes'])+' خوښونې'),
+          Text(txt(bestLine!['author_name'])+' · '+txt(bestLine!['likes'])+' '+_nawaUi('خوښونې','پسند','likes')),
         ]))),
         for(final line in lines)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(txt(line['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
@@ -24582,9 +24592,9 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
             Text(txt(line['likes'],'0')),
           ]),
         ]))),
-        TextField(controller:lineController,minLines:2,maxLines:4,textDirection:TextDirection.rtl,
-          decoration:InputDecoration(border:const OutlineInputBorder(),labelText:'خپل بیت ولیکئ',helperText:'اړین لومړی توری: '+txt(chain!['last_normalized_char']))),
-        const SizedBox(height:8),FilledButton.icon(onPressed:sending?null:_append,icon:const Icon(Icons.send),label:Text(sending?'لېږل کېږي…':'بیت ورزیات کړئ')),
+        TextField(controller:lineController,minLines:2,maxLines:4,textDirection:AppLanguage.direction,
+          decoration:InputDecoration(border:const OutlineInputBorder(),labelText:_nawaUi('خپل بیت ولیکئ','بیت خود را بنویسید','Write your verse'),helperText:_nawaUi('اړین لومړی توری: ','حرف نخست مورد نیاز: ','Required first letter: ')+txt(chain!['last_normalized_char']))),
+        const SizedBox(height:8),FilledButton.icon(onPressed:sending?null:_append,icon:const Icon(Icons.send),label:Text(sending?_nawaUi('لېږل کېږي…','در حال ارسال…','Sending…'):_nawaUi('بیت ورزیات کړئ','افزودن بیت','Add verse'))),
       ],
     ]),
   );
@@ -24640,9 +24650,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
       if (mounted) {
         setState(() {});
         if (completed.isNotEmpty) {
-          showAppSnackBar(context, AppLanguage.current == 'en'
-              ? 'Saved offline actions synced'
-              : 'آفلاین خوندي شوي عملونه همغږي شول');
+          showAppSnackBar(context, _nawaUi('آفلاین خوندي شوي عملونه همغږي شول','عملیات ذخیره‌شدهٔ آفلاین همگام شدند','Saved offline actions synced'));
         }
       }
     } catch (_) {
@@ -24666,7 +24674,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
   Future<void> _download() async {
     if(loading)return;setState(()=>loading=true);
     try{final pack=await widget.api.todayPackDownload();final p=await SharedPreferences.getInstance();await p.setString(key,jsonEncode(pack));
-      if(mounted){setState(()=>saved=RasanayApi.list(pack['items']).map(obj).toList());showAppSnackBar(context,'د نن کڅوړه په موبایل کې خوندي شوه.');}
+      if(mounted){setState(()=>saved=RasanayApi.list(pack['items']).map(obj).toList());showAppSnackBar(context,_nawaUi('د نن کڅوړه په موبایل کې خوندي شوه.','بستهٔ امروز در موبایل ذخیره شد.','Today’s pack was saved on this device.'));}
     }catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>loading=false);}
   }
   Future<void> _persistSavedPack() async {
@@ -24717,9 +24725,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
           pending = await NawaOfflineQueue.pendingCount();
           if (mounted) {
             setState(() {});
-            showAppSnackBar(context, AppLanguage.current == 'en'
-                ? 'Like saved offline; it will sync when connected'
-                : 'خوښونه آفلاین خوندي شوه؛ د وصلېدو پر مهال به همغږي شي');
+            showAppSnackBar(context, _nawaUi('خوښونه آفلاین خوندي شوه؛ د وصلېدو پر مهال به همغږي شي','پسند آفلاین ذخیره شد و پس از اتصال همگام می‌شود','Like saved offline; it will sync when connected'));
           }
           return;
         } catch (_) {}
@@ -24739,7 +24745,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
     final value = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('د پوسټ ځواب'),
+        title: Text(_nawaUi('د پوسټ ځواب','پاسخ به پست','Reply to post')),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -24748,17 +24754,17 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
           maxLength: 4000,
           decoration: const InputDecoration(
             border: OutlineInputBorder(),
-            hintText: 'خپل ځواب ولیکئ',
+            hintText: _nawaUi('خپل ځواب ولیکئ','پاسخ خود را بنویسید','Write your reply'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('لغوه'),
+            child: Text(_nawaUi('لغوه','لغو','Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
-            child: const Text('لېږل'),
+            child: Text(_nawaUi('لېږل','ارسال','Send')),
           ),
         ],
       ),
@@ -24768,7 +24774,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
     if (replyText.isEmpty) return;
     try {
       await widget.api.comment(postId, replyText);
-      if (mounted) showAppSnackBar(context, 'ځواب ولېږل شو.');
+      if (mounted) showAppSnackBar(context, _nawaUi('ځواب ولېږل شو.','پاسخ ارسال شد.','Reply sent.'));
     } catch (error) {
       if (nawaIsNetworkFailure(error)) {
         try {
@@ -24782,9 +24788,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
           pending = await NawaOfflineQueue.pendingCount();
           if (mounted) {
             setState(() {});
-            showAppSnackBar(context, AppLanguage.current == 'en'
-                ? 'Reply saved offline; it will sync when connected'
-                : 'ځواب آفلاین خوندي شو؛ د وصلېدو پر مهال به ولېږل شي');
+            showAppSnackBar(context, _nawaUi('ځواب آفلاین خوندي شو؛ د وصلېدو پر مهال به ولېږل شي','پاسخ آفلاین ذخیره شد و پس از اتصال ارسال می‌شود','Reply saved offline; it will sync when connected'));
           }
           return;
         } catch (_) {}
@@ -24795,7 +24799,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
 
   void _read() {
     if (saved.isEmpty) {
-      showAppSnackBar(context, 'لومړی کڅوړه ډاونلوډ کړئ.');
+      showAppSnackBar(context, _nawaUi('لومړی کڅوړه ډاونلوډ کړئ.','نخست بسته را دانلود کنید.','Download the pack first.'));
       return;
     }
     showModalBottomSheet<void>(
@@ -24809,7 +24813,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
             padding: const EdgeInsets.all(16),
             children: [
               Text(
-                'د نن خوندي شوې کڅوړه · ${saved.length} پوسټونه',
+                _nawaUi('د نن خوندي شوې کڅوړه · ${saved.length} پوسټونه','بستهٔ ذخیره‌شدهٔ امروز · ${saved.length} پست','Saved pack · ${saved.length} posts'),
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
               ),
               for (final item in saved)
@@ -24829,12 +24833,12 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
                             TextButton.icon(
                               onPressed: () => _togglePackLike(item, setSheet),
                               icon: Icon(yes(item['liked']) ? Icons.favorite : Icons.favorite_border),
-                              label: Text('${numOf(item['likes'])} · خوښول'),
+                              label: Text('${numOf(item['likes'])} · '+_nawaUi('خوښول','پسند','Like')),
                             ),
                             TextButton.icon(
                               onPressed: () => _replyToPackItem(item),
                               icon: const Icon(Icons.reply_outlined),
-                              label: const Text('ځواب'),
+                              label: Text(_nawaUi('ځواب','پاسخ','Reply')),
                             ),
                           ],
                         ),
@@ -24849,6 +24853,53 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
     );
   }
   @override Widget build(BuildContext context) {
+    final size = numOf(preview['estimated_bytes']);
+    final sizeLabel = preview.isEmpty
+        ? _nawaUi('اندازه د انټرنېټ له وصلېدو وروسته اټکل کېږي','اندازه پس از اتصال به اینترنت محاسبه می‌شود','Size is estimated when online')
+        : _nawaUi('شاوخوا ','حدود ','About ')+(size/1024).toStringAsFixed(1)+' KB · '+txt(preview['count'])+' '+_nawaUi('متنونه','متن','items');
+    return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 22), children: [
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+        const _NawaIconBadge(icon: Icons.offline_bolt_rounded, size: 52),
+        const SizedBox(width: 14),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_nawaUi('د نن کڅوړه','بستهٔ امروز','Today’s Pack'),style: const TextStyle(fontSize: 20,fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(_nawaUi('عامه پوسټونه خوندي کړئ او وروسته یې بې‌انټرنېټه ولولئ.','پست‌های عمومی را ذخیره کنید و بعداً آفلاین بخوانید.','Save public posts and read them offline later.')),
+        ])),
+      ]))),
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+        Row(children: [
+          const _NawaIconBadge(icon: Icons.data_usage_rounded, color: Color(0xFF16A6A1), size: 42),
+          const SizedBox(width: 12),
+          Expanded(child: Text(sizeLabel,style: const TextStyle(fontSize: 16,fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 9),
+        Text(_nawaUi('اټکلي اندازه د ډاونلوډ له پیل مخکې ښودل کېږي.','اندازهٔ تقریبی پیش از شروع دانلود نمایش داده می‌شود.','The estimated size is shown before the download starts.'),
+          textAlign: TextAlign.center,style: Theme.of(context).textTheme.bodySmall),
+      ]))),
+      const SizedBox(height: 6),
+      FilledButton.icon(
+        onPressed: loading ? null : _download,
+        icon: const Icon(Icons.download_for_offline_outlined),
+        label: Text(loading ? _nawaUi('ډاونلوډ روان دی…','در حال دانلود…','Downloading…') : _nawaUi('کڅوړه ډاونلوډ کړئ','دانلود بسته','Download pack')),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48),shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: _read,
+        icon: const Icon(Icons.menu_book_outlined),
+        label: Text(_nawaUi('خوندي شوې کڅوړه آفلاین ولولئ','خواندن بستهٔ ذخیره‌شده به‌صورت آفلاین','Read saved pack offline')),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46),shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+      ),
+      Card(child: ListTile(
+        leading: const _NawaIconBadge(icon: Icons.sync_rounded, color: Color(0xFF8B72D8), size: 42),
+        title: Text(_nawaUi('د همغږۍ په تمه عملونه','عملیات در انتظار همگام‌سازی','Pending sync actions')),
+        subtitle: Text(_nawaUi('آفلاین خوښونې او ځوابونه به د بیا نښلېدو پر مهال ولېږل شي.','پسندها و پاسخ‌های آفلاین پس از اتصال همگام می‌شوند.','Offline likes and replies sync when you reconnect.')),
+        trailing: Text('$pending',style: const TextStyle(fontWeight: FontWeight.w800,color: brand)),
+        onTap: _loadSaved,
+      )),
+    ]);
+  }  @override Widget build(BuildContext context) {
     final size=numOf(preview['estimated_bytes']);
     return ListView(padding:const EdgeInsets.all(16),children:[
       const Icon(Icons.offline_bolt_outlined,size:48,color:brand),
@@ -24903,10 +24954,55 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
       final file=File(dir.path+'/nawa-pocket-'+DateTime.now().millisecondsSinceEpoch.toString()+'.html');
       await file.writeAsString(h.toString(),encoding:utf8,flush:true);
       await Share.shareXFiles([XFile(file.path,mimeType:'text/html')],text:'Nawa Pocket Edition');
-      if(mounted)showAppSnackBar(context,'آفلاین HTML ټولګه چمتو شوه.');
+      if(mounted)showAppSnackBar(context,_nawaUi('آفلاین HTML ټولګه چمتو شوه.','مجموعهٔ HTML آفلاین آماده شد.','Offline HTML edition is ready.'));
     }catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>exporting=false);}
   }
   @override Widget build(BuildContext context)=>Column(children:[
+    Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[
+        const _NawaIconBadge(icon:Icons.auto_stories_rounded,color:Color(0xFF2C9E83)),
+        const SizedBox(width:12),
+        Expanded(child:Text(_nawaUi('پاکټ ګڼه','نسخهٔ جیبی','Pocket Edition'),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800))),
+      ]),
+      const SizedBox(height:9),
+      Text(_nawaUi('تر ۱۵ پورې عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه نه صادریږي.','تا ۱۵ پست عمومی انتخاب کنید. حساب‌های خصوصی، پیام‌ها و پست‌های انجمن‌های محدود صادر نمی‌شوند.','Select up to 15 public posts. Private accounts, messages and restricted-community posts are excluded.')),
+      const SizedBox(height:12),
+      SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+        _nawaPillChoice(label:_nawaUi('عامه پوسټونه','پست‌های عمومی','Public posts'),selected:source=='public',onTap:(){if(source!='public'){source='public';_load();}}),
+        const SizedBox(width:8),
+        _nawaPillChoice(label:_nawaUi('خوندي شوي عامه پوسټونه','پست‌های عمومی ذخیره‌شده','Saved public posts'),selected:source=='bookmarks',onTap:(){if(source!='bookmarks'){source='bookmarks';_load();}}),
+      ])),
+      const SizedBox(height:12),
+      Row(children:[
+        Expanded(child:Text(_nawaUi('ټاکل شوي: ','انتخاب‌شده: ','Selected: ')+selected.length.toString()+' / 15',
+          maxLines:1,softWrap:false,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700))),
+        const SizedBox(width:8),
+        FilledButton.tonalIcon(
+          onPressed:selected.isEmpty||exporting?null:_export,
+          icon:exporting?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.ios_share_rounded,size:18),
+          label:Text(exporting?_nawaUi('چمتو کېږي…','در حال آماده‌سازی…','Preparing…'):_nawaUi('صادر کړئ','صادر کنید','Export')),
+          style:FilledButton.styleFrom(foregroundColor:brand,backgroundColor:brand.withOpacity(.10),
+            padding:const EdgeInsets.symmetric(horizontal:13,vertical:10),visualDensity:VisualDensity.compact,
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))),
+        ),
+      ]),
+    ]))),
+    Expanded(child:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:_load,child:ListView.builder(
+      padding:const EdgeInsets.fromLTRB(6,4,6,16),
+      itemCount:items.isEmpty?1:items.length,
+      itemBuilder:(context,i){
+        if(items.isEmpty)return Center(child:Padding(padding:const EdgeInsets.all(28),child:Text(
+          _nawaUi('عامه پوسټونه ونه موندل شول.','پست عمومی پیدا نشد.','No public posts are available.'),textAlign:TextAlign.center)));
+        final post=items[i],id=txt(post['id']),checked=selected.contains(id);
+        return Card(child:CheckboxListTile(
+          value:checked,controlAffinity:ListTileControlAffinity.leading,activeColor:brand,
+          onChanged:(v){setState((){if(v==true&&selected.length>=15){showAppSnackBar(context,_nawaUi('تر ۱۵ ډېر پوسټونه نه شئ ټاکلی.','بیش از ۱۵ پست نمی‌توانید انتخاب کنید.','You can select up to 15 posts.'));return;}if(v==true)selected.add(id);else selected.remove(id);});},
+          title:Text(txt(obj(post['author'])['name'])+' · @'+txt(obj(post['author'])['handle']),maxLines:1,overflow:TextOverflow.ellipsis),
+          subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis),
+        ));
+      },
+    ))),
+  ]);  @override Widget build(BuildContext context)=>Column(children:[
     Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       const Text('تر ۱۵ پورې عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه نه صادریږي.'),
       Wrap(spacing:8,children:[
@@ -24953,33 +25049,33 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
   Future<void> _create() async {
     final title=TextEditingController(),body=TextEditingController();var cat='other';
     final ok=await showDialog<bool>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
-      title:const Text('نوې پوښتنه وکړئ'),
+      title:Text(_nawaUi('نوې پوښتنه وکړئ','پرسش تازه','Ask a question')),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:title,onChanged:(_)=>setD((){}),maxLength:120,decoration:const InputDecoration(labelText:'سرلیک')),
-        TextField(controller:body,onChanged:(_)=>setD((){}),minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'د پوښتنې تفصیل')),
-        DropdownButton<String>(value:cat,isExpanded:true,items:const[
-          DropdownMenuItem(value:'passport',child:Text('پاسپورټ')),DropdownMenuItem(value:'kankor',child:Text('کانکور')),
-          DropdownMenuItem(value:'scholarship',child:Text('بورسونه')),DropdownMenuItem(value:'phone',child:Text('موبایل')),
-          DropdownMenuItem(value:'other',child:Text('نورې پوښتنې')),
+        TextField(controller:title,onChanged:(_)=>setD((){}),maxLength:120,decoration:InputDecoration(labelText:_nawaUi('سرلیک','عنوان','Title'))),
+        TextField(controller:body,onChanged:(_)=>setD((){}),minLines:3,maxLines:6,decoration:InputDecoration(labelText:_nawaUi('د پوښتنې تفصیل','شرح پرسش','Question details'))),
+        DropdownButton<String>(value:cat,isExpanded:true,items:[
+          DropdownMenuItem(value:'passport',child:Text(_nawaCategoryLabel('passport'))),DropdownMenuItem(value:'kankor',child:Text(_nawaCategoryLabel('kankor'))),
+          DropdownMenuItem(value:'scholarship',child:Text(_nawaCategoryLabel('scholarship'))),DropdownMenuItem(value:'phone',child:Text(_nawaCategoryLabel('phone'))),
+          DropdownMenuItem(value:'other',child:Text(_nawaCategoryLabel('other'))),
         ],onChanged:(v)=>setD(()=>cat=v??'other')),
       ])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('لغوه')),
-        FilledButton(onPressed:title.text.trim().length<5||body.text.trim().length<10?null:()=>Navigator.pop(dc,true),child:const Text('خپرول'))],
+      actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:Text(_nawaUi('لغوه','لغو','Cancel'))),
+        FilledButton(onPressed:title.text.trim().length<5||body.text.trim().length<10?null:()=>Navigator.pop(dc,true),child:Text(_nawaUi('خپرول','ثبت','Publish')))],
     )));
-    if(ok==true){try{await widget.api.questionCreate(title:title.text.trim(),body:body.text.trim(),category:cat);if(mounted)showAppSnackBar(context,'پوښتنه خپره شوه.');await _load();}catch(e){if(mounted)showAppSnackBar(context,'$e');}}
+    if(ok==true){try{await widget.api.questionCreate(title:title.text.trim(),body:body.text.trim(),category:cat);if(mounted)showAppSnackBar(context,_nawaUi('پوښتنه خپره شوه.','پرسش منتشر شد.','Question published.'));await _load();}catch(e){if(mounted)showAppSnackBar(context,_nawaUi('پوښتنه خپره نه شوه؛ بیا هڅه وکړئ.','پرسش منتشر نشد؛ دوباره تلاش کنید.','Could not publish the question. Try again.'));}}
     title.dispose();body.dispose();
   }
-  Future<void> _report(String id) async {try{await widget.api.questionReport(id);if(mounted)showAppSnackBar(context,'راپور د بیاکتنې لپاره واستول شو.');}catch(e){if(mounted)showAppSnackBar(context,'$e');}}
+  Future<void> _report(String id) async {try{await widget.api.questionReport(id);if(mounted)showAppSnackBar(context,_nawaUi('راپور د بیاکتنې لپاره واستول شو.','گزارش برای بررسی ارسال شد.','Report submitted for review.'));}catch(e){if(mounted)showAppSnackBar(context,_nawaUi('راپور ونه لېږل شو؛ بیا هڅه وکړئ.','گزارش ارسال نشد؛ دوباره تلاش کنید.','Could not submit the report. Try again.'));}}
   Future<void> _deleteQuestion(String id) async {
     final confirmed=await showDialog<bool>(context:context,builder:(dc)=>AlertDialog(
-      title:const Text('پوښتنه ړنګول؟'),
-      content:const Text('دا پوښتنه او اړوند ځوابونه به له نوا څخه لرې شي.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('بېرته')),
-        FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('ړنګول'))],
+      title:Text(_nawaUi('پوښتنه ړنګول؟','حذف پرسش؟','Delete question?')),
+      content:Text(_nawaUi('دا پوښتنه او اړوند ځوابونه به له نوا څخه لرې شي.','این پرسش و پاسخ‌های مربوط حذف می‌شوند.','This question and its answers will be removed.')),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:Text(_nawaUi('لغوه','لغو','Cancel'))),
+        FilledButton(onPressed:()=>Navigator.pop(dc,true),child:Text(_nawaUi('ړنګول','حذف','Delete')))],
     ));
     if(confirmed!=true)return;
-    try{await widget.api.deletePost(id);if(mounted){showAppSnackBar(context,'پوښتنه ړنګه شوه.');await _load();}}
-    catch(e){if(mounted)showAppSnackBar(context,'$e');}
+    try{await widget.api.deletePost(id);if(mounted){showAppSnackBar(context,_nawaUi('پوښتنه ړنګه شوه.','پرسش حذف شد.','Question deleted.'));await _load();}}
+    catch(e){if(mounted)showAppSnackBar(context,_nawaUi('پوښتنه حذف نه شوه؛ بیا هڅه وکړئ.','پرسش حذف نشد؛ دوباره تلاش کنید.','Could not delete the question. Try again.'));}
   }
   Future<void> _open(String id) async {
     try{
@@ -24993,17 +25089,17 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
             PopupMenuButton<String>(
               onSelected:(action){if(action=='report')_report(id);if(action=='delete')_deleteQuestion(id);},
               itemBuilder:(_)=>[
-                if(!yes(question['own']))const PopupMenuItem(value:'report',child:Text('راپور')),
-                if(yes(question['own']))const PopupMenuItem(value:'delete',child:Text('پوښتنه ړنګول')),
+                if(!yes(question['own']))PopupMenuItem(value:'report',child:Text(_nawaUi('راپور','گزارش','Report'))),
+                if(yes(question['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('پوښتنه ړنګول','حذف پرسش','Delete question'))),
               ],
             ),
           ]),
-          Text(txt(question['author_name'])+' · '+txt(question['category'])+' · '+txt(question['status'])),
+          Text(txt(question['author_name'])+' · '+_nawaCategoryLabel(txt(question['category']))+' · '+(txt(question['status'])=='solved'?_nawaUi('حل شوې','حل‌شده','Solved'):_nawaUi('پرانیستې','باز','Open'))),
           Text(txt(question['body']),style:const TextStyle(height:1.6)),
-          const Divider(height:24),const Text('خپل ځواب ولیکئ',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+          const Divider(height:24),Text(_nawaUi('خپل ځواب ولیکئ','پاسخ خود را بنویسید','Write your answer'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
           TextField(controller:answerController,minLines:2,maxLines:4,maxLength:4000,
             
-            decoration:const InputDecoration(border:OutlineInputBorder(),hintText:'د پوښتنې په اړه عملي ځواب ولیکئ.')),
+            decoration:InputDecoration(border:const OutlineInputBorder(),hintText:_nawaUi('د پوښتنې په اړه عملي ځواب ولیکئ.','پاسخ کاربردی خود را بنویسید.','Write a helpful answer to this question.'))),
           FilledButton.icon(
             onPressed:() async {
               final value=answerController.text.trim();
@@ -25019,10 +25115,10 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
               } catch(e) { showAppSnackBar(sc,'$e'); }
             },
             icon:const Icon(Icons.send),
-            label:const Text('ځواب ولېږئ'),
+            label:Text(_nawaUi('ځواب ولېږئ','ارسال پاسخ','Send answer')),
           ),
-          const Divider(height:24),const Text('ځوابونه',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
-          if(answers.isEmpty)const Text('تر اوسه ځواب نشته.'),
+          const Divider(height:24),Text(_nawaUi('ځوابونه','پاسخ‌ها','Answers'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+          if(answers.isEmpty)Text(_nawaUi('تر اوسه ځواب نشته.','هنوز پاسخی نیست.','No answers yet.')),
           for(final answer in answers)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text(txt(answer['text']),),
             Row(children:[
@@ -25032,12 +25128,12 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
                   try{
                     if(action=='report'){
                       await widget.api.report('comment',txt(answer['id']),'other','');
-                      if(mounted)showAppSnackBar(context,'راپور ولېږل شو.');
+                      if(mounted)showAppSnackBar(context,_nawaUi('راپور ولېږل شو.','گزارش ارسال شد.','Report submitted.'));
                     }else if(action=='delete'){
                       final confirmed=await showDialog<bool>(context:sc,builder:(dc)=>AlertDialog(
-                        title:const Text('ځواب ړنګول؟'),
-                        actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('بېرته')),
-                          FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('ړنګول'))],
+                        title:Text(_nawaUi('ځواب ړنګول؟','حذف پاسخ؟','Delete answer?')),
+                        actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:Text(_nawaUi('لغوه','لغو','Cancel'))),
+                          FilledButton(onPressed:()=>Navigator.pop(dc,true),child:Text(_nawaUi('ړنګول','حذف','Delete')))],
                       ));
                       if(confirmed==true){
                         await widget.api.deleteComment(txt(answer['id']));
@@ -25049,8 +25145,8 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
                   }catch(e){if(mounted)showAppSnackBar(context,'$e');}
                 },
                 itemBuilder:(_)=>[
-                  if(!yes(answer['own']))const PopupMenuItem(value:'report',child:Text('راپور')),
-                  if(yes(answer['own']))const PopupMenuItem(value:'delete',child:Text('ځواب ړنګول')),
+                  if(!yes(answer['own']))PopupMenuItem(value:'report',child:Text(_nawaUi('راپور','گزارش','Report'))),
+                  if(yes(answer['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('ځواب ړنګول','حذف پاسخ','Delete answer'))),
                 ],
               ),
             ]),
@@ -25059,7 +25155,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
                 try{await widget.api.questionSolve(id,txt(answer['id']));final fresh=await widget.api.solvedQuestion(id);setSheet((){
                   question=obj(fresh['question']);answers=RasanayApi.list(fresh['answers']).map(obj).toList();
                 });await _load();}catch(e){showAppSnackBar(sc,'$e');}
-              },icon:const Icon(Icons.check_circle_outline),label:Text(txt(question['accepted_comment_id'])==txt(answer['id'])?'حل شوی ځواب':'دا ځواب حل شوی وټاکئ'),
+              },icon:const Icon(Icons.check_circle_outline),label:Text(txt(question['accepted_comment_id'])==txt(answer['id'])?_nawaUi('حل شوی ځواب','پاسخ پذیرفته‌شده','Accepted answer'):_nawaUi('دا ځواب حل شوی وټاکئ','این پاسخ را به‌عنوان حل‌شده بپذیرید','Mark as solved')),
             )),
           ]))),
         ]),
@@ -25067,42 +25163,57 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
     }catch(e){if(mounted)showAppSnackBar(context,'$e');}
   }
   @override Widget build(BuildContext context)=>Column(children:[
-    Padding(padding:const EdgeInsets.all(12),child:Column(children:[
-      Row(children:[Expanded(child:TextField(controller:search,textInputAction:TextInputAction.search,onSubmitted:(_)=>_load(),
-        decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'پوښتنې ولټوئ',border:OutlineInputBorder()))),
-        const SizedBox(width:8),FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:const Text('پوښتنه'))]),
-      Wrap(spacing:5,children:[
-        for(final item in const [('all','ټولې'),('passport','پاسپورټ'),('kankor','کانکور'),('scholarship','بورسونه'),('phone','موبایل'),('other','نور')])
-          ChoiceChip(label:Text(item.$2),selected:category==item.$1,onSelected:(_){category=item.$1;_load();}),
+    Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[
+        const _NawaIconBadge(icon:Icons.quiz_outlined,color:Color(0xFF1688D4)),
+        const SizedBox(width:12),
+        Expanded(child:Text(_nawaUi('حل شوې پوښتنې','پرسش‌های حل‌شده','Solved Questions'),style:const TextStyle(fontWeight:FontWeight.w800,fontSize:17))),
       ]),
-      Wrap(spacing:6,children:[
-        ChoiceChip(label:const Text('ټولې'),selected:status=='all',onSelected:(_){status='all';_load();}),
-        ChoiceChip(label:const Text('پرانیستې'),selected:status=='open',onSelected:(_){status='open';_load();}),
-        ChoiceChip(label:const Text('حل شوې'),selected:status=='solved',onSelected:(_){status='solved';_load();}),
+      const SizedBox(height:10),
+      Row(children:[
+        Expanded(child:TextField(controller:search,textInputAction:TextInputAction.search,onSubmitted:(_)=>_load(),
+          decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:_nawaUi('پوښتنې ولټوئ','جستجوی پرسش‌ها','Search questions'),border:const OutlineInputBorder()))),
+        const SizedBox(width:8),
+        FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:Text(_nawaUi('پوښتنه','پرسش','Ask'))),
       ]),
-    ])),
-    const Divider(height:1),
+      const SizedBox(height:10),
+      SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+        for(final item in const [('all','ټولې','همه','All'),('passport','پاسپورټ','گذرنامه','Passport'),('kankor','کانکور','کانکور','Kankor'),('scholarship','بورسونه','بورسیه‌ها','Scholarships'),('phone','موبایل','موبایل','Mobile'),('other','نور','سایر','Other')])
+          Padding(padding:const EdgeInsetsDirectional.only(end:7),child:_nawaPillChoice(label:_nawaUi(item.$2,item.$3,item.$4),selected:category==item.$1,onTap:(){setState(()=>category=item.$1);_load();})),
+      ])),
+      const SizedBox(height:7),
+      SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+        for(final item in const [('all','ټولې','همه','All'),('open','پرانیستې','باز','Open'),('solved','حل شوې','حل‌شده','Solved')])
+          Padding(padding:const EdgeInsetsDirectional.only(end:7),child:_nawaPillChoice(label:_nawaUi(item.$2,item.$3,item.$4),selected:status==item.$1,onTap:(){setState(()=>status=item.$1);_load();})),
+      ])),
+    ]))),
     Expanded(child:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:_load,child:ListView.builder(
-      itemCount:items.length+(hasMore?1:0),itemBuilder:(context,i){
-        if(i>=items.length)return Center(child:TextButton(onPressed:()=>_load(append:true),child:const Text('نورې پوښتنې')));
+      padding:const EdgeInsets.only(bottom:18),
+      itemCount:items.length+(hasMore?1:0)+(items.isEmpty&&!hasMore?1:0),
+      itemBuilder:(context,i){
+        if(items.isEmpty&&!hasMore)return Center(child:Padding(padding:const EdgeInsets.all(30),child:Text(
+          _nawaUi('د دې لټون لپاره پوښتنې نشته.','برای این جستجو پرسشی نیست.','No questions found.'),textAlign:TextAlign.center)));
+        if(i>=items.length)return Center(child:TextButton(onPressed:()=>_load(append:true),child:Text(_nawaUi('نورې پوښتنې','پرسش‌های بیشتر','More questions'))));
         final item=items[i],id=txt(item['post_id']),solved=item['status']=='solved';
-        return Card(margin:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:ListTile(
-          title:Text(txt(item['title']),maxLines:2,overflow:TextOverflow.ellipsis),
+        return Card(child:ListTile(
+          contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+          title:Text(txt(item['title']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),
           subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(txt(item['author_name'])+' · '+txt(item['category'])),
+            Text(txt(item['author_name'])+' · '+_nawaCategoryLabel(txt(item['category']))),
             Text(txt(item['body']),maxLines:2,overflow:TextOverflow.ellipsis),
-            Text(solved?'حل شوې پوښتنه':'پرانیستې · '+txt(item['answer_count'])+' ځوابونه',style:TextStyle(color:solved?Colors.green:Theme.of(context).hintColor)),
-            if(solved&&txt(item['accepted_answer']).isNotEmpty)Text('منل شوی ځواب: '+txt(item['accepted_answer']),maxLines:2,overflow:TextOverflow.ellipsis),
+            Text(solved?_nawaUi('حل شوې پوښتنه','پرسش حل‌شده','Solved question'):_nawaUi('پرانیستې','باز','Open')+' · '+txt(item['answer_count'])+' '+_nawaUi('ځوابونه','پاسخ','answers'),
+              style:TextStyle(color:solved?const Color(0xFF159A72):Theme.of(context).hintColor,fontWeight:FontWeight.w600)),
+            if(solved&&txt(item['accepted_answer']).isNotEmpty)Text(_nawaUi('منل شوی ځواب: ','پاسخ پذیرفته‌شده: ','Accepted answer: ')+txt(item['accepted_answer']),maxLines:2,overflow:TextOverflow.ellipsis),
           ]),
           isThreeLine:true,onTap:()=>_open(id),
-          trailing:PopupMenuButton<String>(onSelected:(v){if(v=='report')_report(id);if(v=='delete')_deleteQuestion(id);},
-            itemBuilder:(_)=>[
-              if(!yes(item['own']))const PopupMenuItem(value:'report',child:Text('پوښتنه راپور کړئ')),
-              if(yes(item['own']))const PopupMenuItem(value:'delete',child:Text('پوښتنه ړنګول')),
-            ]),
+          trailing:PopupMenuButton<String>(onSelected:(v){if(v=='report')_report(id);if(v=='delete')_deleteQuestion(id);},itemBuilder:(_)=>[
+            if(!yes(item['own']))PopupMenuItem(value:'report',child:Text(_nawaUi('پوښتنه راپور کړئ','گزارش پرسش','Report question'))),
+            if(yes(item['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('پوښتنه ړنګول','حذف پرسش','Delete question'))),
+          ]),
         ));
       },
     ))),
+  ]);
   ]);
 }
 
@@ -25114,17 +25225,40 @@ class _NawaToolsTabState extends State<_NawaToolsTab> {
   int pending=0;
   @override void initState(){super.initState();_refresh();}
   Future<void> _refresh() async {final c=await NawaOfflineQueue.pendingCount();if(mounted)setState(()=>pending=c);}
-  Future<void> _clear() async {final bytes=NawaCacheManager.clearImageMemoryCache();if(mounted)showAppSnackBar(context,'د انځور حافظه پاکه شوه · '+(bytes/1024).toStringAsFixed(1)+' KB');}
+  Future<void> _clear() async {final bytes=NawaCacheManager.clearImageMemoryCache();if(mounted)showAppSnackBar(context,_nawaUi('د انځور حافظه پاکه شوه · ','حافظهٔ تصویر پاک شد · ','Image cache cleared · ')+(bytes/1024).toStringAsFixed(1)+' KB');}
   Future<void> _update() async {
     try{final p=await PackageInfo.fromPlatform();final latest=await NawaReleaseUpdater.checkLatest(currentVersion:p.version,force:true);
-      if(!mounted)return;if(latest==null){showAppSnackBar(context,'اوس مهال نوې نسخه ونه موندل شوه.');return;}
-      await showDialog<void>(context:context,builder:(dc)=>AlertDialog(title:Text('نوا '+latest.tagName),content:const Text('نوې نسخه چمتو ده.'),
-        actions:[TextButton(onPressed:()=>Navigator.pop(dc),child:const Text('وروسته')),FilledButton(onPressed:()async{
+      if(!mounted)return;if(latest==null){showAppSnackBar(context,_nawaUi('اوس مهال نوې نسخه ونه موندل شوه.','نسخهٔ تازه‌ای پیدا نشد.','No newer version found.'));return;}
+      await showDialog<void>(context:context,builder:(dc)=>AlertDialog(title:Text('Nawa '+latest.tagName),content:Text(_nawaUi('نوې نسخه چمتو ده.','نسخهٔ تازه آماده است.','A new version is available.')),
+        actions:[TextButton(onPressed:()=>Navigator.pop(dc),child:Text(_nawaUi('وروسته','بعداً','Later'))),FilledButton(onPressed:()async{
           Navigator.pop(dc);final url=latest.apkUrl??latest.releaseUrl;if(url.startsWith('https://github.com/'))await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);
-        },child:const Text('ډاونلوډ'))]));
+        },child:Text(_nawaUi('ډاونلوډ','دانلود','Download')))]));
     }catch(e){if(mounted)showAppSnackBar(context,'$e');}
   }
-  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.fromLTRB(8,12,8,20),children:[
+    Card(child:ListTile(
+      contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+      leading:const CircleAvatar(backgroundColor:Color(0x1A8B72D8),child:Icon(Icons.cleaning_services_rounded,color:Color(0xFF8B72D8))),
+      title:Text(_nawaUi('د انځور حافظه پاکول','پاک‌کردن حافظهٔ تصویر','Clear image cache'),style:const TextStyle(fontWeight:FontWeight.w700)),
+      subtitle:Text(_nawaUi('د ننوتلو معلومات او حساب نه حذف کوي.','اطلاعات ورود و حساب شما حذف نمی‌شود.','Your sign-in and account data stay untouched.')),
+      trailing:const Icon(Icons.chevron_right_rounded),onTap:_clear,
+    )),
+    Card(child:ListTile(
+      contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+      leading:const CircleAvatar(backgroundColor:Color(0x1A1688D4),child:Icon(Icons.system_update_alt_rounded,color:Color(0xFF1688D4))),
+      title:Text(_nawaUi('د نوا نوې نسخه وګورئ','بررسی نسخهٔ تازهٔ نوا','Check for Nawa updates'),style:const TextStyle(fontWeight:FontWeight.w700)),
+      subtitle:Text(_nawaUi('د خپرونو رسمي پاڼه ګوري؛ نصب ستاسې په خوښه دی.','نسخه‌های رسمی را بررسی می‌کند؛ نصب با انتخاب شماست.','Checks official releases; installing is always your choice.')),
+      trailing:const Icon(Icons.chevron_right_rounded),onTap:_update,
+    )),
+    Card(child:ListTile(
+      contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
+      leading:const CircleAvatar(backgroundColor:Color(0x1A16A6A1),child:Icon(Icons.sync_rounded,color:Color(0xFF16A6A1))),
+      title:Text(_nawaUi('آفلاین عملونه','عملیات آفلاین','Offline actions'),style:const TextStyle(fontWeight:FontWeight.w700)),
+      subtitle:Text(_nawaUi('عملونه د همغږۍ په تمه دي.','عملیات در انتظار همگام‌سازی هستند.','Actions are waiting to sync.')+' '+pending.toString()),
+      trailing:IconButton(onPressed:_refresh,tooltip:_nawaUi('تازه کول','تازه‌سازی','Refresh'),icon:const Icon(Icons.refresh_rounded)),
+      onTap:_refresh,
+    )),
+  ]);  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
     Card(child:ListTile(leading:const Icon(Icons.cleaning_services_outlined),title:const Text('د انځور حافظه پاکول'),subtitle:const Text('د ننوتلو معلومات او حساب نه حذف کوي.'),onTap:_clear)),
     Card(child:ListTile(leading:const Icon(Icons.system_update_alt),title:const Text('د نوا نوې نسخه وګورئ'),subtitle:const Text('د خپرونو رسمي پاڼه ګوري؛ نصب ستاسې په خوښه دی.'),onTap:_update)),
     Card(child:ListTile(leading:const Icon(Icons.sync),title:const Text('آفلاین عملونه'),subtitle:Text(pending.toString()+' عملونه د همغږۍ په تمه دي.'),trailing:IconButton(onPressed:_refresh,icon:const Icon(Icons.refresh)),onTap:_refresh)),

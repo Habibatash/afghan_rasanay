@@ -184,6 +184,11 @@ class NawaOfflineQueue {
 
   static Future<void> enqueue(Map<String, dynamic> action) async {
     final items = await read();
+    final actionId = (action['client_action_id'] ?? '').toString();
+    if (actionId.isNotEmpty &&
+        items.any((item) => item['client_action_id']?.toString() == actionId)) {
+      return;
+    }
     items.add({...action, 'ts': DateTime.now().millisecondsSinceEpoch});
     final trimmed = items.length > _maxItems
         ? items.sublist(items.length - _maxItems)
@@ -192,10 +197,83 @@ class NawaOfflineQueue {
     await prefs.setString(_key, jsonEncode(trimmed));
   }
 
+  static Future<void> removeProcessed(Iterable<String> clientActionIds) async {
+    final ids = clientActionIds.toSet();
+    if (ids.isEmpty) return;
+    final items = await read();
+    final remaining = items.where(
+      (item) => !ids.contains(item['client_action_id']?.toString()),
+    ).toList();
+    final prefs = await SharedPreferences.getInstance();
+    if (remaining.isEmpty) {
+      await prefs.remove(_key);
+    } else {
+      await prefs.setString(_key, jsonEncode(remaining));
+    }
+  }
+
+  static Future<int> pendingCount() async => (await read()).length;
+
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key);
   }
+}
+
+
+/// Shared client-side counterpart to nawaPoetryEdges() in api.php.
+class NawaPoetryNormalizer {
+  static String normalize(String input) {
+    var value = input.trim();
+    value = value.replaceAll(
+      RegExp(r'[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]'),
+      '',
+    );
+    const replacements = <int, int>{
+      0x064A: 0x06CC, 0x0649: 0x06CC, 0x06D2: 0x06CC,
+      0x06D0: 0x06CC, 0x06CD: 0x06CC, 0x0626: 0x06CC,
+      0x0643: 0x06A9,
+      0x0622: 0x0627, 0x0623: 0x0627, 0x0625: 0x0627, 0x0671: 0x0627,
+      0x0629: 0x0647, 0x06C0: 0x0647, 0x06C1: 0x0647,
+    };
+    value = String.fromCharCodes(
+      value.runes.map((rune) => replacements[rune] ?? rune),
+    );
+    value = value.replaceAll(RegExp(r'^[\\s،؛؟,.!?؛:…۔ـ\\-–—]+'), '');
+    value = value.replaceAll(RegExp(r'[\\s،؛؟,.!?؛:…۔ـ\\-–—]+
+  /// Clears Flutter's in-memory image cache safely without affecting session tokens.
+  static int clearImageMemoryCache() {
+    final cache = PaintingBinding.instance.imageCache;
+    final bytes = cache.currentSizeBytes;
+    cache.clear();
+    cache.clearLiveImages();
+    return bytes;
+  }
+}
+), '');
+    return value;
+  }
+
+  static String firstLetter(String input) {
+    for (final rune in normalize(input).runes) {
+      if (_isLetter(rune)) return String.fromCharCode(rune);
+    }
+    return '';
+  }
+
+  static String lastLetter(String input) {
+    final letters = normalize(input).runes.where(_isLetter).toList();
+    return letters.isEmpty ? '' : String.fromCharCode(letters.last);
+  }
+
+  static bool _isLetter(int rune) =>
+      (rune >= 0x0621 && rune <= 0x064A) ||
+      (rune >= 0x066E && rune <= 0x06D3) ||
+      (rune >= 0x06FA && rune <= 0x06FC) ||
+      (rune >= 0x0750 && rune <= 0x077F) ||
+      (rune >= 0x08A0 && rune <= 0x08FF) ||
+      (rune >= 0x0041 && rune <= 0x005A) ||
+      (rune >= 0x0061 && rune <= 0x007A);
 }
 
 class NawaCacheManager {

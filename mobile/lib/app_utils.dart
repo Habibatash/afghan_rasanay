@@ -2496,8 +2496,22 @@ String localizeErrorMessage(String message) {
   return message;
 }
 
-String _localizedToastMessage(String message, String language) =>
-    localizeToastText(message, language);
+bool _looksLikeErrorToast(String message) => RegExp(
+  r'(?:error|failed|could not|unable|invalid|denied|exception|timeout|timed out|خطا|خطایی|ستونزه|نه شو|نشد|ناموفق|نامعتبر|ځنډېږي|اړیکه وګورئ|بیا هڅه وکړئ)',
+  caseSensitive: false,
+).hasMatch(message);
+
+String _localizedToastMessage(
+  String message,
+  String language, {
+  bool preserveUnknown = false,
+}) {
+  final localized = localizeToastText(message, language);
+  if (preserveUnknown && localized == _toastFallback(language)) {
+    return message;
+  }
+  return localized;
+}
 
 void showAppSnackBar(
   BuildContext context,
@@ -2505,6 +2519,8 @@ void showAppSnackBar(
   String? actionLabel,
   VoidCallback? onAction,
   Duration duration = const Duration(milliseconds: 3500),
+  bool? isError,
+  bool preserveMessage = false,
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
@@ -2526,6 +2542,8 @@ void showAppSnackBar(
       actionLabel: actionLabel,
       onAction: onAction,
       duration: duration,
+      isError: isError ?? _looksLikeErrorToast(message),
+      preserveMessage: preserveMessage,
       onDismiss: removeEntry,
     ),
   );
@@ -2540,12 +2558,16 @@ class _TopActionToast extends StatefulWidget {
     required this.onDismiss,
     this.actionLabel,
     this.onAction,
+    this.isError = false,
+    this.preserveMessage = false,
   });
 
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
   final Duration duration;
+  final bool isError;
+  final bool preserveMessage;
   final VoidCallback onDismiss;
 
   @override
@@ -2612,7 +2634,16 @@ class _TopActionToastState extends State<_TopActionToast>
     return ValueListenableBuilder<String>(
       valueListenable: AppLanguage.notifier,
       builder: (context, language, _) {
-        final message = _localizedToastMessage(widget.message, language);
+        final message = _localizedToastMessage(
+          widget.message,
+          language,
+          preserveUnknown: widget.preserveMessage,
+        );
+        final error = widget.isError;
+        final errorColor = light ? const Color(0xFFB83A42) : const Color(0xFFFF858B);
+        final panelColor = error
+            ? (light ? const Color(0xFFFFF4F3) : const Color(0xFF342426))
+            : (light ? const Color(0xFFF7F9F9) : const Color(0xFF262A2F));
         final actionLabel = widget.actionLabel == null
             ? null
             : localizeToastText(widget.actionLabel!, language);
@@ -2655,10 +2686,12 @@ class _TopActionToastState extends State<_TopActionToast>
                                 width: double.infinity,
                                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                                 decoration: BoxDecoration(
-                                  color: (light ? const Color(0xFFF7F9F9) : const Color(0xFF262A2F)).withOpacity(.73),
+                                  color: panelColor.withOpacity(.94),
                                   borderRadius: BorderRadius.circular(22),
                                   border: Border.all(
-                                    color: ink.withOpacity(.14),
+                                    color: error
+                                        ? errorColor.withOpacity(.28)
+                                        : ink.withOpacity(.14),
                                     width: .8,
                                   ),
                                   boxShadow: [
@@ -2680,15 +2713,17 @@ class _TopActionToastState extends State<_TopActionToast>
                                       Row(children: [
                                         Container(
                                           width: 24, height: 24,
-                                          decoration: const BoxDecoration(
-                                            color: Colors.white,
+                                          decoration: BoxDecoration(
+                                            color: error
+                                                ? errorColor.withOpacity(.12)
+                                                : Colors.white,
                                             shape: BoxShape.circle,
                                           ),
                                           alignment: Alignment.center,
-                                          child: const Icon(
-                                            Icons.check_rounded,
+                                          child: Icon(
+                                            error ? Icons.error_outline : Icons.check_rounded,
                                             size: 16,
-                                            color: Color(0xFF2F3336),
+                                            color: error ? errorColor : const Color(0xFF2F3336),
                                           ),
                                         ),
                                         const SizedBox(width: 10),

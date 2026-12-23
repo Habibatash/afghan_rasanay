@@ -502,10 +502,7 @@ jobs:
                       patched.append(str(gradle_file))
 
           # Patch the generated root Android buildscript and allprojects repositories too.
-          # Keep Gradle's default project repository precedence: Flutter adds its local engine
-          # Maven repository and plugins such as flutter_webrtc add JitPack at project level.
-          # Forcing PREFER_SETTINGS hides those repositories and makes Flutter engine artifacts
-          # (io.flutter:...) and com.github.davidliu:audioswitch impossible to resolve.
+          # Flutter's template may use project-level repositories, which bypass settings.gradle mirrors.
           root_gradle_files = [
               Path("android/build.gradle"),
               Path("android/build.gradle.kts"),
@@ -527,10 +524,10 @@ jobs:
                       "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }",
                       "maven { url 'https://repo.huaweicloud.com/repository/maven/' }",
                   ]
-              mirrors = "\\n".join(mirror_lines)
+              mirrors = "\n".join(mirror_lines)
               source, count = re.subn(
-                  r"(?m)^([ \\t]*)mavenCentral\\(\\)\\s*$",
-                  lambda match: match.group(1) + mirrors.replace("\\n", "\\n" + match.group(1)) + "\\n" + match.group(0),
+                  r"(?m)^([ \t]*)mavenCentral\(\)\s*$",
+                  lambda match: match.group(1) + mirrors.replace("\n", "\n" + match.group(1)) + "\n" + match.group(0),
                   source,
               )
               if count:

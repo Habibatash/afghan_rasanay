@@ -1006,6 +1006,15 @@ function publishDueScheduledPosts($limit = 20) {
                  $row['tagged_user_ids'],$row['content_disclosure'],$row['alt_text']]
             );
             $postId = (int)db()->lastInsertId();
+            // Carry the selected topic from the scheduled record into the published post.
+            try {
+                $scheduledTopic = q('SELECT topic FROM nawa_scheduled_post_topics WHERE scheduled_post_id=? LIMIT 1', [(int)$row['id']])->fetchColumn();
+                if (is_string($scheduledTopic) && isset(nawaTopicTerms()[$scheduledTopic])) {
+                    q('INSERT IGNORE INTO nawa_post_topics (post_id,topic) VALUES (?,?)', [$postId,$scheduledTopic]);
+                }
+            } catch (Throwable $topicError) {
+                error_log('nawa scheduled topic: '.$topicError->getMessage());
+            }
             foreach ($imagePaths as $index=>$imagePath) {
                 q('INSERT INTO post_images (post_id,image_path,sort_order,created) VALUES (?,?,?,?)',
                   [$postId,$imagePath,(int)$index,now()]);
@@ -3988,6 +3997,7 @@ try {
         $images = isset($b['images']) && is_array($b['images']) ? $b['images'] : [];
         $replyPolicy = isset($b['reply_policy']) && is_string($b['reply_policy']) ? trim($b['reply_policy']) : null;
         $locationName = isset($b['location_name']) && is_string($b['location_name']) ? trim($b['location_name']) : null;
+        $topic = isset($b['topic']) && is_string($b['topic']) ? trim($b['topic']) : '';
         $scheduledAt = filter_var($b['scheduled_at'] ?? null,FILTER_VALIDATE_INT);
         $maxLen = postLimit($meId);
         if (len($text)>$maxLen || ($text==='' && !$images)) fail('مهال‌وېش باید متن یا انځور ولري؛ متن تر '.$maxLen.' تورو وي');
@@ -4017,6 +4027,13 @@ try {
                $altText ? json_encode($altText,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE) : null,
                (int)$scheduledAt,now(),now()]);
             $id = (int)db()->lastInsertId();
+            if (isset(nawaTopicTerms()[$topic])) {
+                try {
+                    q('INSERT INTO nawa_scheduled_post_topics (scheduled_post_id,topic) VALUES (?,?)', [$id,$topic]);
+                } catch (Throwable $topicError) {
+                    error_log('nawa scheduled topic: '.$topicError->getMessage());
+                }
+            }
         } catch (Throwable $e) {
             foreach ($savedPaths as $path) deleteStoredImage($path);
             throw $e;
@@ -4046,6 +4063,8 @@ try {
         $row = q("SELECT images_json FROM scheduled_posts WHERE id=? AND user_id=? AND status='scheduled'",[(int)$id,$meId])->fetch();
         if (!$row) fail('مهال‌وېش شوی پوسټ ونه موندل شو',404);
         q("UPDATE scheduled_posts SET status='cancelled',updated=? WHERE id=? AND user_id=? AND status='scheduled'",[now(),(int)$id,$meId]);
+        try { q('DELETE FROM nawa_scheduled_post_topics WHERE scheduled_post_id=?', [(int)$id]); }
+        catch (Throwable $topicError) { error_log('nawa scheduled topic cleanup: '.$topicError->getMessage()); }
         $images=json_decode((string)($row['images_json'] ?? '[]'),true);
         if (is_array($images)) foreach($images as $path) deleteStoredImage($path);
         out(['deleted'=>true]);

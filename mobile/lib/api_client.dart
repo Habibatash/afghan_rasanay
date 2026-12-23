@@ -455,6 +455,57 @@ class RasanayApi {
   Future<Map<String, dynamic>> react(String postId, String kind) async =>
       map(await send('react', {'pid': postId, 'kind': kind}));
 
+  Future<Map<String, dynamic>> mushairaChains({String? cursor}) async =>
+      map(await get('mushairaChains', {if (cursor != null) 'cursor': cursor}));
+  Future<Map<String, dynamic>> mushairaChain(String id) async =>
+      map(await get('mushairaChain', {'id': id}));
+  Future<Map<String, dynamic>> mushairaCreate({
+    required String title, required String language, required String line,
+  }) async => map(await send('mushairaCreate', {
+        'title': title, 'language': language, 'line': line,
+      }));
+  Future<Map<String, dynamic>> mushairaAppend(String chainId, String text) async =>
+      map(await send('mushairaAppend', {'chain_id': chainId, 'text': text}));
+  Future<Map<String, dynamic>> mushairaLike(String lineId) async =>
+      map(await send('mushairaLike', {'line_id': lineId}));
+
+  Future<Map<String, dynamic>> todayPackPreview() async =>
+      map(await get('todayPackPreview'));
+  Future<Map<String, dynamic>> todayPackDownload() async =>
+      map(await get('todayPackDownload'));
+  Future<Map<String, dynamic>> offlineActionsSync(
+    List<Map<String, dynamic>> actions,
+  ) async => map(await send('offlineActionsSync', {'actions': actions}));
+  Future<Map<String, dynamic>> pocketCandidates({String source = 'public'}) async =>
+      map(await get('pocketCandidates', {'source': source}));
+  Future<Map<String, dynamic>> pocketExport(
+    List<String> ids, {String source = 'public'}
+  ) async => map(await send('pocketExport', {'ids': ids, 'source': source}));
+
+  Future<Map<String, dynamic>> solvedLibrary({
+    String query = '', String category = 'all', String status = 'all', String? cursor,
+  }) async => map(await get('solvedLibrary', {
+        if (query.isNotEmpty) 'q': query,
+        if (category != 'all') 'category': category,
+        if (status != 'all') 'status': status,
+        if (cursor != null) 'cursor': cursor,
+      }));
+  Future<Map<String, dynamic>> solvedQuestion(String postId) async =>
+      map(await get('solvedQuestion', {'post_id': postId}));
+  Future<Map<String, dynamic>> questionCreate({
+    required String title, required String body, required String category,
+  }) async => map(await send('questionCreate', {
+        'title': title, 'body': body, 'category': category,
+      }));
+  Future<Map<String, dynamic>> questionSolve(String postId, String commentId) async =>
+      map(await send('questionSolve', {'post_id': postId, 'comment_id': commentId}));
+  Future<Map<String, dynamic>> questionReport(
+    String postId, {String reason = 'other', String note = ''}
+  ) async => map(await send('questionReport', {
+        'post_id': postId, 'reason': reason, 'note': note,
+      }));
+
+
   Future<Map<String, String>> appFonts() async {
     final res = map(await get('appFonts'));
     final raw = map(res['fonts']);

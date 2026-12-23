@@ -24564,7 +24564,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
         if(loading)const LinearProgressIndicator(),
         for(final c in chains)Card(child:ListTile(
           title:Text(txt(c['title']),textDirection:TextDirection.rtl),
-          subtitle:Text(txt(c['author_name'])+' · '+txt(c['line_count'])+' بیتونه · غوره: '+txt(c['best_line_text'],'تر اوسه نشته'),maxLines:3,overflow:TextOverflow.ellipsis),
+          subtitle:Text(txt(c['author_name'])+' · '+txt(c['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')+' · '+_nawaUi('غوره: ','برگزیده: ','Featured: ')+txt(c['best_line_text'],_nawaUi('تر اوسه نشته','هنوز موجود نیست','Not yet available')),maxLines:3,overflow:TextOverflow.ellipsis),
           trailing:const Icon(Icons.chevron_right),onTap:()=>_open(txt(c['id'])))),
         if(!loading&&chains.isEmpty)Padding(padding:const EdgeInsets.all(24),child:Text(_nawaUi('لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.','هنوز مشاعره‌ای نیست؛ نخستین مورد را بسازید.','No poetry chains yet. Start the first one.'),textAlign:TextAlign.center)),
       ]else...[
@@ -24578,7 +24578,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
           const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(_nawaUi('راتلونکی بیت باید له دې توري پیل شي','بیت بعدی باید با این حرف آغاز شود','Next verse must start with this letter')),
             Text('«'+txt(chain!['last_normalized_char'])+'»',style:const TextStyle(color:brand,fontSize:22,fontWeight:FontWeight.bold)),
-          ])),Text(txt(chain!['line_count'])+' بیتونه'),
+          ])),Text(txt(chain!['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')),
         ]))),
         if(bestLine!=null)Card(color:Theme.of(context).colorScheme.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(_nawaUi('غوره بیت او د لیکوال کریډیټ','بیت برگزیده و نام نویسنده','Featured verse and author credit'),style:const TextStyle(fontWeight:FontWeight.bold)),

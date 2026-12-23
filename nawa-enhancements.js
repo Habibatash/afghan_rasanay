@@ -126,6 +126,8 @@
   }, true);
 
   /* ---- 2. Offline Action Queue ---- */
+  var offlineSyncHandler = null;
+  var offlineFlushBusy = false;
   function readQueue() {
     try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (_) { return []; }
   }
@@ -134,30 +136,76 @@
   }
   function enqueue(item) {
     var q = readQueue();
-    q.push(Object.assign({ ts: Date.now() }, item));
+    if (item && item.client_action_id &&
+        q.some(function (existing) { return existing && existing.client_action_id === item.client_action_id; })) {
+      return q.length;
+    }
+    q.push(Object.assign({ ts: Date.now() }, item || {}));
     writeQueue(q);
+    return q.length;
   }
   function flushQueue() {
-    if (!navigator.onLine) return;
+    if (!navigator.onLine || offlineFlushBusy) return;
     var q = readQueue();
     if (!q.length) return;
-    var remaining = [];
-    Promise.all(q.map(function (item) {
-      if (!item || !item.url || typeof item.url !== 'string') return;
-      if (item.url.charAt(0) !== '/') return;
+    var syncItems = q.filter(function (item) {
+      return item && item.client_action_id && (item.type === 'like' || item.type === 'reply');
+    });
+    if (offlineSyncHandler && syncItems.length) {
+      offlineFlushBusy = true;
+      var batch = syncItems.slice(0, 50);
+      Promise.resolve().then(function () {
+        return offlineSyncHandler(batch);
+      }).then(function (results) {
+        var done = {};
+        (Array.isArray(results) ? results : []).forEach(function (result) {
+          if (result && result.client_action_id &&
+              (result.status === 'done' || result.status === 'rejected')) {
+            done[result.client_action_id] = true;
+          }
+        });
+        var remaining = readQueue().filter(function (item) {
+          return !item || !done[item.client_action_id];
+        });
+        writeQueue(remaining);
+        if (Object.keys(done).length) {
+          showPill(pick('آفلاین عملونه همغږي شول', 'عملیات آفلاین همگام شد', 'Offline actions synced'), null, null, 3000);
+        }
+      }).catch(function () {
+        // Keep every unsuccessful action for the next online event.
+      }).finally(function () {
+        offlineFlushBusy = false;
+      });
+      return;
+    }
+    // Preserve the original URL-based queue format used by older releases.
+    var legacy = q.filter(function (item) { return item && typeof item.url === 'string' && item.url.charAt(0) === '/'; });
+    if (!legacy.length) return;
+    var failed = [];
+    Promise.all(legacy.map(function (item) {
       return fetch(item.url, {
         method: item.method || 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: item.body ? JSON.stringify(item.body) : undefined
-      }).catch(function () { remaining.push(item); });
+      }).then(function (response) {
+        if (!response.ok) failed.push(item);
+      }).catch(function () { failed.push(item); });
     })).then(function () {
-      writeQueue(remaining);
-      if (remaining.length < q.length) {
+      var keep = readQueue().filter(function (item) {
+        return !legacy.includes(item) || failed.includes(item);
+      });
+      writeQueue(keep);
+      if (failed.length < legacy.length) {
         showPill(pick('آفلاین عملونه همغږي شول', 'عملیات آفلاین همگام شد', 'Offline actions synced'), null, null, 3000);
       }
     });
   }
+  function configureOfflineSync(handler) {
+    offlineSyncHandler = typeof handler === 'function' ? handler : null;
+    flushQueue();
+  }
+  function pendingOfflineCount() { return readQueue().length; }
 
   window.addEventListener('offline', function () {
     showPill(pick('انټرنېټ بند دی — آفلاین حالت فعال شو', 'اینترنت قطع است — حالت آفلاین فعال شد', 'Offline — actions will sync later'), null, null, 4500);
@@ -261,6 +309,8 @@
   window.NawaEnhancements = {
     enqueueOfflineAction: enqueue,
     flushOfflineQueue: flushQueue,
+    configureOfflineSync: configureOfflineSync,
+    pendingOfflineCount: pendingOfflineCount,
     clearCaches: clearCaches,
     compressImageToWebP: compressImageToWebP,
     checkForAppUpdate: checkForAppUpdate

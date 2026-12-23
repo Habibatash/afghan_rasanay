@@ -1583,10 +1583,10 @@ class _AppShellState extends State<AppShell> {
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(AppLanguage.current == 'en' ? 'Nawa update available' : 'د نوا نوې نسخه'),
-          content: Text('${latest.tagName}\n\n${AppLanguage.current == 'en' ? 'A newer version is available.' : 'د نوا نوې نسخه چمتو ده.'}'),
+          title: Text(_nawaUi('د نوا نوې نسخه', 'نسخهٔ تازهٔ نوا', 'Nawa update available')),
+          content: Text('${latest.tagName}\n\n${_nawaUi('د نوا نوې نسخه چمتو ده.', 'نسخهٔ تازهٔ نوا آماده است.', 'A newer version of Nawa is available.')}'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('وروسته'))),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(_nawaUi('وروسته', 'بعداً', 'Later'))),
             FilledButton(
               onPressed: () async {
                 Navigator.pop(dialogContext);
@@ -1595,7 +1595,7 @@ class _AppShellState extends State<AppShell> {
                   await launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
                 }
               },
-              child: Text(tr('ډاونلوډ')),
+              child: Text(_nawaUi('ډاونلوډ', 'دانلود', 'Download')),
             ),
           ],
         ),
@@ -25254,7 +25254,7 @@ class _NawaToolsTabState extends State<_NawaToolsTab> {
   Future<void> _clear() async {final bytes=NawaCacheManager.clearImageMemoryCache();if(mounted)showAppSnackBar(context,_nawaUi('د انځور حافظه پاکه شوه · ','حافظهٔ تصویر پاک شد · ','Image cache cleared · ')+(bytes/1024).toStringAsFixed(1)+' KB');}
   Future<void> _update() async {
     try{final p=await PackageInfo.fromPlatform();final latest=await NawaReleaseUpdater.checkLatest(currentVersion:p.version,force:true);
-      if(!mounted)return;if(latest==null){showAppSnackBar(context,_nawaUi('اوس مهال نوې نسخه ونه موندل شوه.','نسخهٔ تازه‌ای پیدا نشد.','No newer version found.'));return;}
+      if(!mounted || latest==null)return;
       await showDialog<void>(context:context,builder:(dc)=>AlertDialog(title:Text('Nawa '+latest.tagName),content:Text(_nawaUi('نوې نسخه چمتو ده.','نسخهٔ تازه آماده است.','A new version is available.')),
         actions:[TextButton(onPressed:()=>Navigator.pop(dc),child:Text(_nawaUi('وروسته','بعداً','Later'))),FilledButton(onPressed:()async{
           Navigator.pop(dc);final url=latest.apkUrl??latest.releaseUrl;if(url.startsWith('https://github.com/'))await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);

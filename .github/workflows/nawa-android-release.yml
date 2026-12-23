@@ -31,6 +31,12 @@ jobs:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
 
+      - name: Validate GitHub Actions YAML syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/nawa-android-release.yml"); puts "Workflow YAML syntax is valid."'
+
       - name: Prepare Nawa logo assets
         shell: bash
         run: |
@@ -749,6 +755,76 @@ jobs:
           flutter build apk --release --split-per-abi --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
           flutter build appbundle --release --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
           echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify signed ARM64 release APK
+        if: steps.release.outputs.built == 'true'
+        working-directory: mobile-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          test -s "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/nawa-release-apk-certs.txt"
+          fingerprint="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print $NF; exit }' "$RUNNER_TEMP/nawa-release-apk-certs.txt")"
+          test -n "$fingerprint"
+          echo "Signed ARM64 release APK verified. Certificate SHA-256: $fingerprint"
+          echo "**Signed ARM64 release APK verified.** Certificate SHA-256: `$fingerprint`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish Nawa.apk to Habibatash/nawa-releases
+        if: steps.release.outputs.built == 'true'
+        env:
+          RELEASES_REPO_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          APK_PATH: ${{ github.workspace }}/mobile-build/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          TARGET_REPO: Habibatash/nawa-releases
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${RELEASES_REPO_TOKEN:-}" ]]; then
+            echo "RELEASES_REPO_TOKEN is not configured; skipping public Nawa.apk publication."
+            echo "Nawa.apk publication skipped: RELEASES_REPO_TOKEN is missing." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          test -s "$APK_PATH"
+          VERSION="$(python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          text = Path("mobile/pubspec.yaml").read_text(encoding="utf-8")
+          match = re.search(r"(?m)^version:\s*['\"]?([^\s'\"]+)", text)
+          if not match:
+              raise SystemExit("Could not read version from mobile/pubspec.yaml.")
+          version = match.group(1).split("+", 1)[0]
+          if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?", version):
+              raise SystemExit(f"Invalid app version in mobile/pubspec.yaml: {version}")
+          print(version)
+          PY
+          )"
+          TAG="v${VERSION}"
+
+          export GH_TOKEN="$RELEASES_REPO_TOKEN"
+          if gh release view "$TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; replacing its Nawa.apk asset."
+            gh release upload "$TAG" "${APK_PATH}#Nawa.apk" --clobber --repo "$TARGET_REPO"
+          else
+            echo "Creating release $TAG and uploading Nawa.apk."
+            gh release create "$TAG" "${APK_PATH}#Nawa.apk" \
+              --repo "$TARGET_REPO" \
+              --target "$GITHUB_SHA" \
+              --title "Nawa $TAG" \
+              --notes "Nawa Android release $TAG."
+          fi
+
+          published_asset="$(gh release view "$TAG" --repo "$TARGET_REPO" --json assets --jq '.assets[] | select(.name == "Nawa.apk") | .name')"
+          if [[ "$published_asset" != "Nawa.apk" ]]; then
+            echo "GitHub release $TAG does not contain the expected Nawa.apk asset." >&2
+            exit 1
+          fi
+          echo "Published Nawa.apk to https://github.com/$TARGET_REPO/releases/tag/$TAG"
+          echo "**Published APK:** https://github.com/$TARGET_REPO/releases/download/$TAG/Nawa.apk" >> "$GITHUB_STEP_SUMMARY"
 
       - name: لاسلیک شوی APK او AAB ساتل
         if: steps.release.outputs.built == 'true'

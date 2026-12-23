@@ -32,15 +32,19 @@ class NawaReleaseUpdater {
     required String currentVersion,
     bool force = false,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final last = prefs.getInt(_lastCheckKey) ?? 0;
-    if (!force && now - last < _intervalMs) return null;
-    await prefs.setInt(_lastCheckKey, now);
-
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final last = prefs.getInt(_lastCheckKey) ?? 0;
+      if (!force && now - last < _intervalMs) return null;
+      await prefs.setInt(_lastCheckKey, now);
+
+      // Public GitHub API: intentionally no token/authentication header.
       final res = await http
-          .get(Uri.parse(_apiUrl), headers: {'Accept': 'application/vnd.github+json'})
+          .get(
+            Uri.parse(_apiUrl),
+            headers: {'Accept': 'application/vnd.github+json'},
+          )
           .timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return null;
       final data = jsonDecode(res.body);
@@ -71,6 +75,7 @@ class NawaReleaseUpdater {
         apkUrl: apkUrl,
       );
     } catch (_) {
+      // Includes offline/network and local-preference failures; never disrupt app startup.
       return null;
     }
   }

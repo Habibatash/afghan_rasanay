@@ -230,27 +230,26 @@ class NawaPoetryNormalizer {
       '',
     );
     const replacements = <int, int>{
-      0x064A: 0x06CC, 0x0649: 0x06CC, 0x06D2: 0x06CC,
-      0x06D0: 0x06CC, 0x06CD: 0x06CC, 0x0626: 0x06CC,
-      0x0643: 0x06A9,
-      0x0622: 0x0627, 0x0623: 0x0627, 0x0625: 0x0627, 0x0671: 0x0627,
-      0x0629: 0x0647, 0x06C0: 0x0647, 0x06C1: 0x0647,
+      0x064A: 0x06CC, // ي -> ی
+      0x0649: 0x06CC, // ى -> ی
+      0x06D2: 0x06CC, // ے -> ی
+      0x06D0: 0x06CC, // ې -> ی
+      0x06CD: 0x06CC, // ۍ -> ی
+      0x0626: 0x06CC, // ئ -> ی
+      0x0643: 0x06A9, // ك -> ک
+      0x0622: 0x0627, // آ -> ا
+      0x0623: 0x0627, // أ -> ا
+      0x0625: 0x0627, // إ -> ا
+      0x0671: 0x0627, // ٱ -> ا
+      0x0629: 0x0647, // ة -> ه
+      0x06C0: 0x0647, // ۀ -> ه
+      0x06C1: 0x0647, // ہ -> ه
     };
     value = String.fromCharCodes(
       value.runes.map((rune) => replacements[rune] ?? rune),
     );
     value = value.replaceAll(RegExp(r'^[\s،؛؟,.!?؛:…۔ـ\-–—]+'), '');
-    value = value.replaceAll(RegExp(r'[\s،؛؟,.!?؛:…۔ـ\-–—]+
-  /// Clears Flutter's in-memory image cache safely without affecting session tokens.
-  static int clearImageMemoryCache() {
-    final cache = PaintingBinding.instance.imageCache;
-    final bytes = cache.currentSizeBytes;
-    cache.clear();
-    cache.clearLiveImages();
-    return bytes;
-  }
-}
-), '');
+    value = value.replaceAll(RegExp(r'[\s،؛؟,.!?؛:…۔ـ\-–—]+$'), '');
     return value;
   }
 

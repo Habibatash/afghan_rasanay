@@ -24264,3 +24264,367 @@ class _OfflineVideosPageState extends State<OfflineVideosPage> {
     );
   }
 }
+
+
+class NawaInnovationsPage extends StatelessWidget {
+  const NawaInnovationsPage({super.key, required this.api});
+  final RasanayApi api;
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 5,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('د نوا ځانګړنې'), bottom: const TabBar(
+        isScrollable: true,
+        tabs: [Tab(text:'مشاعره'),Tab(text:'د نن کڅوړه'),Tab(text:'Pocket Editions'),Tab(text:'حل شوې پوښتنې'),Tab(text:'وسایل')],
+      )),
+      body: TabBarView(children: [
+        _NawaMushairaTab(api:api),_NawaTodayPackTab(api:api),_NawaPocketTab(api:api),_NawaSolvedQuestionsTab(api:api),const _NawaToolsTab(),
+      ]),
+    ),
+  );
+}
+
+class _NawaMushairaTab extends StatefulWidget {
+  const _NawaMushairaTab({required this.api});
+  final RasanayApi api;
+  @override State<_NawaMushairaTab> createState()=>_NawaMushairaTabState();
+}
+class _NawaMushairaTabState extends State<_NawaMushairaTab> {
+  List<Map<String,dynamic>> chains=[],lines=[];
+  Map<String,dynamic>? chain,bestLine;
+  final lineController=TextEditingController();
+  bool loading=true,sending=false;
+  @override void initState(){super.initState();_loadChains();}
+  @override void dispose(){lineController.dispose();super.dispose();}
+  Future<void> _loadChains() async {
+    if(mounted)setState(()=>loading=true);
+    try{final r=await widget.api.mushairaChains();if(mounted)setState((){chains=RasanayApi.list(r['items']).map(obj).toList();loading=false;});}
+    catch(e){if(mounted){setState(()=>loading=false);showAppSnackBar(context,'$e');}}
+  }
+  Future<void> _open(String id) async {
+    setState(()=>loading=true);
+    try{final r=await widget.api.mushairaChain(id);if(!mounted)return;setState((){
+      chain=obj(r['chain']);lines=RasanayApi.list(r['lines']).map(obj).toList();
+      bestLine=r['best_line']==null?null:obj(r['best_line']);loading=false;
+    });}catch(e){if(mounted){setState(()=>loading=false);showAppSnackBar(context,'$e');}}
+  }
+  Future<void> _create() async {
+    final title=TextEditingController(),first=TextEditingController();var language='ps';
+    final values=await showDialog<Map<String,String>>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
+      title:const Text('نوې مشاعره پیل کړئ'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:title,decoration:const InputDecoration(labelText:'سرلیک')),
+        TextField(controller:first,minLines:2,maxLines:4,textDirection:TextDirection.rtl,decoration:const InputDecoration(labelText:'لومړی بیت')),
+        DropdownButton<String>(value:language,isExpanded:true,items:const[
+          DropdownMenuItem(value:'ps',child:Text('پښتو')),DropdownMenuItem(value:'fa',child:Text('دري')),DropdownMenuItem(value:'ar',child:Text('عربي')),
+        ],onChanged:(v)=>setD(()=>language=v??'ps')),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(dc),child:const Text('بېرته')),
+        FilledButton(onPressed:()=>title.text.trim().length<2||first.text.trim().length<2?null:Navigator.pop(dc,{'title':title.text.trim(),'line':first.text.trim(),'language':language}),child:const Text('پیل')),
+      ],
+    )));
+    if(values!=null){try{await widget.api.mushairaCreate(title:values['title']!,line:values['line']!,language:values['language']!);await _loadChains();}catch(e){if(mounted)showAppSnackBar(context,'$e');}}
+    title.dispose();first.dispose();
+  }
+  Future<void> _append() async {
+    if(chain==null||sending)return;final text=lineController.text.trim();if(text.isEmpty)return;
+    final required=txt(chain!['last_normalized_char']),first=NawaPoetryNormalizer.firstLetter(text);
+    if(first!=required){showAppSnackBar(context,'د بیت لومړی توری باید «'+required+'» وي.');return;}
+    setState(()=>sending=true);
+    try{await widget.api.mushairaAppend(txt(chain!['id']),text);lineController.clear();await _open(txt(chain!['id']));}
+    catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>sending=false);}
+  }
+  Future<void> _like(Map<String,dynamic> line) async {
+    try{final r=await widget.api.mushairaLike(txt(line['id']));if(!mounted)return;setState((){
+      final i=lines.indexWhere((x)=>txt(x['id'])==txt(line['id']));if(i>=0){lines[i]['liked']=yes(r['liked']);lines[i]['likes']=numOf(r['likes']);}
+      if(lines.isNotEmpty){final ranked=[...lines]..sort((a,b)=>numOf(b['likes']).compareTo(numOf(a['likes'])));bestLine=ranked.first;}
+    });}catch(e){if(mounted)showAppSnackBar(context,'$e');}
+  }
+  Future<void> _share() async {
+    if(chain==null)return;final best=bestLine??(lines.isNotEmpty?lines.first:<String,dynamic>{});
+    await Share.share(['نوا | مشاعره',txt(chain!['title']),'د بیتونو شمېر: '+txt(chain!['line_count']),
+      if(best.isNotEmpty)'غوره بیت — '+txt(best['author_name'])+' (@'+txt(best['author_handle'])+')',
+      if(best.isNotEmpty)txt(best['text']),'په نوا کې له موږ سره مشاعره وغځوئ.'].join('\n\n'),subject:'Nawa Mushaira');
+  }
+  @override Widget build(BuildContext context)=>RefreshIndicator(
+    onRefresh:chain==null?_loadChains:()=>_open(txt(chain!['id'])),
+    child:ListView(padding:const EdgeInsets.all(14),children:[
+      if(chain==null)...[
+        Row(children:[const Expanded(child:Text('هر نوی بیت د مخکیني بیت له وروستي توري پیلېږي.')),FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:const Text('نوې مشاعره'))]),
+        if(loading)const LinearProgressIndicator(),
+        for(final c in chains)Card(child:ListTile(
+          title:Text(txt(c['title']),textDirection:TextDirection.rtl),
+          subtitle:Text(txt(c['author_name'])+' · '+txt(c['line_count'])+' بیتونه · غوره: '+txt(c['best_line_text'],'تر اوسه نشته'),maxLines:3,overflow:TextOverflow.ellipsis),
+          trailing:const Icon(Icons.chevron_right),onTap:()=>_open(txt(c['id'])))),
+        if(!loading&&chains.isEmpty)const Padding(padding:EdgeInsets.all(24),child:Text('لا مشاعره نشته؛ لومړۍ مشاعره پیل کړئ.',textAlign:TextAlign.center)),
+      ]else...[
+        Row(children:[
+          IconButton(onPressed:()=>setState(()=>chain=null),icon:const Icon(Icons.arrow_back)),
+          Expanded(child:Text(txt(chain!['title']),style:const TextStyle(fontWeight:FontWeight.bold))),
+          IconButton(onPressed:_share,tooltip:'د WhatsApp شریکولو کارت',icon:const Icon(Icons.share_outlined)),
+        ]),
+        Card(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+          CircleAvatar(backgroundColor:brand,child:Text(txt(chain!['last_normalized_char']),style:const TextStyle(color:Colors.white,fontSize:20))),
+          const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            const Text('راتلونکی بیت باید له دې توري پیل شي'),
+            Text('«'+txt(chain!['last_normalized_char'])+'»',style:const TextStyle(color:brand,fontSize:22,fontWeight:FontWeight.bold)),
+          ])),Text(txt(chain!['line_count'])+' بیتونه'),
+        ]))),
+        if(bestLine!=null)Card(color:Theme.of(context).colorScheme.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('غوره بیت او د لیکوال کریډیټ',style:TextStyle(fontWeight:FontWeight.bold)),
+          Text(txt(bestLine!['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
+          Text(txt(bestLine!['author_name'])+' · '+txt(bestLine!['likes'])+' خوښونې'),
+        ]))),
+        for(final line in lines)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(txt(line['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
+          Row(children:[Expanded(child:Text(txt(line['author_name'])+' @'+txt(line['author_handle']))),
+            IconButton(onPressed:()=>_like(line),icon:Icon(yes(line['liked'])?Icons.favorite:Icons.favorite_border,color:yes(line['liked'])?Colors.redAccent:null)),
+            Text(txt(line['likes'],'0')),
+          ]),
+        ]))),
+        TextField(controller:lineController,minLines:2,maxLines:4,textDirection:TextDirection.rtl,
+          decoration:InputDecoration(border:const OutlineInputBorder(),labelText:'خپل بیت ولیکئ',helperText:'اړین لومړی توری: '+txt(chain!['last_normalized_char']))),
+        const SizedBox(height:8),FilledButton.icon(onPressed:sending?null:_append,icon:const Icon(Icons.send),label:Text(sending?'لېږل کېږي…':'بیت ورزیات کړئ')),
+      ],
+    ]),
+  );
+}
+
+class _NawaTodayPackTab extends StatefulWidget {
+  const _NawaTodayPackTab({required this.api});final RasanayApi api;
+  @override State<_NawaTodayPackTab> createState()=>_NawaTodayPackTabState();
+}
+class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
+  static const key='nawa.today.pack.v1';Map<String,dynamic> preview={};
+  List<Map<String,dynamic>> saved=[];bool loading=false;int pending=0;
+  @override void initState(){super.initState();_loadSaved();_loadPreview();}
+  Future<void> _loadSaved() async {
+    try{final p=await SharedPreferences.getInstance(),raw=p.getString(key);if(raw!=null){final d=jsonDecode(raw);if(d is Map)saved=RasanayApi.list(d['items']).map(obj).toList();}
+      pending=await NawaOfflineQueue.pendingCount();if(mounted)setState((){});
+    }catch(_){}
+  }
+  Future<void> _loadPreview() async {try{final r=await widget.api.todayPackPreview();if(mounted)setState(()=>preview=r);}catch(_){}}
+  Future<void> _download() async {
+    if(loading)return;setState(()=>loading=true);
+    try{final pack=await widget.api.todayPackDownload();final p=await SharedPreferences.getInstance();await p.setString(key,jsonEncode(pack));
+      if(mounted){setState(()=>saved=RasanayApi.list(pack['items']).map(obj).toList());showAppSnackBar(context,'د نن کڅوړه په موبایل کې خوندي شوه.');}
+    }catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>loading=false);}
+  }
+  void _read() {
+    if(saved.isEmpty){showAppSnackBar(context,'لومړی کڅوړه ډاونلوډ کړئ.');return;}
+    showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,builder:(ctx)=>SizedBox(height:MediaQuery.of(ctx).size.height*.82,
+      child:ListView(padding:const EdgeInsets.all(16),children:[
+        Text('د نن خوندي شوې کڅوړه · '+saved.length.toString()+' پوسټونه',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
+        for(final item in saved)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(txt(obj(item['author'])['name'])+' · @'+txt(obj(item['author'])['handle'])),
+          Text(txt(item['text']),textDirection:TextDirection.auto,style:const TextStyle(height:1.6)),
+          Text(DateTime.fromMillisecondsSinceEpoch(numOf(item['created'])).toLocal().toString().split('.').first),
+        ]))),
+      ])));
+  }
+  @override Widget build(BuildContext context) {
+    final size=numOf(preview['estimated_bytes']);
+    return ListView(padding:const EdgeInsets.all(16),children:[
+      const Icon(Icons.offline_bolt_outlined,size:48,color:brand),
+      const Text('د نن کڅوړه',textAlign:TextAlign.center,style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+      const Text('د خبرونو او عامه پوسټونو متن لومړی خوندي کړئ؛ وروسته یې له انټرنېټ پرته ولولئ.',textAlign:TextAlign.center),
+      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
+        Text(preview.isEmpty?'اندازه د انټرنېټ له وصلېدو وروسته اټکل کېږي':'شاوخوا '+(size/1024).toStringAsFixed(1)+' KB · '+txt(preview['count'])+' متنونه',
+          style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+        const Text('اټکلي اندازه د ډاونلوډ له پیل مخکې ښودل کېږي.',textAlign:TextAlign.center),
+      ]))),
+      FilledButton.icon(onPressed:loading?null:_download,icon:const Icon(Icons.download_for_offline_outlined),label:Text(loading?'ډاونلوډ روان دی…':'د نن کڅوړه ډاونلوډ کړئ')),
+      OutlinedButton.icon(onPressed:_read,icon:const Icon(Icons.menu_book_outlined),label:const Text('خوندي شوې کڅوړه آفلاین ولولئ')),
+      ListTile(leading:const Icon(Icons.sync),title:const Text('د همغږۍ په تمه عملونه'),subtitle:const Text('آفلاین خوښونې او متن ځوابونه به د بیا نښلېدو پر مهال ولېږل شي.'),trailing:Text(pending.toString()),onTap:_loadSaved),
+    ]);
+  }
+}
+
+class _NawaPocketTab extends StatefulWidget {
+  const _NawaPocketTab({required this.api});final RasanayApi api;
+  @override State<_NawaPocketTab> createState()=>_NawaPocketTabState();
+}
+class _NawaPocketTabState extends State<_NawaPocketTab> {
+  String source='public';List<Map<String,dynamic>> items=[];final Set<String> selected={};bool loading=false,exporting=false;
+  @override void initState(){super.initState();_load();}
+  Future<void> _load() async {
+    setState(()=>loading=true);
+    try{final r=await widget.api.pocketCandidates(source:source);if(mounted)setState(()=>{items=RasanayApi.list(r['items']).map(obj).toList(),selected.clear(),loading=false});}
+    catch(e){if(mounted){setState(()=>loading=false);showAppSnackBar(context,'$e');}}
+  }
+  String _escape(String v)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+  Future<void> _export() async {
+    if(selected.isEmpty||exporting)return;setState(()=>exporting=true);
+    try{
+      final r=await widget.api.pocketExport(selected.toList(),source:source);
+      final posts=RasanayApi.list(r['items']).map(obj).toList();
+      final h=StringBuffer()
+        ..write('<!doctype html><html lang="ps" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nawa Pocket Edition</title>')
+        ..write('<style>body{margin:0;padding:20px;background:#f3f6f8;color:#17212b;font-family:Arial,sans-serif;line-height:1.7}main{max-width:760px;margin:auto}article{background:white;border:1px solid #dde5eb;border-radius:16px;padding:16px;margin:14px 0}header{font-size:13px;color:#566575;margin-bottom:10px}p{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body><main><h1>نوا | Nawa Pocket Edition</h1><p>عامه پوسټونه · ')
+        ..write(posts.length.toString())
+        ..write('</p>');
+      for(final post in posts){
+        final author=obj(post['author']);
+        final date=DateTime.fromMillisecondsSinceEpoch(numOf(post['created'])).toLocal().toString().split('.').first;
+        h..write('<article dir="auto"><header><strong>')
+         ..write(_escape(txt(author['name'])))..write('</strong> · @')
+         ..write(_escape(txt(author['handle'])))..write(' · ')
+         ..write(_escape(date))..write('</header><p>')
+         ..write(_escape(txt(post['text'])))..write('</p></article>');
+      }
+      h.write('</main></body></html>');
+      final dir=await getTemporaryDirectory();
+      final file=File(dir.path+'/nawa-pocket-'+DateTime.now().millisecondsSinceEpoch.toString()+'.html');
+      await file.writeAsString(h.toString(),encoding:utf8,flush:true);
+      await Share.shareXFiles([XFile(file.path,mimeType:'text/html')],text:'Nawa Pocket Edition');
+      if(mounted)showAppSnackBar(context,'آفلاین HTML ټولګه چمتو شوه.');
+    }catch(e){if(mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>exporting=false);}
+  }
+  @override Widget build(BuildContext context)=>Column(children:[
+    Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const Text('تر ۱۵ پورې عامه پوسټونه وټاکئ. شخصي حسابونه، پیغامونه او د محدودو ټولنو پوسټونه نه صادریږي.'),
+      Wrap(spacing:8,children:[
+        ChoiceChip(label:const Text('عامه پوسټونه'),selected:source=='public',onSelected:(_){if(source!='public'){source='public';_load();}}),
+        ChoiceChip(label:const Text('خوندي شوي عامه پوسټونه'),selected:source=='bookmarks',onSelected:(_){if(source!='bookmarks'){source='bookmarks';_load();}}),
+      ]),
+      Row(children:[Expanded(child:Text('ټاکل شوي: '+selected.length.toString()+' / 15')),
+        FilledButton.icon(onPressed:selected.isEmpty||exporting?null:_export,icon:const Icon(Icons.share_outlined),label:Text(exporting?'چمتو کېږي…':'Pocket Edition صادر کړئ'))]),
+    ])),
+    const Divider(height:1),
+    Expanded(child:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:_load,child:ListView.builder(
+      itemCount:items.length,itemBuilder:(context,i){
+        final post=items[i],id=txt(post['id']),checked=selected.contains(id);
+        return CheckboxListTile(value:checked,controlAffinity:ListTileControlAffinity.leading,
+          onChanged:(v){setState((){if(v==true&&selected.length>=15){showAppSnackBar(context,'تر ۱۵ ډېر پوسټونه نه شئ ټاکلی.');return;}if(v==true)selected.add(id);else selected.remove(id);});},
+          title:Text(txt(obj(post['author'])['name'])+' · @'+txt(obj(post['author'])['handle'])),
+          subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis,textDirection:TextDirection.auto));
+      },
+    ))),
+  ]);
+}
+
+class _NawaSolvedQuestionsTab extends StatefulWidget {
+  const _NawaSolvedQuestionsTab({required this.api});final RasanayApi api;
+  @override State<_NawaSolvedQuestionsTab> createState()=>_NawaSolvedQuestionsTabState();
+}
+class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
+  final search=TextEditingController();List<Map<String,dynamic>> items=[];String category='all',status='all',?cursor;bool hasMore=false,loading=true;
+  @override void initState(){super.initState();_load();}
+  @override void dispose(){search.dispose();super.dispose();}
+  Future<void> _load({bool append=false}) async {
+    if(!append&&mounted)setState(()=>loading=true);
+    try{final r=await widget.api.solvedLibrary(query:search.text.trim(),category:category,status:status,cursor:append?cursor:null);
+      final incoming=RasanayApi.list(r['items']).map(obj).toList();if(mounted)setState((){
+        items=append?[...items,...incoming]:incoming;cursor=txt(r['next_cursor']).isEmpty?null:txt(r['next_cursor']);hasMore=yes(r['has_more']);loading=false;
+      });
+    }catch(e){if(mounted){setState(()=>loading=false);showAppSnackBar(context,'$e');}}
+  }
+  Future<void> _create() async {
+    final title=TextEditingController(),body=TextEditingController();var cat='other';
+    final ok=await showDialog<bool>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
+      title:const Text('نوې پوښتنه وکړئ'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:title,maxLength:120,decoration:const InputDecoration(labelText:'سرلیک')),
+        TextField(controller:body,minLines:3,maxLines:6,decoration:const InputDecoration(labelText:'د پوښتنې تفصیل')),
+        DropdownButton<String>(value:cat,isExpanded:true,items:const[
+          DropdownMenuItem(value:'passport',child:Text('پاسپورټ')),DropdownMenuItem(value:'kankor',child:Text('کانکور')),
+          DropdownMenuItem(value:'scholarship',child:Text('بورسونه')),DropdownMenuItem(value:'phone',child:Text('موبایل')),
+          DropdownMenuItem(value:'other',child:Text('نورې پوښتنې')),
+        ],onChanged:(v)=>setD(()=>cat=v??'other')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('لغوه')),
+        FilledButton(onPressed:title.text.trim().length<5||body.text.trim().length<10?null:()=>Navigator.pop(dc,true),child:const Text('خپرول'))],
+    )));
+    if(ok==true){try{await widget.api.questionCreate(title:title.text.trim(),body:body.text.trim(),category:cat);if(mounted)showAppSnackBar(context,'پوښتنه خپره شوه.');await _load();}catch(e){if(mounted)showAppSnackBar(context,'$e');}}
+    title.dispose();body.dispose();
+  }
+  Future<void> _report(String id) async {try{await widget.api.questionReport(id);if(mounted)showAppSnackBar(context,'راپور د بیاکتنې لپاره واستول شو.');}catch(e){if(mounted)showAppSnackBar(context,'$e');}}
+  Future<void> _open(String id) async {
+    try{
+      final r=await widget.api.solvedQuestion(id);var question=obj(r['question']);var answers=RasanayApi.list(r['answers']).map(obj).toList();
+      if(!mounted)return;
+      await showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,builder:(sc)=>StatefulBuilder(builder:(sc,setSheet)=>SizedBox(
+        height:MediaQuery.of(sc).size.height*.84,
+        child:ListView(padding:const EdgeInsets.all(16),children:[
+          Text(txt(question['title']),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+          Text(txt(question['author_name'])+' · '+txt(question['category'])+' · '+txt(question['status'])),
+          Text(txt(question['body']),style:const TextStyle(height:1.6)),
+          const Divider(height:24),const Text('ځوابونه',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+          if(answers.isEmpty)const Text('تر اوسه ځواب نشته.'),
+          for(final answer in answers)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text(txt(answer['text']),textDirection:TextDirection.auto),
+            Text(txt(answer['user_name'])+' · @'+txt(answer['user_handle'])),
+            if(yes(question['can_solve']))Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(
+              onPressed:txt(question['accepted_comment_id'])==txt(answer['id'])?null:()async{
+                try{await widget.api.questionSolve(id,txt(answer['id']));final fresh=await widget.api.solvedQuestion(id);setSheet((){
+                  question=obj(fresh['question']);answers=RasanayApi.list(fresh['answers']).map(obj).toList();
+                });await _load();}catch(e){showAppSnackBar(sc,'$e');}
+              },icon:const Icon(Icons.check_circle_outline),label:Text(txt(question['accepted_comment_id'])==txt(answer['id'])?'حل شوی ځواب':'دا ځواب حل شوی وټاکئ'),
+            )),
+          ]))),
+        ]),
+      )));
+    }catch(e){if(mounted)showAppSnackBar(context,'$e');}
+  }
+  @override Widget build(BuildContext context)=>Column(children:[
+    Padding(padding:const EdgeInsets.all(12),child:Column(children:[
+      Row(children:[Expanded(child:TextField(controller:search,textInputAction:TextInputAction.search,onSubmitted:(_)=>_load(),
+        decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'پوښتنې ولټوئ',border:OutlineInputBorder()))),
+        const SizedBox(width:8),FilledButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:const Text('پوښتنه'))]),
+      Wrap(spacing:5,children:[
+        for(final item in const [('all','ټولې'),('passport','پاسپورټ'),('kankor','کانکور'),('scholarship','بورسونه'),('phone','موبایل'),('other','نور')])
+          ChoiceChip(label:Text(item.$2),selected:category==item.$1,onSelected:(_){category=item.$1;_load();}),
+      ]),
+      Wrap(spacing:6,children:[
+        ChoiceChip(label:const Text('ټولې'),selected:status=='all',onSelected:(_){status='all';_load();}),
+        ChoiceChip(label:const Text('پرانیستې'),selected:status=='open',onSelected:(_){status='open';_load();}),
+        ChoiceChip(label:const Text('حل شوې'),selected:status=='solved',onSelected:(_){status='solved';_load();}),
+      ]),
+    ])),
+    const Divider(height:1),
+    Expanded(child:loading?const Center(child:CircularProgressIndicator()):RefreshIndicator(onRefresh:_load,child:ListView.builder(
+      itemCount:items.length+(hasMore?1:0),itemBuilder:(context,i){
+        if(i>=items.length)return Center(child:TextButton(onPressed:()=>_load(append:true),child:const Text('نورې پوښتنې')));
+        final item=items[i],id=txt(item['post_id']),solved=item['status']=='solved';
+        return Card(margin:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:ListTile(
+          title:Text(txt(item['title']),maxLines:2,overflow:TextOverflow.ellipsis),
+          subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(txt(item['author_name'])+' · '+txt(item['category'])),
+            Text(txt(item['body']),maxLines:2,overflow:TextOverflow.ellipsis),
+            Text(solved?'حل شوې پوښتنه':'پرانیستې · '+txt(item['answer_count'])+' ځوابونه',style:TextStyle(color:solved?Colors.green:Theme.of(context).hintColor)),
+            if(solved&&txt(item['accepted_answer']).isNotEmpty)Text('منل شوی ځواب: '+txt(item['accepted_answer']),maxLines:2,overflow:TextOverflow.ellipsis),
+          ]),
+          isThreeLine:true,onTap:()=>_open(id),
+          trailing:PopupMenuButton<String>(onSelected:(v){if(v=='report')_report(id);},
+            itemBuilder:(_)=>const[PopupMenuItem(value:'report',child:Text('پوښتنه راپور کړئ'))]),
+        ));
+      },
+    ))),
+  ]);
+}
+
+class _NawaToolsTab extends StatefulWidget {
+  const _NawaToolsTab();
+  @override State<_NawaToolsTab> createState()=>_NawaToolsTabState();
+}
+class _NawaToolsTabState extends State<_NawaToolsTab> {
+  int pending=0;
+  @override void initState(){super.initState();_refresh();}
+  Future<void> _refresh() async {final c=await NawaOfflineQueue.pendingCount();if(mounted)setState(()=>pending=c);}
+  Future<void> _clear() async {final bytes=NawaCacheManager.clearImageMemoryCache();if(mounted)showAppSnackBar(context,'د انځور حافظه پاکه شوه · '+(bytes/1024).toStringAsFixed(1)+' KB');}
+  Future<void> _update() async {
+    try{final p=await PackageInfo.fromPlatform();final latest=await NawaReleaseUpdater.checkLatest(currentVersion:p.version,force:true);
+      if(!mounted)return;if(latest==null){showAppSnackBar(context,'اوس مهال نوې نسخه ونه موندل شوه.');return;}
+      await showDialog<void>(context:context,builder:(dc)=>AlertDialog(title:Text('نوا '+latest.tagName),content:const Text('نوې نسخه چمتو ده.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(dc),child:const Text('وروسته')),FilledButton(onPressed:()async{
+          Navigator.pop(dc);final url=latest.apkUrl??latest.releaseUrl;if(url.startsWith('https://github.com/'))await launchUrl(Uri.parse(url),mode:LaunchMode.externalApplication);
+        },child:const Text('ډاونلوډ'))]));
+    }catch(e){if(mounted)showAppSnackBar(context,'$e');}
+  }
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
+    Card(child:ListTile(leading:const Icon(Icons.cleaning_services_outlined),title:const Text('د انځور حافظه پاکول'),subtitle:const Text('د ننوتلو معلومات او حساب نه حذف کوي.'),onTap:_clear)),
+    Card(child:ListTile(leading:const Icon(Icons.system_update_alt),title:const Text('د نوا نوې نسخه وګورئ'),subtitle:const Text('د خپرونو رسمي پاڼه ګوري؛ نصب ستاسې په خوښه دی.'),onTap:_update)),
+    Card(child:ListTile(leading:const Icon(Icons.sync),title:const Text('آفلاین عملونه'),subtitle:Text(pending.toString()+' عملونه د همغږۍ په تمه دي.'),trailing:IconButton(onPressed:_refresh,icon:const Icon(Icons.refresh)),onTap:_refresh)),
+  ]);
+}

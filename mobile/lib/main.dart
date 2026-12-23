@@ -5230,6 +5230,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   List<Map<String, dynamic>> followedLiveSessions = [];
   String? cursor;
   bool more = false, loading = true, loadingMore = false, followingTab = false;
+  bool featuresTab = false;
   bool refreshing = false;
   int since = 0, newCount = 0;
   List<Map<String, dynamic>> newAuthors = [];
@@ -5638,6 +5639,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   }
 
   Future<void> loadFollowedLiveSessions() async {
+    if (featuresTab) return;
     final userId = txt(widget.me?['id'], txt(widget.me?['uid']));
     if (widget.me == null || userId.isEmpty) {
       if (mounted && followedLiveSessions.isNotEmpty) {
@@ -5835,7 +5837,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   }
 
   Future<void> load({bool refresh = false}) async {
-    if (loadingMore) return;
+    if (featuresTab || loadingMore) return;
     if (!mounted) return;
     if (refresh) {
       cursor = null;
@@ -5893,7 +5895,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   }
 
   Future<void> loadMore() async {
-    if (!more || loadingMore || cursor == null) return;
+    if (featuresTab || !more || loadingMore || cursor == null) return;
     setState(() => loadingMore = true);
     try {
       final topicGen = _topicGen;
@@ -5913,7 +5915,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
 
   void startPolling() {
     poll?.cancel();
-    if (widget.me == null || followingTab || _selectedNawaTopic != 'all' ||
+    if (widget.me == null || followingTab || featuresTab || _selectedNawaTopic != 'all' ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
     poll = Timer.periodic(const Duration(seconds: 60), (_) async {
       unawaited(loadFollowedLiveSessions());
@@ -6090,28 +6092,56 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                         color: Colors.transparent,
                         child: Row(children: [
                           Expanded(child: _FeedTab(
-                            label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'), active: !followingTab,
+                            label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'),
+                            active: !followingTab && !featuresTab,
                             onTap: () {
-                              if (!followingTab) return;
-                              setState(() { followingTab = false; items.clear(); });
+                              if (!followingTab && !featuresTab) return;
+                              setState(() {
+                                featuresTab = false;
+                                followingTab = false;
+                                items.clear();
+                              });
                               unawaited(_restoreCachedFeed());
+                              unawaited(loadFollowedLiveSessions());
                               load(refresh: true);
                             },
                           )),
                           Expanded(child: _FeedTab(
-                            label: _nawaUi('تعقیب', 'دنبال‌شده‌ها', 'Following'), active: followingTab,
+                            label: _nawaUi('تعقیب', 'دنبال‌شده‌ها', 'Following'),
+                            active: followingTab && !featuresTab,
                             onTap: () {
-                              if (followingTab) return;
-                              setState(() { followingTab = true; items.clear(); });
+                              if (followingTab && !featuresTab) return;
+                              setState(() {
+                                featuresTab = false;
+                                followingTab = true;
+                                items.clear();
+                              });
                               poll?.cancel();
                               unawaited(_restoreCachedFeed());
+                              unawaited(loadFollowedLiveSessions());
                               load(refresh: true);
+                            },
+                          )),
+                          Expanded(child: _FeedTab(
+                            label: _nawaUi('نوا', 'نوا', 'Nawa'),
+                            active: featuresTab,
+                            onTap: () {
+                              if (featuresTab) return;
+                              setState(() => featuresTab = true);
+                              poll?.cancel();
+                              liveSpacePoll?.cancel();
                             },
                           )),
                         ]),
                       ),
                     ),
             ),
+            if (featuresTab)
+              SliverFillRemaining(
+                hasScrollBody: true,
+                child: NawaInnovationsPage(api: widget.api),
+              )
+            else ...[
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
@@ -6302,10 +6332,11 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                   child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))),
               ),
             SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom)),
+            ],
           ],
         ),
       ),
-      if (newCount > 0 && !followingTab)
+      if (newCount > 0 && !followingTab && !featuresTab)
         Positioned(
           top: MediaQuery.paddingOf(context).top + 105,
           left: 0, right: 0,
@@ -9608,6 +9639,82 @@ class _ComposePageState extends State<ComposePage> {
     if (value != null && mounted) setState(() => locationName = value);
   }
 
+  String get _topicLabel {
+    for (final topic in NawaTopicFeedFilter.topics) {
+      if (topic.id == _topic) return topic.labelFor(AppLanguage.current);
+    }
+    return _nawaUi('موضوع', 'موضوع', 'Topic');
+  }
+
+  Future<void> _pickTopic() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .56,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  _nawaUi('موضوع وټاکئ', 'موضوع را انتخاب کنید', 'Choose a topic'),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            Expanded(child: ListView(children: [
+              ListTile(
+                leading: const Icon(Icons.public_outlined),
+                title: Text(_nawaUi('عمومي', 'عمومی', 'None')),
+                trailing: _topic.isEmpty ? const Icon(Icons.check_rounded, color: brand) : null,
+                onTap: () => Navigator.pop(sheetContext, ''),
+              ),
+              for (final topic in NawaTopicFeedFilter.topics.where((item) => item.id != 'all'))
+                ListTile(
+                  leading: const Icon(Icons.sell_outlined),
+                  title: Text(topic.labelFor(AppLanguage.current)),
+                  trailing: _topic == topic.id ? const Icon(Icons.check_rounded, color: brand) : null,
+                  onTap: () => Navigator.pop(sheetContext, topic.id),
+                ),
+            ])),
+          ]),
+        ),
+      ),
+    );
+    if (selected != null && mounted) setState(() => _topic = selected);
+  }
+
+  Widget _topicPill() => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .43),
+    child: Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.62),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        onTap: busy ? null : _pickTopic,
+        customBorder: const StadiumBorder(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.sell_outlined, color: brand, size: 16),
+            const SizedBox(width: 6),
+            Flexible(child: Text(
+              _topic.isEmpty ? _nawaUi('موضوع', 'موضوع', 'Topic') : _topicLabel,
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: brand, fontSize: 12.5, fontWeight: FontWeight.w700),
+            )),
+            const SizedBox(width: 3),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: brand),
+          ]),
+        ),
+      ),
+    ),
+  );
+
   Future<void> _pickAudience() async {
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -10808,6 +10915,7 @@ class _ComposePageState extends State<ComposePage> {
           taggedUserIds: snapTaggedIds,
           pollOptions: snapPollOptions,
           pollDurationSeconds: snapPollDur,
+          topic: snapTopic,
         );
         final postId = txt(created['id']);
         publishedPostId = postId;
@@ -10994,44 +11102,35 @@ class _ComposePageState extends State<ComposePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        InkWell(
-                          onTap: busy ? null : _pickAudience,
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              border: Border.all(color: brand.withOpacity(.55)),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(children: [
+                        _topicPill(),
+                        const Spacer(),
+                        Directionality(
+                          textDirection: AppLanguage.direction,
+                          child: InkWell(
+                            onTap: busy ? null : _pickAudience,
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: brand.withOpacity(.55)),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
                                 Text(
-                                  audience == 'community' ? txt(communityName, 'زما ټولنې') : 'هر څوک',
+                                  audience == 'community'
+                                      ? txt(communityName, _nawaUi('زما ټولنې', 'انجمن‌های من', 'My communities'))
+                                      : _nawaUi('هر څوک', 'همه', 'Everyone'),
                                   style: const TextStyle(color: brand, fontSize: 12.5, fontWeight: FontWeight.w700),
                                 ),
                                 const SizedBox(width: 2),
                                 const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: brand),
-                              ],
+                              ]),
                             ),
                           ),
                         ),
-
-                      ],
-                    ),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(children: [
-                        for (final t in NawaTopicFeedFilter.topics.where((t) => t.id != 'all'))
-                          Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: ChoiceChip(
-                            label: Text(t.labelFor(AppLanguage.current)),
-                            selected: _topic == t.id,
-                            onSelected: (on) => setState(() => _topic = on ? t.id : ''),
-                          )),
                       ]),
                     ),
                     const SizedBox(height: 6),

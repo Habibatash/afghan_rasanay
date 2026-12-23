@@ -19,7 +19,23 @@ void main() {
     });
   });
 
-  group('NawaPoetryNormalizer', () {
+  group('NawaReleaseUpdater version comparison', () {
+    test('compares run-number releases numerically', () {
+      expect(NawaReleaseUpdater.isVersionNewer('v1.0.178', '1.0.177'), isTrue);
+      expect(NawaReleaseUpdater.isVersionNewer('v1.0.10', '1.0.9'), isTrue);
+      expect(NawaReleaseUpdater.isVersionNewer('v1.0.9', '1.0.10'), isFalse);
+      expect(NawaReleaseUpdater.isVersionNewer('v1.0.177', '1.0.178'), isFalse);
+      expect(NawaReleaseUpdater.isVersionNewer('v1.0.178', '1.0.178'), isFalse);
+    });
+
+    test('accepts build metadata and rejects malformed versions', () {
+      expect(NawaReleaseUpdater.isVersionNewer('v1.0.10', '1.0.9+42'), isTrue);
+      expect(NawaReleaseUpdater.isVersionNewer('latest', '1.0.9'), isFalse);
+      expect(NawaReleaseUpdater.isVersionNewer('v1.0', '1.0.9'), isFalse);
+    });
+  });
+
+  group('NawaPoetryNormalizer', {
     test('normalizes Pashto, Dari, and Arabic letter variants', () {
       expect(
         NawaPoetryNormalizer.normalize('ي ے ې ۍ ئ ك آ أ إ ة ۀ'),

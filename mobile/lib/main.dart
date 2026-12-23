@@ -15,6 +15,8 @@ import 'package:visibility_detector/visibility_detector.dart';
 import 'disk_image_cache.dart';
 import 'dm_features.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as mt show Text;
+import 'package:flutter/gestures.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -1883,10 +1885,8 @@ class _AppShellState extends State<AppShell> {
       if (feed != null) await feed.loadFollowedLiveSessions();
     }
     if (done == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text('ستاسې پوسټ خپور شو — تر ۱ ساعت پورې یې سمولی شئ'),
-        action: SnackBarAction(label: tr('وګورئ'), onPressed: () => setState(() => index = 0)),
-      ));
+      showAppSnackBar(context, 'ستاسې پوسټ خپور شو — تر ۱ ساعت پورې یې سمولی شئ',
+          actionLabel: tr('وګورئ'), onAction: () => setState(() => index = 0));
       setState(() => index = 0);
       await feedKey.currentState?.reload();
     }
@@ -2119,7 +2119,8 @@ class _AppShellState extends State<AppShell> {
           if (opened) unawaited(_loadDrawerDetails());
         },
         appBar: safeIndex != 0 && safeIndex != 1 && safeIndex != 4 && _showTopBar ? AppBar(
-          backgroundColor: _xTimelineBackground(context),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
           surfaceTintColor: Colors.transparent,
           automaticallyImplyLeading: false,
           centerTitle: true,
@@ -2433,9 +2434,18 @@ class _AppShellState extends State<AppShell> {
             }
             return false;
           },
-          child: IndexedStack(index: safeIndex, children: pages),
+          child: Builder(builder: (context) => IndexedStack(index: safeIndex, children: [
+            for (final page in pages)
+              if (page is NotificationsPage || (page is SizedBox && page.child is FeedPage))
+                page
+              else
+                Padding(
+                  padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+                  child: MediaQuery.removePadding(context: context, removeBottom: true, child: page),
+                ),
+          ])),
         ),
-        floatingActionButton: safeIndex == 0
+        floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
             ? FloatingActionButton(
                 backgroundColor: brand,
                 foregroundColor: Colors.white,
@@ -2444,7 +2454,16 @@ class _AppShellState extends State<AppShell> {
                 child: const Icon(Icons.add_rounded, size: 30),
               )
             : null,
-        bottomNavigationBar: SafeArea(
+        extendBody: true,
+        bottomNavigationBar: ClipRect(child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.black.withOpacity(.72) : Colors.white.withOpacity(.78),
+            border: Border(top: BorderSide(color: Theme.of(context).dividerColor, width: .5)),
+          ),
+          child: SafeArea(
           top: false,
           minimum: const EdgeInsets.only(bottom: 4),
           child: Column(
@@ -2633,7 +2652,7 @@ class _AppShellState extends State<AppShell> {
             ),
           ],
         ),
-        ),
+        )))),
       ),
     );
   }
@@ -4932,10 +4951,9 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                 if (txt(currentPost['text']).trim().isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 9),
-                    child: Text(
-                      txt(currentPost['text']),
+                    child: _LinkifiedPostText(
+                      text: txt(currentPost['text']),
                       maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, height: 1.4, fontSize: 13),
                     ),
                   ),
@@ -6074,6 +6092,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                 child: Padding(padding: EdgeInsets.all(22),
                   child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))),
               ),
+            SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom)),
           ],
         ),
       ),
@@ -6539,7 +6558,7 @@ class _InlineTranslatableBioState extends State<_InlineTranslatableBio> {
               ],
             ),
           ),
-        Text(active ? _result!.translatedText : widget.bio, style: const TextStyle(height: 1.7)),
+        _LinkifiedPostText(text: active ? _result!.translatedText : widget.bio, style: const TextStyle(height: 1.7)),
         if (!active && _looksForeign(widget.bio))
           InkWell(
             onTap: _translating ? null : _toggle,
@@ -7772,7 +7791,7 @@ String? firstPostUrl(String value) {
   return url.isEmpty ? null : url;
 }
 
-class _LinkifiedPostText extends StatelessWidget {
+class _LinkifiedPostText extends StatefulWidget {
   const _LinkifiedPostText({
     required this.text,
     required this.style,
@@ -7780,7 +7799,9 @@ class _LinkifiedPostText extends StatelessWidget {
     this.onTrailingTap,
     this.onHashtagTap,
     this.onMentionTap,
+    this.maxLines,
   });
+  final int? maxLines;
   final String text;
   final TextStyle style;
   final String? trailingText;
@@ -7789,17 +7810,44 @@ class _LinkifiedPostText extends StatelessWidget {
   final ValueChanged<String>? onMentionTap;
 
   @override
+  State<_LinkifiedPostText> createState() => _LinkifiedPostTextState();
+}
+
+class _LinkifiedPostTextState extends State<_LinkifiedPostText> {
+  final _taps = <TapGestureRecognizer>[];
+
+  void _clearTaps() {
+    for (final r in _taps) {
+      r.dispose();
+    }
+    _taps.clear();
+  }
+
+  @override
+  void dispose() {
+    _clearTaps();
+    super.dispose();
+  }
+
+  TapGestureRecognizer _tap(VoidCallback onTap) {
+    final r = TapGestureRecognizer()..onTap = onTap;
+    _taps.add(r);
+    return r;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    _clearTaps();
     final spans = <InlineSpan>[];
     final pattern = RegExp(
       r"""https?://[^\s<>"']+|#[\w\u0600-\u06FF]+|@[A-Za-z0-9_.]+""",
       caseSensitive: false,
     );
     var last = 0;
-    for (final match in pattern.allMatches(text)) {
-      spans.add(TextSpan(text: text.substring(last, match.start)));
+    for (final match in pattern.allMatches(widget.text)) {
+      spans.add(TextSpan(text: widget.text.substring(last, match.start)));
       final token = match.group(0)!;
-      if (token.startsWith('http')) {
+      if (token.toLowerCase().startsWith('http')) {
         var url = token;
         var suffix = '';
         while (url.isNotEmpty && '.,!?;:)]}'.contains(url[url.length - 1])) {
@@ -7807,64 +7855,47 @@ class _LinkifiedPostText extends StatelessWidget {
           url = url.substring(0, url.length - 1);
         }
         if (url.isNotEmpty) {
-          spans.add(WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
-            child: GestureDetector(
-              onTap: () async {
-                final uri = Uri.tryParse(url);
-                if (uri != null &&
-                    (uri.scheme == 'http' || uri.scheme == 'https')) {
-                  try {
-                    await openWebLink(uri);
-                  } catch (_) {}
-                }
-              },
-              child: Text(
-                url,
-                textDirection: TextDirection.ltr,
-                style: style.copyWith(
-                  color: brand,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ),
+          spans.add(TextSpan(
+            text: '\u2066$url\u2069',
+            style: widget.style.copyWith(color: brand, decoration: TextDecoration.underline),
+            recognizer: _tap(() async {
+              final uri = Uri.tryParse(url);
+              if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+                try {
+                  await openWebLink(uri);
+                } catch (_) {}
+              }
+            }),
           ));
         }
         if (suffix.isNotEmpty) spans.add(TextSpan(text: suffix));
       } else {
         final hashtag = token.startsWith('#');
-        final callback = hashtag ? onHashtagTap : onMentionTap;
-        spans.add(WidgetSpan(
-          alignment: PlaceholderAlignment.baseline,
-          baseline: TextBaseline.alphabetic,
-          child: GestureDetector(
-            onTap: callback == null ? null : () => callback(token.substring(1)),
-            child: Text(
-              token,
-              textDirection: TextDirection.ltr,
-              style: style.copyWith(color: brand, fontWeight: FontWeight.w700),
-            ),
-          ),
+        final callback = hashtag ? widget.onHashtagTap : widget.onMentionTap;
+        spans.add(TextSpan(
+          text: hashtag ? token : '\u2066$token\u2069',
+          style: widget.style.copyWith(color: brand, fontWeight: FontWeight.w700),
+          recognizer: callback == null ? null : _tap(() => callback(token.substring(1))),
         ));
       }
       last = match.end;
     }
-    spans.add(TextSpan(text: text.substring(last)));
-    if (trailingText != null && onTrailingTap != null) {
-      spans.add(WidgetSpan(
-        alignment: PlaceholderAlignment.baseline,
-        baseline: TextBaseline.alphabetic,
-        child: GestureDetector(
-          onTap: onTrailingTap,
-          child: Text(
-            ' $trailingText',
-            style: style.copyWith(color: brand, fontWeight: FontWeight.w700),
-          ),
-        ),
+    spans.add(TextSpan(text: widget.text.substring(last)));
+    if (widget.trailingText != null && widget.onTrailingTap != null) {
+      spans.add(TextSpan(
+        text: ' ${widget.trailingText}',
+        style: widget.style.copyWith(color: brand, fontWeight: FontWeight.w700),
+        recognizer: _tap(widget.onTrailingTap!),
       ));
     }
-    return SelectableText.rich(TextSpan(children: spans), style: style);
+    return SelectionArea(
+      child: mt.Text.rich(
+        TextSpan(children: spans),
+        style: widget.style,
+        maxLines: widget.maxLines,
+        overflow: widget.maxLines == null ? null : TextOverflow.ellipsis,
+      ),
+    );
   }
 }
 
@@ -8253,7 +8284,7 @@ class _QuoteCard extends StatelessWidget {
           if (body.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 7),
-              child: Text(body, style: const TextStyle(fontSize: 14, height: 1.4)),
+              child: _LinkifiedPostText(text: body, onMentionTap: onProfile, style: const TextStyle(fontSize: 14, height: 1.4)),
             ),
           Stack(children: [
             ClipRRect(
@@ -8300,13 +8331,13 @@ class _QuoteCard extends StatelessWidget {
         authorHeader(),
         if (body.isNotEmpty) ...[
           const SizedBox(height: 7),
-          Text(body, style: const TextStyle(fontSize: 14, height: 1.45)),
+          _LinkifiedPostText(text: body, onMentionTap: onProfile, style: const TextStyle(fontSize: 14, height: 1.45)),
         ],
         if (images.isNotEmpty) ...[
           const SizedBox(height: 8),
           _PhotoGrid(api: api, paths: images.take(4).toList(), postId: txt(quote['id'])),
         ],
-        if (body.isEmpty && images.isEmpty)
+        if (body.isEmpty && images.isEmpty && qVideo.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 7),
             child: Text(
@@ -12397,7 +12428,7 @@ class _CommentTile extends StatelessWidget {
           if (txt(comment['text']).isNotEmpty)
             GestureDetector(
               onTap: () => onReply(txt(comment['id']), txt(user['h'])),
-              child: Text(txt(comment['text']), style: const TextStyle(height: 1.7)),
+              child: _LinkifiedPostText(text: txt(comment['text']), style: const TextStyle(height: 1.7)),
             ),
           if (txt(comment['img']).isNotEmpty) ...[
             const SizedBox(height: 6),
@@ -14107,7 +14138,7 @@ class _ProfilePageState extends State<ProfilePage> {
               dense: true, contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.public_outlined),
               title: const Text('د حساب موقعیت / هېواد'),
-              subtitle: Text(txt(user['country'], txt(user['location'], 'افغانستان'))),
+              subtitle: Text(tr(txt(user['country'], txt(user['location'], 'نامعلوم')))),
             ),
             Builder(builder: (context) {
               final tier = txt(user['verified_tier'], 'none').toLowerCase();
@@ -15130,7 +15161,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                           style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12, fontWeight: FontWeight.w600),
                                         ),
                                         const SizedBox(height: 6),
-                                        Text(txt(post['text']), style: const TextStyle(height: 1.45, fontSize: 15)),
+                                        _LinkifiedPostText(text: txt(post['text']), style: const TextStyle(height: 1.45, fontSize: 15)),
                                       ],
                                     ),
                                   ),
@@ -15318,7 +15349,7 @@ class _FollowListPageState extends State<FollowListPage> {
               if (txt(user['bio']).trim().isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(txt(user['bio']), maxLines: 2, overflow: TextOverflow.ellipsis,
+                  child: _LinkifiedPostText(text: txt(user['bio']), maxLines: 2,
                     style: const TextStyle(fontSize: 13, height: 1.35)),
                 ),
             ]),
@@ -15859,6 +15890,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
               : RefreshIndicator(
                           onRefresh: () => load(refresh: true),
                           child: ListView.separated(
+                            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 80),
                             itemCount: items.length + (more ? 1 : 0),
                             separatorBuilder: (_, __) => const Divider(height: 1),
                             itemBuilder: (context, index) {
@@ -16624,7 +16656,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                               durationSeconds: numOf(m['audio_duration']),
                             ),
                           if (txt(m['text']).isNotEmpty)
-                            Text(txt(m['text']), style: const TextStyle(height: 1.45)),
+                            _LinkifiedPostText(text: txt(m['text']), style: const TextStyle(height: 1.45)),
                           if (m['reactions'] is Map && (m['reactions'] as Map).isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Wrap(
@@ -22032,7 +22064,7 @@ class _ListTimelinePageState extends State<ListTimelinePage> {
                 Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['n']) + '  @' + txt(user['h']),
                   style: const TextStyle(fontWeight: FontWeight.bold))),
                 const SizedBox(height: 7),
-                Text(txt(post['text']), style: const TextStyle(height: 1.7)),
+                _LinkifiedPostText(text: txt(post['text']), style: const TextStyle(height: 1.7)),
               ]),
             );
           },
@@ -22463,7 +22495,7 @@ class _CommunityDetailPageState extends State<CommunityDetailPage> {
                     if (yes(post['community_pinned']))
                       const Padding(padding: EdgeInsets.only(top: 5),
                         child: Text('سنجاق شوی پوسټ', style: TextStyle(color: brand, fontSize: 12))),
-                    const SizedBox(height: 7), Text(txt(post['text']), style: const TextStyle(height: 1.7)),
+                    const SizedBox(height: 7), _LinkifiedPostText(text: txt(post['text']), style: const TextStyle(height: 1.7)),
                   ]),
                 ));
               },

@@ -1032,6 +1032,8 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'د تایید ۶ عددي کوډ': {'fa': 'کد تأیید ۶ رقمی', 'en': '6-digit verification code'},
   'منل شوی': {'fa': 'پذیرفته‌شده', 'en': 'Approved'},
   'لغوه شوی': {'fa': 'لغوشده', 'en': 'Revoked'},
+  'دوام': {'fa': 'ادامه', 'en': 'Continue'},
+  'له ۴ شمېرو کوډ سره خپلې خبرې خوندي وساتئ.': {'fa': 'گفتگوهای خود را با رمز ۴ رقمی امن نگه دارید.', 'en': 'Keep your chats private with a 4-digit code.'},
   'نامعلوم': {'fa': 'نامشخص', 'en': 'Unknown'},
   'انځور له کومې لارې واخلئ؟': {'fa': 'تصویر را از کجا انتخاب می‌کنید؟', 'en': 'Choose an image source'},
   'انځور د لوستلو وړ نه دی.': {'fa': 'تصویر قابل خواندن نیست.', 'en': 'The image could not be read.'},
@@ -2615,6 +2617,8 @@ class _TopActionToastState extends State<_TopActionToast>
         final actionLabel = widget.actionLabel == null
             ? null
             : localizeToastText(widget.actionLabel!, language);
+        final light = Theme.of(context).brightness == Brightness.light;
+        final ink = light ? const Color(0xFF0F1419) : Colors.white;
         final hasAction = actionLabel != null && widget.onAction != null;
         return Positioned(
           top: 8, left: 16, right: 16,
@@ -2652,10 +2656,10 @@ class _TopActionToastState extends State<_TopActionToast>
                                 width: double.infinity,
                                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF262A2F).withOpacity(.73),
+                                  color: (light ? const Color(0xFFF7F9F9) : const Color(0xFF262A2F)).withOpacity(.73),
                                   borderRadius: BorderRadius.circular(22),
                                   border: Border.all(
-                                    color: Colors.white.withOpacity(.14),
+                                    color: ink.withOpacity(.14),
                                     width: .8,
                                   ),
                                   boxShadow: [
@@ -2692,12 +2696,12 @@ class _TopActionToastState extends State<_TopActionToast>
                                         Expanded(
                                           child: material.Text(
                                             message,
-                                            maxLines: 3,
+                                            maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                             textAlign: TextAlign.start,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 15,
+                                            style: TextStyle(
+                                              color: ink,
+                                              fontSize: 14,
                                               fontWeight: FontWeight.w500,
                                               decoration: TextDecoration.none,
                                             ),
@@ -2712,8 +2716,8 @@ class _TopActionToastState extends State<_TopActionToast>
                                           child: FilledButton(
                                             onPressed: _runAction,
                                             style: FilledButton.styleFrom(
-                                              backgroundColor: Colors.white.withOpacity(.18),
-                                              foregroundColor: Colors.white,
+                                              backgroundColor: ink.withOpacity(light ? .08 : .18),
+                                              foregroundColor: ink,
                                               elevation: 0,
                                               padding: const EdgeInsets.symmetric(horizontal: 16),
                                               side: BorderSide(color: Colors.white.withOpacity(.10), width: .7),

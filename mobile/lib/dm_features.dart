@@ -307,9 +307,6 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
       _digits += digit;
       _error = null;
     });
-    if (_digits.length == 4) {
-      Future.microtask(_submit);
-    }
   }
 
   void _removeDigit() {
@@ -341,144 +338,68 @@ class _DmPinLockScreenState extends State<DmPinLockScreen> {
       '', '0', 'back',
     ];
 
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text('خوندي خبرې اترې'),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 18, 28, 28),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.lock_outline_rounded,
-                    color: Colors.white,
-                    size: 36,
-                  ),
+      backgroundColor: Colors.black54,
+      body: Align(
+        alignment: Alignment.bottomCenter,
+        child: Material(
+          color: scheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: SafeArea(
+            top: false,
+            child: Directionality(
+              textDirection: AppLanguage.direction,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: [
+                    IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.maybePop(context)),
+                    Expanded(child: Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                    const SizedBox(width: 48),
+                  ]),
+                  const SizedBox(height: 12),
+                  Text('له ۴ شمېرو کوډ سره خپلې خبرې خوندي وساتئ.', textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
                   const SizedBox(height: 18),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
+                  Row(textDirection: TextDirection.ltr, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    for (var n = 0; n < 4; n++)
+                      Container(
+                        width: 16, height: 16,
+                        margin: const EdgeInsets.symmetric(horizontal: 8),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: n < _digits.length ? scheme.onSurface : Colors.transparent,
+                          border: Border.all(color: scheme.outline, width: 1.5),
+                        ),
+                      ),
+                  ]),
+                  SizedBox(height: 32, child: Center(child: Text(_error ?? '', style: TextStyle(color: scheme.error, fontSize: 12.5)))),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: GridView.count(
+                      crossAxisCount: 3, childAspectRatio: 2, shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        for (final key in keys)
+                          if (key.isEmpty) const SizedBox.shrink()
+                          else InkWell(
+                            borderRadius: BorderRadius.circular(32),
+                            onTap: () => key == 'back' ? _removeDigit() : _addDigit(key),
+                            child: Center(child: key == 'back'
+                                ? const Icon(Icons.backspace_outlined)
+                                : Text(key, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600))),
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    setup
-                        ? 'د دې حساب د پیغامونو لپاره څلور عددي پټ کوډ وټاکئ.'
-                        : 'د پیغامونو د لیدلو لپاره خپل څلور عددي پټ کوډ دننه کړئ.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 26),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(
-                      4,
-                      (index) => Container(
-                        width: 13,
-                        height: 13,
-                        margin: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: index < _digits.length
-                              ? Colors.white
-                              : Colors.transparent,
-                          border: Border.all(
-                            color: Colors.white70,
-                            width: 1.3,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFFFF6B7A),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 24),
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: keys.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 16,
-                      childAspectRatio: 1.55,
-                    ),
-                    itemBuilder: (context, index) {
-                      final key = keys[index];
-                      if (key.isEmpty) return const SizedBox.shrink();
-                      final back = key == 'back';
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(40),
-                        onTap: back ? _removeDigit : () => _addDigit(key),
-                        child: Center(
-                          child: back
-                              ? const Icon(
-                                  Icons.backspace_outlined,
-                                  color: Colors.white,
-                                  size: 22,
-                                )
-                              : Text(
-                                  key,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 25,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: _digits.length == 4 ? _submit : null,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF0088FF),
-                        foregroundColor: Colors.white,
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                      ),
-                      child: const Text('دوام'),
-                    ),
-                  ),
-                  if (!setup) ...[
-                    const SizedBox(height: 10),
-                    TextButton(
-                      onPressed: _forgotPin,
-                      child: const Text(
-                        'پټ کوډ مو هېر شوی؟',
-                        style: TextStyle(color: Color(0xFF0088FF)),
-                      ),
-                    ),
-                  ],
-                ],
+                  SizedBox(width: double.infinity, height: 48, child: FilledButton(
+                    onPressed: _digits.length == 4 ? _submit : null,
+                    style: FilledButton.styleFrom(shape: const StadiumBorder()),
+                    child: const Text('دوام'),
+                  )),
+                  if (!setup) TextButton(onPressed: _forgotPin, child: const Text('پټ کوډ مو هېر شوی؟')),
+                ]),
               ),
             ),
           ),

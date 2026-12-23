@@ -282,7 +282,7 @@ function signupCountry() {
     if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) $code = strtoupper(trim((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? '')));
     if ($code === '' && !empty($_SERVER['GEOIP_COUNTRY_CODE'])) $code = strtoupper(trim((string)$_SERVER['GEOIP_COUNTRY_CODE']));
     $map = ['AF'=>'افغانستان','US'=>'متحده ایالات','CA'=>'کاناډا','GB'=>'بریتانیا','PK'=>'پاکستان','IR'=>'ایران','AE'=>'متحده عربي امارات','TR'=>'ترکیه','DE'=>'جرمني','FR'=>'فرانسه','IN'=>'هند','CN'=>'چین','SA'=>'سعودي عربستان','QA'=>'قطر','AU'=>'استرالیا'];
-    return $map[$code] ?? 'افغانستان';
+    return $map[$code] ?? 'نامعلوم';
 }
 function body() {
     $size = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;

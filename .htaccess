@@ -8,6 +8,10 @@
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
+# Defense in depth: never serve private data, dumps, config or readmes.
+RewriteRule (^|/)private_uploads(/|$) - [F,L,NC]
+RewriteRule (\.sql|(^|/)config[^/]*\.php|(^|/)README[^/]*\.txt)$ - [F,L,NC]
+
 # Keep API/share scripts and Android Digital Asset Links on their own handlers.
 RewriteRule ^(?:api\.php|share\.php)(?:/.*)?$ - [L,NC]
 RewriteRule ^(?:assetlinks\.json|\.well-known/assetlinks\.json)$ - [L,NC]
@@ -22,3 +26,13 @@ RewriteRule ^ - [L]
 RewriteRule ^[A-Za-z0-9_]{3,20}/status/[0-9]+/?$ index.html [L,QSA,NC]
 RewriteRule ^[A-Za-z0-9_]{3,20}/?$ index.html [L,QSA,NC]
 </IfModule>
+
+<FilesMatch "(?i)(\.sql|^config.*\.php|^README.*\.txt)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>

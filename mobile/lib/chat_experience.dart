@@ -1,3 +1,4 @@
+import 'app_utils.dart' show showAppSnackBar;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -304,9 +305,7 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
 
   void _showNotice(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    showAppSnackBar(context, message);
   }
 
   Future<void> _selectFilter(_ChatFilter value) async {
@@ -445,7 +444,7 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
       DmPinLockScreen.markUnlocked(widget.userId);
     } catch (failure) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failure.toString())));
+        showAppSnackBar(context, failure.toString());
       }
     } finally {
       code.dispose();
@@ -1818,7 +1817,7 @@ class _ChatSettingsSectionPageState extends State<_ChatSettingsSectionPage> {
       try {
         await widget.api.setDmPinHash('');
       } catch (error) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+        if (mounted) showAppSnackBar(context, error.toString());
         return;
       }
       await _chatSecureStorage.delete(key: _chatPinKey(widget.userId));
@@ -1867,7 +1866,7 @@ class _ChatSettingsSectionPageState extends State<_ChatSettingsSectionPage> {
       try {
         await widget.api.setDmPinHash(hash);
       } catch (failure) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failure.toString())));
+        if (mounted) showAppSnackBar(context, failure.toString());
       }
       if (mounted) setState(() => _hasPin = true);
     }
@@ -1909,11 +1908,9 @@ class _ChatSettingsSectionPageState extends State<_ChatSettingsSectionPage> {
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
       await _refreshCacheSize();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_chatText('د رسنیو زېرمه پاکه شوه.', 'حافظه رسانه پاک شد.', 'Media cache cleared.'))),
-      );
+      if (mounted) showAppSnackBar(context, _chatText('د رسنیو زېرمه پاکه شوه.', 'حافظه رسانه پاک شد.', 'Media cache cleared.'));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      if (mounted) showAppSnackBar(context, error.toString());
     }
   }
 
@@ -1958,7 +1955,7 @@ class _ChatSettingsSectionPageState extends State<_ChatSettingsSectionPage> {
               setState(() => _notifications = value);
               await _saveBool('notifications', value);
               try { await _saveRemote(notifications: value); } catch (e) {
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                if (mounted) showAppSnackBar(context, e.toString());
               }
             },
             secondary: const Icon(Icons.notifications_none_rounded),
@@ -1976,7 +1973,7 @@ class _ChatSettingsSectionPageState extends State<_ChatSettingsSectionPage> {
                 setState(() => _requestsFrom = next);
                 await _saveString('requests_from', next);
                 try { await _saveRemote(requestsFrom: next); } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                  if (mounted) showAppSnackBar(context, e.toString());
                 }
               },
               title: Text(
@@ -2033,7 +2030,7 @@ class _ChatSettingsSectionPageState extends State<_ChatSettingsSectionPage> {
                 setState(() => _quality = v);
                 await _saveString('upload_quality', v);
                 try { await _saveRemote(quality: v); } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                  if (mounted) showAppSnackBar(context, e.toString());
                 }
               },
             ),
@@ -2107,7 +2104,7 @@ class _ChatSettingsSectionPageState extends State<_ChatSettingsSectionPage> {
               setState(() => _readReceipts = v);
               await _saveBool('read_receipts', v);
               try { await _saveRemote(readReceipts: v); } catch (e) {
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                if (mounted) showAppSnackBar(context, e.toString());
               }
             },
             secondary: const Icon(Icons.done_all_rounded),

@@ -14,6 +14,9 @@ on:
       - "index.html"
       - "mobile/**"
       - "backend/schema.sql"
+      - "nawa-enhancements.js"
+      - "sw.js"
+      - "database_migrations/**"
       - ".github/workflows/nawa-android-release.yml"
   workflow_dispatch:
 
@@ -44,6 +47,72 @@ jobs:
 
       - name: Validate API PHP syntax
         run: php -l api.php
+
+      - name: Validate all PHP and web JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -name '*.php' -not -path './.git/*' -not -path './private_uploads/*' -not -name 'config.php' -print0 | xargs -0 -r -n1 php -l
+          node --check sw.js
+          node --check nawa-enhancements.js
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import re
+
+          class InlineScripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.current = None
+                  self.parts = []
+                  self.scripts = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() != "script":
+                      return
+                  attrs = dict(attrs)
+                  if attrs.get("src"):
+                      self.current = None
+                      return
+                  kind = (attrs.get("type") or "").strip().lower()
+                  if kind and kind not in {
+                      "text/javascript", "application/javascript",
+                      "text/ecmascript", "application/ecmascript", "module"
+                  }:
+                      self.current = None
+                      return
+                  self.current = []
+                  self.scripts.append(self.current)
+
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script":
+                      self.current = None
+
+          parser = InlineScripts()
+          parser.feed(Path("index.html").read_text(encoding="utf-8"))
+          output = Path("/tmp/nawa-inline-js")
+          output.mkdir(parents=True, exist_ok=True)
+          count = 0
+          for count, parts in enumerate(parser.scripts, 1):
+              path = output / f"inline-{count:02d}.js"
+              path.write_text("".join(parts), encoding="utf-8")
+          if not count:
+              raise SystemExit("No inline JavaScript blocks were found to validate.")
+          print(f"Extracted {count} inline JavaScript blocks for Node syntax validation.")
+          PY
+          shopt -s nullglob
+          inline_files=(/tmp/nawa-inline-js/*.js)
+          if [ "${#inline_files[@]}" -eq 0 ]; then
+            echo "No inline JavaScript files were extracted." >&2
+            exit 1
+          fi
+          for script in "${inline_files[@]}"; do
+            node --check "$script"
+          done
 
       - name: Java 17 نصب
         uses: actions/setup-java@v4

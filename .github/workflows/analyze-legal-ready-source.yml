@@ -1,0 +1,246 @@
+name: Analyze legal-ready Nawa source and suggest safe fixes
+
+on:
+  push:
+    branches:
+      - fix/focused-mobile-items
+    paths:
+      - ".github/workflows/analyze-legal-ready-source.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-legal-ready-source-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  extract-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/focused-mobile-items
+          fetch-depth: 0
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Safely extract archive and preserve protected files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          from hashlib import sha256
+          import re
+          import stat
+          import subprocess
+
+          root = Path.cwd().resolve()
+          archive = root / "nawa-source-legal-ready.zip"
+          if not archive.is_file():
+              raise SystemExit("nawa-source-legal-ready.zip was not found at the repository root.")
+
+          def is_protected_icon(path: str) -> bool:
+              lower = path.lower()
+              return (
+                  (lower.startswith("mobile/android/app/src/main/res/")
+                   and ("ic_launcher" in lower or "launcher" in lower))
+                  or lower.startswith("mobile/ios/runner/assets.xcassets/appicon.appiconset/")
+                  or lower == "mobile/assets/icon.png"
+                  or lower in {
+                      "assets/apple-touch-icon.png",
+                      "assets/favicon-16.png",
+                      "assets/favicon-32.png",
+                      "assets/icon-192.png",
+                      "assets/icon-512.png",
+                      "favicon.ico",
+                  }
+              )
+
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          icon_paths = [
+              item.decode("utf-8")
+              for item in tracked
+              if item and is_protected_icon(item.decode("utf-8"))
+          ]
+          icon_hashes = {
+              name: sha256((root / name).read_bytes()).hexdigest()
+              for name in icon_paths
+              if (root / name).is_file()
+          }
+
+          written = 0
+          skipped_icons = 0
+          skipped_protected = 0
+          with ZipFile(archive) as bundle:
+              for item in bundle.infolist():
+                  member = PurePosixPath(item.filename)
+                  if (
+                      not member.parts
+                      or member.is_absolute()
+                      or "\\" in item.filename
+                      or ".." in member.parts
+                      or ".git" in member.parts
+                  ):
+                      raise RuntimeError(f"Unsafe archive path: {item.filename}")
+
+                  if item.is_dir():
+                      continue
+
+                  if member.name.lower() == "config.php":
+                      skipped_protected += 1
+                      print(f"Skipped protected config.php: {item.filename}")
+                      continue
+                  if any(part.lower() == "private_uploads" for part in member.parts):
+                      skipped_protected += 1
+                      print(f"Skipped protected private_uploads entry: {item.filename}")
+                      continue
+                  if item.filename in {
+                      ".github/workflows/nawa-android-release.yml",
+                      ".github/workflows/temporary-apply-final-zip.yml",
+                      ".github/workflows/apply-legal-ready-source.yml",
+                  }:
+                      skipped_protected += 1
+                      continue
+                  if is_protected_icon(item.filename):
+                      skipped_icons += 1
+                      continue
+                  if (
+                      item.filename == "mobile/android/local.properties"
+                      or item.filename.startswith("mobile/ios/Flutter/ephemeral/")
+                  ):
+                      skipped_protected += 1
+                      continue
+
+                  file_mode = (item.external_attr >> 16) & 0xFFFF
+                  if stat.S_ISLNK(file_mode):
+                      raise RuntimeError(f"Refusing to extract symlink: {item.filename}")
+
+                  target = (root / Path(*member.parts)).resolve()
+                  if not target.is_relative_to(root):
+                      raise RuntimeError(f"Archive entry escapes repository root: {item.filename}")
+
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with bundle.open(item, "r") as source, target.open("wb") as destination:
+                      destination.write(source.read())
+                  written += 1
+
+          archive.unlink()
+
+          # Apply the precise analyzer fix identified for this archive's muted-words helper.
+          muted_file = root / "mobile/lib/muted_words.dart"
+          source = muted_file.read_text(encoding="utf-8")
+          old_call = "    showAppSnackBar(context, message);"
+          fixed_call = "    app.showAppSnackBar(context, message);"
+          if old_call in source:
+              source = source.replace(old_call, fixed_call, 1)
+              muted_file.write_text(source, encoding="utf-8")
+          elif fixed_call not in source:
+              raise SystemExit("Expected muted-words SnackBar call was not found; refusing a broad edit.")
+
+          # Remove only the second identical Pashto/Dari translation entry.
+          # Both entries carry the same values, so this retains the translation without
+          # changing any language mapping or UI behavior.
+          app_utils = root / "mobile/lib/app_utils.dart"
+          app_utils_source = app_utils.read_text(encoding="utf-8")
+          duplicate_entry = "  'دوام': {'fa': 'ادامه', 'en': 'Continue'},"
+          duplicate_count = app_utils_source.count(duplicate_entry)
+          if duplicate_count == 2:
+              duplicate_pos = app_utils_source.rfind(duplicate_entry)
+              app_utils_source = (
+                  app_utils_source[:duplicate_pos]
+                  + app_utils_source[duplicate_pos + len(duplicate_entry):]
+              )
+              app_utils.write_text(app_utils_source, encoding="utf-8")
+              print("Removed the second identical 'دوام' translation entry.")
+          elif duplicate_count == 1:
+              print("The duplicate 'دوام' translation entry is already fixed.")
+          else:
+              raise SystemExit(
+                  f"Expected one or two identical 'دوام' entries, found {duplicate_count}; refusing an ambiguous edit."
+              )
+
+          # Guard the required API endpoint and Android application ID.
+          api_client = (root / "mobile/lib/api_client.dart").read_text(encoding="utf-8")
+          if "https://afghanrasanay.kesug.com/api.php" not in api_client:
+              raise SystemExit("The required API URL was not preserved.")
+          google_services = (root / "mobile/android/app/google-services.json").read_text(encoding="utf-8")
+          if "com.afghanrasanay.app" not in google_services:
+              raise SystemExit("The required Android application ID was not preserved.")
+
+          # Confirm the passing release workflow and its three Maven mirrors remain intact.
+          release_workflow = (root / ".github/workflows/nawa-android-release.yml").read_text(encoding="utf-8")
+          for mirror in (
+              "maven.aliyun.com/repository/central",
+              "maven-central.storage-download.googleapis.com/maven2/",
+              "repo.huaweicloud.com/repository/maven/",
+          ):
+              if mirror not in release_workflow:
+                  raise SystemExit(f"Required Maven mirror missing: {mirror}")
+
+          changed_icons = [
+              name for name, digest in icon_hashes.items()
+              if not (root / name).is_file()
+              or sha256((root / name).read_bytes()).hexdigest() != digest
+          ]
+          if changed_icons:
+              raise SystemExit("Launcher/icon assets changed unexpectedly: " + ", ".join(changed_icons))
+          if (root / "nawa-source-legal-ready.zip").exists():
+              raise SystemExit("The uploaded ZIP was not removed after extraction.")
+
+          print(
+              f"Extracted {written} files; skipped {skipped_icons} existing icon assets "
+              f"and {skipped_protected} protected/generated entries; "
+              f"verified {len(icon_hashes)} existing icon files."
+          )
+          PY
+
+      - name: Run the exact Flutter analyze and test commands
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          # This is an accidental nested copy of the app manifest, not an app asset.
+          rm -f lib/pubspec.yaml
+          dart fix --dry-run
+          flutter analyze && flutter test
+
+      - name: Commit extracted source and remove this temporary workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f .github/workflows/apply-legal-ready-source.yml .github/workflows/apply-legal-ready-source-v2.yml .github/workflows/analyze-legal-ready-source.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+
+          python3 - <<'PY'
+          import subprocess
+          names = subprocess.check_output(
+              ["git", "diff", "--cached", "--name-only", "-z"]
+          ).decode("utf-8").split("\0")
+          forbidden = [
+              name for name in names
+              if name.lower().endswith("/config.php")
+              or name.lower() == "config.php"
+              or "private_uploads" in [part.lower() for part in name.split("/")]
+          ]
+          if forbidden:
+              raise SystemExit("Refusing to commit protected paths: " + ", ".join(forbidden))
+          if "nawa-source-legal-ready.zip" in names:
+              raise SystemExit("Refusing to commit the uploaded ZIP.")
+          print(f"Validated {len([name for name in names if name])} staged paths.")
+          PY
+
+          git status --short
+          git commit -m "Extract legal-ready Nawa source and pass Flutter checks"
+          git push origin HEAD:fix/focused-mobile-items
+          echo "Final extraction commit: $(git rev-parse HEAD)"

@@ -2639,6 +2639,7 @@ class _TopActionToastState extends State<_TopActionToast>
           language,
           preserveUnknown: widget.preserveMessage,
         );
+        final light = Theme.of(context).brightness == Brightness.light;
         final error = widget.isError;
         final errorColor = light ? const Color(0xFFB83A42) : const Color(0xFFFF858B);
         final panelColor = error
@@ -2647,7 +2648,6 @@ class _TopActionToastState extends State<_TopActionToast>
         final actionLabel = widget.actionLabel == null
             ? null
             : localizeToastText(widget.actionLabel!, language);
-        final light = Theme.of(context).brightness == Brightness.light;
         final ink = light ? const Color(0xFF0F1419) : Colors.white;
         final hasAction = actionLabel != null && widget.onAction != null;
         return Positioned(

@@ -506,6 +506,43 @@ jobs:
                       gradle_file.write_text(source, encoding="utf-8")
                       patched.append(str(gradle_file))
 
+          # Patch the generated root Android buildscript and allprojects repositories too.
+          # Flutter's template may use project-level repositories, which bypass settings.gradle mirrors.
+          root_gradle_files = [
+              Path("android/build.gradle"),
+              Path("android/build.gradle.kts"),
+          ]
+          root_patched = []
+          for gradle_file in root_gradle_files:
+              if not gradle_file.is_file():
+                  continue
+              source = gradle_file.read_text(encoding="utf-8")
+              if gradle_file.name.endswith(".kts"):
+                  mirrors = (
+                      'maven { url = uri("https://maven.aliyun.com/repository/central") }\\n'
+                      'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\\n'
+                      'maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }'
+                  )
+              else:
+                  mirrors = (
+                      "maven { url 'https://maven.aliyun.com/repository/central' }\\n"
+                      "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\\n"
+                      "maven { url 'https://repo.huaweicloud.com/repository/maven/' }"
+                  )
+              source, count = re.subn(
+                  r"(?m)^([ \\t]*)mavenCentral\\(\\)\\s*$",
+                  lambda match: match.group(1) + mirrors.replace("\\n", "\\n" + match.group(1)) + "\\n" + match.group(0),
+                  source,
+              )
+              if count:
+                  gradle_file.write_text(source, encoding="utf-8")
+                  root_patched.append(str(gradle_file))
+          if not root_patched:
+              raise SystemExit("Root Android Gradle file had no mavenCentral() repository to mirror.")
+          print("Maven Central mirrors inserted into generated root Gradle repositories:")
+          for file_path in root_patched:
+              print(file_path)
+
           notification_projects = list(cache_root.glob("flutter_local_notifications-*/android/build.gradle")) + list(cache_root.glob("flutter_local_notifications-*/android/build.gradle.kts"))
           if not notification_projects:
               raise SystemExit("د flutter_local_notifications Gradle پروژه ونه موندل شوه.")

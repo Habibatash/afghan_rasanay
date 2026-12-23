@@ -35,7 +35,7 @@ void main() {
     });
   });
 
-  group('NawaPoetryNormalizer', {
+  group('NawaPoetryNormalizer', () {
     test('normalizes Pashto, Dari, and Arabic letter variants', () {
       expect(
         NawaPoetryNormalizer.normalize('ي ے ې ۍ ئ ك آ أ إ ة ۀ'),

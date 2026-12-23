@@ -82,8 +82,26 @@ class NawaReleaseUpdater {
 
   static List<int>? _parseParts(String raw) {
     final clean = raw.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;
-    final match = RegExp(r'^(\d+)\.(\d+)\.(\d+)}
+    final match = RegExp(r'^(\d+)\.(\d+)\.(\d+)$').firstMatch(clean);
+    if (match == null) return null;
+    return <int>[
+      int.parse(match.group(1)!),
+      int.parse(match.group(2)!),
+      int.parse(match.group(3)!),
+    ];
+  }
 
+  /// Compares release versions as numeric components, never lexicographically.
+  static bool isVersionNewer(String remoteTag, String currentVersion) {
+    final remote = _parseParts(remoteTag);
+    final current = _parseParts(currentVersion);
+    if (remote == null || current == null) return false;
+    for (var i = 0; i < 3; i++) {
+      if (remote[i] > current[i]) return true;
+      if (remote[i] < current[i]) return false;
+    }
+    return false;
+  }
 class NawaTopic {
   const NawaTopic({
     required this.id,

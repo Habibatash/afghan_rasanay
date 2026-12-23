@@ -1481,6 +1481,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'یو ځل ملاتړ': {'fa': 'حمایت یک‌باره', 'en': 'One-time tip'},
   'خوندي خبرې اترې': {'fa': 'گفتگوی امن', 'en': 'Encrypted chat'},
   'د پټ کوډ بیا رغونه': {'fa': 'بازیابی گذرنویسه', 'en': 'Reset passcode'},
+
   'غږیز پیغام ·': {'fa': 'پیام صوتی ·', 'en': 'Voice message ·'},
   'نوی ۴ عددي پټ کوډ': {'fa': 'گذرنویسه ۴ رقمی جدید', 'en': 'New 4-digit passcode'},
   'پټ کوډ مو هېر شوی؟': {'fa': 'گذرنویسه خود را فراموش کرده‌اید؟', 'en': 'Forgot your passcode?'},
@@ -1995,7 +1996,6 @@ String localizeToastText(String message, [String? language]) {
   }
 
   final hasRtl = RegExp(r'[\u0600-\u06FF]').hasMatch(value);
-  final hasLatin = RegExp(r'[A-Za-z]').hasMatch(value);
   if (lang == 'en' && !hasRtl) return value;
   if (lang == 'ps' && hasRtl) return value;
   return _toastFallback(lang);
@@ -2724,7 +2724,7 @@ class _TopActionToastState extends State<_TopActionToast>
                                               minimumSize: const Size.fromHeight(40),
                                             ),
                                             child: material.Text(
-                                              actionLabel!,
+                                              actionLabel,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(

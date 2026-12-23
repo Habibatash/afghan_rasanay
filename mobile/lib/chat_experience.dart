@@ -101,7 +101,6 @@ Widget _chatAvatar(
   bool group = false,
 }) {
   final avatar = _chatStr(user['avatar']);
-  final name = _chatName(user);
   return CircleAvatar(
     radius: size / 2,
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -340,6 +339,7 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
     }
   }
 
+  // ignore: unused_element
   Future<void> _archive(Map<String, dynamic> chat) async {
     final key = _chatId(chat);
     final next = <String>{..._archived, key};

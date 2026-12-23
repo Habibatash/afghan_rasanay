@@ -1,7 +1,8 @@
 'use strict';
 const CACHE_PREFIX='nawa-shell-';
-const CACHE_NAME=CACHE_PREFIX+'v20261223-2-innovations';
-const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
+const CACHE_NAME=CACHE_PREFIX+'v20261223-4-legal-pages';
+const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
+const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
 const MAX_CACHED_ASSETS=100;
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
@@ -18,7 +19,7 @@ self.addEventListener('activate',event=>{
   await self.clients.claim();
  })());
 });
-self.addEventListener('message',event=>{if(event.data&&event.data.type==='SKIP_WAITING')self.skipWaiting()});
+self.addEventListener('message',event=>{if(event.data&&event.data.type==='SKIP_WAITING')self.skipWaiting();if(event.data&&event.data.type==='CLEAR_PUBLIC_IMAGE_CACHE')event.waitUntil(caches.delete(PUBLIC_IMAGE_CACHE))});
 function isPrivateOrApiRequest(url){return /\.php$/i.test(url.pathname)||url.pathname.includes('/api/')||url.searchParams.has('r')}
 function isCacheableStaticAsset(url){
  if(url.origin!==self.location.origin||isPrivateOrApiRequest(url))return false;
@@ -54,9 +55,23 @@ function assetResponse(request){
  const response=(async()=>{const cache=await caches.open(CACHE_NAME),cached=await cache.match(request);return cached||(await update)||new Response('',{status:504,statusText:'Offline'})})();
  return {response,update};
 }
+async function publicImageResponse(request){
+ const cache=await caches.open(PUBLIC_IMAGE_CACHE);
+ try{
+  const response=await fetch(request),control=(response.headers.get('cache-control')||'').toLowerCase();
+  if((response.ok||response.type==='opaque')&&!control.includes('no-store')){
+   await cache.put(request,response.clone());
+   const keys=await cache.keys();if(keys.length>100)await Promise.all(keys.slice(0,keys.length-100).map(key=>cache.delete(key)));
+  }
+  return response;
+ }catch(_){return (await cache.match(request))||new Response('',{status:504,statusText:'Image unavailable offline'})}
+}
+function isPublicImageRequest(url){return url.protocol==='https:'&&url.hostname==='res.cloudinary.com'&&url.pathname.indexOf('/image/upload/')>-1&&url.pathname.length<4096}
 self.addEventListener('fetch',event=>{
  const request=event.request;if(request.method!=='GET')return;
- const url=new URL(request.url);if(url.origin!==self.location.origin||isPrivateOrApiRequest(url))return;
+ const url=new URL(request.url);
+ if(isPublicImageRequest(url)){event.respondWith(publicImageResponse(request));return}
+ if(url.origin!==self.location.origin||isPrivateOrApiRequest(url))return;
  if(request.mode==='navigate'){const nav=navigationResponse(request);event.respondWith(nav.response);event.waitUntil(nav.update.then(()=>undefined));return}
  if(isCacheableStaticAsset(url)){const asset=assetResponse(request);event.respondWith(asset.response);event.waitUntil(asset.update.then(()=>undefined))}
 });

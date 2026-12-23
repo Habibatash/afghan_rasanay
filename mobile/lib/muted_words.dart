@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'app_utils.dart' as app;
-import 'app_utils.dart' show Text, tr;
+import 'app_utils.dart' show Text;
 
 /// Local, account-specific muted-word preferences.
 class MutedWordsStore {

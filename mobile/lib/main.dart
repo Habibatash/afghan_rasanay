@@ -34,7 +34,6 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api_client.dart';
 import 'creator_monetization.dart';
-import 'group_dm.dart';
 import 'dm_e2ee.dart';
 import 'poll_widget.dart';
 import 'call.dart';
@@ -447,7 +446,7 @@ Future<void> main() async {
         try {
           final decoded = jsonDecode(rawFeed);
           if (decoded is List) {
-            initialApi!.swr['bootstrap_feed_${userId}_fy'] =
+            initialApi.swr['bootstrap_feed_${userId}_fy'] =
                 decoded.map((value) => obj(value)).where((value) => value.isNotEmpty).toList();
           }
         } catch (_) {}
@@ -1646,6 +1645,7 @@ class _AppShellState extends State<AppShell> {
     ));
   }
 
+  // ignore: unused_element
   Future<void> _toggleDrawerTheme() async {
     if (_drawerThemeBusy) return;
     String selected = Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light';
@@ -1945,6 +1945,7 @@ class _AppShellState extends State<AppShell> {
     ));
   }
 
+  // ignore: unused_element
   void _handlePushOpened(Map<String, String> payload) {
     if (!mounted || widget.me == null) return;
     final targetUserId = (payload['recipient_id'] ?? '').trim();
@@ -2004,14 +2005,17 @@ class _AppShellState extends State<AppShell> {
     ));
   }
 
+  // ignore: unused_element
   void _openFollowRequests() {
     _pushDrawerPage(FollowRequestsPage(api: widget.api));
   }
 
+  // ignore: unused_element
   void _openSessions() {
     _pushDrawerPage(SessionsPage(api: widget.api, onLogout: widget.onLogout));
   }
 
+  // ignore: unused_element
   void _openBlocks() {
     _pushDrawerPage(BlockListsPage(api: widget.api));
   }
@@ -3638,6 +3642,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   bool muted = false;
   bool _playRequested = false;
   bool _pendingPlay = false;
+  // ignore: unused_field
   bool _initializing = false;
   bool _lastPlaying = false;
   bool _lastBuffering = false;
@@ -3899,10 +3904,10 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         source = await _createNetworkVideoController(uri);
       }
       if (!mounted || version != loadVersion) {
-        await source?.dispose();
+        await source.dispose();
         return;
       }
-      final player = source!;
+      final player = source;
       controller = player;
       if (!player.value.isInitialized) await player.initialize();
       _attachPlayerListener(player);
@@ -8994,6 +8999,7 @@ class _ComposePageState extends State<ComposePage> {
   String _scheduledDateLabel(DateTime value) =>
       '${localizeDigits(value.year.toString())}/${localizeDigits(value.month.toString().padLeft(2, '0'))}/${localizeDigits(value.day.toString().padLeft(2, '0'))}  ${localizeDigits(value.hour.toString().padLeft(2, '0'))}:${localizeDigits(value.minute.toString().padLeft(2, '0'))}';
 
+  // ignore: unused_element
   Future<void> _openScheduledPosts() async {
     List<dynamic> items;
     try {
@@ -9343,6 +9349,7 @@ class _ComposePageState extends State<ComposePage> {
     if (selected != null && mounted) setState(() => replyPolicy = selected);
   }
 
+  // ignore: unused_element
   Future<void> _composerMetadata() async {
     await showModalBottomSheet<void>(
       context: context, showDragHandle: true,
@@ -10426,6 +10433,7 @@ class _ComposePageState extends State<ComposePage> {
     }
   }
 
+  // ignore: unused_element
   Future<void> _liveOptions() async {
     final mode = await showModalBottomSheet<String>(
       context: context,
@@ -16185,6 +16193,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   bool _e2eeEnabled = false;
   bool _e2eeBusy = false;
   String _e2eePeerPublicKey = '';
+  // ignore: unused_field
   String _e2eePeerFingerprint = '';
   String? error;
 
@@ -18202,6 +18211,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ['ps', 'پښتو'],
             ['fa', 'دري'],
             ['en', 'English'],
+            ['ar', 'العربية'],
+            ['ur', 'اردو'],
           ].map((entry) {
             final selected = RasanayApi.list(settings['content_languages'])
                 .map((value) => value.toString()).toSet();
@@ -19724,7 +19735,6 @@ class _VerificationPageState extends State<VerificationPage> {
     }
   }
 
-  @override
   Widget _plan(String id, String name, String price, String note) => Card(
     elevation: 0,
     margin: const EdgeInsets.only(bottom: 12),

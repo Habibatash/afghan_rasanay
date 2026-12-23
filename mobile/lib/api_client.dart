@@ -1394,7 +1394,7 @@ class RasanayApi {
         'Accept': 'video/mp4,video/*;q=0.9,*/*;q=0.8',
         // Keep byte-range requests uncompressed for ExoPlayer/AVPlayer.
         'Accept-Encoding': 'identity',
-        if (sameOrigin && base != null)
+        if (sameOrigin)
           'Referer': base.replace(path: '/', query: null, fragment: null).toString(),
         if (sameOrigin && cookies.isNotEmpty)
           'Cookie': cookies.map((cookie) => '${cookie.name}=${cookie.value}').join('; '),

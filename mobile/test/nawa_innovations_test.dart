@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../lib/nawa_innovations.dart';
+import 'package:afghan_rasanay_app/nawa_innovations.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

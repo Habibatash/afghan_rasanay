@@ -47,8 +47,15 @@ import 'x_pages.dart';
 import 'settings_extra.dart';
 import 'permissions_service.dart';
 import 'chat_experience.dart';
+import 'nawa_innovations.dart';
+import 'package:cross_file/cross_file.dart';
 
 const brand = Color(0xFF0088FF);
+
+bool nawaIsNetworkFailure(Object error) =>
+    error is SocketException || error is TimeoutException ||
+    (error is DioException && error.response == null) ||
+    RegExp(r'(socket|network|connection|timeout|host lookup|internet|unreachable)', caseSensitive: false).hasMatch(error.toString());
 final TextTheme _cachedLightTextTheme = GoogleFonts.ibmPlexSansArabicTextTheme().copyWith(
   bodyLarge: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
   bodyMedium: GoogleFonts.ibmPlexSansArabic(textStyle: const TextStyle(fontFamilyFallback: ['IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Roboto', 'sans-serif']), fontWeight: FontWeight.w400, height: 1.45),
@@ -1561,8 +1568,39 @@ class _AppShellState extends State<AppShell> {
     // AppShell is only mounted after authentication; ask after the Home frame
     // is visible so permission is never requested on the splash or login screen.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_maybeShowNotificationOptInPrompt());
+      if (mounted) {
+        unawaited(_maybeShowNotificationOptInPrompt());
+        unawaited(_checkNawaReleaseUpdate());
+      }
     });
+  }
+
+  Future<void> _checkNawaReleaseUpdate() async {
+    try {
+      final package = await PackageInfo.fromPlatform();
+      final latest = await NawaReleaseUpdater.checkLatest(currentVersion: package.version);
+      if (!mounted || latest == null) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(AppLanguage.current == 'en' ? 'Nawa update available' : 'د نوا نوې نسخه'),
+          content: Text('${latest.tagName}\n\n${AppLanguage.current == 'en' ? 'A newer version is available.' : 'د نوا نوې نسخه چمتو ده.'}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('وروسته'))),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                final target = latest.apkUrl ?? latest.releaseUrl;
+                if (target.startsWith('https://github.com/')) {
+                  await launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
+                }
+              },
+              child: Text(tr('ډاونلوډ')),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {}
   }
 
   Future<void> _maybeShowNotificationOptInPrompt() async {
@@ -2332,6 +2370,15 @@ class _AppShellState extends State<AppShell> {
                         leading: const Icon(Icons.groups_outlined),
                         title: const Text('ټولنې', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                         onTap: () { Navigator.pop(context); _openCommunities(); },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.auto_awesome_outlined),
+                        title: const Text('د نوا نوې ځانګړنې', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        subtitle: const Text('مشاعره · آفلاین کڅوړه · پوښتنې'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _pushDrawerPage(NawaInnovationsPage(api: widget.api));
+                        },
                       ),
                       ListTile(
                         leading: const Icon(Icons.bookmark_border),
@@ -4427,6 +4474,20 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
         );
       }
     } catch (e) {
+      if (kind == 'like' && nawaIsNetworkFailure(e)) {
+        try {
+          await NawaOfflineQueue.enqueue({
+            'client_action_id': 'nawa_${DateTime.now().microsecondsSinceEpoch}_${postId}',
+            'type': 'like',
+            'target_id': postId,
+            'desired_liked': yes(items[at]['liked']),
+          });
+          if (mounted) showAppSnackBar(context, AppLanguage.current == 'en'
+              ? 'Like saved offline; it will sync when connected'
+              : 'خوښونه آفلاین خوندي شوه؛ د انټرنېټ له وصلېدو سره لېږل کېږي');
+          return;
+        } catch (_) {}
+      }
       if (mounted && at < items.length && txt(items[at]['id']) == postId) {
         setState(() => items[at] = before);
         showAppSnackBar(context, '$e');
@@ -5180,10 +5241,18 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   Timer? _offlineRetryTimer;
   String get tab => followingTab ? 'fl' : 'fy';
+  String _selectedNawaTopic = 'all';
+  bool _syncingNawaOfflineQueue = false;
 
-  List<Map<String, dynamic>> get visibleItems => items
-      .where((post) => !MutedWordsStore.mutesPost(post))
-      .toList();
+  List<Map<String, dynamic>> get visibleItems {
+    final topic = NawaTopicFeedFilter.topics.firstWhere(
+      (value) => value.id == _selectedNawaTopic,
+      orElse: () => NawaTopicFeedFilter.topics.first,
+    );
+    return items.where((post) =>
+      !MutedWordsStore.mutesPost(post) &&
+      topic.matches(txt(post['text']))).toList();
+  }
 
   void _mutedWordsChanged() {
     if (mounted) setState(() {});
@@ -5253,6 +5322,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     try {
       final current = await Connectivity().checkConnectivity();
       _handleConnectivityChange(current);
+      if (current.any((value) => value != ConnectivityResult.none)) {
+        unawaited(_syncNawaOfflineQueue());
+      }
       _connectivitySub ??= Connectivity().onConnectivityChanged.listen(
         _handleConnectivityChange,
         onError: (_) => _setOffline(true),
@@ -5262,13 +5334,44 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     }
   }
 
+  Future<void> _syncNawaOfflineQueue() async {
+    if (_syncingNawaOfflineQueue || !mounted) return;
+    _syncingNawaOfflineQueue = true;
+    try {
+      final queued = await NawaOfflineQueue.read();
+      if (queued.isEmpty) return;
+      final batch = queued.take(50).toList();
+      final response = await widget.api.offlineActionsSync(batch);
+      final results = RasanayApi.list(response['results']).map(obj).toList();
+      final completed = results
+          .where((item) => item['status'] == 'done' || item['status'] == 'rejected')
+          .map((item) => txt(item['client_action_id']))
+          .where((id) => id.isNotEmpty)
+          .toList();
+      await NawaOfflineQueue.removeProcessed(completed);
+      if (completed.isNotEmpty && mounted) {
+        showAppSnackBar(context, AppLanguage.current == 'en'
+            ? 'Saved offline actions synced'
+            : 'آفلاین خوندي شوي عملونه همغږي شول');
+        unawaited(load(refresh: true));
+      }
+    } catch (_) {
+      // Keep unsynced items in local storage; reconnect will retry them.
+    } finally {
+      _syncingNawaOfflineQueue = false;
+    }
+  }
+
   void _handleConnectivityChange(List<ConnectivityResult> results) {
     final online = results.any((value) => value != ConnectivityResult.none);
     if (!online) {
       _setOffline(true);
-    } else if (_offline) {
-      _setOffline(false);
-      unawaited(load(refresh: true));
+    } else {
+      if (_offline) {
+        _setOffline(false);
+        unawaited(load(refresh: true));
+      }
+      unawaited(_syncNawaOfflineQueue());
     }
   }
 
@@ -5937,6 +6040,26 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                         ]),
                       ),
                     ),
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 48,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
+                  children: NawaTopicFeedFilter.topics.map((topic) => Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 7),
+                    child: ChoiceChip(
+                      label: Text(topic.labelFor(AppLanguage.current)),
+                      selected: _selectedNawaTopic == topic.id,
+                      onSelected: (selected) {
+                        if (!selected || _selectedNawaTopic == topic.id) return;
+                        setState(() => _selectedNawaTopic = topic.id);
+                      },
+                    ),
+                  )).toList(),
+                ),
+              ),
             ),
             if (_offline)
               SliverToBoxAdapter(
@@ -11834,6 +11957,26 @@ class _PostDetailPageState extends State<PostDetailPage> {
       );
     } catch (e) {
       if (!mounted) return;
+      if (imgData == null && textBody.isNotEmpty && nawaIsNetworkFailure(e)) {
+        final clientActionId = 'nawa_${DateTime.now().microsecondsSinceEpoch}_${widget.postId}';
+        try {
+          await NawaOfflineQueue.enqueue({
+            'client_action_id': clientActionId,
+            'type': 'reply',
+            'target_id': widget.postId,
+            'parent_id': parentId,
+            'text': textBody,
+          });
+          setState(() {
+            final idx = comments.indexWhere((c) => txt(c['id']) == tempId);
+            if (idx != -1) comments[idx]['pending_sync'] = true;
+          });
+          showAppSnackBar(context, AppLanguage.current == 'en'
+              ? 'Reply saved offline; it will sync when connected'
+              : 'ځواب آفلاین خوندي شو؛ د انټرنېټ له وصلېدو سره لېږل کېږي');
+          return;
+        } catch (_) {}
+      }
       setState(() {
         comments.removeWhere((c) => txt(c['id']) == tempId);
         if (post != null) post!['cm'] = (numOf(post!['cm']) - 1).clamp(0, 999999999);

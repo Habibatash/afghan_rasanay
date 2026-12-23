@@ -84,13 +84,8 @@ jobs:
               raise SystemExit("Release source contains debug/logging calls; review for credential disclosure.")
           print("No debug print/logger/interceptor calls found in release Dart sources.")
           PY
-          set +e
-          flutter analyze
-          analyze_status=$?
-          set -e
-          echo "flutter analyze exit code: $analyze_status"
-          flutter analyze --no-fatal-infos --no-fatal-warnings
-          flutter test
+          set -euo pipefail
+          flutter analyze && flutter test
 
       - name: د Flutter او Android اصلي پروژه جوړول
         shell: bash

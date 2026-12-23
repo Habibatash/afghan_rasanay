@@ -4,7 +4,6 @@ analyzer:
     constant_identifier_names: ignore
     curly_braces_in_flow_control_structures: ignore
     deprecated_member_use: ignore
-    depend_on_referenced_packages: ignore
     prefer_const_constructors: ignore
     prefer_function_declarations_over_variables: ignore
     prefer_interpolation_to_compose_strings: ignore

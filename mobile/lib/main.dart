@@ -16897,23 +16897,27 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 counterText: '',
               ),
             )),
-            if (!_e2eeEnabled)
-              DmVoiceRecordButton(
-                enabled: !sending,
-                onSend: (path, durationSeconds) async {
-                  await widget.api.sendVoiceMessage(
-                    txt(widget.user['id']),
-                    path,
-                    durationSeconds,
-                  );
-                  await load();
-                },
-              ),
             const SizedBox(width: 4),
-            IconButton.filled(
-              tooltip: tr('پیغام لېږل'),
-              onPressed: sending ? null : sendMessage,
-              icon: const Icon(Icons.send),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: text,
+              builder: (context, value, _) =>
+                  !_e2eeEnabled && value.text.trim().isEmpty
+                      ? DmVoiceRecordButton(
+                          enabled: !sending,
+                          onSend: (path, durationSeconds) async {
+                            await widget.api.sendVoiceMessage(
+                              txt(widget.user['id']),
+                              path,
+                              durationSeconds,
+                            );
+                            await load();
+                          },
+                        )
+                      : IconButton.filled(
+                          tooltip: tr('پیغام لېږل'),
+                          onPressed: sending ? null : sendMessage,
+                          icon: const Icon(Icons.send),
+                        ),
             ),
           ]),
         ),
@@ -24771,6 +24775,17 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
     title.dispose();body.dispose();
   }
   Future<void> _report(String id) async {try{await widget.api.questionReport(id);if(mounted)showAppSnackBar(context,'راپور د بیاکتنې لپاره واستول شو.');}catch(e){if(mounted)showAppSnackBar(context,'$e');}}
+  Future<void> _deleteQuestion(String id) async {
+    final confirmed=await showDialog<bool>(context:context,builder:(dc)=>AlertDialog(
+      title:const Text('پوښتنه ړنګول؟'),
+      content:const Text('دا پوښتنه او اړوند ځوابونه به له نوا څخه لرې شي.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('بېرته')),
+        FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('ړنګول'))],
+    ));
+    if(confirmed!=true)return;
+    try{await widget.api.deletePost(id);if(mounted){showAppSnackBar(context,'پوښتنه ړنګه شوه.');await _load();}}
+    catch(e){if(mounted)showAppSnackBar(context,'$e');}
+  }
   Future<void> _open(String id) async {
     try{
       final r=await widget.api.solvedQuestion(id);var question=obj(r['question']);var answers=RasanayApi.list(r['answers']).map(obj).toList();
@@ -24778,7 +24793,16 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
       await showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,builder:(sc)=>StatefulBuilder(builder:(sc,setSheet)=>SizedBox(
         height:MediaQuery.of(sc).size.height*.84,
         child:ListView(padding:const EdgeInsets.all(16),children:[
-          Text(txt(question['title']),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+          Row(children:[
+            Expanded(child:Text(txt(question['title']),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold))),
+            PopupMenuButton<String>(
+              onSelected:(action){if(action=='report')_report(id);if(action=='delete')_deleteQuestion(id);},
+              itemBuilder:(_)=>[
+                if(!yes(question['own']))const PopupMenuItem(value:'report',child:Text('راپور')),
+                if(yes(question['own']))const PopupMenuItem(value:'delete',child:Text('پوښتنه ړنګول')),
+              ],
+            ),
+          ]),
           Text(txt(question['author_name'])+' · '+txt(question['category'])+' · '+txt(question['status'])),
           Text(txt(question['body']),style:const TextStyle(height:1.6)),
           const Divider(height:24),const Text('خپل ځواب ولیکئ',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
@@ -24806,7 +24830,35 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
           if(answers.isEmpty)const Text('تر اوسه ځواب نشته.'),
           for(final answer in answers)Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text(txt(answer['text']),),
-            Text(txt(answer['user_name'])+' · @'+txt(answer['user_handle'])),
+            Row(children:[
+              Expanded(child:Text(txt(answer['user_name'])+' · @'+txt(answer['user_handle']))),
+              PopupMenuButton<String>(
+                onSelected:(action)async{
+                  try{
+                    if(action=='report'){
+                      await widget.api.report('comment',txt(answer['id']),'other','');
+                      if(mounted)showAppSnackBar(context,'راپور ولېږل شو.');
+                    }else if(action=='delete'){
+                      final confirmed=await showDialog<bool>(context:sc,builder:(dc)=>AlertDialog(
+                        title:const Text('ځواب ړنګول؟'),
+                        actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('بېرته')),
+                          FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('ړنګول'))],
+                      ));
+                      if(confirmed==true){
+                        await widget.api.deleteComment(txt(answer['id']));
+                        final fresh=await widget.api.solvedQuestion(id);
+                        setSheet((){question=obj(fresh['question']);answers=RasanayApi.list(fresh['answers']).map(obj).toList();});
+                        await _load();
+                      }
+                    }
+                  }catch(e){if(mounted)showAppSnackBar(context,'$e');}
+                },
+                itemBuilder:(_)=>[
+                  if(!yes(answer['own']))const PopupMenuItem(value:'report',child:Text('راپور')),
+                  if(yes(answer['own']))const PopupMenuItem(value:'delete',child:Text('ځواب ړنګول')),
+                ],
+              ),
+            ]),
             if(yes(question['can_solve']))Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(
               onPressed:txt(question['accepted_comment_id'])==txt(answer['id'])?null:()async{
                 try{await widget.api.questionSolve(id,txt(answer['id']));final fresh=await widget.api.solvedQuestion(id);setSheet((){
@@ -24848,8 +24900,11 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
             if(solved&&txt(item['accepted_answer']).isNotEmpty)Text('منل شوی ځواب: '+txt(item['accepted_answer']),maxLines:2,overflow:TextOverflow.ellipsis),
           ]),
           isThreeLine:true,onTap:()=>_open(id),
-          trailing:PopupMenuButton<String>(onSelected:(v){if(v=='report')_report(id);},
-            itemBuilder:(_)=>const[PopupMenuItem(value:'report',child:Text('پوښتنه راپور کړئ'))]),
+          trailing:PopupMenuButton<String>(onSelected:(v){if(v=='report')_report(id);if(v=='delete')_deleteQuestion(id);},
+            itemBuilder:(_)=>[
+              if(!yes(item['own']))const PopupMenuItem(value:'report',child:Text('پوښتنه راپور کړئ')),
+              if(yes(item['own']))const PopupMenuItem(value:'delete',child:Text('پوښتنه ړنګول')),
+            ]),
         ));
       },
     ))),

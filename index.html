@@ -2053,7 +2053,7 @@ V.nawa=async function(){
    +'<div class="row"><button class="fol" data-act="nawa-question-category" data-value="all">ټولې</button><button class="fol" data-act="nawa-question-category" data-value="passport">پاسپورټ</button><button class="fol" data-act="nawa-question-category" data-value="kankor">کانکور</button><button class="fol" data-act="nawa-question-category" data-value="scholarship">بورسونه</button><button class="fol" data-act="nawa-question-category" data-value="phone">موبایل</button></div>'
    +'<div class="row"><button class="fol" data-act="nawa-question-status" data-value="all">ټولې</button><button class="fol" data-act="nawa-question-status" data-value="open">پرانیستې</button><button class="fol" data-act="nawa-question-status" data-value="solved">حل شوې</button></div>'
    +'<button class="btn" data-act="nawa-question-create">نوې پوښتنه وکړئ</button></section>';
-  body+=(S.nawaQuestions||[]).map(function(q){return '<article class="card"><button class="lnk" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'"><b>'+esc(q.title)+'</b></button><p>'+esc(q.author_name)+' · '+esc(q.category)+' · '+esc(q.answer_count)+' ځوابونه</p><p dir="auto">'+esc(q.body)+'</p><b>'+(q.status==="solved"?"حل شوې":"پرانیستې")+'</b> '+(q.accepted_answer?'<p>منل شوی ځواب: '+esc(q.accepted_answer)+'</p>':"")+'<div class="row"><button class="fol" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'">ځوابونه وګورئ</button><button class="fol" data-act="nawa-question-report" data-id="'+esc(q.post_id)+'">راپور</button></div></article>'}).join("");
+  body+=(S.nawaQuestions||[]).map(function(q){var own=Number(q.own)===1;return '<article class="card"><button class="lnk" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'"><b>'+esc(q.title)+'</b></button><p>'+esc(q.author_name)+' · '+esc(q.category)+' · '+esc(q.answer_count)+' ځوابونه</p><p dir="auto">'+esc(q.body)+'</p><b>'+(q.status==="solved"?"حل شوې":"پرانیستې")+'</b> '+(q.accepted_answer?'<p>منل شوی ځواب: '+esc(q.accepted_answer)+'</p>':"")+'<div class="row"><button class="fol" data-act="nawa-question-open" data-id="'+esc(q.post_id)+'">ځوابونه وګورئ</button>'+(own?'<button class="fol" data-act="nawa-question-delete" data-id="'+esc(q.post_id)+'">پوښتنه ړنګول</button>':'<button class="fol" data-act="nawa-question-report" data-id="'+esc(q.post_id)+'">راپور</button>')+'</div></article>'}).join("");
   if(!S.nawaQuestions.length)body+='<div class="empty">د لټون له شرطونو سره پوښتنې ونه موندل شوې.</div>';
  }
  return hdr('د نوا ځانګړنې',tabs)+body;
@@ -2706,9 +2706,9 @@ async function act(el,e){
   if(a==='nawa-question-open'){
    try{
     var questionData=await api.solvedQuestion(el.dataset.id),question=questionData.question,answers=questionData.answers||[];
-    var answerHtml='<section class="card"><h3>'+esc(question.title)+'</h3><p>'+esc(question.author_name)+' · '+esc(question.category)+' · '+esc(question.status)+'</p><p dir="auto" style="white-space:pre-wrap">'+esc(question.body)+'</p></section>';
+    var answerHtml='<section class="card"><div class="row"><h3>'+esc(question.title)+'</h3>'+(Number(question.own)===1?'<button class="fol" data-act="nawa-question-delete" data-id="'+esc(question.post_id)+'">پوښتنه ړنګول</button>':'<button class="fol" data-act="nawa-question-report" data-id="'+esc(question.post_id)+'">راپور</button>')+'</div><p>'+esc(question.author_name)+' · '+esc(question.category)+' · '+esc(question.status)+'</p><p dir="auto" style="white-space:pre-wrap">'+esc(question.body)+'</p></section>';
     answerHtml+='<h3>ځوابونه ('+answers.length+')</h3>';
-    answerHtml+=answers.map(function(answer){return '<article class="card"><p dir="auto" style="white-space:pre-wrap">'+esc(answer.text)+'</p><small>'+esc(answer.user_name)+' · @'+esc(answer.user_handle)+'</small>'+(Number(question.can_solve)===1?'<button class="fol" data-act="nawa-question-solve" data-question="'+esc(question.post_id)+'" data-id="'+esc(answer.id)+'">'+(String(question.accepted_comment_id)===String(answer.id)?'حل شوی ځواب':'دا ځواب حل شوی وټاکئ')+'</button>':'')+'</article>'}).join('');
+    answerHtml+=answers.map(function(answer){var own=Number(answer.own)===1;return '<article class="card"><p dir="auto" style="white-space:pre-wrap">'+esc(answer.text)+'</p><div class="row"><small>'+esc(answer.user_name)+' · @'+esc(answer.user_handle)+'</small>'+(own?'<button class="fol" data-act="nawa-answer-delete" data-id="'+esc(answer.id)+'" data-question="'+esc(question.post_id)+'">ځواب ړنګول</button>':'<button class="fol" data-act="nawa-answer-report" data-id="'+esc(answer.id)+'">راپور</button>')+'</div>'+(Number(question.can_solve)===1?'<button class="fol" data-act="nawa-question-solve" data-question="'+esc(question.post_id)+'" data-id="'+esc(answer.id)+'">'+(String(question.accepted_comment_id)===String(answer.id)?'حل شوی ځواب':'دا ځواب حل شوی وټاکئ')+'</button>':'')+'</article>'}).join('');
     answerHtml+='<form class="card" data-form="nawa-question-answer" data-id="'+esc(question.post_id)+'"><label>خپل ځواب ولیکئ</label><textarea class="set-input set-textarea" name="text" minlength="1" maxlength="4000" required></textarea><button class="btn" type="submit">ځواب ولېږئ</button><div class="err" data-error="nawa-question-answer"></div></form>';
     openModal('د پوښتنې ځوابونه',answerHtml);return;
    }catch(questionOpenError){showToast(questionOpenError.message);return}
@@ -2720,6 +2720,22 @@ async function act(el,e){
   if(a==='nawa-question-report'){
    if(!S.me)return go('login');
    try{await api.questionReport(el.dataset.id);showToast('راپور د بیاکتنې لپاره واستول شو.')}catch(reportError){showToast(reportError.message)}return;
+  }
+  if(a==='nawa-question-delete'){
+   if(!S.me)return go('login');
+   if(!confirm('دا پوښتنه او اړوند ځوابونه ړنګ کړئ؟'))return;
+   try{await api.del(el.dataset.id);showToast('پوښتنه ړنګه شوه.');closeModal();return go('nawa')}
+   catch(deleteQuestionError){showToast(deleteQuestionError.message);return}
+  }
+  if(a==='nawa-answer-report'){
+   if(!S.me)return go('login');
+   try{await api.report('comment',el.dataset.id,'other','');showToast('د ځواب راپور ولېږل شو.')}catch(answerReportError){showToast(answerReportError.message)}return;
+  }
+  if(a==='nawa-answer-delete'){
+   if(!S.me)return go('login');
+   if(!confirm('دا ځواب ړنګ کړئ؟'))return;
+   try{await api.deleteComment(el.dataset.id);showToast('ځواب ړنګ شو.');closeModal();return go('nawa')}
+   catch(deleteAnswerError){showToast(deleteAnswerError.message);return}
   }
   if(a==='creator-dashboard'){S.creatorUser=null;S.creatorReceipt=null;return go('creator')}
   if(a==='creator-support'){

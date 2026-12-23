@@ -3503,7 +3503,7 @@ try {
                    LEFT JOIN comments ac ON ac.id=sq.accepted_comment_id LEFT JOIN users au ON au.id=ac.user_id
                    WHERE ".implode(' AND ',$where)." ORDER BY sq.post_id DESC LIMIT 20",$args)->fetchAll();
         $role=(string)q('SELECT role FROM users WHERE id=?',[$uid])->fetchColumn();
-        foreach($items as &$item)$item['can_solve']=((int)$item['author_id']===$uid||in_array($role,['admin','moderator'],true))?1:0;
+        foreach($items as &$item){$item['can_solve']=((int)$item['author_id']===$uid||in_array($role,['admin','moderator'],true))?1:0;$item['own']=((int)$item['author_id']===$uid)?1:0;}
         unset($item);out(['items'=>$items,'next_cursor'=>$items?(string)end($items)['post_id']:null,'has_more'=>count($items)===20]);
     }
     case 'solvedQuestion': {
@@ -3511,9 +3511,10 @@ try {
         $question=q("SELECT sq.*,u.name AS author_name,u.handle AS author_handle FROM nawa_solved_questions sq JOIN users u ON u.id=sq.author_id WHERE sq.post_id=? AND (u.private_account=0 OR u.id=?) AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='' OR u.id=?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))",[$postId,$uid,$uid,$uid,$uid])->fetch();
         if(!$question)fail('پوښتنه ونه موندل شوه',404);
         ensureCommentEngagementTables();
-        $answers=q("SELECT c.id,c.text,c.created,u.id AS user_id,u.name AS user_name,u.handle AS user_handle FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND c.parent_id IS NULL AND u.deactivated_at IS NULL ORDER BY c.created DESC,c.id DESC LIMIT 20",[$postId])->fetchAll();
+        $answers=q("SELECT c.id,c.text,c.created,u.id AS user_id,u.name AS user_name,u.handle AS user_handle,(c.user_id=?) AS own FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND c.parent_id IS NULL AND u.deactivated_at IS NULL ORDER BY c.created DESC,c.id DESC LIMIT 20",[$uid,$postId])->fetchAll();
         $role=(string)q('SELECT role FROM users WHERE id=?',[$uid])->fetchColumn();
         $question['can_solve']=((int)$question['author_id']===$uid||in_array($role,['admin','moderator'],true))?1:0;
+        $question['own']=((int)$question['author_id']===$uid)?1:0;
         out(['question'=>$question,'answers'=>$answers]);
     }
     case 'questionSolve': {
@@ -6386,7 +6387,10 @@ try {
     }
 
     case 'deleteComment': {
-        $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('تبصره ونه موندل شوه',404);$owner=q('SELECT user_id FROM comments WHERE id=?',[$id])->fetchColumn();if(!$owner)fail('تبصره ونه موندل شوه',404);if((int)$owner!==$meId)fail('یوازې خپله تبصره ړنګولی شئ',403);q('DELETE FROM comments WHERE id=?',[$id]);out(['deleted'=>true]);
+        $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('تبصره ونه موندل شوه',404);
+        $row=q('SELECT user_id,post_id FROM comments WHERE id=?',[$id])->fetch();if(!$row)fail('تبصره ونه موندل شوه',404);if((int)$row['user_id']!==$meId)fail('یوازې خپله تبصره ړنګولی شئ',403);
+        try{q("UPDATE nawa_solved_questions SET status='open',accepted_comment_id=NULL,solved_by=NULL,updated=? WHERE post_id=? AND accepted_comment_id=?",[now(),(int)$row['post_id'],$id]);}catch(Throwable $ignored){}
+        q('DELETE FROM comments WHERE id=?',[$id]);out(['deleted'=>true]);
     }
 
     case 'reactMessage': {
@@ -6498,6 +6502,7 @@ try {
         $paths=array_column(q('SELECT image_path FROM post_images WHERE post_id=?',[$pid])->fetchAll(),'image_path');
         if (!empty($r['img'])) $paths[]=$r['img'];
         $videoPath = $r['video_path'] ?? null;
+        try{q('DELETE FROM nawa_solved_questions WHERE post_id=?',[$pid]);}catch(Throwable $ignored){}
         q('DELETE FROM notifications WHERE post_id = ?', [$pid]);
         q('DELETE FROM posts WHERE id = ?', [$pid]);
         foreach(array_unique($paths) as $path) deleteStoredImage($path);

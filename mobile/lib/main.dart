@@ -24398,7 +24398,66 @@ class _NawaTodayPackTab extends StatefulWidget {
 class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
   static const key='nawa.today.pack.v1';Map<String,dynamic> preview={};
   List<Map<String,dynamic>> saved=[];bool loading=false;int pending=0;
-  @override void initState(){super.initState();_loadSaved();_loadPreview();}
+  StreamSubscription<List<ConnectivityResult>>? _packConnectivitySub;
+  bool _syncingPackQueue=false;
+  @override void initState(){super.initState();_loadSaved();_loadPreview();_initializePackQueueSync();}
+
+  Future<void> _initializePackQueueSync() async {
+    try {
+      final current = await Connectivity().checkConnectivity();
+      if (!mounted) return;
+      if (current.any((value) => value != ConnectivityResult.none)) {
+        unawaited(_syncPendingPackActions());
+      }
+      _packConnectivitySub ??= Connectivity().onConnectivityChanged.listen(
+        (results) {
+          if (results.any((value) => value != ConnectivityResult.none)) {
+            unawaited(_syncPendingPackActions());
+          }
+        },
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _syncPendingPackActions() async {
+    if (_syncingPackQueue || !mounted) return;
+    _syncingPackQueue = true;
+    try {
+      final queued = await NawaOfflineQueue.read();
+      if (queued.isEmpty) {
+        pending = 0;
+        if (mounted) setState(() {});
+        return;
+      }
+      final response = await widget.api.offlineActionsSync(queued.take(50).toList());
+      final results = RasanayApi.list(response['results']).map(obj).toList();
+      final completed = results
+          .where((item) => item['status'] == 'done' || item['status'] == 'rejected')
+          .map((item) => txt(item['client_action_id']))
+          .where((id) => id.isNotEmpty)
+          .toList();
+      await NawaOfflineQueue.removeProcessed(completed);
+      pending = await NawaOfflineQueue.pendingCount();
+      if (mounted) {
+        setState(() {});
+        if (completed.isNotEmpty) {
+          showAppSnackBar(context, AppLanguage.current == 'en'
+              ? 'Saved offline actions synced'
+              : 'آفلاین خوندي شوي عملونه همغږي شول');
+        }
+      }
+    } catch (_) {
+      // Keep actions stored locally; the next connectivity event retries them.
+    } finally {
+      _syncingPackQueue = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _packConnectivitySub?.cancel();
+    super.dispose();
+  }
   Future<void> _loadSaved() async {
     try{final p=await SharedPreferences.getInstance(),raw=p.getString(key);if(raw!=null){final d=jsonDecode(raw);if(d is Map)saved=RasanayApi.list(d['items']).map(obj).toList();}
       pending=await NawaOfflineQueue.pendingCount();if(mounted)setState((){});

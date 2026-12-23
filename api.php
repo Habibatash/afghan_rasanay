@@ -3490,7 +3490,7 @@ try {
         $status=isset($_GET['status'])&&is_string($_GET['status'])?trim($_GET['status']):'all';
         if($category!==''&&!in_array($category,['passport','kankor','scholarship','phone','other'],true))fail('کټګوري ناسمه ده');
         if(!in_array($status,['all','open','solved'],true))$status='all';
-        $cursor=(int)($_GET['cursor']??0);$where=["u.private_account=0","u.deactivated_at IS NULL","(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')","NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)","NOT EXISTS(SELECT 1 FROM user_blocks qb WHERE (qb.blocker_id=:q_block_a AND qb.blocked_id=u.id) OR (qb.blocker_id=u.id AND qb.blocked_id=:q_block_b))"];$args=['q_block_a'=>$uid,'q_block_b'=>$uid];
+        $cursor=(int)($_GET['cursor']??0);$where=["(u.private_account=0 OR u.id=:q_owner)","u.deactivated_at IS NULL","(u.account_status='active' OR u.account_status IS NULL OR u.account_status='' OR u.id=:q_active_owner)","NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)","NOT EXISTS(SELECT 1 FROM user_blocks qb WHERE (qb.blocker_id=:q_block_a AND qb.blocked_id=u.id) OR (qb.blocker_id=u.id AND qb.blocked_id=:q_block_b))"];$args=['q_owner'=>$uid,'q_active_owner'=>$uid,'q_block_a'=>$uid,'q_block_b'=>$uid];
         if($query!==''){$where[]="(sq.title LIKE :q1 OR sq.body LIKE :q2)";$args['q1']='%'.$query.'%';$args['q2']='%'.$query.'%';}
         if($category!==''){$where[]="sq.category=:category";$args['category']=$category;}
         if($status!=='all'){$where[]="sq.status=:status";$args['status']=$status;}

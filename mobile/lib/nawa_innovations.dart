@@ -226,7 +226,7 @@ class NawaPoetryNormalizer {
   static String normalize(String input) {
     var value = input.trim();
     value = value.replaceAll(
-      RegExp(r'[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]'),
+      RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'),
       '',
     );
     const replacements = <int, int>{
@@ -239,8 +239,8 @@ class NawaPoetryNormalizer {
     value = String.fromCharCodes(
       value.runes.map((rune) => replacements[rune] ?? rune),
     );
-    value = value.replaceAll(RegExp(r'^[\\s،؛؟,.!?؛:…۔ـ\\-–—]+'), '');
-    value = value.replaceAll(RegExp(r'[\\s،؛؟,.!?؛:…۔ـ\\-–—]+
+    value = value.replaceAll(RegExp(r'^[\s،؛؟,.!?؛:…۔ـ\-–—]+'), '');
+    value = value.replaceAll(RegExp(r'[\s،؛؟,.!?؛:…۔ـ\-–—]+
   /// Clears Flutter's in-memory image cache safely without affecting session tokens.
   static int clearImageMemoryCache() {
     final cache = PaintingBinding.instance.imageCache;

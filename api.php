@@ -3230,10 +3230,56 @@ function normalizeExternalMediaUrl($raw, $kind = 'image'): string {
     return $url;
 }
 
+
+/* ---------- Nawa Phase 1 innovations ---------- */
+function nawaPoetryEdges($raw) {
+    $value=trim((string)$raw);
+    $value=preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06ED}\p{Mn}\p{Me}]/u','',$value);
+    $value=strtr($value,['ي'=>'ی','ى'=>'ی','ے'=>'ی','ې'=>'ی','ۍ'=>'ی','ئ'=>'ی','ك'=>'ک','آ'=>'ا','أ'=>'ا','إ'=>'ا','ٱ'=>'ا','ة'=>'ه','ۀ'=>'ه','ہ'=>'ه']);
+    $value=preg_replace('/[\p{P}\p{S}\s]+$/u','',$value);
+    $value=preg_replace('/^[\p{P}\p{S}\s]+/u','',$value);
+    $letters=[]; preg_match_all('/\p{L}/u',$value,$letters);
+    if(empty($letters[0])) return ['first'=>'','last'=>'','normalized'=>''];
+    return ['first'=>(string)$letters[0][0],'last'=>(string)$letters[0][count($letters[0])-1],'normalized'=>$value];
+}
+function nawaPackItems($userId) {
+    $page=feedUnionPage((int)$userId,'fy',null,20); $out=[];
+    foreach(($page['items']??[]) as $post) {
+        $text=trim((string)($post['text']??'')); if($text==='') continue;
+        $user=is_array($post['user']??null)?$post['user']:[];
+        $out[]=['id'=>(string)($post['id']??''),'text'=>$text,
+                'author'=>['name'=>(string)($user['n']??''),'handle'=>(string)($user['h']??'')],
+                'created'=>(int)($post['t']??$post['created']??0)];
+    }
+    return $out;
+}
+function nawaPocketPosts($userId,$ids,$source) {
+    $ids=array_values(array_unique(array_filter(array_map('intval',(array)$ids),function($id){return $id>0;})));
+    if(!$ids||count($ids)>15) fail('د Pocket Edition لپاره له ۱ تر ۱۵ پوسټونه وټاکئ');
+    if($source==='bookmarks') {
+        $marks=implode(',',array_fill(0,count($ids),'?'));
+        $saved=q("SELECT post_id FROM bookmarks WHERE user_id=? AND post_id IN ($marks)",array_merge([(int)$userId],$ids))->fetchAll(PDO::FETCH_COLUMN);
+        if(count(array_unique(array_map('intval',$saved)))!==count($ids)) fail('د خوندي شوو پوسټونو په لېست کې ناسم انتخاب شته',403);
+    } elseif($source!=='public') fail('د Pocket Edition سرچینه ناسمه ده');
+    $where=[];$args=[];
+    foreach($ids as $i=>$id){$key='nawa_pocket_'.$i;$where[]='p.id=:'.$key;$args[$key]=$id;}
+    $rows=posts('('.implode(' OR ',$where).') AND COALESCE(u.private_account,0)=0 AND NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)',$args,15);
+    $byId=[];
+    foreach($rows as $post) {
+        $user=is_array($post['user']??null)?$post['user']:[];
+        $byId[(int)$post['id']]=['id'=>(string)$post['id'],'text'=>(string)($post['text']??''),
+          'author'=>['name'=>(string)($user['n']??''),'handle'=>(string)($user['h']??'')],
+          'created'=>(int)($post['t']??0),'thumbnail'=>!empty($post['img'])?(string)$post['img']:null];
+    }
+    $ordered=[];foreach($ids as $id)if(isset($byId[$id]))$ordered[]=$byId[$id];
+    if(count($ordered)!==count($ids))fail('ځینې پوسټونه عامه نه دي یا د شریکولو اجازه نه لري',403);
+    return $ordered;
+}
+
 /* ---------- HTTP guards ---------- */
 $route = isset($_GET['r']) ? (string) $_GET['r'] : '';
 $POSTS = [
-    'passkeyRegisterOptions','passkeyRegisterVerify','passkeyLoginOptions','passkeyLoginVerify','passkeyDelete','parentalInvite','parentalAccept','parentalUpdate','parentalUnlink','parentalPing','noteCreate','noteVote','sendSignupCode','signup','login','logout','post','react','follow','comment','del','update','send',
+    'passkeyRegisterOptions','passkeyRegisterVerify','passkeyLoginOptions','passkeyLoginVerify','passkeyDelete','parentalInvite','parentalAccept','parentalUpdate','parentalUnlink','parentalPing','noteCreate','noteVote','mushairaCreate','mushairaAppend','mushairaLike','offlineActionsSync','pocketExport','questionCreate','questionSolve','questionReport','sendSignupCode','signup','login','logout','post','react','follow','comment','del','update','send',
     'saveSettings','updateAccount','changePassword','deleteAccount','reviewFollow',
     'revokeSession','logoutAll','blockUser','unblockUser','muteUser','unmuteUser','report',
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction',
@@ -3260,6 +3306,235 @@ dispatch_route:
 try {
     parentalGate($route);
     switch ($route) {
+
+
+    case 'mushairaChains': {
+        $uid=need(true); $cursor=(int)($_GET['cursor']??0);
+        $items=q("SELECT c.id,c.title,c.language,c.line_count,c.last_normalized_char,c.created,c.updated,
+                         u.name AS author_name,u.handle AS author_handle,
+                         (SELECT l.id FROM nawa_mushaira_lines l WHERE l.chain_id=c.id ORDER BY
+                           (SELECT COUNT(*) FROM nawa_mushaira_likes ml WHERE ml.line_id=l.id) DESC,l.created ASC,l.id ASC LIMIT 1) AS best_line_id,
+                         (SELECT l.text FROM nawa_mushaira_lines l WHERE l.chain_id=c.id ORDER BY
+                           (SELECT COUNT(*) FROM nawa_mushaira_likes ml WHERE ml.line_id=l.id) DESC,l.created ASC,l.id ASC LIMIT 1) AS best_line_text,
+                         (SELECT COUNT(*) FROM nawa_mushaira_likes ml JOIN nawa_mushaira_lines l2 ON l2.id=ml.line_id WHERE l2.chain_id=c.id) AS total_likes
+                  FROM nawa_mushaira_chains c JOIN users u ON u.id=c.owner_id
+                  WHERE c.status='active' AND u.deactivated_at IS NULL AND (?=0 OR c.id<?)
+                  ORDER BY c.updated DESC,c.id DESC LIMIT 20",[$cursor,$cursor])->fetchAll();
+        out(['items'=>$items,'next_cursor'=>$items?(string)end($items)['id']:null,'has_more'=>count($items)===20]);
+    }
+    case 'mushairaChain': {
+        $uid=need(true);$id=(int)($_GET['id']??0);if(!$id)fail('د مشاعرې لړۍ ونه موندل شوه',404);
+        $chain=q("SELECT c.id,c.title,c.language,c.line_count,c.last_normalized_char,c.created,c.updated,u.name AS author_name,u.handle AS author_handle
+                 FROM nawa_mushaira_chains c JOIN users u ON u.id=c.owner_id WHERE c.id=? AND c.status='active'",[$id])->fetch();
+        if(!$chain)fail('د مشاعرې لړۍ ونه موندل شوه',404);
+        $lines=q("SELECT l.id,l.text,l.normalized_first_char,l.normalized_last_char,l.created,u.id AS author_id,u.name AS author_name,u.handle AS author_handle,
+                         (SELECT COUNT(*) FROM nawa_mushaira_likes ml WHERE ml.line_id=l.id) AS likes,
+                         EXISTS(SELECT 1 FROM nawa_mushaira_likes mine WHERE mine.line_id=l.id AND mine.user_id=?) AS liked
+                  FROM nawa_mushaira_lines l JOIN users u ON u.id=l.user_id
+                  WHERE l.chain_id=? AND u.deactivated_at IS NULL ORDER BY l.id ASC LIMIT 500",[$uid,$id])->fetchAll();
+        $best=null;foreach($lines as $line)if($best===null||(int)$line['likes']>(int)$best['likes'])$best=$line;
+        out(['chain'=>$chain,'lines'=>$lines,'best_line'=>$best,'next_letter'=>$chain['last_normalized_char']]);
+    }
+    case 'mushairaCreate': {
+        $uid=need();requireCurrentTerms($uid);$b=body();throttle('mushaira-create:'.$uid,5,3600);
+        $title=validText($b['title']??null,2,120,'د مشاعرې سرلیک باید ۲ تر ۱۲۰ توري وي');
+        $language=isset($b['language'])&&is_string($b['language'])?strtolower(trim($b['language'])):'ps';
+        if(!in_array($language,['ps','fa','prs','ar'],true))fail('د مشاعرې ژبه ناسمه ده');
+        $line=validText($b['line']??null,2,500,'لومړی بیت باید ۲ تر ۵۰۰ توري وي');
+        guardSpammyText($title."\n".$line);moderateUserText($uid,$line,true);$edge=nawaPoetryEdges($line);
+        if($edge['first']===''||$edge['last']==='')fail('بیت باید لږ تر لږه یو توری ولري');
+        db()->beginTransaction();
+        try {
+            q("INSERT INTO nawa_mushaira_chains (owner_id,title,language,line_count,last_normalized_char,status,created,updated) VALUES (?,?,?,1,?,'active',?,?)",[$uid,$title,$language,$edge['last'],now(),now()]);
+            $chainId=(int)db()->lastInsertId();
+            q("INSERT INTO nawa_mushaira_lines (chain_id,user_id,text,normalized_first_char,normalized_last_char,created) VALUES (?,?,?,?,?,?)",[$chainId,$uid,$line,$edge['first'],$edge['last'],now()]);
+            db()->commit();
+        } catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+        out(['id'=>(string)$chainId]);
+    }
+    case 'mushairaAppend': {
+        $uid=need();requireCurrentTerms($uid);$b=body();throttle('mushaira-line:'.$uid,20,3600);
+        $chainId=(int)($b['chain_id']??0);if(!$chainId)fail('د مشاعرې لړۍ ناسمه ده');
+        $line=validText($b['text']??null,2,500,'بیت باید ۲ تر ۵۰۰ توري وي');
+        guardSpammyText($line);moderateUserText($uid,$line,true);$edge=nawaPoetryEdges($line);
+        if($edge['first']===''||$edge['last']==='')fail('بیت باید لږ تر لږه یو توری ولري');
+        db()->beginTransaction();
+        try {
+            $chain=q("SELECT id,last_normalized_char,line_count,status FROM nawa_mushaira_chains WHERE id=? FOR UPDATE",[$chainId])->fetch();
+            if(!$chain||$chain['status']!=='active')fail('دا مشاعره نوره فعاله نه ده',404);
+            if((int)$chain['line_count']>=500)fail('د مشاعرې د بیتونو حد پوره شوی دی',409);
+            if((string)$chain['last_normalized_char']!==(string)$edge['first'])fail('د بیت لومړی توری باید د مخکیني بیت له وروستي توري سره برابر وي؛ اړین توری: '.$chain['last_normalized_char'],409);
+            q("INSERT INTO nawa_mushaira_lines (chain_id,user_id,text,normalized_first_char,normalized_last_char,created) VALUES (?,?,?,?,?,?)",[$chainId,$uid,$line,$edge['first'],$edge['last'],now()]);
+            $lineId=(int)db()->lastInsertId();
+            q("UPDATE nawa_mushaira_chains SET line_count=line_count+1,last_normalized_char=?,updated=? WHERE id=?",[$edge['last'],now(),$chainId]);
+            db()->commit();
+        } catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+        out(['id'=>(string)$lineId]);
+    }
+    case 'mushairaLike': {
+        $uid=need();$b=body();throttle('mushaira-like:'.$uid,90,3600);$lineId=(int)($b['line_id']??0);
+        if(!$lineId||!q("SELECT id FROM nawa_mushaira_lines WHERE id=?",[$lineId])->fetchColumn())fail('بیت ونه موندل شو',404);
+        $removed=q("DELETE FROM nawa_mushaira_likes WHERE user_id=? AND line_id=?",[$uid,$lineId])->rowCount();
+        if(!$removed)q("INSERT IGNORE INTO nawa_mushaira_likes (user_id,line_id,created) VALUES (?,?,?)",[$uid,$lineId,now()]);
+        out(['liked'=>!$removed,'likes'=>(int)q("SELECT COUNT(*) FROM nawa_mushaira_likes WHERE line_id=?",[$lineId])->fetchColumn()]);
+    }
+    case 'todayPackPreview': {
+        $uid=need(true);$items=nawaPackItems($uid);$json=json_encode($items,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+        out(['count'=>count($items),'estimated_bytes'=>strlen($json?:'[]'),'generated_at'=>now()]);
+    }
+    case 'todayPackDownload': {
+        $uid=need(true);$items=nawaPackItems($uid);$json=json_encode($items,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+        out(['items'=>$items,'count'=>count($items),'estimated_bytes'=>strlen($json?:'[]'),'generated_at'=>now(),'version'=>1]);
+    }
+    case 'pocketCandidates': {
+        $uid=need(true);$source=(isset($_GET['source'])&&$_GET['source']==='bookmarks')?'bookmarks':'public';
+        if($source==='bookmarks') {
+            $ids=q("SELECT b.post_id FROM bookmarks b JOIN posts p ON p.id=b.post_id JOIN users u ON u.id=p.user_id
+                    WHERE b.user_id=? AND u.private_account=0 AND u.deactivated_at IS NULL
+                      AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='')
+                      AND NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)
+                      AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
+                    ORDER BY b.created DESC,b.post_id DESC LIMIT 50",[$uid,$uid,$uid])->fetchAll(PDO::FETCH_COLUMN);
+        } else {
+            $ids=q("SELECT p.id FROM posts p JOIN users u ON u.id=p.user_id
+                    WHERE u.private_account=0 AND u.deactivated_at IS NULL
+                      AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='')
+                      AND NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)
+                      AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
+                    ORDER BY p.created DESC,p.id DESC LIMIT 50",[$uid,$uid])->fetchAll(PDO::FETCH_COLUMN);
+        }
+        out(['items'=>$ids?nawaPocketPosts($uid,$ids,$source):[]]);
+    }
+    case 'pocketExport': {
+        $uid=need();$b=body();$ids=is_array($b['ids']??null)?$b['ids']:[];$source=isset($b['source'])&&is_string($b['source'])?$b['source']:'public';
+        $items=nawaPocketPosts($uid,$ids,$source);out(['items'=>$items,'count'=>count($items),'generated_at'=>now()]);
+    }
+    case 'offlineActionsSync': {
+        $uid=need();requireCurrentTerms($uid);$b=body();$actions=is_array($b['actions']??null)?$b['actions']:[];
+        if(!$actions||count($actions)>50)fail('د همغږۍ لپاره له ۱ تر ۵۰ عملونو پورې واستوئ');
+        throttle('offline-sync:'.$uid,20,60);$results=[];
+        foreach($actions as $action) {
+            if(!is_array($action))continue;
+            $clientId=isset($action['client_action_id'])&&is_string($action['client_action_id'])?trim($action['client_action_id']):'';
+            $type=isset($action['type'])&&is_string($action['type'])?$action['type']:'';
+            $target=(int)($action['target_id']??0);
+            if(!preg_match('/^[A-Za-z0-9_-]{12,80}$/D',$clientId)||$target<1||!in_array($type,['like','reply'],true)){
+                $results[]=['client_action_id'=>$clientId,'status'=>'rejected','error'=>'د آفلاین عمل معلومات ناسم دي'];continue;
+            }
+            $previous=q("SELECT status,result_json FROM nawa_offline_actions WHERE user_id=? AND client_action_id=?",[$uid,$clientId])->fetch();
+            if($previous&&$previous['status']==='done'){
+                $results[]=json_decode((string)$previous['result_json'],true)?:['client_action_id'=>$clientId,'status'=>'done','duplicate'=>true];continue;
+            }
+            db()->beginTransaction();
+            try {
+                $receipt=q("INSERT IGNORE INTO nawa_offline_actions (user_id,client_action_id,action_type,target_id,parent_id,payload_text,desired_value,status,created_at)
+                            VALUES (?,?,?,?,?,?,?,'processing',?)",
+                    [$uid,$clientId,$type,$target,isset($action['parent_id'])?(int)$action['parent_id']:null,
+                     isset($action['text'])&&is_string($action['text'])?trim($action['text']):'',!empty($action['desired_liked'])?1:0,now()]);
+                if($receipt->rowCount()===0){
+                    $dupe=q("SELECT status,result_json FROM nawa_offline_actions WHERE user_id=? AND client_action_id=?",[$uid,$clientId])->fetch();
+                    db()->rollBack();
+                    $results[]=($dupe&&$dupe['status']==='done'&&$dupe['result_json'])?(json_decode((string)$dupe['result_json'],true)?:['client_action_id'=>$clientId,'status'=>'done','duplicate'=>true]):['client_action_id'=>$clientId,'status'=>'retry'];
+                    continue;
+                }
+                $post=postOne($target);if(!$post)throw new RuntimeException('پوسټ ونه موندل شو');
+                if($type==='like'){
+                    if(!empty($action['desired_liked'])){
+                        $added=q("INSERT IGNORE INTO likes (user_id,post_id) VALUES (?,?)",[$uid,$target])->rowCount();
+                        if($added&&(int)$post['user']['id']!==$uid)notify((int)$post['user']['id'],'like',$uid,$target);
+                    }else{
+                        q("DELETE FROM likes WHERE user_id=? AND post_id=?",[$uid,$target]);
+                        removeNotification((int)$post['user']['id'],'like',$uid,$target);
+                    }
+                    $result=['client_action_id'=>$clientId,'status'=>'done','type'=>'like','target_id'=>(string)$target,'liked'=>!empty($action['desired_liked'])];
+                }else{
+                    $text=validText($action['text']??null,1,min(postLimit($uid),4000),'ځواب باید ۱ تر ۴۰۰۰ توري وي');
+                    guardSpammyText($text);moderateUserText($uid,$text,true);ensureCommentEngagementTables();
+                    $parent=(int)($action['parent_id']??0);
+                    if($parent&&!q('SELECT id FROM comments WHERE id=? AND post_id=?',[$parent,$target])->fetchColumn())throw new RuntimeException('د ځواب اصلي تبصره ونه موندل شوه');
+                    throttle('comment:'.$uid,30,600);
+                    $parentOwner=$parent?(int)q('SELECT user_id FROM comments WHERE id=? AND post_id=?',[$parent,$target])->fetchColumn():0;
+                    q("INSERT INTO comments (post_id,parent_id,user_id,text,created) VALUES (?,?,?,?,?)",[$target,$parent?:null,$uid,$text,now()]);
+                    $commentId=(int)db()->lastInsertId();$targets=[(int)$post['user']['id']];if($parentOwner)$targets[]=$parentOwner;
+                    foreach(array_unique($targets) as $to)if($to!==$uid)notify($to,'reply',$uid,$target,'نوې تبصره یا ځواب');
+                    $result=['client_action_id'=>$clientId,'status'=>'done','type'=>'reply','target_id'=>(string)$target,'comment_id'=>(string)$commentId];
+                }
+                q("UPDATE nawa_offline_actions SET status='done',processed_at=?,result_json=? WHERE user_id=? AND client_action_id=?",
+                  [now(),json_encode($result,JSON_UNESCAPED_UNICODE),$uid,$clientId]);
+                db()->commit();$results[]=$result;
+            }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();$results[]=['client_action_id'=>$clientId,'status'=>'retry','error'=>$e->getMessage()];}
+        }
+        out(['results'=>$results,'processed'=>count(array_filter($results,function($r){return ($r['status']??'')==='done';}))]);
+    }
+    case 'questionCreate': {
+        $uid=need();requireCurrentTerms($uid);$b=body();throttle('question-create:'.$uid,5,3600);
+        $title=validText($b['title']??null,5,120,'د پوښتنې سرلیک باید ۵ تر ۱۲۰ توري وي');
+        $bodyText=validText($b['body']??null,10,min(postLimit($uid),5000),'د پوښتنې متن باید ۱۰ تر ۵۰۰۰ توري وي');
+        $category=isset($b['category'])&&is_string($b['category'])?strtolower(trim($b['category'])):'other';
+        if(!in_array($category,['passport','kankor','scholarship','phone','other'],true))fail('د پوښتنې کټګوري ناسمه ده');
+        guardSpammyText($title."\n".$bodyText);moderateUserText($uid,$title."\n".$bodyText,true);
+        db()->beginTransaction();
+        try {
+            q("INSERT INTO posts (user_id,text,created) VALUES (?,?,?)",[$uid,$title."\n\n".$bodyText,now()]);
+            $postId=(int)db()->lastInsertId();
+            q("INSERT INTO nawa_solved_questions (post_id,author_id,category,title,body,status,created,updated) VALUES (?,?,?,?,?,'open',?,?)",[$postId,$uid,$category,$title,$bodyText,now(),now()]);
+            db()->commit();
+        }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+        out(['post_id'=>(string)$postId,'post'=>postOne($postId)]);
+    }
+    case 'solvedLibrary': {
+        $uid=need(true);$query=isset($_GET['q'])&&is_string($_GET['q'])?trim($_GET['q']):'';
+        if(len($query)>80)fail('د لټون متن تر ۸۰ تورو لنډ وساتئ');
+        $category=isset($_GET['category'])&&is_string($_GET['category'])?trim($_GET['category']):'';
+        $status=isset($_GET['status'])&&is_string($_GET['status'])?trim($_GET['status']):'all';
+        if($category!==''&&!in_array($category,['passport','kankor','scholarship','phone','other'],true))fail('کټګوري ناسمه ده');
+        if(!in_array($status,['all','open','solved'],true))$status='all';
+        $cursor=(int)($_GET['cursor']??0);$where=["u.private_account=0","u.deactivated_at IS NULL","(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')","NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)"];$args=[];
+        if($query!==''){$where[]="(sq.title LIKE :q1 OR sq.body LIKE :q2)";$args['q1']='%'.$query.'%';$args['q2']='%'.$query.'%';}
+        if($category!==''){$where[]="sq.category=:category";$args['category']=$category;}
+        if($status!=='all'){$where[]="sq.status=:status";$args['status']=$status;}
+        if($cursor>0){$where[]="sq.post_id<:cursor";$args['cursor']=$cursor;}
+        $items=q("SELECT sq.post_id,sq.author_id,sq.category,sq.title,sq.body,sq.status,sq.accepted_comment_id,sq.created,sq.updated,
+                          u.name AS author_name,u.handle AS author_handle,ac.text AS accepted_answer,
+                          au.name AS answer_author_name,au.handle AS answer_author_handle,
+                          (SELECT COUNT(*) FROM comments cm WHERE cm.post_id=sq.post_id) AS answer_count
+                   FROM nawa_solved_questions sq JOIN posts p ON p.id=sq.post_id JOIN users u ON u.id=sq.author_id
+                   LEFT JOIN comments ac ON ac.id=sq.accepted_comment_id LEFT JOIN users au ON au.id=ac.user_id
+                   WHERE ".implode(' AND ',$where)." ORDER BY sq.post_id DESC LIMIT 20",$args)->fetchAll();
+        $role=(string)q('SELECT role FROM users WHERE id=?',[$uid])->fetchColumn();
+        foreach($items as &$item)$item['can_solve']=((int)$item['author_id']===$uid||in_array($role,['admin','moderator'],true))?1:0;
+        unset($item);out(['items'=>$items,'next_cursor'=>$items?(string)end($items)['post_id']:null,'has_more'=>count($items)===20]);
+    }
+    case 'solvedQuestion': {
+        $uid=need(true);$postId=(int)($_GET['post_id']??0);if(!$postId)fail('پوښتنه ونه موندل شوه',404);
+        $question=q("SELECT sq.*,u.name AS author_name,u.handle AS author_handle FROM nawa_solved_questions sq JOIN users u ON u.id=sq.author_id WHERE sq.post_id=? AND (u.private_account=0 OR u.id=?)",[$postId,$uid])->fetch();
+        if(!$question)fail('پوښتنه ونه موندل شوه',404);
+        ensureCommentEngagementTables();
+        $answers=q("SELECT c.id,c.text,c.created,u.id AS user_id,u.name AS user_name,u.handle AS user_handle FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND c.parent_id IS NULL AND u.deactivated_at IS NULL ORDER BY c.created DESC,c.id DESC LIMIT 20",[$postId])->fetchAll();
+        $role=(string)q('SELECT role FROM users WHERE id=?',[$uid])->fetchColumn();
+        $question['can_solve']=((int)$question['author_id']===$uid||in_array($role,['admin','moderator'],true))?1:0;
+        out(['question'=>$question,'answers'=>$answers]);
+    }
+    case 'questionSolve': {
+        $uid=need();$b=body();throttle('question-solve:'.$uid,20,3600);$postId=(int)($b['post_id']??0);$commentId=(int)($b['comment_id']??0);
+        if(!$postId||!$commentId)fail('پوښتنه او ځواب وټاکئ');
+        $question=q("SELECT author_id FROM nawa_solved_questions WHERE post_id=?",[$postId])->fetch();if(!$question)fail('پوښتنه ونه موندل شوه',404);
+        $role=(string)q('SELECT role FROM users WHERE id=?',[$uid])->fetchColumn();
+        if((int)$question['author_id']!==$uid&&!in_array($role,['admin','moderator'],true))fail('یوازې د پوښتنې لیکوال یا مدیر حل شوی ځواب ټاکلی شي',403);
+        if(!q('SELECT id FROM comments WHERE id=? AND post_id=?',[$commentId,$postId])->fetchColumn())fail('دا ځواب له همدې پوښتنې سره تړاو نه لري',404);
+        q("UPDATE nawa_solved_questions SET status='solved',accepted_comment_id=?,solved_by=?,updated=? WHERE post_id=?",[$commentId,$uid,now(),$postId]);
+        out(['solved'=>true,'post_id'=>(string)$postId,'accepted_comment_id'=>(string)$commentId]);
+    }
+    case 'questionReport': {
+        $uid=need();$b=body();throttle('question-report:'.$uid,8,3600);$postId=(int)($b['post_id']??0);
+        $reason=isset($b['reason'])&&is_string($b['reason'])?$b['reason']:'other';$note=isset($b['note'])&&is_string($b['note'])?trim($b['note']):'';
+        if(!$postId||!in_array($reason,['spam','profanity','harassment','hate','fake_account','other'],true)||len($note)>500)fail('د راپور معلومات ناسم دي');
+        $question=q("SELECT author_id FROM nawa_solved_questions WHERE post_id=?",[$postId])->fetch();if(!$question)fail('پوښتنه ونه موندل شوه',404);
+        if((int)$question['author_id']===$uid)fail('پر خپله پوښتنه راپور نه شئ لېږلی',400);
+        try{q("INSERT INTO reports (reporter_id,target_type,target_id,reason,note,status,created,updated) VALUES (?,'post',?,?,?,'open',?,?)",[$uid,$postId,$reason,$note,now(),now()]);}
+        catch(PDOException $e){if($e->getCode()==='23000')fail('تاسې د همدې پوښتنې راپور مخکې لېږلی دی',409);throw $e;}
+        out(['submitted'=>true]);
+    }
 
     case 'notes': {
         $meId=need(); $pid=(int)($_GET['post_id'] ?? 0);

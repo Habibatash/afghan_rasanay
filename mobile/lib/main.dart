@@ -2441,7 +2441,7 @@ class _AppShellState extends State<AppShell> {
                         title: const Text('د مرستې مرکز', style: TextStyle(fontWeight: FontWeight.w600)),
                         onTap: () async {
                           Navigator.pop(context);
-                          await launchUrl(Uri.parse('https://afghanrasanay.kesug.com/community-rules.html'),
+                          await launchUrl(Uri.parse('https://afghanrasanay.kesug.com/community-rules.html?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
                             mode: LaunchMode.externalApplication);
                         },
                       ),
@@ -2852,7 +2852,7 @@ class _AuthPageState extends State<AuthPage> {
       '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   Future<void> _openLegal(String path) async {
-    final url = Uri.parse('https://afghanrasanay.kesug.com/$path');
+    final url = Uri.parse('https://afghanrasanay.kesug.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}');
     if (!await openWebLink(url) && mounted) {
       showAppSnackBar(context, 'دا لینک نه پرانیستل کېږي.');
     }
@@ -17883,7 +17883,7 @@ class _SettingsPageState extends State<SettingsPage> {
         title: Text(tr(label)),
         trailing: const Icon(Icons.chevron_left),
         onTap: () => launchUrl(
-          Uri.parse('https://afghanrasanay.kesug.com/$path'),
+          Uri.parse('https://afghanrasanay.kesug.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
           mode: LaunchMode.externalApplication,
         ),
       );
@@ -21435,7 +21435,17 @@ class _AdminPageState extends State<AdminPage> {
                 if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
                 if (isAdmin) _AdminTab(label: 'د جوړوونکو پیسې', selected: tab == 'creator_payments', onTap: () { setState(() => tab = 'creator_payments'); load(); }),
                 if (isAdmin) _AdminTab(label: 'د اپ تازه کول', selected: tab == 'app_update', onTap: () { setState(() => tab = 'app_update'); load(); }),
-                _AdminTab(label: _nawaUi('آرشیف', 'بایگانی', 'Archive'), selected: widget.api.adminArchived, onTap: () { setState(() => widget.api.adminArchived = !widget.api.adminArchived); load(); }),
+                _AdminTab(label: _nawaUi('آرشیف', 'بایگانی', 'Archive'), selected: widget.api.adminArchived, onTap: () {
+                setState(() {
+                  widget.api.adminArchived = !widget.api.adminArchived;
+                  reports = []; appeals = []; verifications = []; sponsoredAds = [];
+                  if (!const ['reports', 'appeals', 'verification', 'sponsored'].contains(tab)) tab = 'reports';
+                });
+                if (widget.api.adminArchived) {
+                  showAppSnackBar(context, _nawaUi('آرشیف: تر ۷ ورځو زاړه پرېکړه شوي موارد', 'بایگانی: موارد تصمیم‌شدهٔ قدیمی‌تر از ۷ روز', 'Archive: items decided over 7 days ago'));
+                }
+                load();
+              }),
               ],
             ),
           ),
@@ -21493,26 +21503,31 @@ class _AdminPageState extends State<AdminPage> {
           controller: exploreAdAdvertiserController,
           decoration: InputDecoration(labelText: tr('د اعلانوونکي نوم (مثلاً Webull)')),
         ),
+        const SizedBox(height: 14),
         TextField(
           controller: exploreAdTitleController,
           decoration: InputDecoration(labelText: tr('د اعلان سرلیک')),
         ),
+        const SizedBox(height: 14),
         TextField(
           controller: exploreAdSubtitleController,
           decoration: InputDecoration(labelText: tr('لنډ تفصیل')),
         ),
+        const SizedBox(height: 14),
         TextField(
           controller: exploreAdLinkController,
           keyboardType: TextInputType.url,
           textDirection: AppLanguage.direction,
           decoration: InputDecoration(labelText: tr('لینک (URL)')),
         ),
+        const SizedBox(height: 14),
         TextField(
           controller: exploreAdImgUrlController,
           keyboardType: TextInputType.url,
           textDirection: AppLanguage.direction,
           decoration: InputDecoration(labelText: tr('د انځور لینک (ګوګل / بهرنی - اختیاري)')),
         ),
+        const SizedBox(height: 14),
         TextField(
           controller: exploreAdVideoUrlController,
           keyboardType: TextInputType.url,
@@ -21673,16 +21688,19 @@ class _AdminPageState extends State<AdminPage> {
           keyboardType: TextInputType.number,
           decoration: InputDecoration(labelText: tr('لږ تر لږه جوړښت نمبر (min_version_code)')),
         ),
+        const SizedBox(height: 14),
         TextField(
           controller: latestVersionController,
           decoration: InputDecoration(labelText: tr('د نوې نسخې نوم')),
         ),
+        const SizedBox(height: 14),
         TextField(
           controller: updateMessageController,
           minLines: 2,
           maxLines: 5,
           decoration: InputDecoration(labelText: tr('د تازه کولو پیغام')),
         ),
+        const SizedBox(height: 14),
         TextField(
           controller: apkUrlController,
           keyboardType: TextInputType.url,
@@ -21728,7 +21746,7 @@ class _AdminPageState extends State<AdminPage> {
                   if (txt(item['moderation_reason']).isNotEmpty)
                     Text(tr('د بندېدو لامل:') + ' ' + txt(item['moderation_reason'])),
                   const SizedBox(height: 8),
-                  Text(txt(item['text']).replaceAll(RegExp(r'appeal_\w+\.(jpe?g|png|webp)'), '📎 ' + _nawaUi('سند', 'سند', 'document'))),
+                  Text(txt(item['text']).replaceAllMapped(RegExp(r'(?<![\w.])@\w+'), (m) => '\u2066${m[0]}\u2069').replaceAll(RegExp(r'appeal_\w+\.(jpe?g|png|webp)'), '📎 ' + _nawaUi('سند', 'سند', 'document'))),
                   Text(relativeTime(item['created']),
                     style: Theme.of(context).textTheme.bodySmall),
                   Wrap(children: [
@@ -21880,7 +21898,7 @@ class _AdminPageState extends State<AdminPage> {
                                   padding: const EdgeInsets.only(top: 4),
                                   child: Text(
                                     tr('راپور ورکوونکی: ') + reporterName +
-                                        (reporterHandle.isNotEmpty ? ' (@$reporterHandle)' : ''),
+                                        (reporterHandle.isNotEmpty ? ' (\u2066@$reporterHandle\u2069)' : ''),
                                     style: Theme.of(context).textTheme.bodySmall,
                                   ),
                                 ),
@@ -21900,7 +21918,7 @@ class _AdminPageState extends State<AdminPage> {
                                       Padding(
                                         padding: const EdgeInsets.only(bottom: 4),
                                         child: Text(
-                                          '${txt(target['name'])} (@${txt(target['handle'])})',
+                                          '${txt(target['name'])} (\u2066@${txt(target['handle'])}\u2069)',
                                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                                         ),
                                       ),
@@ -21954,7 +21972,7 @@ class _AdminPageState extends State<AdminPage> {
                                           label: Text(
                                             'راپور شوی پروفایل' +
                                                 (txt(reportedProfile['handle']).isNotEmpty
-                                                    ? ' @${txt(reportedProfile['handle'])}'
+                                                    ? ' \u2066@${txt(reportedProfile['handle'])}\u2069'
                                                     : ''),
                                           ),
                                         ),
@@ -21965,7 +21983,7 @@ class _AdminPageState extends State<AdminPage> {
                                           label: Text(
                                             'ځان‌ښودل شوی اصلي حساب' +
                                                 (txt(impersonatedUser['handle']).isNotEmpty
-                                                    ? ' @${txt(impersonatedUser['handle'])}'
+                                                    ? ' \u2066@${txt(impersonatedUser['handle'])}\u2069'
                                                     : ''),
                                           ),
                                         ),
@@ -21974,17 +21992,17 @@ class _AdminPageState extends State<AdminPage> {
                                 ),
                               if (txt(item['note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['note'])),
                               Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
-                              Wrap(spacing: 5, children: [
-                                TextButton(onPressed: () => _reportAction(item, 'dismiss'), child: const Text('ردول')),
-                                TextButton(onPressed: () => _reportAction(item, 'warn'), child: const Text('خبرتیا')),
+                              LayoutBuilder(builder: (_, c) => Wrap(spacing: 8, runSpacing: 8, children: <Widget>[
+                                OutlinedButton(onPressed: () => _reportAction(item, 'dismiss'), child: const Text('ردول')),
+                                OutlinedButton(onPressed: () => _reportAction(item, 'warn'), child: const Text('خبرتیا')),
                                 if (targetType != 'account')
-                                  TextButton(
+                                  OutlinedButton(
                                     onPressed: () => _reportAction(item, 'delete'),
                                     child: Text(targetType == 'post' ? 'یوازې پوسټ لرې کول' : 'منځپانګه حذف'),
                                   ),
-                                TextButton(onPressed: () => _reportAction(item, 'suspend'), child: const Text('ځنډول')),
-                                TextButton(onPressed: () => _reportAction(item, 'ban'), child: const Text('بندول')),
-                              ]),
+                                OutlinedButton(onPressed: () => _reportAction(item, 'suspend'), child: const Text('ځنډول')),
+                                OutlinedButton(onPressed: () => _reportAction(item, 'ban'), child: const Text('بندول')),
+                              ].map((b) => SizedBox(width: (c.maxWidth - 8) / 2, child: b)).toList())),
                             ],
                           ),
                         ),
@@ -22058,7 +22076,7 @@ class _AdminPageState extends State<AdminPage> {
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(txt(item['full_name']), style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('@${txt(user['handle'])} • ${verificationCategoryLabel(item['category'])}',
+                Text('\u2066@${txt(user['handle'])}\u2069 • ${verificationCategoryLabel(item['category'])}',
                   textDirection: TextDirection.ltr),
                 if (txt(item['proof_links']).isNotEmpty) Text(txt(item['proof_links'])),
                 if (isAdmin && yes(item['has_private_id']))
@@ -24736,9 +24754,10 @@ class _NawaInnovationsBody extends StatelessWidget {
           ),
           child: Scaffold(
             appBar: AppBar(
-              toolbarHeight: Navigator.canPop(context) ? null : 0,
+              primary: Navigator.canPop(context),
+        toolbarHeight: Navigator.canPop(context) ? null : 0,
               title: Navigator.canPop(context) ? Text(_nawaUi('د نوا ځانګړنې', 'ویژگی‌های نوا', 'Nawa Features')) : null,
-              bottom: TabBar(
+              bottom: PreferredSize(preferredSize: const Size.fromHeight(64), child: TabBar(
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
                 padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 9),
@@ -24756,7 +24775,7 @@ class _NawaInnovationsBody extends StatelessWidget {
                   Tab(child: _NawaTabPill(_nawaUi('تبادله', 'تبادله', 'Exchange'))),
                   Tab(child: _NawaTabPill(_nawaUi('ورکېدونکي', 'محوشونده', 'Fading'))),
                 ],
-              ),
+              )),
             ),
             body: TabBarView(children: [
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaMushairaTab(api: api)),
@@ -24937,7 +24956,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
   }
   Future<void> _create() async {
     final title=TextEditingController(),first=TextEditingController();var language='ps';
-    final values=await showDialog<Map<String,String>>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(scrollable: true, 
+    final values=await showModalBottomSheet<Map<String,String>>(context:context,isScrollControlled:true,useSafeArea:true,showDragHandle:true,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>_NawaSheet(scrollable: true, 
       title:Text(_nawaUi('نوې مشاعره پیل کړئ','مشاعرهٔ تازه بسازید','Start a new Mushaira')),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:title,onChanged:(_)=>setD((){}),decoration:InputDecoration(labelText:_nawaUi('سرلیک','عنوان','Title'))),
@@ -25654,7 +25673,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
   }
   Future<void> _create() async {
     final title=TextEditingController(),body=TextEditingController();var cat='other';
-    final ok=await showDialog<bool>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
+    final ok=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,useSafeArea:true,showDragHandle:true,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>_NawaSheet(
       title:Text(_nawaUi('نوې پوښتنه وکړئ','پرسش تازه','Ask a question')),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:title,onChanged:(_)=>setD((){}),maxLength:120,decoration:InputDecoration(labelText:_nawaUi('سرلیک','عنوان','Title'))),
@@ -26011,3 +26030,37 @@ class _NawaToolsTabState extends State<_NawaToolsTab> {
   ]);
 }
 
+
+class _NawaSheet extends StatelessWidget {
+  const _NawaSheet({this.title, this.content, this.actions, this.scrollable = false});
+  final Widget? title;
+  final Widget? content;
+  final List<Widget>? actions;
+  final bool scrollable;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final outline = OutlineInputBorder(borderRadius: BorderRadius.circular(12));
+    return Theme(
+      data: theme.copyWith(inputDecorationTheme: theme.inputDecorationTheme.copyWith(border: outline, enabledBorder: outline)),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null) DefaultTextStyle.merge(style: theme.textTheme.titleLarge, child: title!),
+              const SizedBox(height: 16),
+              if (content != null) content!,
+              const SizedBox(height: 16),
+              OverflowBar(alignment: MainAxisAlignment.end, spacing: 8, children: actions ?? const <Widget>[]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

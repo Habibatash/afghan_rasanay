@@ -92,30 +92,13 @@ jobs:
           set -euo pipefail
           test ! -e nawa-mobile-update.zip
           test -s mobile/lib/main.dart
-          git fetch origin f348525b1c2c82c555214f4dbc02109b1f7d4d3a --depth=1
-          git show f348525b1c2c82c555214f4dbc02109b1f7d4d3a:.github/workflows/nawa-android-release.yml > .github/workflows/nawa-android-release.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- mobile/lib/main.dart .github/workflows/nawa-android-release.yml
+          git add -- mobile/lib/main.dart
           git rm -- nawa-mobile-update.zip
-          git rm -- .github/workflows/_nawa-import-mobile-zip.yml
           git commit -m "Import updated Nawa mobile main.dart"
           git push origin HEAD:fix/focused-mobile-items
           echo "Import commit: $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Trigger standalone Android release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --request POST \
-            --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer ${GH_TOKEN}" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/Habibatash/afghan_rasanay/actions/workflows/nawa-android-release.yml/dispatches" \
-            --data '{"ref":"fix/focused-mobile-items"}'
-          echo "Triggered Nawa Android Release — Standalone for fix/focused-mobile-items." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Fail the import run if any requested check failed
         if: always()

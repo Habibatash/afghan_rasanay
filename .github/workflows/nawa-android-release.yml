@@ -22,80 +22,9 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
-  import-source:
-    name: One-time mobile ZIP import
-    runs-on: ubuntu-latest
-    outputs:
-      imported: ${{ steps.import.outputs.imported }}
-    steps:
-      - name: Checkout target branch
-        uses: actions/checkout@v4
-        with:
-          ref: fix/focused-mobile-items
-          token: ${{ github.token }}
-
-      - name: Extract main.dart, remove ZIP, and restore this workflow
-        id: import
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [[ ! -f nawa-mobile-update.zip ]]; then
-            echo "imported=false" >> "$GITHUB_OUTPUT"
-            echo "No mobile update archive is present."
-            exit 0
-          fi
-          python3 - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
-
-          archive = Path("nawa-mobile-update.zip")
-          with ZipFile(archive) as zf:
-              candidates = []
-              for name in zf.namelist():
-                  normalized = name.replace("\\\\", "/").lstrip("./")
-                  if normalized == "mobile/lib/main.dart" or normalized.endswith("/mobile/lib/main.dart"):
-                      candidates.append(name)
-              if len(candidates) != 1:
-                  raise SystemExit(
-                      f"Expected exactly one mobile/lib/main.dart entry, found {len(candidates)}: {candidates}"
-                  )
-              payload = zf.read(candidates[0])
-          if not payload:
-              raise SystemExit("The ZIP's mobile/lib/main.dart entry is empty.")
-          target = Path("mobile/lib/main.dart")
-          target.parent.mkdir(parents=True, exist_ok=True)
-          target.write_bytes(payload)
-          print(f"Extracted {len(payload)} bytes from {candidates[0]} to {target}.")
-          PY
-          test -s mobile/lib/main.dart
-          git restore --source=HEAD^ -- .github/workflows/nawa-android-release.yml
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- mobile/lib/main.dart .github/workflows/nawa-android-release.yml
-          git rm -- nawa-mobile-update.zip
-          if [[ -f .github/workflows/_nawa-import-mobile-zip.yml ]]; then
-            git rm -- .github/workflows/_nawa-import-mobile-zip.yml
-          fi
-          git commit -m "Import updated Nawa mobile main.dart"
-          git push origin HEAD:fix/focused-mobile-items
-          echo "imported=true" >> "$GITHUB_OUTPUT"
-          echo "Imported main.dart and pushed commit $(git rev-parse HEAD)."
-          curl --fail --silent --show-error --request POST \
-            --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer ${GH_TOKEN}" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/Habibatash/afghan_rasanay/actions/workflows/nawa-android-release.yml/dispatches" \
-            --data '{"ref":"fix/focused-mobile-items"}'
-          echo "Dispatched clean standalone release against the imported commit." >> "$GITHUB_STEP_SUMMARY"
-
   android:
-    needs: import-source
-    if: needs.import-source.outputs.imported != 'true'
     name: Android — APK او اختیاري AAB
     runs-on: ubuntu-latest
     steps:

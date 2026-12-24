@@ -330,3 +330,66 @@
     boot();
   }
 })();
+
+/* Community Exchange and Fading Posts */
+(function () {
+  'use strict';
+  var TYPES = [['need', 'مرسته غواړم', 'کمک می‌خواهم', 'Need help'], ['offer', 'مرسته کولای شم', 'کمک می‌کنم', 'Can help'], ['service', 'خدمت', 'خدمت', 'Service'], ['opportunity', 'فرصت', 'فرصت', 'Opportunity'], ['lostfound', 'ورک او موندل شوي', 'گمشده و پیدا', 'Lost & found'], ['announce', 'اعلان', 'اعلان', 'Announcement']];
+  var STATES = [['open', 'پرانیستی', 'باز', 'Open'], ['matched', 'وصل شوی', 'وصل‌شده', 'Matched'], ['resolved', 'حل شوی', 'حل‌شده', 'Resolved']];
+  var places = {};
+  function L(ps, fa, en) { return nawaL(ps, fa, en); }
+  function name(list, key) { var x = list.filter(function (i) { return i[0] === key; })[0]; return x ? L(x[1], x[2], x[3]) : key; }
+  function place(k) { return activeI18nLanguage() === 'en' ? k : places[k] || k; }
+  function fail(e) { alert('⚠ ' + e.message); }
+  function el(root, tag, text, click) { var e = document.createElement(tag); e.textContent = text || ''; e.dir = 'auto'; if (click) { e.type = 'button'; e.className = 'fol'; e.onclick = click; } root.appendChild(e); return e; }
+  function select(root, items) { var s = el(root, 'select'); s.className = 'set-select'; items.forEach(function (i) { s.add(new Option(i[1], i[0])); }); return s; }
+  function post(route, data, done) { call(route, null, data).then(done).catch(fail); }
+  function fading(root) {
+    call('fadeGet').then(function (r) {
+      root.textContent = '';
+      el(root, 'p', L('یوازې تاسو به پټ پوسټونه وینئ. پخوانۍ سکرین‌شاټونه او شریک شوې کاپۍ پاتې کېږي.', 'پست‌های پنهان را فقط شما می‌بینید. اسکرین‌شات‌ها و کاپی‌های قبلی باقی می‌مانند.', 'Only you will see hidden posts. Screenshots and earlier shares still exist.'));
+      [0, 7, 30].forEach(function (d) { el(root, 'button', (Number(r.fade.days) === d ? '✓ ' : '') + (d ? d + ' ' + L('ورځې وروسته', 'روز بعد', 'days') : L('بند', 'خاموش', 'Off')), function () { post('fadeSet', { days: d }, function () { fading(root); }); }); });
+      var hidden = Number(r.fade.hide_before) > 0;
+      el(root, 'button', hidden ? L('پخواني پوسټونه بیا ښکاره کړئ', 'نمایش دوبارهٔ پست‌های قدیمی', 'Show old posts again') : L('اوسني ټول پوسټونه پټ کړئ', 'پنهان‌کردن همهٔ پست‌های فعلی', 'Hide all my current posts'), function () {
+        if (hidden || confirm(L('ډاډه یاست؟', 'مطمئن هستید؟', 'Are you sure?'))) post('fadeSet', { hide_old: hidden ? 0 : 1 }, function () { fading(root); });
+      });
+    }).catch(fail);
+  }
+  function exchange(root, type, before) {
+    call('exList', { type: type || '', before: before || '' }).then(function (r) {
+      places = r.places;
+      if (!before) {
+        root.textContent = '';
+        var filter = select(root, [['', L('ټول', 'همه', 'All')]].concat(TYPES.map(function (t) { return [t[0], name(TYPES, t[0])]; })));
+        filter.value = type || '';
+        filter.onchange = function () { exchange(root, filter.value); };
+        var kind = select(root, TYPES.map(function (t) { return [t[0], name(TYPES, t[0])]; }));
+        var where = select(root, Object.keys(places).map(function (k) { return [k, place(k)]; }));
+        var days = select(root, [['30', '30'], ['14', '14'], ['7', '7']]);
+        var title = el(root, 'input');
+        title.placeholder = L('سرلیک', 'عنوان', 'Title');
+        var body = el(root, 'textarea');
+        body.placeholder = L('تفصیل (د کور پته مه لیکئ)', 'جزئیات (آدرس خانه ننویسید)', 'Details (no home address)');
+        el(root, 'button', L('خپور کړئ', 'نشر', 'Publish'), function () { post('exCreate', { type: kind.value, place: where.value, days: Number(days.value), title: title.value, body: body.value }, function () { exchange(root, type); }); });
+        if (!r.cards.length) el(root, 'p', L('لا کارت نشته.', 'هنوز کارتی نیست.', 'No cards yet.'));
+      }
+      r.cards.forEach(function (c) {
+        var card = el(root, 'section');
+        card.className = 'card';
+        el(card, 'b', c.title);
+        el(card, 'p', c.body);
+        el(card, 'small', name(TYPES, c.type) + ' · ' + place(c.place) + ' · ' + name(STATES, c.status) + ' · @' + c.handle);
+        if (c.own) STATES.forEach(function (x) { el(card, 'button', name(STATES, x[0]), function () { post('exStatus', { id: c.id, status: x[0] }, function () { exchange(root, type); }); }); });
+        else el(card, 'button', L('راپور', 'گزارش', 'Report'), function () { post('exReport', { id: c.id }, function () { alert(L('راپور ولېږل شو', 'گزارش ارسال شد', 'Reported')); }); });
+        if (c.own) el(card, 'button', L('ړنګول', 'حذف', 'Delete'), function () { post('exDelete', { id: c.id }, function () { card.remove(); }); });
+      });
+      if (r.more) { var m = el(root, 'button', L('نور', 'بیشتر', 'More'), function () { m.remove(); exchange(root, type, r.cards[r.cards.length - 1].id); }); }
+    }).catch(fail);
+  }
+  new MutationObserver(function () {
+    var root = document.getElementById('nx-root');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = '1';
+    (root.dataset.tab === 'fading' ? fading : exchange)(root);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+})();

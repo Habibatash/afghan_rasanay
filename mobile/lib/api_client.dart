@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'app_utils.dart' show AppLanguage;
 import 'disk_image_cache.dart';
 
 const apiBaseUrl = String.fromEnvironment(
@@ -168,7 +169,7 @@ class RasanayApi {
           data: body ?? <String, dynamic>{},
           options: Options(headers: {
             'X-Requested-With': 'fetch',
-            'X-CSRF-Token': token,
+            'X-CSRF-Token': token, 'X-Nawa-Lang': AppLanguage.current, if (pendingTopic.isNotEmpty) 'X-Nawa-Topic': pendingTopic,
             if (body is! FormData) 'Content-Type': 'application/json',
           }),
         );
@@ -391,7 +392,7 @@ class RasanayApi {
             receiveTimeout: const Duration(minutes: 3),
             headers: {
               'X-Requested-With': 'fetch',
-              'X-CSRF-Token': token,
+              'X-CSRF-Token': token, 'X-Nawa-Lang': AppLanguage.current, if (pendingTopic.isNotEmpty) 'X-Nawa-Topic': pendingTopic,
             },
           ),
         );
@@ -984,7 +985,7 @@ class RasanayApi {
           data: form,
           options: Options(headers: {
             'X-Requested-With': 'fetch',
-            'X-CSRF-Token': token,
+            'X-CSRF-Token': token, 'X-Nawa-Lang': AppLanguage.current, if (pendingTopic.isNotEmpty) 'X-Nawa-Topic': pendingTopic,
           }),
         );
         return map(decodeResponse(response.data));
@@ -1243,11 +1244,17 @@ class RasanayApi {
     });
   }
 
+  /// Admin lists show decided items older than 7 days when this is on.
+  bool adminArchived = false;
+  /// Topic for the video being published.
+  String pendingTopic = '';
+  Map<String, String> get _archiveQuery => adminArchived ? {'archived': '1'} : {};
+
   Future<List<dynamic>> adminReports() async =>
-      list(await get('adminReports'));
+      list(await get('adminReports', _archiveQuery));
 
   Future<List<dynamic>> adminAppeals() async =>
-      list(await get('adminAppeals'));
+      list(await get('adminAppeals', _archiveQuery));
 
   Future<void> adminAppealAction({
     required String id,
@@ -1261,13 +1268,13 @@ class RasanayApi {
       list(await get('adminUsers', {'q': query}));
 
   Future<List<dynamic>> adminVerifications() async =>
-      list(await get('adminVerifications'));
+      list(await get('adminVerifications', _archiveQuery));
 
   Future<List<dynamic>> adminDeletionRequests() async =>
       list(await get('adminDeletionRequests'));
 
   Future<List<dynamic>> adminSponsoredAds() async =>
-      list(await get('adminSponsoredAds'));
+      list(await get('adminSponsoredAds', _archiveQuery));
 
   Future<void> adminDeletionAction({
     required String id,

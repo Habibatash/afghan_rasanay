@@ -110,6 +110,14 @@ try {
                 $query->execute([':id' => (int)$postId]);
                 $post = $query->fetch();
                 if (is_array($post)) {
+                    try {
+                        $fade = $pdo->prepare('SELECT days,hide_before FROM nawa_fading WHERE user_id=?');
+                        $fade->execute([(int)$post['user_id']]);
+                        $f = $fade->fetch();
+                        if ($f && ($post['created'] < $f['hide_before'] || ($f['days'] > 0 && $post['created'] < (time() - $f['days'] * 86400) * 1000))) $post = null;
+                    } catch (Throwable $e) {}
+                }
+                if (is_array($post)) {
                     $handle = trim((string)($post['share_author_handle'] ?? $post['handle'] ?? ''));
                     $name = trim((string)($post['share_author_name'] ?? $post['name'] ?? ''));
                     $snippet = nawaShareText($post['text'] ?? '', 220);

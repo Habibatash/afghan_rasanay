@@ -467,6 +467,13 @@ video.post-video{background:var(--card)}
 .nawa-pills{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;gap:8px;scrollbar-width:none}
 .nawa-pills>*{flex:0 0 auto;white-space:nowrap;border-radius:999px!important}
 .nawa-count{display:flex;align-items:center;gap:8px}.nawa-count p{flex:1;margin:0;white-space:nowrap}.nawa-count button{width:auto!important;flex:0 0 auto;padding:7px 14px!important}
+.bar{transition:transform .22s,opacity .22s}
+body.nawa-bars-off .bar{transform:translateY(100%);opacity:0;pointer-events:none}
+.mod-tabs{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
+.mod-tabs button{flex:0 0 auto;white-space:nowrap;border-radius:999px!important;padding:6px 16px!important}
+.mod-tabs .on{background:#0088ff!important;border-color:#0088ff!important;color:#fff!important}
+.mod-tabs~.card,.mod-tabs~* .card{border-radius:18px;padding:16px}
+.mod-tabs~* :is(input:not([type=checkbox]),textarea,select){border:1px solid var(--line);border-radius:12px;padding:10px}
 </style>
 </head>
 <body data-auth="1">
@@ -779,7 +786,7 @@ async function call(route,query,payload){
  if(payload&&!csrfToken){var c=await call("csrf");csrfToken=c.token||""}
  var qs=new URLSearchParams(Object.assign({r:route},query||{})),init={method:payload?"POST":"GET",credentials:"same-origin",headers:{"X-Requested-With":"fetch"}};
  var sessionId=activeWebSessionToken();if(sessionId)init.headers["X-AR-Session-ID"]=sessionId;
- if(payload){init.headers["Content-Type"]="application/json";init.headers["X-CSRF-Token"]=csrfToken;init.body=JSON.stringify(payload)}
+ if(payload){init.headers["Content-Type"]="application/json";init.headers["X-CSRF-Token"]=csrfToken;init.headers["X-Nawa-Lang"]=activeI18nLanguage();if(S.composeTopic)init.headers["X-Nawa-Topic"]=S.composeTopic;init.body=JSON.stringify(payload)}
  var res,j=null;nawaRequestStart();
  try{
   try{res=await fetch(API_URL+"?"+qs.toString(),init)}catch(e){var offlineError=new Error("له سرور سره اړیکه نشته");offlineError.status=0;throw offlineError}
@@ -935,7 +942,7 @@ var api={
    }
   }catch(sigErr){if(sigErr&&sigErr.message&&sigErr.message.indexOf("لویه ده")>=0)throw sigErr}
   var fd=new FormData();fd.append("video",file,file.name);fd.append("text",text||"");fd.append("reply_policy",reply||"everyone");
-  var res,j=null;try{res=await fetch(API_URL+"?r=uploadVideo",{method:"POST",credentials:"same-origin",headers:{"X-Requested-With":"fetch","X-CSRF-Token":csrfToken},body:fd})}catch(e){throw new Error("له سرور سره اړیکه نشته")}
+  var res,j=null;try{res=await fetch(API_URL+"?r=uploadVideo",{method:"POST",credentials:"same-origin",headers:{"X-Requested-With":"fetch","X-Nawa-Topic":S.composeTopic||"","X-CSRF-Token":csrfToken},body:fd})}catch(e){throw new Error("له سرور سره اړیکه نشته")}
   try{j=await res.json()}catch(e){if(res.ok)throw new Error("د سرور ځواب ناسم دی")}
   if(!res.ok)throw new Error((j&&j.error)||"د ویډیو اپلوډ ناکام شو");return j;
  },
@@ -2021,7 +2028,7 @@ var NAWA_HUB={"مشاعره":["مشاعره","Mushaira"],"د نن کڅوړه":["
 function nawaT(ps){var t=NAWA_HUB[ps],l=activeI18nLanguage();return t&&l==='fa'?t[0]:t&&l==='en'?t[1]:ps}
 function nawaRenderTabs(){
  return '<div class="tabs nawa-tabs">'+[
-  ["mushaira",""+nawaT("مشاعره")+""],["pack",""+nawaT("کڅوړه")+""],["pocket",nawaT("پاکټ ګڼه")],["solved",""+nawaT("پوښتنې")+""]
+  ["mushaira",""+nawaT("مشاعره")+""],["pack",""+nawaT("کڅوړه")+""],["pocket",nawaT("پاکټ ګڼه")],["solved",""+nawaT("پوښتنې")+""],["exchange",nawaL("تبادله","تبادله","Exchange")],["fading",nawaL("ورکېدونکي","پست‌های محوشونده","Fading")]
  ].map(function(x){return '<button type="button" data-act="nawa-tab" data-tab="'+x[0]+'" class="'+(S.nawaTab===x[0]?"on":"")+'">'+x[1]+'</button>'}).join("")+'</div>';
 }
 V.nawa=async function(){
@@ -2057,6 +2064,8 @@ V.nawa=async function(){
    +'<div class="row"><button class="fol" data-act="nawa-pocket-source" data-source="public">'+nawaT("عامه پوسټونه")+'</button><button class="fol" data-act="nawa-pocket-source" data-source="bookmarks">'+nawaT("خوندي شوي عامه پوسټونه")+'</button></div>'
    +'<div class="nawa-count"><p>'+nawaT("ټاکل شوي:")+' '+S.nawaPocketSelected.length+' / 15</p><button class="btn" data-act="nawa-pocket-export" '+(S.nawaPocketSelected.length?"":"disabled")+'>'+nawaT("د")+' HTML '+nawaT("ټولګه ښکته کړئ")+'</button></div></section>';
   body+=(S.nawaPocketItems||[]).map(function(post){var yes=S.nawaPocketSelected.indexOf(String(post.id))>=0;return '<div class="card row"><div style="flex:1;min-width:0"><b>'+esc(post.author&&post.author.name||"")+' · @'+esc(post.author&&post.author.handle||"")+'</b><p dir="auto" style="white-space:pre-wrap">'+esc(post.text)+'</p></div><button class="fol" data-act="nawa-pocket-toggle" data-id="'+esc(post.id)+'">'+(yes?"✓ "+nawaT("ټاکل شوی")+"":""+nawaT("وټاکئ")+"")+'</button></div>'}).join("");
+ }else if(S.nawaTab==="exchange"||S.nawaTab==="fading"){
+  body='<div id="nx-root" data-tab="'+S.nawaTab+'"></div>';
  }else if(S.nawaTab==="solved"){
   try{var qd=await api.solvedLibrary(S.nawaQuestionQuery,S.nawaQuestionCategory,S.nawaQuestionStatus);S.nawaQuestions=qd.items||[]}catch(e){body+='<div class="err">'+esc(e.message)+'</div>'}
   body+='<section class="card"><h2>'+nawaT("حل شوې پوښتنې")+'</h2><p>'+nawaT("د پاسپورټ، کانکور، بورسونو، موبایل او نورو عملي موضوعاتو پوښتنې او د ټولنې ځوابونه.")+'</p>'
@@ -2628,7 +2637,7 @@ async function act(el,e){
    var packHtml=localPack.items.map(function(item){
     var author=item.author||{},id=String(item.id||'');
     var actions=S.me?'<div class="row"><button type="button" class="fol" data-act="nawa-pack-like" data-id="'+esc(id)+'">'+(item.liked?'♥':'♡')+' '+esc(item.likes||0)+' · خوښول</button><button type="button" class="fol" data-act="nawa-pack-reply" data-id="'+esc(id)+'">ځواب</button></div>':'';
-    return '<article class="card"><small>'+esc(author.name||'')+' · @'+esc(author.handle||'')+'</small><p dir="auto" style="white-space:pre-wrap">'+esc(item.text||'')+'</p><small>'+esc(new Date(Number(item.created||0)).toLocaleString())+'</small>'+actions+'</article>';
+    return '<article class="card"><small>'+esc(author.name||'')+' · <bdi dir="ltr">@'+esc(author.handle||'')+'</bdi></small><p dir="auto" style="white-space:pre-wrap">'+esc(item.text||'')+'</p><small>'+esc(new Date(Number(item.created||0)).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}))+'</small>'+actions+'</article>';
    }).join('');
    openModal('د نن آفلاین کڅوړه',packHtml);return;
   }
@@ -3912,5 +3921,6 @@ enhance();
 })();
 </script>
 <script src="nawa-enhancements.js" defer></script>
+<script>(function(){var last=0;window.addEventListener("scroll",function(){var y=window.scrollY;if(Math.abs(y-last)<8)return;document.body.classList.toggle("nawa-bars-off",y>last&&y>80);last=y},{passive:true})})();</script>
 </body>
 </html>

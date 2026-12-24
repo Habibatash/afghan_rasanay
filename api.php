@@ -907,6 +907,49 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
     }
 }
 
+function nawaText($userId, $key) {
+    $t = [
+        'report'       => ['نوی راپور ارزونې ته راغلی.', 'گزارش تازه برای بررسی رسیده است.', 'A new report is waiting for review.'],
+        'verification' => ['د تایید نوې غوښتنه راغلې.', 'درخواست تازهٔ تأیید رسیده است.', 'A new verification request arrived.'],
+        'appeal'       => ['نوې بیا غوښتنه راغلې.', 'درخواست تجدیدنظر تازه رسیده است.', 'A new appeal arrived.'],
+        'sponsored'    => ['د سپانسر پوسټ نوې غوښتنه راغلې.', 'درخواست تازهٔ پست حمایتی رسیده است.', 'A new sponsored post request arrived.'],
+        'payout'       => ['د پیسو ایستلو نوې غوښتنه راغلې.', 'درخواست تازهٔ برداشت رسیده است.', 'A new payout request arrived.'],
+        'verification_approve' => ['ستاسو د تایید غوښتنه ومنل شوه.', 'درخواست تأیید شما پذیرفته شد.', 'Your verification request was approved.'],
+        'verification_reject'  => ['ستاسو د تایید غوښتنه رد شوه.', 'درخواست تأیید شما رد شد.', 'Your verification request was rejected.'],
+        'appeal_approve'    => ['ستاسو بیا غوښتنه ومنل شوه.', 'درخواست تجدیدنظر شما پذیرفته شد.', 'Your appeal was approved.'],
+        'appeal_reject'     => ['ستاسو بیا غوښتنه رد شوه.', 'درخواست تجدیدنظر شما رد شد.', 'Your appeal was rejected.'],
+        'sponsored_approve' => ['ستاسو سپانسر شوی پوسټ ومنل شو.', 'پست حمایتی شما پذیرفته شد.', 'Your sponsored post was approved.'],
+        'sponsored_reject'  => ['ستاسو سپانسر شوی پوسټ رد شو.', 'پست حمایتی شما رد شد.', 'Your sponsored post was rejected.'],
+        'payout_approve' => ['ستاسو د پیسو غوښتنه ومنل شوه.', 'درخواست برداشت شما پذیرفته شد.', 'Your payout request was approved.'],
+        'payout_reject'  => ['ستاسو د پیسو غوښتنه رد شوه.', 'درخواست برداشت شما رد شد.', 'Your payout request was rejected.'],
+        'payout_paid'    => ['ستاسو پیسې ورکړل شوې.', 'مبلغ شما پرداخت شد.', 'Your payout has been paid.'],
+    ];
+    $lang = 'ps';
+    try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}
+    return $t[$key][['ps' => 0, 'fa' => 1, 'en' => 2][$lang] ?? 0] ?? '';
+}
+/* Never fails the request. No sender is passed, so block and mute filters cannot drop these. */
+function nawaTell($userId, $key, $note = '', $type = 'moderation') {
+    try {
+        $text = nawaText($userId, $key);
+        if ($note !== '') $text .= ' ' . $note;
+        notify((int)$userId, $type, null, null, $text);
+    } catch (Throwable $e) { error_log('nawa notify: ' . $e->getMessage()); }
+}
+function nawaStaffNotify($key) {
+    try {
+        $roles = $key === 'payout' ? "'admin'" : "'admin','moderator'";
+        foreach (q("SELECT id FROM users WHERE role IN ($roles) AND deactivated_at IS NULL LIMIT 20")->fetchAll() as $row) {
+            if ((int)$row['id'] !== (int)me()) nawaTell($row['id'], $key);
+        }
+    } catch (Throwable $e) { error_log('nawa staff notify: ' . $e->getMessage()); }
+}
+/* Archive = hidden from admin lists 7 days after the decision. Nothing is deleted; ?archived=1 lists them. */
+function nawaArchiveSql($alias, $decided, $column = 'updated') {
+    $old = "($decided AND COALESCE($alias.$column, 0) > 0 AND COALESCE($alias.$column, 0) < " . (now() - 7 * 86400000) . ")";
+    return ' WHERE ' . (empty($_GET['archived']) ? 'NOT ' : '') . $old;
+}
+
 function notify($to, $type, $from, $pid = null, $detail = '') {
     $to = (int)$to;
     $fromId = $from ? (int)$from : null;
@@ -2436,6 +2479,19 @@ function communityCanModerate($communityId, $userId) {
     return in_array($role,['owner','moderator'],true) ? (string)$role : false;
 }
 
+function nawaFadeSql($alias = 'p') {
+    static $ok = null;
+    if ($ok === null) { try { q('SELECT 1 FROM nawa_fading LIMIT 1'); $ok = true; } catch (Throwable $e) { $ok = false; } }
+    if (!$ok) return '';
+    $me = (int)me(); $now = (int)now();
+    return " AND NOT EXISTS(SELECT 1 FROM nawa_fading nf WHERE nf.user_id = $alias.user_id AND nf.user_id <> $me AND ($alias.created < nf.hide_before OR (nf.days > 0 AND $alias.created < $now - nf.days * 86400000)))";
+}
+function nawaPlaces() {
+    $out = [];
+    foreach (explode(',', 'Online:انلاین,Kabul:کابل,Herat:هرات,Kandahar:کندهار,Nangarhar:ننګرهار,Balkh:بلخ,Kunduz:کندز,Takhar:تخار,Badakhshan:بدخشان,Baghlan:بغلان,Bamyan:بامیان,Badghis:بادغیس,Daykundi:دایکندي,Farah:فراه,Faryab:فاریاب,Ghazni:غزني,Ghor:غور,Helmand:هلمند,Jowzjan:جوزجان,Kapisa:کاپیسا,Khost:خوست,Kunar:کونړ,Laghman:لغمان,Logar:لوګر,Nimruz:نیمروز,Nuristan:نورستان,Paktia:پکتیا,Paktika:پکتیکا,Panjshir:پنجشیر,Parwan:پروان,Samangan:سمنګان,SarePol:سرپل,Uruzgan:ارزګان,Wardak:وردګ,Zabul:زابل') as $row) { [$key, $ps] = explode(':', $row); $out[$key] = $ps; }
+    return $out;
+}
+
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
     $meId = me();
     ensurePostVideoDurationColumn(true);
@@ -2464,12 +2520,12 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
               EXISTS(SELECT 1 FROM reposts WHERE post_id = p.id AND user_id = :viewer) AS rted,
               EXISTS(SELECT 1 FROM bookmarks WHERE post_id = p.id AND user_id = :viewer) AS bm
             FROM posts p JOIN users u ON u.id = p.user_id
-            LEFT JOIN posts q ON q.id = p.quote_post_id
+            LEFT JOIN posts q ON q.id = p.quote_post_id" . nawaFadeSql('q') . "
             LEFT JOIN users qu ON qu.id = q.user_id
               AND qu.deactivated_at IS NULL
               AND (qu.private_account = 0 OR qu.id = :viewer_quote_private OR EXISTS(SELECT 1 FROM follows qf WHERE qf.follower_id = :viewer_quote_follow AND qf.followee_id = qu.id))
               AND NOT EXISTS(SELECT 1 FROM user_blocks qbl WHERE (qbl.blocker_id = :viewer_quote_block_a AND qbl.blocked_id = qu.id) OR (qbl.blocker_id = qu.id AND qbl.blocked_id = :viewer_quote_block_b))
-            WHERE ($where)
+            WHERE ($where)" . nawaFadeSql('p') . "
               AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
               AND u.deactivated_at IS NULL
               AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
@@ -2624,9 +2680,20 @@ function postOne($id) {
     return $a ? $a[0] : null;
 }
 
+function nawaSaveTopic($pid, $topic) {
+    if ($pid < 1 || !isset(nawaTopicTerms()[$topic])) return;
+    $insert = 'INSERT IGNORE INTO nawa_post_topics (post_id,topic) VALUES (?,?)';
+    try { q($insert, [$pid, $topic]); }
+    catch (Throwable $e) {
+        try {
+            q('CREATE TABLE IF NOT EXISTS nawa_post_topics (post_id INT UNSIGNED NOT NULL PRIMARY KEY, topic VARCHAR(8) NOT NULL, KEY idx_nawa_topic (topic, post_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+            q($insert, [$pid, $topic]);
+        } catch (Throwable $e2) { error_log('nawa topic: ' . $e2->getMessage()); }
+    }
+}
 function nawaTopicTerms() {
     return [
-        'tech'=>['ټکنالو','ټیکنالو','اپ','کوډ','انډرایډ','tech','#ai','#app','code','flutter','android','#ټکنالوژي'],
+        'tech'=>['ټکنالو','ټیکنالو','تکنالو','تیکنالو','فناوری','اپ','کوډ','انډرایډ','tech','#ai','#app','code','flutter','android','#ټکنالوژي'],
         'edu'=>['زده','پوهنتون','درس','کتاب','قرآن','study','learn','book','course','#زده\\_کړه'],
         'lit'=>['شعر','ادب','غزل','بیت','لیکنه','poem','poetry','story','#ادب'],
         'sport'=>['لوبه','لوبې','کرکټ','فوټبال','cricket','football','sport','#ورزش'],
@@ -2677,6 +2744,8 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
         $pFilter = "($pFilter) AND $topicSql";
         $rFilter = "($rFilter) AND $topicSql";
     }
+    $fade = nawaFadeSql('p');
+    if ($fade !== '') { $pFilter = "($pFilter)$fade"; $rFilter = "($rFilter)$fade"; }
     $pinExpr1 = $profileUid !== null ? 'p.is_pinned' : '0';
     $having = '';
     if ($ct !== null && $cid !== null) {
@@ -3225,6 +3294,11 @@ function ensurePostMetaColumns(): void {
 }
 /** Inserts a video post, degrading gracefully when optional columns are unavailable. */
 function insertVideoPost($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created): int {
+    $pid = nawaInsertVideoRow($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created);
+    nawaSaveTopic($pid, (string)($_SERVER['HTTP_X_NAWA_TOPIC'] ?? ''));
+    return $pid;
+}
+function nawaInsertVideoRow($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created): int {
     // DDL commits implicitly in MySQL: never run a migration inside the caller's open transaction.
     if (!db()->inTransaction()) ensurePostMetaColumns();
     $duration = ($duration !== null && (int)$duration > 0) ? (int)$duration : null;
@@ -3311,7 +3385,14 @@ function nawaPocketPosts($userId,$ids,$source) {
 
 /* ---------- HTTP guards ---------- */
 $route = isset($_GET['r']) ? (string) $_GET['r'] : '';
-$POSTS = [
+$nawaLang = (string)($_SERVER['HTTP_X_NAWA_LANG'] ?? '');
+if (in_array($nawaLang, ['ps','fa','en'], true) && me() && ($_SESSION['nawa_lang'] ?? '') !== $nawaLang) {
+    try {
+        q('INSERT INTO nawa_user_lang (user_id,lang) VALUES (?,?) ON DUPLICATE KEY UPDATE lang=VALUES(lang)', [me(), $nawaLang]);
+        $_SESSION['nawa_lang'] = $nawaLang;
+    } catch (Throwable $e) {}
+}
+$POSTS = ['fadeSet','exCreate','exStatus','exReport','exDelete',
     'passkeyRegisterOptions','passkeyRegisterVerify','passkeyLoginOptions','passkeyLoginVerify','passkeyDelete','parentalInvite','parentalAccept','parentalUpdate','parentalUnlink','parentalPing','noteCreate','noteVote','mushairaCreate','mushairaAppend','mushairaLike','offlineActionsSync','pocketExport','questionCreate','questionSolve','questionReport','sendSignupCode','signup','login','logout','post','react','follow','comment','del','update','send',
     'saveSettings','updateAccount','changePassword','deleteAccount','reviewFollow',
     'revokeSession','logoutAll','blockUser','unblockUser','muteUser','unmuteUser','report',
@@ -3423,14 +3504,14 @@ try {
         $uid=need(true);$source=(isset($_GET['source'])&&$_GET['source']==='bookmarks')?'bookmarks':'public';
         if($source==='bookmarks') {
             $ids=q("SELECT b.post_id FROM bookmarks b JOIN posts p ON p.id=b.post_id JOIN users u ON u.id=p.user_id
-                    WHERE b.user_id=? AND u.private_account=0 AND u.deactivated_at IS NULL
+                    WHERE 1=1" . nawaFadeSql('p') . " AND b.user_id=? AND u.private_account=0 AND u.deactivated_at IS NULL
                       AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='')
                       AND NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)
                       AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
                     ORDER BY b.created DESC,b.post_id DESC LIMIT 50",[$uid,$uid,$uid])->fetchAll(PDO::FETCH_COLUMN);
         } else {
             $ids=q("SELECT p.id FROM posts p JOIN users u ON u.id=p.user_id
-                    WHERE u.private_account=0 AND u.deactivated_at IS NULL
+                    WHERE 1=1" . nawaFadeSql('p') . " AND u.private_account=0 AND u.deactivated_at IS NULL
                       AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='')
                       AND NOT EXISTS(SELECT 1 FROM community_posts cp WHERE cp.post_id=p.id)
                       AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
@@ -3567,7 +3648,7 @@ try {
         if((int)$question['author_id']===$uid)fail('پر خپله پوښتنه راپور نه شئ لېږلی',400);
         try{q("INSERT INTO reports (reporter_id,target_type,target_id,reason,note,status,created,updated) VALUES (?,'post',?,?,?,'open',?,?)",[$uid,$postId,$reason,$note,now(),now()]);}
         catch(PDOException $e){if($e->getCode()==='23000')fail('تاسې د همدې پوښتنې راپور مخکې لېږلی دی',409);throw $e;}
-        out(['submitted'=>true]);
+        nawaStaffNotify('report'); out(['submitted'=>true]);
     }
 
     case 'notes': {
@@ -3576,6 +3657,56 @@ try {
         if (!$p) fail('پوسټ ونه موندل شو',404);
         $rows=q('SELECT n.id,n.note_text AS text,n.author_id=? AS mine,(SELECT helpful FROM community_note_votes WHERE note_id=n.id AND user_id=?) AS vote FROM community_notes n JOIN users u ON u.id=n.author_id WHERE n.post_id=? ORDER BY n.created DESC LIMIT 20',[$meId,$meId,$pid])->fetchAll();
         out(['notes'=>$rows,'canWrite'=>(int)$p[0]['user']['id']!==$meId]);
+    }
+
+    case 'fadeGet': {
+        $meId=need();
+        out(['fade'=>q('SELECT days,hide_before FROM nawa_fading WHERE user_id=?',[$meId])->fetch(PDO::FETCH_ASSOC) ?: ['days'=>0,'hide_before'=>0]]);
+    }
+    case 'fadeSet': {
+        $meId=need(); $b=body(); throttle('fade:'.$meId,30,3600);
+        q('INSERT IGNORE INTO nawa_fading (user_id) VALUES (?)',[$meId]);
+        if (isset($b['days'])) { $d=(int)$b['days']; if (!in_array($d,[0,7,30],true)) fail('ناسم انتخاب'); q('UPDATE nawa_fading SET days=? WHERE user_id=?',[$d,$meId]); }
+        if (isset($b['hide_old'])) q('UPDATE nawa_fading SET hide_before=? WHERE user_id=?',[!empty($b['hide_old'])?now():0,$meId]);
+        out(['ok'=>true]);
+    }
+    case 'exList': {
+        $meId=need();
+        $w="u.deactivated_at IS NULL AND (c.expires>? OR c.user_id=?) AND ((SELECT COUNT(*) FROM nawa_exchange_reports r WHERE r.card_id=c.id)<3 OR c.user_id=?) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))";
+        $args=[now(),$meId,$meId,$meId,$meId];
+        foreach (['type','place'] as $k) { $v=s($_GET[$k] ?? ''); if ($v!=='') { $w.=" AND c.$k=?"; $args[]=$v; } }
+        if (!empty($_GET['reported'])) { needStaff(); $w='(SELECT COUNT(*) FROM nawa_exchange_reports r WHERE r.card_id=c.id)>0'; $args=[]; }
+        $before=(int)($_GET['before'] ?? 0); if ($before>0) { $w.=' AND c.id<?'; $args[]=$before; }
+        $rows=q("SELECT c.id,c.type,c.title,c.body,c.place,c.status,c.expires,c.user_id,u.handle FROM nawa_exchange_cards c JOIN users u ON u.id=c.user_id WHERE $w ORDER BY c.id DESC LIMIT 21",$args)->fetchAll(PDO::FETCH_ASSOC);
+        $more=count($rows)>20; $rows=array_slice($rows,0,20);
+        foreach ($rows as &$row) { $row['own']=(int)$row['user_id']===$meId ? 1 : 0; unset($row['user_id']); }
+        out(['cards'=>$rows,'more'=>$more,'places'=>nawaPlaces()]);
+    }
+    case 'exCreate': {
+        $meId=need(); $b=body(); throttle('excreate:'.$meId,6,3600);
+        $type=s($b['type'] ?? ''); $place=s($b['place'] ?? ''); $t=s($b['title'] ?? ''); $x=s($b['body'] ?? ''); $days=(int)($b['days'] ?? 30);
+        if (!in_array($type,['need','offer','service','opportunity','lostfound','announce'],true) || !isset(nawaPlaces()[$place]) || !in_array($days,[7,14,30],true) || len($t)<4 || len($t)>120 || len($x)>1000) fail('معلومات بشپړ او سم ولیکئ');
+        q('INSERT INTO nawa_exchange_cards (user_id,type,title,body,place,expires,created) VALUES (?,?,?,?,?,?,?)',[$meId,$type,$t,$x,$place,now()+$days*86400000,now()]);
+        out(['ok'=>true]);
+    }
+    case 'exStatus': {
+        $meId=need(); $b=body(); throttle('exstatus:'.$meId,60,3600); $st=s($b['status'] ?? '');
+        if (!in_array($st,['open','matched','resolved'],true)) fail('ناسم حالت');
+        q('UPDATE nawa_exchange_cards SET status=? WHERE id=? AND user_id=?',[$st,(int)($b['id'] ?? 0),$meId]);
+        out(['ok'=>true]);
+    }
+    case 'exReport': {
+        $meId=need(); $b=body(); throttle('exreport:'.$meId,12,3600);
+        q('INSERT IGNORE INTO nawa_exchange_reports (card_id,reporter_id) VALUES (?,?)',[(int)($b['id'] ?? 0),$meId]);
+        out(['ok'=>true]);
+    }
+    case 'exDelete': {
+        $meId=need(); $b=body(); $id=(int)($b['id'] ?? 0);
+        $owner=q('SELECT user_id FROM nawa_exchange_cards WHERE id=?',[$id])->fetchColumn();
+        if ($owner===false) fail('ونه موندل شو',404);
+        if ((int)$owner!==$meId) needStaff();
+        q('DELETE FROM nawa_exchange_cards WHERE id=?',[$id]); q('DELETE FROM nawa_exchange_reports WHERE card_id=?',[$id]);
+        out(['ok'=>true]);
     }
 
     case 'noteCreate': {
@@ -5247,10 +5378,7 @@ try {
               [$meId, $text, now(), $replyPolicy, $locationName, $taggedUserIdsJson, $contentDisclosureJson, $altTextJson]);
             $pid = (int)db()->lastInsertId();
         $topic = s($b['topic'] ?? '');
-        if (isset(nawaTopicTerms()[$topic])) {
-            try { q('INSERT IGNORE INTO nawa_post_topics (post_id,topic) VALUES (?,?)', [$pid,$topic]); }
-            catch (Throwable $e) { error_log('nawa topic: '.$e->getMessage()); }
-        }
+        nawaSaveTopic($pid, $topic);
             savePostImages($pid, $images);
             if ($pollOptions !== null) {
                 q('INSERT INTO post_polls (post_id,ends_at,created) VALUES (?,?,?)', [$pid,now()+($pollDuration*1000),now()]);
@@ -7003,7 +7131,7 @@ try {
         }
         try { q('INSERT INTO reports (reporter_id,target_type,target_id,impersonated_user_id,reason,note,status,created,updated) VALUES (?,?,?,?,?,?,\'open\',?,?)',[$meId,$type,$id,$impersonatedUserId,$reason,$note,now(),now()]); }
         catch (PDOException $e) { if ($e->getCode()==='23000') fail('تاسې د همدې منځپانګې راپور مخکې لېږلی دی',409); throw $e; }
-        out(['submitted'=>true]);
+        nawaStaffNotify('report'); out(['submitted'=>true]);
     }
 
     case 'creatorDashboard': {
@@ -7123,7 +7251,7 @@ try {
             if (db()->inTransaction()) db()->rollBack();
             throw $e;
         }
-        out(['submitted'=>true,'status'=>'pending','amount_afn'=>$amount,'available_afn'=>$available-$amount]);
+        nawaStaffNotify('payout'); out(['submitted'=>true,'status'=>'pending','amount_afn'=>$amount,'available_afn'=>$available-$amount]);
     }
 
     case 'verificationStatus': {
@@ -7193,7 +7321,7 @@ try {
         try {
             q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='blue'?'not_required':'pending',$file,now(),now()]);
         } catch (Throwable $e) { if ($file) deletePrivateImage($file); if ($receipt) deletePrivateImage($receipt); throw $e; }
-        out(['submitted'=>true,'status'=>'pending','tier'=>$tier,'amount_afn'=>$amount,'payment_status'=>$tier==='blue'?'not_required':'pending']);
+        nawaStaffNotify('verification'); out(['submitted'=>true,'status'=>'pending','tier'=>$tier,'amount_afn'=>$amount,'payment_status'=>$tier==='blue'?'not_required':'pending']);
     }
 
     case 'myAppeal': {
@@ -7224,7 +7352,7 @@ try {
         $fullText = $meta ? (implode("\n", $meta)."\n\n".$reason) : $reason;
         q("INSERT INTO account_appeals (user_id,text,status,staff_note,reviewer_id,created,updated) VALUES (?, ?, 'pending', '', NULL, ?, ?)",[$meId,$fullText,now(),now()]);
         audit($meId,'appeal_submitted','account',$meId,'د حساب بیاکتنې غوښتنه ثبت شوه');
-        out(['submitted'=>true]);
+        nawaStaffNotify('appeal'); out(['submitted'=>true]);
     }
 
     /* Every admin endpoint checks the role again on the server. */
@@ -7250,7 +7378,7 @@ try {
 
     case 'adminAppeals': {
         needStaff();
-        $rows=q("SELECT a.*,u.name,u.handle,u.account_status FROM account_appeals a JOIN users u ON u.id=a.user_id ORDER BY FIELD(a.status,'pending','approved','rejected'),a.created ASC LIMIT 100")->fetchAll();
+        $rows=q("SELECT a.*,u.name,u.handle,u.account_status FROM account_appeals a JOIN users u ON u.id=a.user_id" . nawaArchiveSql('a', "a.status IN ('approved','rejected')", 'updated') . " ORDER BY FIELD(a.status,'pending','approved','rejected'),a.created ASC LIMIT 100")->fetchAll();
         $out=[]; foreach ($rows as $r) $out[]=['id'=>(string)$r['id'],'user'=>['id'=>(string)$r['user_id'],'n'=>$r['name'],'h'=>$r['handle']],'text'=>$r['text'],'status'=>$r['status'],'account_status'=>$r['account_status'],'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
         out($out);
     }
@@ -7267,8 +7395,8 @@ try {
         q('UPDATE account_appeals SET status=?,staff_note=?,reviewer_id=?,updated=? WHERE id=?',[$status,$note,$staff['id'],now(),$id]);
         if ($action==='approve') {
             q("UPDATE users SET account_status='active',status_until=NULL,moderation_reason='' WHERE id=?",[(int)$appeal['user_id']]);
-            notify((int)$appeal['user_id'],'moderation',$staff['id'],null,'ستاسې د بیاکتنې غوښتنه ومنل شوه؛ حساب مو بېرته فعال شو.');
-        } else notify((int)$appeal['user_id'],'moderation',$staff['id'],null,$note !== '' ? $note : 'ستاسې د بیاکتنې غوښتنه رد شوه.');
+            nawaTell($appeal['user_id'],'appeal_approve');
+        } else nawaTell($appeal['user_id'],'appeal_reject',$note);
         audit($staff['id'],'appeal_'.$action,'appeal',$id,$note);
         db()->commit(); out(['saved'=>true,'status'=>$status]);
     }
@@ -7429,12 +7557,13 @@ try {
             q('UPDATE creator_payout_requests SET status=?,reviewed=?,reviewed_by=?,staff_note=? WHERE id=? AND status=?',
               [$action==='approve'?'approved':'rejected',now(),$staff['id'],$note,$id,'pending']);
         }
+        if (in_array($action,['approve','reject','paid'],true)) nawaTell(q('SELECT creator_id FROM creator_payout_requests WHERE id=?',[$id])->fetchColumn(),'payout_'.$action,$action==='reject'?(string)$note:'');
         audit($staff['id'],'creator_payout_'.$action,'creator_payout',(string)$id,'د Creator د پیسو ایستلو غوښتنه ارزول شوه.');
         out(['updated'=>true,'status'=>$action==='paid'?'paid':($action==='approve'?'approved':'rejected')]);
     }
 
     case 'adminReports': {
-        needStaff(); $rows=q('SELECT r.*,u.name AS reporter_name,u.handle AS reporter_handle FROM reports r JOIN users u ON u.id=r.reporter_id ORDER BY FIELD(r.status,\'open\',\'reviewed\',\'action_taken\',\'dismissed\'),CASE WHEN r.reason=\'child_safety\' THEN 0 ELSE 1 END,r.created ASC LIMIT 100')->fetchAll();
+        needStaff(); $rows=q('SELECT r.*,u.name AS reporter_name,u.handle AS reporter_handle FROM reports r JOIN users u ON u.id=r.reporter_id' . nawaArchiveSql('r', "r.status IN ('action_taken','dismissed')", 'updated') . ' ORDER BY FIELD(r.status,\'open\',\'reviewed\',\'action_taken\',\'dismissed\'),CASE WHEN r.reason=\'child_safety\' THEN 0 ELSE 1 END,r.created ASC LIMIT 100')->fetchAll();
         $res=[];
         foreach ($rows as $r) {
             $target = reportPreview($r['target_type'], (int)$r['target_id'], (int)($r['impersonated_user_id'] ?? 0));
@@ -7456,7 +7585,7 @@ try {
 
     case 'adminVerifications': {
         needStaff();
-        $rows=q('SELECT v.*,u.name AS username,u.handle,u.avatar FROM verification_requests v JOIN users u ON u.id=v.user_id ORDER BY FIELD(v.status,\'pending\',\'approved\',\'rejected\'),v.created DESC LIMIT 100')->fetchAll();
+        $rows=q('SELECT v.*,u.name AS username,u.handle,u.avatar FROM verification_requests v JOIN users u ON u.id=v.user_id' . nawaArchiveSql('v', "v.status IN ('approved','rejected')", 'updated') . ' ORDER BY FIELD(v.status,\'pending\',\'approved\',\'rejected\'),v.created DESC LIMIT 100')->fetchAll();
         $res=[]; foreach ($rows as $r) $res[]=['id'=>(string)$r['id'],'user_id'=>(string)$r['user_id'],'user'=>['name'=>$r['username'],'handle'=>$r['handle'],'avatar'=>$r['avatar']],'full_name'=>$r['full_name'],'category'=>$r['category'],'proof_links'=>$r['proof_links'],'details'=>$r['details'] ?? '', 'tier'=>$r['requested_tier'] ?? 'blue','period'=>$r['billing_period'] ?? 'month','amount_afn'=>(int)($r['amount_afn'] ?? 0),'payment_status'=>$r['payment_status'] ?? 'not_required','has_payment_receipt'=>!empty($r['payment_receipt']),'has_private_id'=>!empty($r['private_id_file']),'status'=>$r['status'],'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
         out($res);
     }
@@ -7687,7 +7816,7 @@ try {
             q('UPDATE users SET verified=0,verified_tier=\'none\',verified_until=NULL,badge_expires_at=NULL,badge_source=\'none\' WHERE id=? AND badge_source=\'paid\'',[(int)$r['user_id']]);
         }
         q('UPDATE verification_requests SET private_id_file=NULL WHERE id=?',[$id]);
-        notify((int)$r['user_id'],'verification',$staff['id'],null,$reason);
+        nawaTell($r['user_id'],$action==='approve'?'verification_approve':'verification_reject',$action==='approve'?'':(string)$reason,'verification');
         audit($staff['id'],'verification_'.$action,'verification',$id,$reason);
         db()->commit();
         if (!empty($privateFile)) deletePrivateImage($privateFile);
@@ -7720,7 +7849,7 @@ try {
         } catch (Throwable $e) { deletePrivateImage($receipt); throw $e; }
         $id = (int)db()->lastInsertId();
         audit($meId,'post_boost_submitted','sponsored_ad',$id,'د پوسټ #'.$pid.' سپانسر؛ افغانستان؛ ۵۰۰ افغانۍ / ۳۰ ورځې');
-        out(['submitted'=>true,'status'=>'pending','id'=>(string)$id,'post_id'=>(string)$pid,'amount_afn'=>500,'target_region'=>'افغانستان','period'=>'month']);
+        nawaStaffNotify('sponsored'); out(['submitted'=>true,'status'=>'pending','id'=>(string)$id,'post_id'=>(string)$pid,'amount_afn'=>500,'target_region'=>'افغانستان','period'=>'month']);
     }
 
     case 'submitSponsoredAd': {
@@ -7735,12 +7864,12 @@ try {
             q("INSERT INTO sponsored_ads (user_id,text,image_path,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,?,?,500,'pending',NULL,NULL,'',?,?)",[$meId,$text,$image,$link,$receipt,now(),now()]);
         } catch (Throwable $e) { if ($receipt) deletePrivateImage($receipt); if ($image) deleteStoredImage($image); throw $e; }
         audit($meId,'sponsored_ad_submitted','sponsored_ad',(int)db()->lastInsertId(),'۵۰۰ افغانۍ؛ د تادیې رسید د ارزونې لپاره ثبت شو');
-        out(['submitted'=>true,'status'=>'pending','amount_afn'=>500]);
+        nawaStaffNotify('sponsored'); out(['submitted'=>true,'status'=>'pending','amount_afn'=>500]);
     }
 
     case 'adminSponsoredAds': {
         needStaff(['admin']);
-        $rows=q('SELECT a.*,u.name AS username,u.handle,u.avatar FROM sponsored_ads a JOIN users u ON u.id=a.user_id ORDER BY FIELD(a.status,\'pending\',\'active\',\'paused\',\'rejected\'),a.created DESC LIMIT 100')->fetchAll();
+        $rows=q('SELECT a.*,u.name AS username,u.handle,u.avatar FROM sponsored_ads a JOIN users u ON u.id=a.user_id' . nawaArchiveSql('a', "(a.status IN ('rejected','completed') OR (a.status <> 'pending' AND a.ends_at > 0 AND a.ends_at < " . now() . "))", 'updated') . ' ORDER BY FIELD(a.status,\'pending\',\'active\',\'paused\',\'rejected\'),a.created DESC LIMIT 100')->fetchAll();
         $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'post_id'=>isset($r['post_id'])&&$r['post_id']?(string)$r['post_id']:null,'target_region'=>$r['target_region'] ?? 'افغانستان','user'=>['n'=>$r['username'],'h'=>$r['handle'],'avatar'=>$r['avatar']],'text'=>$r['text'],'img'=>$r['image_path'],'link_url'=>$r['link_url'],'status'=>$r['status'],'amount_afn'=>(int)$r['amount_afn'],'has_payment_receipt'=>!empty($r['payment_receipt']),'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
         out($result);
     }
@@ -7755,7 +7884,7 @@ try {
         $start=$action==='approve' ? now() : $ad['starts_at']; $end=$action==='approve' ? now()+30*86400000 : $ad['ends_at'];
         q('UPDATE sponsored_ads SET status=?,starts_at=?,ends_at=?,staff_note=?,updated=? WHERE id=?',[$status,$start,$end,$note,now(),$id]);
         audit($staff['id'],'sponsored_'.$action,'sponsored_ad',$id,$note.'؛ د ۵۰۰ افغانۍ تادیه په بهرني ډول تایید شوه');
-        notify((int)$ad['user_id'],'moderation',$staff['id'],null,$action==='approve'?'ستاسې سپانسر شوی اعلان فعال شو.':($note ?: 'ستاسې د اعلان حالت بدل شو.'));
+        if ($action==='approve' || $action==='reject') nawaTell($ad['user_id'],'sponsored_'.$action,$action==='reject'?(string)$note:''); else notify((int)$ad['user_id'],'moderation',null,null,$note ?: 'ستاسې د اعلان حالت بدل شو.');
         out(['saved'=>true,'status'=>$status]);
     }
 

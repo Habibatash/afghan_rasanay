@@ -1,6 +1,8 @@
 import 'community_notes.dart';
 import 'parental.dart';
 import 'muted_words.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'nawa_community.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -2476,7 +2478,8 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
         ),
-        body: NotificationListener<UserScrollNotification>(
+        body: Stack(children: [
+            NotificationListener<UserScrollNotification>(
           onNotification: (notification) {
             final show = notification.direction != ScrollDirection.reverse;
             // Keep the Home app bar fixed while the feed scrolls to avoid viewport jumps.
@@ -2485,7 +2488,15 @@ class _AppShellState extends State<AppShell> {
             }
             return false;
           },
-          child: Builder(builder: (context) => IndexedStack(index: safeIndex, children: [
+          child: NotificationListener<UserScrollNotification>(
+            onNotification: (n) {
+              if (n.metrics.axis == Axis.vertical) {
+                if (n.direction == ScrollDirection.reverse) _nawaBars.value = false;
+                if (n.direction == ScrollDirection.forward) _nawaBars.value = true;
+              }
+              return false;
+            },
+            child: Builder(builder: (context) => IndexedStack(index: safeIndex, children: [
             for (final page in pages)
               if (page is NotificationsPage || (page is SizedBox && page.child is FeedPage))
                 page
@@ -2494,8 +2505,19 @@ class _AppShellState extends State<AppShell> {
                   padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
                   child: MediaQuery.removePadding(context: context, removeBottom: true, child: page),
                 ),
-          ])),
+          ]))),
         ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.paddingOf(context).top,
+              child: ClipRect(child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                child: ColoredBox(color: Theme.of(context).colorScheme.surface.withOpacity(.78)),
+              )),
+            ),
+          ]),
         floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
             ? FloatingActionButton(
                 backgroundColor: brand,
@@ -2506,7 +2528,14 @@ class _AppShellState extends State<AppShell> {
               )
             : null,
         extendBody: true,
-        bottomNavigationBar: ClipRect(child: BackdropFilter(
+        bottomNavigationBar: ValueListenableBuilder<bool>(
+          valueListenable: _nawaBars,
+          builder: (context, show, child) => AnimatedSlide(
+            duration: const Duration(milliseconds: 220),
+            offset: show ? Offset.zero : const Offset(0, 1),
+            child: AnimatedOpacity(duration: const Duration(milliseconds: 220), opacity: show ? 1 : 0, child: child),
+          ),
+          child: ClipRect(child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: DecoratedBox(
           decoration: BoxDecoration(
@@ -2703,7 +2732,7 @@ class _AppShellState extends State<AppShell> {
             ),
           ],
         ),
-        )))),
+        ))))),
       ),
     );
   }
@@ -5987,7 +6016,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
           controller: scroll,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const _XBalancedScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-          cacheExtent: 1200,
+          cacheExtent: 700,
           slivers: [
             SliverAppBar(
               floating: true,
@@ -6791,7 +6820,7 @@ class _InlineTranslatableBioState extends State<_InlineTranslatableBio> {
                 InkWell(
                   onTap: _toggle,
                   child: Text(
-                    tr('اصلي متن وښایاست'),
+                    _nawaUi('اصلي متن وښایه', 'نشان دادن متن اصلی', 'Show original'),
                     style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 12.5, fontWeight: FontWeight.w500),
                   ),
                 ),
@@ -6818,7 +6847,7 @@ class _InlineTranslatableBioState extends State<_InlineTranslatableBio> {
                           style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 13.5)),
                       ],
                     )
-                  : Text(tr('ژباړه وښایاست'),
+                  : Text(_nawaUi('ژباړه وګورئ', 'مشاهدهٔ ترجمه', 'Translate post'),
                       style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 14)),
             ),
           ),
@@ -6874,11 +6903,11 @@ class _FeedTab extends StatelessWidget {
       child: Center(
         child: IntrinsicWidth(
           child: Column(children: [
-            Expanded(child: Center(child: Text(tr(label), style: TextStyle(
+            Expanded(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(label), maxLines: 1, softWrap: false, style: TextStyle(
               fontSize: 14.5,
               fontWeight: active ? FontWeight.w800 : FontWeight.w500,
               color: active ? null : const Color(0xFF71767B),
-            )))),
+            ))))),
             Container(height: 3, decoration: BoxDecoration(
               color: active ? brand : Colors.transparent,
               borderRadius: BorderRadius.circular(3),
@@ -7121,7 +7150,7 @@ class _PostCardState extends State<PostCard> {
                 InkWell(
                   onTap: () => _toggleInlineTranslation(value),
                   child: Text(
-                    tr('اصلي متن وښایاست'),
+                    _nawaUi('اصلي متن وښایه', 'نشان دادن متن اصلی', 'Show original'),
                     style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 12.5, fontWeight: FontWeight.w500),
                   ),
                 ),
@@ -7148,7 +7177,7 @@ class _PostCardState extends State<PostCard> {
                           style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 13.5)),
                       ],
                     )
-                  : Text(tr('ژباړه وښایاست'),
+                  : Text(_nawaUi('ژباړه وګورئ', 'مشاهدهٔ ترجمه', 'Translate post'),
                       style: const TextStyle(color: Color(0xFF1D9BF0), fontSize: 14)),
             ),
           ),
@@ -7342,7 +7371,8 @@ class _PostCardState extends State<PostCard> {
               Expanded(
                 child: GestureDetector(
                   onTap: () => widget.onProfile(txt(user['h'])),
-                  child: Row(children: [
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Row(children: [
                     Flexible(
                       flex: 3,
                       child: Text(
@@ -7386,16 +7416,6 @@ class _PostCardState extends State<PostCard> {
                         child: const Text('ویاند', style: TextStyle(fontSize: 9, color: Color(0xFF536471))),
                       ),
                     const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        '@${txt(user['h'])}',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.ltr,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
                     const SizedBox(width: 4),
                     Text(
                       '· ${relativeTime(post['activity_at'] ?? post['t'])}',
@@ -7406,6 +7426,15 @@ class _PostCardState extends State<PostCard> {
                         color: const Color(0xFF71767B),
                       ),
                     ),
+                  ]),
+                    Text(
+                        '@${txt(user['h'])}',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: TextDirection.ltr,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                   ]),
                 ),
               ),
@@ -10887,6 +10916,7 @@ class _ComposePageState extends State<ComposePage> {
           uploadPath = await snapPrepFuture;
         }
         onProgress(0.02, 'ویډیو اپلوډېږي...');
+        snapApi.pendingTopic = snapTopic;
         final uploaded = await snapApi.uploadVideo(
           uploadPath,
           rootText,
@@ -10902,6 +10932,7 @@ class _ComposePageState extends State<ComposePage> {
             }
           },
         );
+        snapApi.pendingTopic = '';
         publishedPostId = txt(uploaded['id']);
       } else {
         onProgress(null, snapImages.isNotEmpty ? 'انځورونه او پوسټ لېږل کېږي...' : 'پوسټ لېږل کېږي...');
@@ -21345,6 +21376,31 @@ class _AdminPageState extends State<AdminPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const blue = Color(0xFF0088FF);
+    OutlineInputBorder border(Color color) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: color));
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(primary: blue, onPrimary: Colors.white),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          color: theme.colorScheme.surface,
+          margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: theme.dividerColor)),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: theme.colorScheme.onSurface.withOpacity(.035),
+          border: border(theme.dividerColor),
+          enabledBorder: border(theme.dividerColor),
+          focusedBorder: border(blue),
+        ),
+      ),
+      child: Builder(builder: _adminContent),
+    );
+  }
+
+  Widget _adminContent(BuildContext context) {
     if ((tab == 'audit' || tab == 'deletions' || tab == 'sponsored' || tab == 'explore_ads' || tab == 'creator_payments' || tab == 'app_update') && !isAdmin) {
       return Scaffold(
         appBar: AppBar(title: const Text('اداري برخه')),
@@ -21361,16 +21417,17 @@ class _AdminPageState extends State<AdminPage> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _AdminTab(label: 'راپورونه', selected: tab == 'reports', onTap: () { setState(() => tab = 'reports'); load(); }),
-                _AdminTab(label: 'بیا غوښتنې', selected: tab == 'appeals', onTap: () { setState(() => tab = 'appeals'); load(); }),
+                _AdminTab(label: 'راپورونه', count: reports.length, selected: tab == 'reports', onTap: () { setState(() => tab = 'reports'); load(); }),
+                _AdminTab(label: 'بیا غوښتنې', count: appeals.length, selected: tab == 'appeals', onTap: () { setState(() => tab = 'appeals'); load(); }),
                 _AdminTab(label: 'کارنان', selected: tab == 'users', onTap: () { setState(() => tab = 'users'); load(); }),
-                _AdminTab(label: 'تایید غوښتنې', selected: tab == 'verification', onTap: () { setState(() => tab = 'verification'); load(); }),
+                _AdminTab(label: 'تایید غوښتنې', count: verifications.length, selected: tab == 'verification', onTap: () { setState(() => tab = 'verification'); load(); }),
                 if (isAdmin) _AdminTab(label: 'حذف غوښتنې', selected: tab == 'deletions', onTap: () { setState(() => tab = 'deletions'); load(); }),
-                if (isAdmin) _AdminTab(label: 'سپانسر شوي', selected: tab == 'sponsored', onTap: () { setState(() => tab = 'sponsored'); load(); }),
+                if (isAdmin) _AdminTab(label: 'سپانسر شوي', count: sponsoredAds.length, selected: tab == 'sponsored', onTap: () { setState(() => tab = 'sponsored'); load(); }),
                 if (isAdmin) _AdminTab(label: 'د سرچ اعلانات', selected: tab == 'explore_ads', onTap: () { setState(() => tab = 'explore_ads'); load(); }),
                 if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
                 if (isAdmin) _AdminTab(label: 'د جوړوونکو پیسې', selected: tab == 'creator_payments', onTap: () { setState(() => tab = 'creator_payments'); load(); }),
                 if (isAdmin) _AdminTab(label: 'د اپ تازه کول', selected: tab == 'app_update', onTap: () { setState(() => tab = 'app_update'); load(); }),
+                _AdminTab(label: _nawaUi('آرشیف', 'بایگانی', 'Archive'), selected: widget.api.adminArchived, onTap: () { setState(() => widget.api.adminArchived = !widget.api.adminArchived); load(); }),
               ],
             ),
           ),
@@ -21657,13 +21714,13 @@ class _AdminPageState extends State<AdminPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Directionality(textDirection: TextDirection.ltr, child: Text('${txt(user['name'])} (@${txt(user['handle'])})',
+                  Directionality(textDirection: TextDirection.ltr, child: Text(_nawaWho(user, item),
                     style: const TextStyle(fontWeight: FontWeight.bold))),
                   Text(tr('د حساب حالت: ') + accountStatusLabel(item['account_status'])),
                   if (txt(item['moderation_reason']).isNotEmpty)
                     Text(tr('د بندېدو لامل:') + ' ' + txt(item['moderation_reason'])),
                   const SizedBox(height: 8),
-                  Text(txt(item['text'])),
+                  Text(txt(item['text']).replaceAll(RegExp(r'appeal_\w+\.(jpe?g|png|webp)'), '📎 ' + _nawaUi('سند', 'سند', 'document'))),
                   Text(relativeTime(item['created']),
                     style: Theme.of(context).textTheme.bodySmall),
                   Wrap(children: [
@@ -21716,16 +21773,15 @@ class _AdminPageState extends State<AdminPage> {
               segments: [
                 ButtonSegment(
                   value: 'posts',
-                  label: Text('${tr('د پوسټونو راپورونه')} (${postReports.length})'),
-                  icon: const Icon(Icons.article_outlined, size: 18),
+                  label: Text('${_nawaUi('پوسټونه', 'پست‌ها', 'Posts')} (${postReports.length})', maxLines: 1),
                 ),
                 ButtonSegment(
                   value: 'profiles',
-                  label: Text('${tr('د پروفایلونو راپورونه')} (${profileReports.length})'),
-                  icon: const Icon(Icons.person_outline, size: 18),
+                  label: Text('${_nawaUi('پروفایلونه', 'پروفایل‌ها', 'Profiles')} (${profileReports.length})', maxLines: 1),
                 ),
               ],
               selected: {reportSection},
+              showSelectedIcon: false,
               onSelectionChanged: (s) => setState(() => reportSection = s.first),
             ),
           ),
@@ -21949,10 +22005,14 @@ class _AdminPageState extends State<AdminPage> {
               isSpokesperson: yes(user['is_spokesperson']),
               organizationName: txt(user['organization_name']),
             ),
-            subtitle: Text(
-              '@' + txt(user['h']) + ' • ' + roleLabel(item['role']) + ' • ' + accountStatusLabel(item['status']),
-              textDirection: TextDirection.ltr,
-            ),
+            subtitle: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text('@' + txt(user['h']), textDirection: TextDirection.ltr),
+                  for (final label in [roleLabel(item['role']), accountStatusLabel(item['status'])])
+                    DecoratedBox(
+                      decoration: BoxDecoration(color: const Color(0x1A0088FF), borderRadius: BorderRadius.circular(99)),
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), child: Text(label, style: const TextStyle(fontSize: 12))),
+                    ),
+                ]),
             trailing: PopupMenuButton<String>(
               onSelected: (action) => _userAction(item, action),
               itemBuilder: (_) => [
@@ -22004,7 +22064,7 @@ class _AdminPageState extends State<AdminPage> {
                 Text(tr('د تایید غوښتل شوې کچه: ') + tr(txt(item['tier'], 'blue'))),
                 if (numOf(item['amount_afn']) > 0)
                   Text(tr('د تادیې مبلغ: ') + fa('${numOf(item['amount_afn'])}') + tr(' افغانۍ')),
-                Text(tr('د تادیې حالت: ') + tr(txt(item['payment_status'], 'not_required'))),
+                Text(tr('د تادیې حالت: ') + _nawaStatus(item['payment_status'])),
                 if (isAdmin && yes(item['has_payment_receipt']))
                   TextButton.icon(
                     onPressed: () => _showPaymentReceipt(txt(item['id'])),
@@ -22013,9 +22073,10 @@ class _AdminPageState extends State<AdminPage> {
                   ),
                 Text(tr('حالت: ') + verificationStatusLabel(item['status'])),
                 if (isAdmin && txt(item['status']) == 'pending')
-                  Wrap(children: [
-                    TextButton(onPressed: () => _verificationAction(item, 'approve'), child: const Text('منل')),
-                    TextButton(onPressed: () => _verificationAction(item, 'reject'), child: const Text('ردول')),
+                  Row(children: [
+                    Expanded(child: FilledButton(onPressed: () => _verificationAction(item, 'approve'), child: const Text('منل'))),
+                    const SizedBox(width: 10),
+                    Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: Colors.red), onPressed: () => _verificationAction(item, 'reject'), child: const Text('ردول'))),
                   ]),
               ]),
             ),
@@ -22062,7 +22123,7 @@ class _AdminPageState extends State<AdminPage> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Directionality(textDirection: TextDirection.ltr, child: Text(txt(user['name']) + ' (@' + txt(user['handle']) + ')',
+                Directionality(textDirection: TextDirection.ltr, child: Text(_nawaWho(user, item),
                   style: const TextStyle(fontWeight: FontWeight.bold))),
                 Text(tr('۵۰۰ افغانۍ / میاشت') + ' • ' + tr(txt(item['status']))),
                 Text(txt(item['text'])),
@@ -22076,11 +22137,15 @@ class _AdminPageState extends State<AdminPage> {
                   ),
                 Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                 if (txt(item['staff_note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['staff_note'])),
-                Wrap(spacing: 6, children: [
-                  FilledButton.tonal(onPressed: () => _sponsoredAction(item, 'approve'), child: const Text('تادیه تایید او فعالول')),
-                  TextButton(onPressed: () => _sponsoredAction(item, 'pause'), child: Text(tr('درول'))),
-                  TextButton(onPressed: () => _sponsoredAction(item, 'reject'), child: const Text('ردول')),
-                ]),
+                Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    FilledButton(onPressed: () => _sponsoredAction(item, 'approve'), child: const Text('تادیه تایید او فعالول')),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      Expanded(child: OutlinedButton(onPressed: () => _sponsoredAction(item, 'pause'), child: Text(tr('درول')))),
+                      const SizedBox(width: 10),
+                      Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: Colors.red), onPressed: () => _sponsoredAction(item, 'reject'), child: const Text('ردول'))),
+                    ]),
+                  ]),
               ]),
             ),
           );
@@ -22093,9 +22158,14 @@ class _AdminPageState extends State<AdminPage> {
         itemBuilder: (context, index) {
           final item = obj(audit[index]);
           final actor = obj(item['actor']);
-          return ListTile(
-            title: Text('${txt(actor['name'])} — ${txt(item['action'])}'),
-            subtitle: Text('${txt(item['detail'])} • ${relativeTime(item['created'])}'),
+          final audit = _nawaAudit(txt(item['action']));
+          final detail = txt(item['detail']).contains('=') ? '' : txt(item['detail']);
+          return Card(
+            child: ListTile(
+              leading: CircleAvatar(backgroundColor: const Color(0x1A0088FF), child: Icon(audit.$2, color: const Color(0xFF0088FF), size: 20)),
+              title: Text(audit.$1),
+              subtitle: Text([txt(actor['name']), if (detail.isNotEmpty) detail, relativeTime(item['created'])].join(' • ')),
+            ),
           );
         },
       );
@@ -22114,32 +22184,99 @@ class _AdminPageState extends State<AdminPage> {
   }
 }
 
+final _nawaBars = ValueNotifier<bool>(true);
+
+String _nawaStatus(dynamic value) {
+  switch (txt(value, 'not_required')) {
+    case 'approved':
+      return _nawaUi('منل شوی', 'تأیید شده', 'Approved');
+    case 'rejected':
+      return _nawaUi('رد شوی', 'رد شده', 'Rejected');
+    case 'pending':
+      return _nawaUi('په تمه', 'در انتظار', 'Pending');
+    case 'not_required':
+      return _nawaUi('اړین نه دی', 'لازم نیست', 'Not required');
+    default:
+      return txt(value);
+  }
+}
+
+String _nawaWho(dynamic user, dynamic item) {
+  final name = txt(user['name'], txt(item['name'], txt(item['username'])));
+  final handle = txt(user['handle'], txt(item['handle']));
+  final fallback = txt(item['email'], '#' + txt(item['user_id'], txt(item['id'])));
+  return [if (name.isNotEmpty) name, if (handle.isNotEmpty) '@' + handle, if (name.isEmpty && handle.isEmpty) fallback].join('  ');
+}
+
+(String, IconData) _nawaAudit(String action) {
+  final known = <String, (String, IconData)>{
+    'sponsored_approve': (_nawaUi('سپانسر اعلان ومنل شو', 'آگهی حمایتی تأیید شد', 'Sponsored ad approved'), Icons.campaign_outlined),
+    'sponsored_reject': (_nawaUi('سپانسر اعلان رد شو', 'آگهی حمایتی رد شد', 'Sponsored ad rejected'), Icons.campaign_outlined),
+    'verification_approve': (_nawaUi('تایید ومنل شو', 'تأیید پذیرفته شد', 'Verification approved'), Icons.verified_outlined),
+    'verification_reject': (_nawaUi('تایید رد شو', 'تأیید رد شد', 'Verification rejected'), Icons.verified_outlined),
+    'report_dismiss': (_nawaUi('راپور رد شو', 'گزارش رد شد', 'Report dismissed'), Icons.flag_outlined),
+    'dm_e2ee_enabled': (_nawaUi('د پیغام کوډول فعال شو', 'رمزگذاری پیام فعال شد', 'Message encryption enabled'), Icons.lock_outline),
+    'dm_e2ee_disabled': (_nawaUi('د پیغام کوډول بند شو', 'رمزگذاری پیام غیرفعال شد', 'Message encryption disabled'), Icons.lock_open_outlined),
+    'app_font_saved': (_nawaUi('د اپ فونټ خوندي شو', 'فونت برنامه ذخیره شد', 'App font saved'), Icons.font_download_outlined),
+    'app_update_settings_saved': (_nawaUi('د تازه کولو امستنې خوندي شوې', 'تنظیمات به‌روزرسانی ذخیره شد', 'Update settings saved'), Icons.system_update_outlined),
+  };
+  return known[action] ?? (action.replaceAll('_', ' '), Icons.history);
+}
+
 class _AdminTab extends StatelessWidget {
-  const _AdminTab({required this.label, required this.selected, required this.onTap});
+  const _AdminTab({required this.label, required this.selected, required this.onTap, this.count = 0});
+  final int count;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
   @override
-  Widget build(BuildContext context) => TextButton(
-    onPressed: onTap,
-    child: Text(label, style: TextStyle(
-      color: selected ? brand : null,
-      fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-    )),
-  );
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        child: Material(
+          color: selected ? const Color(0xFF0088FF) : Colors.transparent,
+          shape: StadiumBorder(side: BorderSide(color: selected ? const Color(0xFF0088FF) : Theme.of(context).dividerColor)),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: selected ? Colors.white : null)),
+                if (count > 0)
+                  Container(
+                    margin: const EdgeInsetsDirectional.only(start: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(color: selected ? Colors.white24 : const Color(0x220088FF), borderRadius: BorderRadius.circular(99)),
+                    child: Text('$count', style: TextStyle(fontSize: 11, color: selected ? Colors.white : const Color(0xFF0088FF))),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 class _EmptyPanel extends StatelessWidget {
   const _EmptyPanel(this.text);
   final String text;
+
   @override
   Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Text(text, textAlign: TextAlign.center,
-        style: TextStyle(color: Theme.of(context).hintColor)),
-    ),
-  );
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF0088FF).withOpacity(.11)),
+              child: const Icon(Icons.inbox_outlined, size: 30, color: Color(0xFF0088FF)),
+            ),
+            const SizedBox(height: 14),
+            Text(text, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor)),
+          ]),
+        ),
+      );
 }
 
 class _ErrorPanel extends StatelessWidget {
@@ -24569,7 +24706,7 @@ class _NawaInnovationsBody extends StatelessWidget {
       final baseTheme = Theme.of(context);
       final scheme = baseTheme.colorScheme.copyWith(primary: _nawaBlue, secondary: _nawaBlue);
       return DefaultTabController(
-        length: 5,
+        length: 7,
         child: Theme(
           data: baseTheme.copyWith(
             colorScheme: scheme,
@@ -24602,6 +24739,8 @@ class _NawaInnovationsBody extends StatelessWidget {
                   Tab(child: _NawaTabPill(_nawaUi('پاکټ ګڼه', 'نسخهٔ جیبی', 'Pocket'))),
                   Tab(child: _NawaTabPill(_nawaUi('پوښتنې', 'پرسش‌ها', 'Questions'))),
                   Tab(child: _NawaTabPill(_nawaUi('وسایل', 'ابزارها', 'Tools'))),
+                  Tab(child: _NawaTabPill(_nawaUi('تبادله', 'تبادله', 'Exchange'))),
+                  Tab(child: _NawaTabPill(_nawaUi('ورکېدونکي', 'محوشونده', 'Fading'))),
                 ],
               ),
             ),
@@ -24611,6 +24750,8 @@ class _NawaInnovationsBody extends StatelessWidget {
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaPocketTab(api: api)),
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaSolvedQuestionsTab(api: api)),
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => const _NawaToolsTab()),
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => NawaExchangeTab(api: api)),
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => NawaFadingTab(api: api)),
             ]),
           ),
         ),
@@ -25153,9 +25294,12 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(txt(obj(item['author'])['name']) + ' · @' + txt(obj(item['author'])['handle'])),
+                        Wrap(spacing: 6, children: [
+                          Text(txt(obj(item['author'])['name']), style: const TextStyle(fontWeight: FontWeight.w700)),
+                          Text('@' + txt(obj(item['author'])['handle']), textDirection: TextDirection.ltr),
+                        ]),
                         Text(txt(item['text']), style: const TextStyle(height: 1.6)),
-                        Text(DateTime.fromMillisecondsSinceEpoch(numOf(item['created'])).toLocal().toString().split('.').first),
+                        Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                         const SizedBox(height: 6),
                         Wrap(
                           spacing: 8,

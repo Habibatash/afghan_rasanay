@@ -22158,12 +22158,12 @@ class _AdminPageState extends State<AdminPage> {
         itemBuilder: (context, index) {
           final item = obj(audit[index]);
           final actor = obj(item['actor']);
-          final audit = _nawaAudit(txt(item['action']));
+          final auditMeta = _nawaAudit(txt(item['action']));
           final detail = txt(item['detail']).contains('=') ? '' : txt(item['detail']);
           return Card(
             child: ListTile(
-              leading: CircleAvatar(backgroundColor: const Color(0x1A0088FF), child: Icon(audit.$2, color: const Color(0xFF0088FF), size: 20)),
-              title: Text(audit.$1),
+              leading: CircleAvatar(backgroundColor: const Color(0x1A0088FF), child: Icon(auditMeta.$2, color: const Color(0xFF0088FF), size: 20)),
+              title: Text(auditMeta.$1),
               subtitle: Text([txt(actor['name']), if (detail.isNotEmpty) detail, relativeTime(item['created'])].join(' • ')),
             ),
           );

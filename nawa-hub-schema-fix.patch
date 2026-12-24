@@ -1,0 +1,307 @@
+From e4d8d877141bbde0ad0e5192ef53720a454d8379 Mon Sep 17 00:00:00 2001
+From: Claude <claude@example.com>
+Date: Thu, 24 Dec 2026 10:40:20 +0000
+Subject: [PATCH] Fix schema-repair loop; polish Nawa hub
+
+---
+ api.php                        | 40 ++++++++++++++
+ mobile/lib/main.dart           | 20 +++++--
+ mobile/lib/nawa_community.dart | 96 ++++++++++++++++++++++------------
+ sw.js                          |  2 +-
+ 4 files changed, 118 insertions(+), 40 deletions(-)
+
+diff --git a/api.php b/api.php
+index 5d33daf..fc1050f 100644
+--- a/api.php
++++ b/api.php
+@@ -2691,6 +2691,41 @@ function nawaSaveTopic($pid, $topic) {
+         } catch (Throwable $e2) { error_log('nawa topic: ' . $e2->getMessage()); }
+     }
+ }
++/* Same tables as database_migrations/25-28. */
++function nawaSchema() {
++    return [
++        'nawa_mushaira_chains' => [['id','owner_id','title','language','line_count','last_normalized_char','status','created','updated'], 'CREATE TABLE IF NOT EXISTS nawa_mushaira_chains ( id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, owner_id INT UNSIGNED NOT NULL, title VARCHAR(120) NOT NULL, language VARCHAR(8) NOT NULL DEFAULT \'ps\', line_count INT UNSIGNED NOT NULL DEFAULT 0, last_normalized_char VARCHAR(16) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT \'active\', created BIGINT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY (id), KEY idx_nawa_mushaira_updated (status, updated, id), KEY idx_nawa_mushaira_owner (owner_id, created) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
++        'nawa_mushaira_lines' => [['id','chain_id','user_id','text','normalized_first_char','normalized_last_char','created'], 'CREATE TABLE IF NOT EXISTS nawa_mushaira_lines ( id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, chain_id BIGINT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, text VARCHAR(2000) NOT NULL, normalized_first_char VARCHAR(16) NOT NULL, normalized_last_char VARCHAR(16) NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (id), KEY idx_nawa_mushaira_lines_chain (chain_id, id), KEY idx_nawa_mushaira_lines_user (user_id, created) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
++        'nawa_mushaira_likes' => [['user_id','line_id','created'], 'CREATE TABLE IF NOT EXISTS nawa_mushaira_likes ( user_id INT UNSIGNED NOT NULL, line_id BIGINT UNSIGNED NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (user_id, line_id), KEY idx_nawa_mushaira_likes_line (line_id, created) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
++        'nawa_offline_actions' => [['id','user_id','client_action_id','action_type','target_id','parent_id','payload_text','desired_value','status','result_json','created_at','processed_at'], 'CREATE TABLE IF NOT EXISTS nawa_offline_actions ( id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id INT UNSIGNED NOT NULL, client_action_id VARCHAR(80) NOT NULL, action_type VARCHAR(16) NOT NULL, target_id INT UNSIGNED NOT NULL, parent_id INT UNSIGNED NULL, payload_text TEXT NULL, desired_value TINYINT(1) NOT NULL DEFAULT 0, status VARCHAR(16) NOT NULL DEFAULT \'processing\', result_json TEXT NULL, created_at BIGINT NOT NULL, processed_at BIGINT NULL, PRIMARY KEY (id), UNIQUE KEY uq_nawa_offline_action (user_id, client_action_id), KEY idx_nawa_offline_pending (user_id, status, created_at) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
++        'nawa_solved_questions' => [['post_id','author_id','category','title','body','status','accepted_comment_id','solved_by','created','updated'], 'CREATE TABLE IF NOT EXISTS nawa_solved_questions ( post_id INT UNSIGNED NOT NULL, author_id INT UNSIGNED NOT NULL, category VARCHAR(24) NOT NULL DEFAULT \'other\', title VARCHAR(120) NOT NULL, body TEXT NOT NULL, status VARCHAR(16) NOT NULL DEFAULT \'open\', accepted_comment_id INT UNSIGNED NULL, solved_by INT UNSIGNED NULL, created BIGINT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY (post_id), KEY idx_nawa_solved_library (status, category, post_id), KEY idx_nawa_solved_author (author_id, created), KEY idx_nawa_solved_search (category, title) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
++        'nawa_post_topics' => [['post_id','topic'], 'CREATE TABLE IF NOT EXISTS nawa_post_topics ( post_id INT UNSIGNED NOT NULL PRIMARY KEY, topic VARCHAR(8) NOT NULL, KEY idx_nawa_topic (topic, post_id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
++        'nawa_scheduled_post_topics' => [['scheduled_post_id','topic'], 'CREATE TABLE IF NOT EXISTS nawa_scheduled_post_topics ( scheduled_post_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, topic VARCHAR(8) NOT NULL, KEY idx_nawa_scheduled_topic (topic, scheduled_post_id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
++        'nawa_fading' => [['user_id','days','hide_before'], 'CREATE TABLE IF NOT EXISTS nawa_fading ( user_id INT UNSIGNED NOT NULL PRIMARY KEY, days TINYINT UNSIGNED NOT NULL DEFAULT 0, hide_before BIGINT NOT NULL DEFAULT 0 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
++        'nawa_exchange_cards' => [['id','user_id','type','title','body','place','status','expires','created'], 'CREATE TABLE IF NOT EXISTS nawa_exchange_cards ( id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, type VARCHAR(12) NOT NULL, title VARCHAR(120) NOT NULL, body VARCHAR(1000) NOT NULL, place VARCHAR(24) NOT NULL, status VARCHAR(8) NOT NULL DEFAULT \'open\', expires BIGINT NOT NULL, created BIGINT NOT NULL, KEY idx_ex (type, place, id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
++        'nawa_exchange_reports' => [['card_id','reporter_id'], 'CREATE TABLE IF NOT EXISTS nawa_exchange_reports ( card_id INT UNSIGNED NOT NULL, reporter_id INT UNSIGNED NOT NULL, PRIMARY KEY (card_id, reporter_id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
++        'nawa_user_lang' => [['user_id','lang'], 'CREATE TABLE IF NOT EXISTS nawa_user_lang ( user_id INT UNSIGNED NOT NULL PRIMARY KEY, lang CHAR(2) NOT NULL ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
++    ];
++}
++/* Creates missing Nawa tables. A table with an older shape is renamed (data kept), then recreated. */
++function nawaEnsureSchema() {
++    $changed = false;
++    foreach (nawaSchema() as $table => [$columns, $create]) {
++        try {
++            $have = array_column(db()->query("SHOW COLUMNS FROM `$table`")->fetchAll(PDO::FETCH_ASSOC), 'Field');
++            if (array_diff($columns, $have)) {
++                db()->exec("RENAME TABLE `$table` TO `{$table}_old_" . time() . "`");
++                db()->exec($create);
++                $changed = true;
++            }
++        } catch (PDOException $e) {
++            if ((string)$e->getCode() !== '42S02') continue;
++            try { db()->exec($create); $changed = true; }
++            catch (Throwable $e2) { error_log('nawa schema ' . $table . ': ' . $e2->getMessage()); }
++        }
++    }
++    return $changed;
++}
+ function nawaTopicTerms() {
+     return [
+         'tech'=>['ټکنالو','ټیکنالو','تکنالو','تیکنالو','فناوری','اپ','کوډ','انډرایډ','tech','#ai','#app','code','flutter','android','#ټکنالوژي'],
+@@ -8168,11 +8203,16 @@ try {
+         $sqlMsg = (string)$e->getMessage();
+         if (in_array($sqlState, ['42S02', '42S22'], true) || strpos($sqlMsg, 'Unknown column') !== false || strpos($sqlMsg, "doesn't exist") !== false) {
+             // A table/column is missing: create it now, then replay safe (GET) requests once.
++            $nawaChanged = nawaEnsureSchema();
+             ensureCoreSchema(true);
+             if (!$schemaRetried && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+                 $schemaRetried = true;
+                 goto dispatch_route;
+             }
++            if (!$nawaChanged) {
++                $what = preg_match("/(Unknown column '[\w.]+'|Table '[\w.]+' doesn't exist)/", $sqlMsg, $m) ? preg_replace("/Table '[\w]+\./", "Table '", $m[1]) : $sqlState;
++                fail('ډېټابېس تېروتنه: ' . $what, 500);
++            }
+             fail('ډیټابیس په اتومات ډول اپډېټ شو؛ مهرباني وکړئ یو ځل بیا هڅه وکړئ.', 503);
+         }
+         if (strpos($sqlMsg, 'Data too long') !== false || strpos($sqlMsg, 'Incorrect string value') !== false) {
+diff --git a/mobile/lib/main.dart b/mobile/lib/main.dart
+index 1b3739a..79b5ede 100644
+--- a/mobile/lib/main.dart
++++ b/mobile/lib/main.dart
+@@ -2519,13 +2519,16 @@ class _AppShellState extends State<AppShell> {
+             ),
+           ]),
+         floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
+-            ? FloatingActionButton(
++            ? ValueListenableBuilder<bool>(
++              valueListenable: _nawaOnHub,
++              builder: (context, onHub, child) => onHub && safeIndex == 0 ? const SizedBox.shrink() : child!,
++              child: FloatingActionButton(
+                 backgroundColor: brand,
+                 foregroundColor: Colors.white,
+                 onPressed: _openFabMenu,
+                 tooltip: tr('نوی پوسټ'),
+                 child: const Icon(Icons.add_rounded, size: 30),
+-              )
++              ))
+             : null,
+         extendBody: true,
+         bottomNavigationBar: ValueListenableBuilder<bool>(
+@@ -6520,6 +6523,7 @@ class _StoriesStripState extends State<StoriesStrip> {
+ 
+   @override
+   Widget build(BuildContext context) {
++    WidgetsBinding.instance.addPostFrameCallback((_) => _nawaOnHub.value = featuresTab);
+     final visible = items;
+     return SizedBox(
+       height: 94,
+@@ -22185,6 +22189,7 @@ class _AdminPageState extends State<AdminPage> {
+ }
+ 
+ final _nawaBars = ValueNotifier<bool>(true);
++final _nawaOnHub = ValueNotifier<bool>(false);
+ 
+ String _nawaStatus(dynamic value) {
+   switch (txt(value, 'not_required')) {
+@@ -24710,6 +24715,10 @@ class _NawaInnovationsBody extends StatelessWidget {
+         child: Theme(
+           data: baseTheme.copyWith(
+             colorScheme: scheme,
++            inputDecorationTheme: InputDecorationTheme(
++              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
++              contentPadding: const EdgeInsets.all(14),
++            ),
+             cardTheme: CardThemeData(
+               color: scheme.surface,
+               elevation: 1.4,
+@@ -24723,7 +24732,8 @@ class _NawaInnovationsBody extends StatelessWidget {
+           ),
+           child: Scaffold(
+             appBar: AppBar(
+-              title: Text(_nawaUi('د نوا ځانګړنې', 'ویژگی‌های نوا', 'Nawa Features')),
++              toolbarHeight: Navigator.canPop(context) ? null : 0,
++              title: Navigator.canPop(context) ? Text(_nawaUi('د نوا ځانګړنې', 'ویژگی‌های نوا', 'Nawa Features')) : null,
+               bottom: TabBar(
+                 isScrollable: true,
+                 tabAlignment: TabAlignment.start,
+@@ -24923,7 +24933,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
+   }
+   Future<void> _create() async {
+     final title=TextEditingController(),first=TextEditingController();var language='ps';
+-    final values=await showDialog<Map<String,String>>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
++    final values=await showDialog<Map<String,String>>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(scrollable: true, 
+       title:Text(_nawaUi('نوې مشاعره پیل کړئ','مشاعرهٔ تازه بسازید','Start a new Mushaira')),
+       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+         TextField(controller:title,onChanged:(_)=>setD((){}),decoration:InputDecoration(labelText:_nawaUi('سرلیک','عنوان','Title'))),
+@@ -25000,7 +25010,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
+                 child: FilledButton.icon(
+                   onPressed: _create,
+                   icon: const Icon(Icons.add_rounded),
+-                  label: Text(_nawaUi('مشاعرهٔ تازه','مشاعرهٔ تازه','New Mushaira')),
++                  label: Text(_nawaUi('نوې مشاعره','مشاعرهٔ تازه','New Mushaira')),
+                   style: FilledButton.styleFrom(
+                     minimumSize: const Size.fromHeight(46),
+                     shape: const StadiumBorder(),
+diff --git a/mobile/lib/nawa_community.dart b/mobile/lib/nawa_community.dart
+index 9759345..ec13c1b 100644
+--- a/mobile/lib/nawa_community.dart
++++ b/mobile/lib/nawa_community.dart
+@@ -31,6 +31,22 @@ void _fail(BuildContext context, Object error) {
+ ShapeBorder _cardShape(BuildContext context) =>
+     RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Theme.of(context).dividerColor));
+ 
++Widget _intro(BuildContext context, IconData icon, String title, String text, [Widget? action]) => Card(
++      elevation: 0,
++      shape: _cardShape(context),
++      child: Padding(
++        padding: const EdgeInsets.all(16),
++        child: Column(children: [
++          CircleAvatar(radius: 24, backgroundColor: _blue.withOpacity(.12), child: Icon(icon, color: _blue)),
++          const SizedBox(height: 10),
++          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
++          const SizedBox(height: 6),
++          Text(text, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor, height: 1.5)),
++          if (action != null) ...[const SizedBox(height: 12), action],
++        ]),
++      ),
++    );
++
+ class NawaExchangeTab extends StatefulWidget {
+   const NawaExchangeTab({super.key, required this.api});
+   final RasanayApi api;
+@@ -84,23 +100,32 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
+     var days = 30;
+     var title = '';
+     var body = '';
+-    final ok = await showDialog<bool>(
+-      context: context,
+-      builder: (dialog) => StatefulBuilder(
+-        builder: (dialog, set) => AlertDialog(
+-          content: SingleChildScrollView(
+-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+-              DropdownButton<String>(isExpanded: true, value: type, items: [for (final e in _types().entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => type = v!)),
+-              DropdownButton<String>(isExpanded: true, value: place, items: [for (final k in _places.keys) DropdownMenuItem(value: k, child: Text(_place(k)))], onChanged: (v) => set(() => place = v!)),
+-              DropdownButton<int>(isExpanded: true, value: days, items: [for (final d in const [7, 14, 30]) DropdownMenuItem(value: d, child: Text('$d ${_l('ورځې', 'روز', 'days')}'))], onChanged: (v) => set(() => days = v!)),
+-              TextField(maxLength: 120, onChanged: (v) => title = v, decoration: InputDecoration(labelText: _l('سرلیک', 'عنوان', 'Title'))),
+-              TextField(maxLength: 1000, maxLines: 4, onChanged: (v) => body = v, decoration: InputDecoration(labelText: _l('تفصیل (د کور پته مه لیکئ)', 'جزئیات (آدرس خانه ننویسید)', 'Details (no home address)'))),
+-            ]),
++    Widget pick<T>(String label, T value, Map<T, String> items, ValueChanged<T?> onChanged) => Padding(
++          padding: const EdgeInsets.only(bottom: 12),
++          child: DropdownButtonFormField<T>(
++            value: value,
++            isExpanded: true,
++            decoration: InputDecoration(labelText: label),
++            items: [for (final e in items.entries) DropdownMenuItem<T>(value: e.key, child: Text(e.value))],
++            onChanged: onChanged,
+           ),
+-          actions: [
+-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(_l('لغوه', 'لغو', 'Cancel'))),
+-            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(_l('خپور کړئ', 'نشر', 'Publish'))),
+-          ],
++        );
++    final ok = await showModalBottomSheet<bool>(
++      context: context,
++      isScrollControlled: true,
++      showDragHandle: true,
++      useSafeArea: true,
++      builder: (sheet) => Padding(
++        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(sheet).bottom),
++        child: SingleChildScrollView(
++          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
++            pick<String>(_l('ډول', 'نوع', 'Type'), type, _types(), (v) => type = v!),
++            pick<String>(_l('ولایت', 'ولایت', 'Province'), place, {for (final k in _places.keys) k: _place(k)}, (v) => place = v!),
++            pick<int>(_l('موده', 'مدت', 'Duration'), days, {for (final d in const [7, 14, 30]) d: '$d ${_l('ورځې', 'روز', 'days')}'}, (v) => days = v!),
++            TextField(maxLength: 120, onChanged: (v) => title = v, decoration: InputDecoration(labelText: _l('سرلیک', 'عنوان', 'Title'))),
++            TextField(maxLength: 1000, minLines: 3, maxLines: 5, onChanged: (v) => body = v, decoration: InputDecoration(labelText: _l('تفصیل (د کور پته مه لیکئ)', 'جزئیات (آدرس خانه ننویسید)', 'Details (no home address)'))),
++            FilledButton(style: FilledButton.styleFrom(backgroundColor: _blue), onPressed: () => Navigator.pop(sheet, true), child: Text(_l('خپور کړئ', 'نشر', 'Publish'))),
++          ]),
+         ),
+       ),
+     );
+@@ -111,7 +136,7 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
+   Widget build(BuildContext context) => RefreshIndicator(
+         onRefresh: _load,
+         child: ListView(padding: const EdgeInsets.all(12), children: [
+-          FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _blue), onPressed: _create, icon: const Icon(Icons.add), label: Text(_l('نوی کارت', 'کارت تازه', 'New card'))),
++          _intro(context, Icons.handshake_outlined, _l('تبادله', 'تبادله', 'Exchange'), _l('مرسته وغواړئ یا یې وړاندې کړئ.', 'کمک بخواهید یا پیشنهاد دهید.', 'Ask for help or offer it.'), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _blue, shape: const StadiumBorder()), onPressed: _create, icon: const Icon(Icons.add), label: Text(_l('نوی کارت', 'کارت تازه', 'New card')))),
+           SingleChildScrollView(
+             scrollDirection: Axis.horizontal,
+             child: Row(children: [
+@@ -120,7 +145,7 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
+             ]),
+           ),
+           if (_busy) const LinearProgressIndicator(),
+-          if (!_busy && _cards.isEmpty) Padding(padding: const EdgeInsets.all(32), child: Text(_l('لا کارت نشته.', 'هنوز کارتی نیست.', 'No cards yet.'), textAlign: TextAlign.center)),
++          if (!_busy && _cards.isEmpty) _intro(context, Icons.inbox_outlined, _l('لا کارت نشته', 'هنوز کارتی نیست', 'No cards yet'), _l('لومړی کارت تاسو خپور کړئ.', 'اولین کارت را شما نشر کنید.', 'Publish the first one.')),
+           for (final c in _cards)
+             Card(
+               elevation: 0,
+@@ -200,25 +225,28 @@ class _NawaFadingTabState extends State<NawaFadingTab> {
+   }
+ 
+   @override
+-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
+-        Card(
+-          elevation: 0,
+-          shape: _cardShape(context),
+-          child: Padding(
+-            padding: const EdgeInsets.all(16),
+-            child: Text(_l('یوازې تاسو به پټ پوسټونه وینئ. پخوانۍ سکرین‌شاټونه او شریک شوې کاپۍ پاتې کېږي.', 'پست‌های پنهان را فقط شما می‌بینید. اسکرین‌شات‌ها و کاپی‌های قبلی باقی می‌مانند.', 'Only you will see hidden posts. Screenshots and earlier shares still exist.')),
+-          ),
+-        ),
++  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 40), children: [
++        _intro(context, Icons.hourglass_bottom_rounded, _l('ورکېدونکي پوسټونه', 'پست‌های محوشونده', 'Fading posts'), _l('یوازې تاسو به پټ پوسټونه وینئ. پخوانۍ سکرین‌شاټونه او شریک شوې کاپۍ پاتې کېږي.', 'پست‌های پنهان را فقط شما می‌بینید. اسکرین‌شات‌ها و کاپی‌های قبلی باقی می‌مانند.', 'Only you will see hidden posts. Screenshots and earlier shares still exist.')),
++        const SizedBox(height: 8),
+         for (final d in const [0, 7, 30])
+-          RadioListTile<int>(
+-            value: d,
+-            groupValue: _days,
+-            onChanged: _ready ? (v) => _run({'days': v}) : null,
+-            title: Text(d == 0 ? _l('بند', 'خاموش', 'Off') : '$d ${_l('ورځې وروسته', 'روز بعد', 'days')}'),
++          Card(
++            elevation: 0,
++            shape: RoundedRectangleBorder(
++              borderRadius: BorderRadius.circular(16),
++              side: BorderSide(color: _days == d ? _blue : Theme.of(context).dividerColor, width: _days == d ? 2 : 1),
++            ),
++            child: ListTile(
++              enabled: _ready,
++              onTap: () => _run({'days': d}),
++              title: Text(d == 0 ? _l('بند', 'خاموش', 'Off') : '$d ${_l('ورځې وروسته', 'روز بعد', 'days')}', style: const TextStyle(fontWeight: FontWeight.w700)),
++              trailing: Icon(_days == d ? Icons.check_circle : Icons.circle_outlined, color: _days == d ? _blue : null),
++            ),
+           ),
+-        OutlinedButton(
++        const SizedBox(height: 16),
++        FilledButton.tonal(
++          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
+           onPressed: _ready ? _toggleOld : null,
+-          child: Text(_hidden ? _l('پخواني پوسټونه بیا ښکاره کړئ', 'نمایش دوبارهٔ پست‌های قدیمی', 'Show old posts again') : _l('اوسني ټول پوسټونه پټ کړئ', 'پنهان‌کردن همهٔ پست‌های فعلی', 'Hide all my current posts')),
++          child: Text(_hidden ? _l('پخواني پوسټونه بیا ښکاره کړئ', 'نمایش دوبارهٔ پست‌های قدیمی', 'Show old posts again') : _l('اوسني ټول پوسټونه پټ کړئ', 'پنهان‌کردن همهٔ پست‌های فعلی', 'Hide all my current posts'), textAlign: TextAlign.center),
+         ),
+       ]);
+ }
+diff --git a/sw.js b/sw.js
+index 31dcf68..40b71d5 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+ 'use strict';
+ const CACHE_PREFIX='nawa-shell-';
+-const CACHE_NAME=CACHE_PREFIX+'v20261224-5-complete';
++const CACHE_NAME=CACHE_PREFIX+'v20261224-6-hub';
+ const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
+ const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
+ const MAX_CACHED_ASSETS=100;
+-- 
+2.43.0
+

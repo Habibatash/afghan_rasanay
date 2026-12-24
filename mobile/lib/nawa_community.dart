@@ -31,6 +31,22 @@ void _fail(BuildContext context, Object error) {
 ShapeBorder _cardShape(BuildContext context) =>
     RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Theme.of(context).dividerColor));
 
+Widget _intro(BuildContext context, IconData icon, String title, String text, [Widget? action]) => Card(
+      elevation: 0,
+      shape: _cardShape(context),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(children: [
+          CircleAvatar(radius: 24, backgroundColor: _blue.withOpacity(.12), child: Icon(icon, color: _blue)),
+          const SizedBox(height: 10),
+          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text(text, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor, height: 1.5)),
+          if (action != null) ...[const SizedBox(height: 12), action],
+        ]),
+      ),
+    );
+
 class NawaExchangeTab extends StatefulWidget {
   const NawaExchangeTab({super.key, required this.api});
   final RasanayApi api;
@@ -84,23 +100,32 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
     var days = 30;
     var title = '';
     var body = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialog, set) => AlertDialog(
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButton<String>(isExpanded: true, value: type, items: [for (final e in _types().entries) DropdownMenuItem(value: e.key, child: Text(e.value))], onChanged: (v) => set(() => type = v!)),
-              DropdownButton<String>(isExpanded: true, value: place, items: [for (final k in _places.keys) DropdownMenuItem(value: k, child: Text(_place(k)))], onChanged: (v) => set(() => place = v!)),
-              DropdownButton<int>(isExpanded: true, value: days, items: [for (final d in const [7, 14, 30]) DropdownMenuItem(value: d, child: Text('$d ${_l('ورځې', 'روز', 'days')}'))], onChanged: (v) => set(() => days = v!)),
-              TextField(maxLength: 120, onChanged: (v) => title = v, decoration: InputDecoration(labelText: _l('سرلیک', 'عنوان', 'Title'))),
-              TextField(maxLength: 1000, maxLines: 4, onChanged: (v) => body = v, decoration: InputDecoration(labelText: _l('تفصیل (د کور پته مه لیکئ)', 'جزئیات (آدرس خانه ننویسید)', 'Details (no home address)'))),
-            ]),
+    Widget pick<T>(String label, T value, Map<T, String> items, ValueChanged<T?> onChanged) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: DropdownButtonFormField<T>(
+            value: value,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: label),
+            items: [for (final e in items.entries) DropdownMenuItem<T>(value: e.key, child: Text(e.value))],
+            onChanged: onChanged,
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(_l('لغوه', 'لغو', 'Cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(_l('خپور کړئ', 'نشر', 'Publish'))),
-          ],
+        );
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(sheet).bottom),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            pick<String>(_l('ډول', 'نوع', 'Type'), type, _types(), (v) => type = v!),
+            pick<String>(_l('ولایت', 'ولایت', 'Province'), place, {for (final k in _places.keys) k: _place(k)}, (v) => place = v!),
+            pick<int>(_l('موده', 'مدت', 'Duration'), days, {for (final d in const [7, 14, 30]) d: '$d ${_l('ورځې', 'روز', 'days')}'}, (v) => days = v!),
+            TextField(maxLength: 120, onChanged: (v) => title = v, decoration: InputDecoration(labelText: _l('سرلیک', 'عنوان', 'Title'))),
+            TextField(maxLength: 1000, minLines: 3, maxLines: 5, onChanged: (v) => body = v, decoration: InputDecoration(labelText: _l('تفصیل (د کور پته مه لیکئ)', 'جزئیات (آدرس خانه ننویسید)', 'Details (no home address)'))),
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: _blue), onPressed: () => Navigator.pop(sheet, true), child: Text(_l('خپور کړئ', 'نشر', 'Publish'))),
+          ]),
         ),
       ),
     );
@@ -111,7 +136,7 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
   Widget build(BuildContext context) => RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(12), children: [
-          FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _blue), onPressed: _create, icon: const Icon(Icons.add), label: Text(_l('نوی کارت', 'کارت تازه', 'New card'))),
+          _intro(context, Icons.handshake_outlined, _l('تبادله', 'تبادله', 'Exchange'), _l('مرسته وغواړئ یا یې وړاندې کړئ.', 'کمک بخواهید یا پیشنهاد دهید.', 'Ask for help or offer it.'), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _blue, shape: const StadiumBorder()), onPressed: _create, icon: const Icon(Icons.add), label: Text(_l('نوی کارت', 'کارت تازه', 'New card')))),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
@@ -120,7 +145,7 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
             ]),
           ),
           if (_busy) const LinearProgressIndicator(),
-          if (!_busy && _cards.isEmpty) Padding(padding: const EdgeInsets.all(32), child: Text(_l('لا کارت نشته.', 'هنوز کارتی نیست.', 'No cards yet.'), textAlign: TextAlign.center)),
+          if (!_busy && _cards.isEmpty) _intro(context, Icons.inbox_outlined, _l('لا کارت نشته', 'هنوز کارتی نیست', 'No cards yet'), _l('لومړی کارت تاسو خپور کړئ.', 'اولین کارت را شما نشر کنید.', 'Publish the first one.')),
           for (final c in _cards)
             Card(
               elevation: 0,
@@ -200,25 +225,28 @@ class _NawaFadingTabState extends State<NawaFadingTab> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
-        Card(
-          elevation: 0,
-          shape: _cardShape(context),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(_l('یوازې تاسو به پټ پوسټونه وینئ. پخوانۍ سکرین‌شاټونه او شریک شوې کاپۍ پاتې کېږي.', 'پست‌های پنهان را فقط شما می‌بینید. اسکرین‌شات‌ها و کاپی‌های قبلی باقی می‌مانند.', 'Only you will see hidden posts. Screenshots and earlier shares still exist.')),
-          ),
-        ),
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 40), children: [
+        _intro(context, Icons.hourglass_bottom_rounded, _l('ورکېدونکي پوسټونه', 'پست‌های محوشونده', 'Fading posts'), _l('یوازې تاسو به پټ پوسټونه وینئ. پخوانۍ سکرین‌شاټونه او شریک شوې کاپۍ پاتې کېږي.', 'پست‌های پنهان را فقط شما می‌بینید. اسکرین‌شات‌ها و کاپی‌های قبلی باقی می‌مانند.', 'Only you will see hidden posts. Screenshots and earlier shares still exist.')),
+        const SizedBox(height: 8),
         for (final d in const [0, 7, 30])
-          RadioListTile<int>(
-            value: d,
-            groupValue: _days,
-            onChanged: _ready ? (v) => _run({'days': v}) : null,
-            title: Text(d == 0 ? _l('بند', 'خاموش', 'Off') : '$d ${_l('ورځې وروسته', 'روز بعد', 'days')}'),
+          Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: _days == d ? _blue : Theme.of(context).dividerColor, width: _days == d ? 2 : 1),
+            ),
+            child: ListTile(
+              enabled: _ready,
+              onTap: () => _run({'days': d}),
+              title: Text(d == 0 ? _l('بند', 'خاموش', 'Off') : '$d ${_l('ورځې وروسته', 'روز بعد', 'days')}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              trailing: Icon(_days == d ? Icons.check_circle : Icons.circle_outlined, color: _days == d ? _blue : null),
+            ),
           ),
-        OutlinedButton(
+        const SizedBox(height: 16),
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
           onPressed: _ready ? _toggleOld : null,
-          child: Text(_hidden ? _l('پخواني پوسټونه بیا ښکاره کړئ', 'نمایش دوبارهٔ پست‌های قدیمی', 'Show old posts again') : _l('اوسني ټول پوسټونه پټ کړئ', 'پنهان‌کردن همهٔ پست‌های فعلی', 'Hide all my current posts')),
+          child: Text(_hidden ? _l('پخواني پوسټونه بیا ښکاره کړئ', 'نمایش دوبارهٔ پست‌های قدیمی', 'Show old posts again') : _l('اوسني ټول پوسټونه پټ کړئ', 'پنهان‌کردن همهٔ پست‌های فعلی', 'Hide all my current posts'), textAlign: TextAlign.center),
         ),
       ]);
 }

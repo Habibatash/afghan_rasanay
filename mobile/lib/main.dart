@@ -2519,13 +2519,16 @@ class _AppShellState extends State<AppShell> {
             ),
           ]),
         floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
-            ? FloatingActionButton(
+            ? ValueListenableBuilder<bool>(
+              valueListenable: _nawaOnHub,
+              builder: (context, onHub, child) => onHub && safeIndex == 0 ? const SizedBox.shrink() : child!,
+              child: FloatingActionButton(
                 backgroundColor: brand,
                 foregroundColor: Colors.white,
                 onPressed: _openFabMenu,
                 tooltip: tr('نوی پوسټ'),
                 child: const Icon(Icons.add_rounded, size: 30),
-              )
+              ))
             : null,
         extendBody: true,
         bottomNavigationBar: ValueListenableBuilder<bool>(
@@ -6520,6 +6523,7 @@ class _StoriesStripState extends State<StoriesStrip> {
 
   @override
   Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _nawaOnHub.value = featuresTab);
     final visible = items;
     return SizedBox(
       height: 94,
@@ -22185,6 +22189,7 @@ class _AdminPageState extends State<AdminPage> {
 }
 
 final _nawaBars = ValueNotifier<bool>(true);
+final _nawaOnHub = ValueNotifier<bool>(false);
 
 String _nawaStatus(dynamic value) {
   switch (txt(value, 'not_required')) {
@@ -24710,6 +24715,10 @@ class _NawaInnovationsBody extends StatelessWidget {
         child: Theme(
           data: baseTheme.copyWith(
             colorScheme: scheme,
+            inputDecorationTheme: InputDecorationTheme(
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              contentPadding: const EdgeInsets.all(14),
+            ),
             cardTheme: CardThemeData(
               color: scheme.surface,
               elevation: 1.4,
@@ -24723,7 +24732,8 @@ class _NawaInnovationsBody extends StatelessWidget {
           ),
           child: Scaffold(
             appBar: AppBar(
-              title: Text(_nawaUi('د نوا ځانګړنې', 'ویژگی‌های نوا', 'Nawa Features')),
+              toolbarHeight: Navigator.canPop(context) ? null : 0,
+              title: Navigator.canPop(context) ? Text(_nawaUi('د نوا ځانګړنې', 'ویژگی‌های نوا', 'Nawa Features')) : null,
               bottom: TabBar(
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
@@ -24923,7 +24933,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
   }
   Future<void> _create() async {
     final title=TextEditingController(),first=TextEditingController();var language='ps';
-    final values=await showDialog<Map<String,String>>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(
+    final values=await showDialog<Map<String,String>>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>AlertDialog(scrollable: true, 
       title:Text(_nawaUi('نوې مشاعره پیل کړئ','مشاعرهٔ تازه بسازید','Start a new Mushaira')),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:title,onChanged:(_)=>setD((){}),decoration:InputDecoration(labelText:_nawaUi('سرلیک','عنوان','Title'))),
@@ -25000,7 +25010,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
                 child: FilledButton.icon(
                   onPressed: _create,
                   icon: const Icon(Icons.add_rounded),
-                  label: Text(_nawaUi('مشاعرهٔ تازه','مشاعرهٔ تازه','New Mushaira')),
+                  label: Text(_nawaUi('نوې مشاعره','مشاعرهٔ تازه','New Mushaira')),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(46),
                     shape: const StadiumBorder(),

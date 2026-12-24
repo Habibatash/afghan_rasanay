@@ -2691,6 +2691,41 @@ function nawaSaveTopic($pid, $topic) {
         } catch (Throwable $e2) { error_log('nawa topic: ' . $e2->getMessage()); }
     }
 }
+/* Same tables as database_migrations/25-28. */
+function nawaSchema() {
+    return [
+        'nawa_mushaira_chains' => [['id','owner_id','title','language','line_count','last_normalized_char','status','created','updated'], 'CREATE TABLE IF NOT EXISTS nawa_mushaira_chains ( id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, owner_id INT UNSIGNED NOT NULL, title VARCHAR(120) NOT NULL, language VARCHAR(8) NOT NULL DEFAULT \'ps\', line_count INT UNSIGNED NOT NULL DEFAULT 0, last_normalized_char VARCHAR(16) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT \'active\', created BIGINT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY (id), KEY idx_nawa_mushaira_updated (status, updated, id), KEY idx_nawa_mushaira_owner (owner_id, created) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
+        'nawa_mushaira_lines' => [['id','chain_id','user_id','text','normalized_first_char','normalized_last_char','created'], 'CREATE TABLE IF NOT EXISTS nawa_mushaira_lines ( id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, chain_id BIGINT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, text VARCHAR(2000) NOT NULL, normalized_first_char VARCHAR(16) NOT NULL, normalized_last_char VARCHAR(16) NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (id), KEY idx_nawa_mushaira_lines_chain (chain_id, id), KEY idx_nawa_mushaira_lines_user (user_id, created) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
+        'nawa_mushaira_likes' => [['user_id','line_id','created'], 'CREATE TABLE IF NOT EXISTS nawa_mushaira_likes ( user_id INT UNSIGNED NOT NULL, line_id BIGINT UNSIGNED NOT NULL, created BIGINT NOT NULL, PRIMARY KEY (user_id, line_id), KEY idx_nawa_mushaira_likes_line (line_id, created) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
+        'nawa_offline_actions' => [['id','user_id','client_action_id','action_type','target_id','parent_id','payload_text','desired_value','status','result_json','created_at','processed_at'], 'CREATE TABLE IF NOT EXISTS nawa_offline_actions ( id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id INT UNSIGNED NOT NULL, client_action_id VARCHAR(80) NOT NULL, action_type VARCHAR(16) NOT NULL, target_id INT UNSIGNED NOT NULL, parent_id INT UNSIGNED NULL, payload_text TEXT NULL, desired_value TINYINT(1) NOT NULL DEFAULT 0, status VARCHAR(16) NOT NULL DEFAULT \'processing\', result_json TEXT NULL, created_at BIGINT NOT NULL, processed_at BIGINT NULL, PRIMARY KEY (id), UNIQUE KEY uq_nawa_offline_action (user_id, client_action_id), KEY idx_nawa_offline_pending (user_id, status, created_at) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
+        'nawa_solved_questions' => [['post_id','author_id','category','title','body','status','accepted_comment_id','solved_by','created','updated'], 'CREATE TABLE IF NOT EXISTS nawa_solved_questions ( post_id INT UNSIGNED NOT NULL, author_id INT UNSIGNED NOT NULL, category VARCHAR(24) NOT NULL DEFAULT \'other\', title VARCHAR(120) NOT NULL, body TEXT NOT NULL, status VARCHAR(16) NOT NULL DEFAULT \'open\', accepted_comment_id INT UNSIGNED NULL, solved_by INT UNSIGNED NULL, created BIGINT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY (post_id), KEY idx_nawa_solved_library (status, category, post_id), KEY idx_nawa_solved_author (author_id, created), KEY idx_nawa_solved_search (category, title) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'],
+        'nawa_post_topics' => [['post_id','topic'], 'CREATE TABLE IF NOT EXISTS nawa_post_topics ( post_id INT UNSIGNED NOT NULL PRIMARY KEY, topic VARCHAR(8) NOT NULL, KEY idx_nawa_topic (topic, post_id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+        'nawa_scheduled_post_topics' => [['scheduled_post_id','topic'], 'CREATE TABLE IF NOT EXISTS nawa_scheduled_post_topics ( scheduled_post_id BIGINT UNSIGNED NOT NULL PRIMARY KEY, topic VARCHAR(8) NOT NULL, KEY idx_nawa_scheduled_topic (topic, scheduled_post_id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+        'nawa_fading' => [['user_id','days','hide_before'], 'CREATE TABLE IF NOT EXISTS nawa_fading ( user_id INT UNSIGNED NOT NULL PRIMARY KEY, days TINYINT UNSIGNED NOT NULL DEFAULT 0, hide_before BIGINT NOT NULL DEFAULT 0 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+        'nawa_exchange_cards' => [['id','user_id','type','title','body','place','status','expires','created'], 'CREATE TABLE IF NOT EXISTS nawa_exchange_cards ( id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, type VARCHAR(12) NOT NULL, title VARCHAR(120) NOT NULL, body VARCHAR(1000) NOT NULL, place VARCHAR(24) NOT NULL, status VARCHAR(8) NOT NULL DEFAULT \'open\', expires BIGINT NOT NULL, created BIGINT NOT NULL, KEY idx_ex (type, place, id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+        'nawa_exchange_reports' => [['card_id','reporter_id'], 'CREATE TABLE IF NOT EXISTS nawa_exchange_reports ( card_id INT UNSIGNED NOT NULL, reporter_id INT UNSIGNED NOT NULL, PRIMARY KEY (card_id, reporter_id) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+        'nawa_user_lang' => [['user_id','lang'], 'CREATE TABLE IF NOT EXISTS nawa_user_lang ( user_id INT UNSIGNED NOT NULL PRIMARY KEY, lang CHAR(2) NOT NULL ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+    ];
+}
+/* Creates missing Nawa tables. A table with an older shape is renamed (data kept), then recreated. */
+function nawaEnsureSchema() {
+    $changed = false;
+    foreach (nawaSchema() as $table => [$columns, $create]) {
+        try {
+            $have = array_column(db()->query("SHOW COLUMNS FROM `$table`")->fetchAll(PDO::FETCH_ASSOC), 'Field');
+            if (array_diff($columns, $have)) {
+                db()->exec("RENAME TABLE `$table` TO `{$table}_old_" . time() . "`");
+                db()->exec($create);
+                $changed = true;
+            }
+        } catch (PDOException $e) {
+            if ((string)$e->getCode() !== '42S02') continue;
+            try { db()->exec($create); $changed = true; }
+            catch (Throwable $e2) { error_log('nawa schema ' . $table . ': ' . $e2->getMessage()); }
+        }
+    }
+    return $changed;
+}
 function nawaTopicTerms() {
     return [
         'tech'=>['ټکنالو','ټیکنالو','تکنالو','تیکنالو','فناوری','اپ','کوډ','انډرایډ','tech','#ai','#app','code','flutter','android','#ټکنالوژي'],
@@ -8168,10 +8203,15 @@ try {
         $sqlMsg = (string)$e->getMessage();
         if (in_array($sqlState, ['42S02', '42S22'], true) || strpos($sqlMsg, 'Unknown column') !== false || strpos($sqlMsg, "doesn't exist") !== false) {
             // A table/column is missing: create it now, then replay safe (GET) requests once.
+            $nawaChanged = nawaEnsureSchema();
             ensureCoreSchema(true);
             if (!$schemaRetried && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
                 $schemaRetried = true;
                 goto dispatch_route;
+            }
+            if (!$nawaChanged) {
+                $what = preg_match("/(Unknown column '[\w.]+'|Table '[\w.]+' doesn't exist)/", $sqlMsg, $m) ? preg_replace("/Table '[\w]+\./", "Table '", $m[1]) : $sqlState;
+                fail('ډېټابېس تېروتنه: ' . $what, 500);
             }
             fail('ډیټابیس په اتومات ډول اپډېټ شو؛ مهرباني وکړئ یو ځل بیا هڅه وکړئ.', 503);
         }

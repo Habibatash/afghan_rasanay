@@ -92,9 +92,11 @@ jobs:
           set -euo pipefail
           test ! -e nawa-mobile-update.zip
           test -s mobile/lib/main.dart
+          git fetch origin f348525b1c2c82c555214f4dbc02109b1f7d4d3a --depth=1
+          git show f348525b1c2c82c555214f4dbc02109b1f7d4d3a:.github/workflows/nawa-android-release.yml > .github/workflows/nawa-android-release.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- mobile/lib/main.dart
+          git add -- mobile/lib/main.dart .github/workflows/nawa-android-release.yml
           git rm -- nawa-mobile-update.zip
           git rm -- .github/workflows/_nawa-import-mobile-zip.yml
           git commit -m "Import updated Nawa mobile main.dart"

@@ -6004,7 +6004,11 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _nawaOnHub.value = featuresTab;
+    });
+    return Stack(
     fit: StackFit.expand,
     children: [
       Positioned.fill(child: ColoredBox(color: _xTimelineBackground(context))),
@@ -6431,7 +6435,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
           ),
         ),
     ],
-  );
+    );
+  }
 
   @override
   void dispose() {
@@ -6523,7 +6528,6 @@ class _StoriesStripState extends State<StoriesStrip> {
 
   @override
   Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _nawaOnHub.value = featuresTab);
     final visible = items;
     return SizedBox(
       height: 94,

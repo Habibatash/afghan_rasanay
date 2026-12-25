@@ -2082,13 +2082,78 @@ var V={
  termsConsent:async function(){return hdr('د کارولو شرایط')+'<div class="settings-wrap"><section class="set-card"><h2>د نوا د کارولو شرایط او د ټولنې اصول</h2><p>تر پوسټ، تبصرې، پیغام یا کیسې خپرولو مخکې باید دا اسناد ولولئ او ومنئ.</p><p><a class="lnk" href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a> · <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> · <a class="lnk" href="privacy.html" target="_blank" rel="noopener">محرمیت</a></p><form data-form="terms-consent"><label class="set-check"><input type="checkbox" name="accepted" required> ما د کارولو شرایط او د ټولنې اصول ولوستل او منم.</label><div class="set-actions"><button class="btn" type="submit">منم او دوام ورکوم</button></div><div class="err" role="alert" data-error="terms"></div></form></section></div>'},
  login:async function(){
   var s=S.signup,st=S.signupStep;
-  var backButton=S.addingAccount&&S.me?'<button type="button" class="lnk" data-act="cancel-add-account" style="margin:0 0 8px">← بېرته فعال حساب ته</button>':'';
+  function label(ps,fa,en){return nawaL(ps,fa,en)}
+  function legal(path){return nawaLegalHref(path)}
+  var brandLogo='<div class="logo" style="padding:0"><img class="brand-icon" src="assets/nawa_logo.png" alt=""><span>Nawa</span></div>';
+  var legalFooter='<nav class="legal-links auth-footer">'+
+   '<a href="'+legal('terms.html')+'">'+label('شرایط','شرایط استفاده','Terms')+'</a>'+
+   '<a href="'+legal('privacy.html')+'">'+label('محرمیت','حریم خصوصی','Privacy')+'</a>'+
+   '<a href="'+legal('cookies.html')+'">'+label('کوکیز','کوکی‌ها','Cookies')+'</a>'+
+   '<a href="'+legal('community-rules.html')+'">'+label('د ټولنې اصول','قوانین جامعه','Community rules')+'</a>'+
+   '<a href="'+legal('help.html')+'">'+label('مرسته','راهنما','Help')+'</a>'+
+   '</nav>';
+  var backButton=S.addingAccount&&S.me
+   ?'<button type="button" class="lnk" data-act="cancel-add-account">'+label('بېرته فعال حساب ته','بازگشت به حساب فعال','Back to active account')+'</button>'
+   :'';
   var latestDob=new Date();latestDob.setFullYear(latestDob.getFullYear()-16);
   var dobMax=latestDob.getFullYear()+'-'+String(latestDob.getMonth()+1).padStart(2,'0')+'-'+String(latestDob.getDate()).padStart(2,'0');
   if(s&&st){
-   return '<form class="auth" data-form="auth">'+backButton+'<div class="logo" style="padding:0"><img class="brand-icon" src="assets/nawa_logo.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>د برېښنالیک تایید</h1><p class="hint" style="text-align:center">ستاسې برېښنالیک ('+bidiText(st.email)+') ته ۶ عددي کوډ واستول شو. کوډ دلته ولیکئ تر څو حساب جوړ شي:</p><input class="in" name="code" maxlength="6" dir="ltr" inputmode="numeric" placeholder="۶ عددي کوډ" autocomplete="one-time-code" required><div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">تایید او حساب جوړول</button><button type="button" class="lnk" data-act="resend-signup-code">کوډ بیا ولېږئ</button><button type="button" class="lnk" data-act="reset-signup-step">شاته / معلومات سمول</button></form>';
+   return '<form class="auth" data-form="auth">'+backButton+brandLogo+
+    '<h1>'+label('د برېښنالیک تایید','تأیید ایمیل','Verify your email')+'</h1>'+
+    '<p class="hint">'+label('ستاسې برېښنالیک ته شپږ عددي کوډ واستول شو.','کد شش‌رقمی به ایمیل شما فرستاده شد.','A six-digit code was sent to your email.')+'</p>'+
+    '<p class="hint" dir="ltr">'+bidiText(st.email)+'</p>'+
+    '<input class="in" name="code" maxlength="6" dir="ltr" inputmode="numeric" placeholder="'+label('۶ عددي کوډ','کد ۶ رقمی','6-digit code')+'" autocomplete="one-time-code" required>'+
+    '<div class="err" role="alert">'+esc(S.err)+'</div>'+
+    '<button class="btn" type="submit">'+label('تایید او حساب جوړول','تأیید و ایجاد حساب','Verify and create account')+'</button>'+
+    '<button type="button" class="lnk" data-act="resend-signup-code">'+label('کوډ بیا ولېږئ','ارسال دوباره کد','Resend code')+'</button>'+
+    '<button type="button" class="lnk" data-act="reset-signup-step">'+label('شاته / معلومات سمول','بازگشت / ویرایش اطلاعات','Back / edit details')+'</button>'+
+    legalFooter+'</form>';
   }
-  return '<form class="auth" data-form="auth">'+backButton+'<div class="logo" style="padding:0"><img class="brand-icon" src="assets/nawa_logo.png" alt="نښه"><span>'+i18n.appName+'</span></div><h1>'+(s?'نوی حساب جوړول':'ننوتل')+'</h1>'+(s?'':'<button type="button" class="btn" data-pk="login">🔑 په Passkey ننوتل</button>')+(s?'<input class="in" name="n" placeholder="بشپړ نوم" autocomplete="name" required>':'')+'<input class="in" name="h" placeholder="کارن نوم (انګلیسي)" dir="ltr" autocomplete="username" required>'+(s?'<input class="in" name="email" type="email" placeholder="برېښنالیک (د تایید کوډ لپاره اړین دی)" dir="ltr" autocomplete="email" required><label class="set-label" for="signup-dob">د زېږون نېټه (لږ تر لږه ۱۶ کلن)</label><input class="in" id="signup-dob" name="dob" type="date" max="'+dobMax+'" required>':'')+'<input class="in" name="p" type="password" placeholder="پټنوم" dir="ltr" autocomplete="'+(s?'new-password':'current-password')+'" required>'+(s?'<label class="set-check"><input type="checkbox" name="terms_accepted" required> د <a class="lnk" href="terms.html" target="_blank" rel="noopener">کارولو شرایط</a> او <a class="lnk" href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a> منم.</label>':'')+'<div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">'+(s?'د تایید کوډ ولېږئ':'ننوځئ')+'</button>'+(s?'':'<button type="button" class="lnk" data-act="forgot-password">پټنوم مو هېر شوی؟</button>')+'<a href="#login" class="lnk" data-act="mode">'+(s?'حساب لرئ؟ ننوځئ':'نوی حساب جوړول')+'</a><nav class="legal-links"><a href="privacy.html">محرمیت</a><a href="terms.html">شرایط</a><a href="community-rules.html">د ټولنې اصول</a><a href="account-deletion.html">حساب حذفول</a></nav></form>';
+  if(!s&&!S.authMethod){
+   return '<section class="auth auth-chooser">'+backButton+brandLogo+
+    '<h1>'+label('نوا ته ننوتل','ورود به نوا','Sign in to Nawa')+'</h1>'+
+    '<p class="hint">'+label('له خپلې خوښې لارې خپل حساب ته ننوځئ.','روش ورود دلخواه خود را انتخاب کنید.','Choose how you want to sign in.')+'</p>'+
+    '<div class="auth-options">'+
+     '<button type="button" class="auth-choice" data-act="auth-method" data-method="email"><svg class="i" aria-hidden="true"><use href="#mail"></use></svg><span>'+label('له برېښنالیک سره دوام','ادامه با ایمیل','Continue with Email')+'</span></button>'+
+     '<div class="auth-divider">'+label('یا','یا','OR')+'</div>'+
+     '<button type="button" class="auth-choice" data-act="auth-method" data-method="username"><svg class="i" aria-hidden="true"><use href="#user"></use></svg><span>'+label('له کارن‌نوم سره دوام','ادامه با نام کاربری','Continue with Username')+'</span></button>'+
+    '</div>'+
+    '<button type="button" class="lnk" data-act="mode">'+label('نوی حساب جوړ کړئ','ایجاد حساب کاربری جدید','Create a new account')+'</button>'+
+    legalFooter+'</section>';
+  }
+  var identifierType=S.authMethod==='email'?'email':'text';
+  var identifierHint=S.authMethod==='email'
+    ?label('خپل برېښنالیک ولیکئ','ایمیل خود را وارد کنید','Enter your email')
+    :label('خپل کارن نوم ولیکئ','نام کاربری خود را وارد کنید','Enter your username');
+  var authTitle=s?label('حساب جوړول','ایجاد حساب کاربری','Create account'):label('نوا ته ننوتل','ورود به نوا','Sign in to Nawa');
+  var signupFields=s
+    ?'<input class="in" name="n" placeholder="'+label('بشپړ نوم','نام کامل','Full name')+'" autocomplete="name" required>'+
+     '<input class="in" name="h" placeholder="'+label('کارن نوم (انګلیسي)','نام کاربری (انگلیسی)','Username (English)')+'" dir="ltr" autocomplete="username" required>'+
+     '<input class="in" name="email" type="email" placeholder="'+label('برېښنالیک د تایید لپاره اړین دی','ایمیل (برای تأیید لازم است)','Email (required for verification)')+'" dir="ltr" autocomplete="email" required>'+
+     '<label class="set-label" for="signup-dob">'+label('د زېږون نېټه (لږ تر لږه ۱۶ کلن)','تاریخ تولد (حداقل ۱۶ سال)','Date of birth (minimum age 16)')+'</label>'+
+     '<input class="in" id="signup-dob" name="dob" type="date" max="'+dobMax+'" required>'
+    :'';
+  var terms=s
+    ?'<label class="set-check"><input type="checkbox" name="terms_accepted" required> '+label('ما د ','من ','I accept the ')+
+     '<a class="lnk" href="'+legal('terms.html')+'" target="_blank" rel="noopener">'+label('کارولو شرایط','شرایط استفاده','Terms')+'</a> '+label('او ','و ','and')+
+     '<a class="lnk" href="'+legal('community-rules.html')+'" target="_blank" rel="noopener">'+label('د ټولنې اصول','قوانین جامعه','Community rules')+'</a> '+label('ومنل.','را می‌پذیرم.','.')+'</label>'
+    :'';
+  var emailLoginNotice=!s&&S.authMethod==='email'
+    ?'<p class="hint">'+label('د برېښنالیک له لارې ننوتل.','ورود با ایمیل.','Sign in using your email address.')+'</p>'
+    :'';
+  return '<form class="auth" data-form="auth">'+backButton+brandLogo+
+   '<h1>'+authTitle+'</h1>'+
+   (s?'<p class="hint">'+label('د نوا لپاره نوی حساب جوړ کړئ.','برای نوا یک حساب جدید بسازید.','Create a new Nawa account.')+'</p>':emailLoginNotice)+
+   signupFields+
+   (!s?'<input class="in" name="h" type="'+identifierType+'" placeholder="'+identifierHint+'" dir="ltr" autocomplete="'+(S.authMethod==='email'?'email':'username')+'" required>':'')+
+   '<input class="in" name="p" type="password" placeholder="'+label('پټنوم','گذرواژه','Password')+'" dir="ltr" autocomplete="'+(s?'new-password':'current-password')+'" required>'+
+   terms+
+   '<div class="err" role="alert">'+esc(S.err)+'</div>'+
+   '<button class="btn" type="submit">'+(s?label('د تایید کوډ ولېږئ','ارسال کد تأیید','Send verification code'):label('ننوځئ','ورود','Sign in'))+'</button>'+
+   (!s?'<button type="button" class="lnk" data-act="forgot-password">'+label('پټنوم مو هېر شوی؟','گذرواژه را فراموش کرده‌اید؟','Forgot password?')+'</button>'+
+       '<button type="button" class="lnk" data-act="auth-options">'+label('د ننوتلو لارې','روش‌های ورود','Sign-in options')+'</button>':'')+
+   '<button type="button" class="lnk" data-act="mode">'+(s?label('حساب لرئ؟ ننوتل','حساب دارید؟ وارد شوید','Already have an account? Sign in'):label('نوی حساب جوړ کړئ','ایجاد حساب کاربری جدید','Create a new account'))+'</button>'+
+   legalFooter+'</form>';
  }
 };
 
@@ -3257,7 +3322,9 @@ async function act(el,e){
    return;
   }
   if(a==='logout'){closePop();closeDrawer();await api.logout();clearPwaUserCache();S.me=null;S.settings=null;S.settingsUser=null;stopBackgroundPolling();S.err='';return go('login')}
-  if(a==='mode'){e.preventDefault();S.signup=!S.signup;S.signupStep=null;S.err='';return render()}
+  if(a==='mode'){e.preventDefault();S.signup=!S.signup;S.signupStep=null;S.authMethod='';S.err='';return render()}
+  if(a==='auth-method'){var chosenAuthMethod=el.dataset.method;if(['email','username'].indexOf(chosenAuthMethod)>-1){S.authMethod=chosenAuthMethod;S.err='';return render()}}
+  if(a==='auth-options'){S.authMethod='';S.err='';return render()}
   if(a==='reset-signup-step'){S.signupStep=null;S.err='';return render()}
   if(a==='resend-signup-code'&&S.signupStep){try{await api.sendSignupCode(S.signupStep.n,S.signupStep.h,S.signupStep.p,true,S.signupStep.email,S.signupStep.dob);showToast('نوی ۶ عددي کوډ واستول شو')}catch(x){S.err=x.message;render()}return}
   if(a==='tab'){S.tab=el.dataset.t;return render()}
@@ -3682,7 +3749,7 @@ document.addEventListener('submit',async function(e){
   }
   if(S.me&&S.me.h)rememberAccount(S.me.h);
   var wasSignup=!!(S.signup);
-  S.err='';S.prof=null;S.chat=null;S.settings=null;S.settingsUser=null;
+  S.err='';S.authMethod='';S.prof=null;S.chat=null;S.settings=null;S.settingsUser=null;
   await go('home');
   if(wasSignup)maybeShowOnboarding(true);
  }
@@ -3691,6 +3758,7 @@ document.addEventListener('submit',async function(e){
 
 var NAWA_TOPICS=[['','ټول','همه','All'],['news','خبرونه','خبرها','News'],['tech','ټکنالوژي','فناوری','Tech'],['edu','زده‌کړه','آموزش','Education'],['lit','ادب','ادبیات','Literature'],['sport','ورزش','ورزش','Sport']];
 function nawaL(ps,fa,en){var l=activeI18nLanguage();return l==='fa'?fa:l==='en'?en:ps}
+function nawaLegalHref(path){var clean=String(path||'');while(clean.charAt(0)==='/')clean=clean.slice(1);return clean+'?lang='+encodeURIComponent(activeI18nLanguage())}
 function nawaName(t){return nawaL(t[1],t[2],t[3])}
 function nawaTopicPill(){var t=NAWA_TOPICS.filter(function(x){return x[0]===(S.topic||'')})[0];return '<div style="padding:8px 12px"><button type="button" data-nt-open style="border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:transparent;color:inherit">☰ '+nawaName(t)+'</button></div>'}
 function nawaTopicEmpty(){return nawaL('په دې موضوع کې لا پوسټ نشته.','در این موضوع هنوز پستی نیست.','No posts in this topic yet.')+' <button type="button" class="fol" data-nt-set="">'+nawaL('فلټر لرې کړئ','حذف فیلتر','Reset Filter')+'</button>'}

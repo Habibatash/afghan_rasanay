@@ -1,0 +1,66 @@
+name: Nawa Web/PWA Layout Validation and htdocs Package
+
+on:
+  push:
+    branches: [fix/focused-mobile-items]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-pwa-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+      - name: Validate JavaScript and PHP syntax
+        run: |
+          set -euo pipefail
+          node --check sw.js
+          node --check nawa-enhancements.js
+          node --check scripts/web-pwa-layout-smoke.mjs
+          php -l api.php
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Test RTL, LTR, mobile, desktop, tap targets and auth
+        run: node scripts/web-pwa-layout-smoke.mjs
+      - name: Create flat InfinityFree htdocs package
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/htdocs"
+          rm -rf "$OUT" "$RUNNER_TEMP/htdocs-upload.zip"
+          mkdir -p "$OUT"
+          cp -a .htaccess api.php index.html manifest.webmanifest nawa-enhancements.js offline.html share.php sw.js favicon.ico 1797311860995.jpg "$OUT/"
+          cp -a assets backend .well-known uploads "$OUT/"
+          cp -a terms.html privacy.html cookies.html help.html community-rules.html account-deletion.html "$OUT/"
+          test -f "$OUT/uploads/.htaccess"
+          if find "$OUT" -type f \( -name 'config.php' -o -path '*/private_uploads/*' \) -print -quit | grep -q .; then
+            echo "Forbidden config.php/private_uploads found in htdocs package." >&2
+            exit 1
+          fi
+          (cd "$OUT" && zip -qr "$RUNNER_TEMP/htdocs-upload.zip" .)
+          unzip -t "$RUNNER_TEMP/htdocs-upload.zip"
+          if unzip -Z1 "$RUNNER_TEMP/htdocs-upload.zip" | grep -E '(^|/)(config\.php|private_uploads)(/|$)'; then
+            echo "Forbidden path present in ZIP." >&2
+            exit 1
+          fi
+          echo "Flat htdocs ZIP created."
+      - name: Upload InfinityFree htdocs ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: nawa-htdocs-upload
+          path: ${{ runner.temp }}/htdocs-upload.zip
+          if-no-files-found: error
+          retention-days: 14

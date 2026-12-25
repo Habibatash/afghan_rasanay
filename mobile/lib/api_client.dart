@@ -235,6 +235,35 @@ class RasanayApi {
   }
 
   Future<dynamic> session() => get('session');
+  Future<Map<String, dynamic>> googleConfig() async =>
+      map(await get('googleConfig'));
+  Future<dynamic> googleAuth(
+    String idToken, {
+    String code = '',
+    String birthDate = '',
+    bool termsAccepted = false,
+  }) => send('google_auth', {
+    'id_token': idToken,
+    if (code.isNotEmpty) 'code': code,
+    if (birthDate.isNotEmpty) 'dob': birthDate,
+    'terms_accepted': termsAccepted,
+  });
+  Future<RasanayApi> copySessionToAccount(String handle) async {
+    final target = await RasanayApi.create(accountKey: handle);
+    try {
+      final uri = _url('session');
+      final sessionCookies = await _cookies.loadForRequest(uri);
+      if (sessionCookies.isEmpty) {
+        throw const ApiException('د ګوګل ناسته خوندي نه شوه؛ بیا ننوتل وازمویئ.');
+      }
+      await target._cookies.saveFromResponse(uri, sessionCookies);
+      target._csrf = _csrf;
+      return target;
+    } catch (_) {
+      target.close();
+      rethrow;
+    }
+  }
   Future<dynamic> login(String handle, String password, [String code = '']) =>
       send('login', {'h': handle, 'pw': password, 'code': code});
 

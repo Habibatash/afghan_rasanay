@@ -27,6 +27,8 @@ jobs:
   android:
     name: Android — APK او اختیاري AAB
     runs-on: ubuntu-latest
+    env:
+      GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
     steps:
       - name: د Repository کوډ ښکته کول
         uses: actions/checkout@v4
@@ -660,7 +662,7 @@ jobs:
           set -euo pipefail
           for attempt in 1 2 3 4 5; do
             echo "د Android APK جوړولو هڅه: $attempt/5"
-            if flutter build apk --debug --target-platform android-arm64 --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}; then
+            if flutter build apk --debug --target-platform android-arm64 --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID:-}" --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}; then
               exit 0
             fi
             if [ "$attempt" -eq 5 ]; then
@@ -776,8 +778,8 @@ jobs:
                       rule = '\nallprojects { tasks.matching { it.name.contains("lintVital", ignoreCase = true) }.configureEach { enabled = false } }\n' if g.endswith('.kts') else '\nallprojects { tasks.matching { it.name.toLowerCase().contains("lintvital") }.configureEach { enabled = false } }\n'
                       gp.write_text(gp.read_text() + rule)
           PY
-          flutter build apk --release --target-platform android-arm64 --split-per-abi --tree-shake-icons --analyze-size --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
-          flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --tree-shake-icons --analyze-size --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID:-}" --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID:-}" --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
           echo "built=true" >> "$GITHUB_OUTPUT"
 
       - name: Verify signed ARM64 release APK
@@ -880,7 +882,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          flutter build apk --release --target-platform android-arm64 --split-per-abi --tree-shake-icons --analyze-size --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --tree-shake-icons --analyze-size --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://afghanrasanay.kesug.com/api.php --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID:-}" --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
 
       - name: Save app-release.apk artifact
         if: steps.release.outputs.built != 'true'

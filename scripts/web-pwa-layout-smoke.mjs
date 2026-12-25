@@ -99,7 +99,14 @@ try {
         ...(await page.locator('.acts button, .acts .views-stat').all())
       ];
       for (const node of targets) {
-        await node.scrollIntoViewIfNeeded();
+        await node.evaluate(element => {
+          const isTopic = element.classList.contains('nawa-topic-chip');
+          element.scrollIntoView({
+            block: isTopic ? 'nearest' : 'center',
+            inline: isTopic ? 'center' : 'nearest',
+            behavior: 'instant'
+          });
+        });
         const target = await node.evaluate(element => {
           const box = element.getBoundingClientRect();
           const x = box.left + box.width / 2;
@@ -109,8 +116,13 @@ try {
             label: (element.getAttribute('aria-label') || element.textContent || '').trim(),
             height: box.height,
             width: box.width,
-            inViewport: box.left >= 0 && box.right <= window.innerWidth,
-            receivesHit: !!hit && (hit === element || element.contains(hit))
+            inViewport: box.right > 0 && box.left < window.innerWidth && box.bottom > 0 && box.top < window.innerHeight,
+            receivesHit: !!hit && (hit === element || element.contains(hit)),
+            topElement: hit ? {
+              tag: hit.tagName,
+              id: hit.id || '',
+              className: typeof hit.className === 'string' ? hit.className : ''
+            } : null
           };
         });
         hitTargets.push(target);
@@ -126,6 +138,15 @@ try {
       }));
       if (actionLayout.width > actionLayout.parentWidth + 1 || actionLayout.scrollWidth > actionLayout.clientWidth + 1) {
         failures.push({ language, width, reason: 'post action row exceeds its own content width', actionLayout });
+      }
+      const pageDimensionsAfterInnerScroll = await page.evaluate(() => ({
+        htmlClient: document.documentElement.clientWidth,
+        htmlScroll: document.documentElement.scrollWidth,
+        bodyClient: document.body.clientWidth,
+        bodyScroll: document.body.scrollWidth
+      }));
+      if (pageDimensionsAfterInnerScroll.htmlScroll > pageDimensionsAfterInnerScroll.htmlClient || pageDimensionsAfterInnerScroll.bodyScroll > pageDimensionsAfterInnerScroll.bodyClient) {
+        failures.push({ language, width, reason: 'scrolling a contained row caused page-level horizontal overflow', pageDimensionsAfterInnerScroll });
       }
       await page.locator('#nawa-topic-bar .nawa-topic-chip').nth(1).click();
       const topicApplied = await page.locator('#nawa-topic-bar .nawa-topic-chip').nth(1).evaluate(node => node.classList.contains('on'));

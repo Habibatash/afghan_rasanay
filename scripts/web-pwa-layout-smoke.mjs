@@ -31,7 +31,8 @@ try {
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(15000);
       page.on('pageerror', error => failures.push({
-        language, width, reason: 'browser JavaScript error', message: error.message
+        language, width, reason: 'browser JavaScript error',
+        message: error.message, stack: error.stack
       }));
       await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
       await page.route('https://fonts.googleapis.com/**', route => route.abort());
@@ -92,23 +93,39 @@ try {
         failures.push({ language, width, reason: 'topic labels not localized', labels, expected });
       }
 
-      const hitTargets = await page.locator('.acts button, .acts .views-stat, .nawa-topic-chip').evaluateAll(nodes =>
-        nodes.map(node => {
-          const box = node.getBoundingClientRect();
+      const hitTargets = [];
+      const targets = [
+        ...(await page.locator('.nawa-topic-chip').all()),
+        ...(await page.locator('.acts button, .acts .views-stat').all())
+      ];
+      for (const node of targets) {
+        await node.scrollIntoViewIfNeeded();
+        const target = await node.evaluate(element => {
+          const box = element.getBoundingClientRect();
           const x = box.left + box.width / 2;
           const y = box.top + box.height / 2;
           const hit = document.elementFromPoint(x, y);
           return {
-            label: (node.getAttribute('aria-label') || node.textContent || '').trim(),
+            label: (element.getAttribute('aria-label') || element.textContent || '').trim(),
             height: box.height,
-            receivesHit: !!hit && (hit === node || node.contains(hit))
+            width: box.width,
+            inViewport: box.left >= 0 && box.right <= window.innerWidth,
+            receivesHit: !!hit && (hit === element || element.contains(hit))
           };
-        })
-      );
-      for (const target of hitTargets) {
-        if (target.height < 36 || !target.receivesHit) {
-          failures.push({ language, width, reason: 'control hit target is too small or covered', target });
+        });
+        hitTargets.push(target);
+        if (target.height < 36 || !target.inViewport || !target.receivesHit) {
+          failures.push({ language, width, reason: 'control hit target is too small, offscreen after its own scroller adjustment, or covered', target });
         }
+      }
+      const actionLayout = await page.locator('.acts').evaluate(element => ({
+        width: element.getBoundingClientRect().width,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+        parentWidth: element.parentElement.getBoundingClientRect().width
+      }));
+      if (actionLayout.width > actionLayout.parentWidth + 1 || actionLayout.scrollWidth > actionLayout.clientWidth + 1) {
+        failures.push({ language, width, reason: 'post action row exceeds its own content width', actionLayout });
       }
       await page.locator('#nawa-topic-bar .nawa-topic-chip').nth(1).click();
       const topicApplied = await page.locator('#nawa-topic-bar .nawa-topic-chip').nth(1).evaluate(node => node.classList.contains('on'));
@@ -162,5 +179,5 @@ if (failures.length) {
   console.error(JSON.stringify(failures, null, 2));
   process.exitCode = 1;
 } else {
-  console.log('PASS: ps/fa/en and 390px/1280px; no page-level horizontal overflow; topic chips and auth controls are tappable.');
+  console.log('PASS: ps/fa/en and 390px/1280px; no page-level horizontal overflow; all chips/actions are visible and tappable after only their own row is scrolled.');
 }

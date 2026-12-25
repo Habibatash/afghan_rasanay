@@ -495,9 +495,10 @@ main{width:100%;overflow-x:clip}
 .link-preview-card,.quoted,.quote-video-wrap,.post-gallery,.post-video,.profile-cover,.story-view,.call-ui,.live-spaces-wrap,.live-spaces,.live-room-area{min-width:0;max-width:100%}
 .link-preview-card img{max-width:40%;min-width:0}
 .post-video,.quoted-video-wrap video,.quote-video-wrap video{width:100%;max-width:100%}
-.acts{width:100%;max-width:460px;min-width:0;display:flex;flex-wrap:nowrap;gap:2px}
-.acts button,.acts .views-stat{min-width:36px;min-height:40px;flex:1 1 0;justify-content:center;padding-inline:3px;touch-action:manipulation}
-.acts button svg.i,.acts .views-stat svg.i{flex:none}
+.acts{width:100%;max-width:460px;min-width:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;align-items:center}
+.acts-end{display:contents}
+.acts button,.acts .views-stat{box-sizing:border-box;width:100%;min-width:0;min-height:40px;flex:none;justify-content:center;padding-inline:1px;gap:3px;white-space:nowrap;touch-action:manipulation}
+.acts button svg.i,.acts .views-stat svg.i{flex:none;max-width:17px}
 .nawa-topic-bar{box-sizing:border-box;width:100%;display:flex;align-items:center;position:relative;z-index:1;isolation:isolate;pointer-events:auto;padding:8px 12px}
 .nawa-topic-chip{min-height:40px;flex:0 0 auto;pointer-events:auto;touch-action:pan-x}
 .tabs{max-width:100%;overflow-x:clip}
@@ -4031,7 +4032,7 @@ enhance();
 </script>
 <script>
 (function(){
- window._window._dmReplyId=null;
+ window._dmReplyId=null;
  document.addEventListener('click',async function(e){
   var el=e.target.closest('[data-act]');if(!el)return;
   var a=el.dataset.act;

@@ -17,6 +17,8 @@ import 'package:visibility_detector/visibility_detector.dart';
 import 'disk_image_cache.dart';
 import 'dm_features.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/material.dart' as mt show Text;
 import 'package:flutter/gestures.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -2799,6 +2801,8 @@ class AuthPage extends StatefulWidget {
 }
 
 class _AuthPageState extends State<AuthPage> {
+  static const String _googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+  static Future<void>? _googleInitialization;
   final name = TextEditingController();
   final handle = TextEditingController();
   final email = TextEditingController();
@@ -2817,6 +2821,7 @@ class _AuthPageState extends State<AuthPage> {
   bool resetCodeSent = false;
   bool termsAccepted = false;
   bool busy = false;
+  bool googleAvailable = false;
   String? error;
   String? notice;
 
@@ -2831,6 +2836,19 @@ class _AuthPageState extends State<AuthPage> {
       authMethod = 'username';
     }
     unawaited(_loadSavedAccounts());
+    unawaited(_loadGoogleAvailability());
+  }
+
+  Future<void> _loadGoogleAvailability() async {
+    if (kIsWeb || _googleWebClientId.trim().isEmpty) return;
+    try {
+      final config = await widget.api.googleConfig();
+      final available = config['configured'] == true &&
+          txt(config['client_id']) == _googleWebClientId.trim();
+      if (mounted) setState(() => googleAvailable = available);
+    } catch (_) {
+      if (mounted) setState(() => googleAvailable = false);
+    }
   }
 
   Future<void> _loadSavedAccounts() async {
@@ -2859,6 +2877,237 @@ class _AuthPageState extends State<AuthPage> {
     _accountHandle = handleValue;
     _accountApi ??= await RasanayApi.create(accountKey: handleValue);
     return _accountApi!;
+  }
+
+
+  Future<bool> _collectGoogleRegistrationDetails() async {
+    DateTime? selectedDate = birthDate;
+    bool accepted = termsAccepted;
+    String? sheetError;
+    final completed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, refreshSheet) {
+          final dark = Theme.of(sheetContext).brightness == Brightness.dark;
+          return Container(
+            padding: EdgeInsets.fromLTRB(
+              20, 8, 20, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
+            decoration: BoxDecoration(
+              color: dark ? Colors.black : Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: _nawaAuthText('تړل', 'بستن', 'Close'),
+                      onPressed: () => Navigator.pop(sheetContext, false),
+                      icon: const Text('×', style: TextStyle(fontSize: 30, height: 1)),
+                    ),
+                    Expanded(
+                      child: Text(
+                        _nawaAuthText('د حساب معلومات', 'اطلاعات حساب', 'Account details'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    const SizedBox(width: 48),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  minVerticalPadding: 16,
+                  leading: const Icon(Icons.calendar_month_outlined),
+                  title: Text(_nawaAuthText('د زېږون نېټه', 'تاریخ تولد', 'Date of birth')),
+                  subtitle: Text(
+                    selectedDate == null
+                        ? _nawaAuthText('اړینه ده؛ لږ تر لږه ۱۶ کلن اوسئ.', 'ضروری است؛ دست‌کم ۱۶ سال داشته باشید.', 'Required; you must be at least 16.')
+                        : _birthDateValue(selectedDate!),
+                    textDirection: TextDirection.ltr,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final now = DateTime.now();
+                    final maxDate = DateTime(now.year - 16, now.month, now.day);
+                    final chosen = await showDatePicker(
+                      context: sheetContext,
+                      initialDate: selectedDate ?? DateTime(now.year - 20, now.month, now.day),
+                      firstDate: DateTime(1900),
+                      lastDate: maxDate,
+                      helpText: _nawaAuthText('د زېږون نېټه وټاکئ', 'تاریخ تولد را انتخاب کنید', 'Choose your date of birth'),
+                      cancelText: _nawaAuthText('لغوه', 'لغو', 'Cancel'),
+                      confirmText: _nawaAuthText('تایید', 'تأیید', 'Confirm'),
+                    );
+                    if (chosen != null) refreshSheet(() { selectedDate = chosen; sheetError = null; });
+                  },
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: accepted,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(_nawaAuthText(
+                    'د کارولو شرایط او د ټولنې اصول منم.',
+                    'شرایط استفاده و قوانین جامعه را می‌پذیرم.',
+                    'I accept the Terms and Community Rules.',
+                  )),
+                  onChanged: (value) => refreshSheet(() { accepted = value ?? false; sheetError = null; }),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: 4,
+                    children: [
+                      TextButton(
+                        onPressed: () => _openLegal('terms.html'),
+                        child: Text(_nawaAuthText('د کارولو شرایط', 'شرایط استفاده', 'Terms')),
+                      ),
+                      TextButton(
+                        onPressed: () => _openLegal('community-rules.html'),
+                        child: Text(_nawaAuthText('د ټولنې اصول', 'قوانین جامعه', 'Community Rules')),
+                      ),
+                    ],
+                  ),
+                ),
+                if (sheetError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(sheetError!, style: const TextStyle(color: Colors.red)),
+                  ),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: () {
+                      if (selectedDate == null || !accepted) {
+                        refreshSheet(() {
+                          sheetError = _nawaAuthText(
+                            'د زېږون نېټه وټاکئ او شرایط ومنئ.',
+                            'تاریخ تولد را انتخاب کرده و شرایط را بپذیرید.',
+                            'Choose your birth date and accept the terms.',
+                          );
+                        });
+                        return;
+                      }
+                      Navigator.pop(sheetContext, true);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: dark ? Colors.white : Colors.black,
+                      foregroundColor: dark ? Colors.black : Colors.white,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(_nawaAuthText('دوام', 'ادامه', 'Continue')),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (completed != true || selectedDate == null || !accepted || !mounted) return false;
+    setState(() {
+      birthDate = selectedDate;
+      termsAccepted = accepted;
+    });
+    return true;
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (busy) return;
+    if (kIsWeb || _googleWebClientId.trim().isEmpty || !googleAvailable) {
+      setState(() => error = _nawaAuthText(
+        'د ګوګل ننوتل لا نه دي تنظیم شوي.',
+        'ورود گوگل هنوز پیکربندی نشده است.',
+        'Google sign-in is not configured yet.',
+      ));
+      return;
+    }
+    if (signupMode && (!termsAccepted || birthDate == null)) {
+      final completed = await _collectGoogleRegistrationDetails();
+      if (!completed) return;
+    }
+    if (!mounted) return;
+    setState(() { busy = true; error = null; notice = null; });
+    RasanayApi? googleApi;
+    try {
+      _googleInitialization ??= GoogleSignIn.instance.initialize(
+        serverClientId: _googleWebClientId.trim(),
+      );
+      await _googleInitialization;
+      if (!GoogleSignIn.instance.supportsAuthenticate()) {
+        throw ApiException(_nawaAuthText(
+          'دا وسیله د ګوګل ننوتل نه ملاتړ کوي.',
+          'این دستگاه از ورود گوگل پشتیبانی نمی‌کند.',
+          'This device does not support Google sign-in.',
+        ));
+      }
+      final googleAccount = await GoogleSignIn.instance.authenticate();
+      final idToken = googleAccount.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw ApiException(_nawaAuthText(
+          'ګوګل د تایید نښه ورنه کړه؛ بیا هڅه وکړئ.',
+          'گوگل نشان تأیید را برنگرداند؛ دوباره تلاش کنید.',
+          'Google did not return an ID token. Please try again.',
+        ));
+      }
+      googleApi = await RasanayApi.create(
+        accountKey: 'google_pending_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      dynamic result;
+      try {
+        result = await googleApi.googleAuth(
+          idToken,
+          birthDate: signupMode && birthDate != null ? _birthDateValue(birthDate!) : '',
+          termsAccepted: signupMode && termsAccepted,
+        );
+      } catch (authError) {
+        if (!authError.toString().contains('(2FA)') || !mounted) rethrow;
+        final enteredCode = await _askText(
+          context,
+          _nawaAuthText('د برېښنالیک د ننوتلو کوډ ولیکئ.', 'کد ورود ارسال‌شده به ایمیل را وارد کنید.', 'Enter the sign-in code sent to your email.'),
+        );
+        if (enteredCode == null || enteredCode.trim().isEmpty) return;
+        result = await googleApi.googleAuth(
+          idToken,
+          code: enteredCode.trim(),
+          birthDate: signupMode && birthDate != null ? _birthDateValue(birthDate!) : '',
+          termsAccepted: signupMode && termsAccepted,
+        );
+      }
+      if (!mounted) return;
+      final user = extractUser(result);
+      if (user == null || txt(user['h']).isEmpty) {
+        throw ApiException(_nawaAuthText(
+          'حساب تایید نه شو؛ د سرور ځواب کې د کارن معلومات نشته.',
+          'حساب تأیید نشد؛ پاسخ سرور شامل اطلاعات کاربر نیست.',
+          'Account could not be verified; the server response did not include user details.',
+        ));
+      }
+      final accountApi = await googleApi.copySessionToAccount(txt(user['h']));
+      googleApi.close();
+      googleApi = null;
+      final authResult = AuthResult(user: user, api: accountApi);
+      if (Navigator.of(context).canPop()) {
+        Navigator.pop(context, authResult);
+      } else {
+        widget.onAuthenticated?.call(authResult);
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      googleApi?.close();
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> _pickBirthDate() async {
@@ -3066,6 +3315,35 @@ class _AuthPageState extends State<AuthPage> {
     );
   }
 
+
+  Widget _googleRoundButton() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 56,
+          height: 56,
+          child: OutlinedButton(
+            onPressed: busy ? null : _signInWithGoogle,
+            style: OutlinedButton.styleFrom(
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+              side: BorderSide(color: Theme.of(context).dividerColor),
+              backgroundColor: dark ? Colors.black : Colors.white,
+            ),
+            child: const Text('G', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800)),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          _nawaAuthText('له ګوګل سره دوام', 'ادامه با گوگل', 'Continue with Google'),
+          style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13),
+        ),
+      ],
+    );
+  }
+
   Widget _savedAccountCard(Map<String, dynamic> account) {
     final accountHandle = txt(account['handle']);
     final displayName = txt(account['name'], accountHandle);
@@ -3203,14 +3481,37 @@ class _AuthPageState extends State<AuthPage> {
                   const SizedBox(height: 28),
                   if (isChooser) ...[
                     if (!signupMode && savedAccounts.isNotEmpty) ...savedAccounts.map(_savedAccountCard),
-                    if (signupMode)
+                    if (signupMode) ...[
                       _authChoiceButton(
                         icon: Icons.email_outlined,
                         label: _nawaAuthText('له برېښنالیک سره دوام', 'ادامه با ایمیل', 'Continue with Email'),
                         filled: true,
                         onPressed: () => setState(() { authMethod = 'email'; showAuthChooser = false; error = null; notice = null; }),
-                      )
-                    else ...[
+                      ),
+                      if (googleAvailable) ...[
+                        const SizedBox(height: 18),
+                        _googleRoundButton(),
+                      ],
+                    ] else ...[
+                      if (googleAvailable) ...[
+                        _authChoiceButton(
+                          icon: Icons.g_mobiledata_rounded,
+                          label: _nawaAuthText('له ګوګل سره دوام', 'ادامه با گوگل', 'Continue with Google'),
+                          onPressed: _signInWithGoogle,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 17),
+                          child: Row(children: [
+                            Expanded(child: Divider(color: Theme.of(context).dividerColor)),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 13),
+                              child: Text(_nawaAuthText('یا', 'یا', 'OR'),
+                                style: TextStyle(color: Theme.of(context).hintColor, fontSize: 14)),
+                            ),
+                            Expanded(child: Divider(color: Theme.of(context).dividerColor)),
+                          ]),
+                        ),
+                      ],
                       _authChoiceButton(
                         icon: Icons.email_outlined,
                         label: _nawaAuthText('له برېښنالیک سره دوام', 'ادامه با ایمیل', 'Continue with Email'),
@@ -3326,6 +3627,10 @@ class _AuthPageState extends State<AuthPage> {
                         child: TextButton(
                           onPressed: busy ? null : () => setState(() { forgotMode = true; resetCodeSent = false; notice = null; error = null; }),
                           child: Text(_nawaAuthText('پټنوم مو هېر شوی؟', 'گذرواژه را فراموش کرده‌اید؟', 'Forgot password?')))),
+                    ],
+                    if (signupMode && !codeSent && googleAvailable) ...[
+                      const SizedBox(height: 16),
+                      Center(child: _googleRoundButton()),
                     ],
                     if (notice != null) ...[
                       const SizedBox(height: 9),

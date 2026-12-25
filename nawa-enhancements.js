@@ -29,10 +29,10 @@
     var css = [
       '.nawa-topic-bar{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;-webkit-overflow-scrolling:touch;padding:8px 12px;scrollbar-width:none;border-bottom:.5px solid var(--line,rgba(128,128,128,.2));position:relative;z-index:1;isolation:isolate;pointer-events:auto}',
       '.nawa-topic-bar::-webkit-scrollbar{display:none}',
-      '.nawa-topic-chip{box-sizing:border-box;flex:0 0 auto;min-height:40px;min-width:40px;border:1px solid var(--line,rgba(128,128,128,.28));background:rgba(255,255,255,.55);color:var(--text,#0f1419);border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:600;cursor:pointer;pointer-events:auto;touch-action:pan-x;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);}',
+      '.nawa-topic-chip{box-sizing:border-box;flex:0 0 auto;min-height:40px;min-width:40px;border:1px solid var(--line,rgba(128,128,128,.28));background:var(--surface,#fff);color:var(--text,#0f1419);border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:600;cursor:pointer;pointer-events:auto;touch-action:pan-x;}',
       ':root[data-theme="dark"] .nawa-topic-chip{background:rgba(22,24,28,.68);color:#e7e9ea}',
       '.nawa-topic-chip.on{background:#1d9bf0;color:#fff;border-color:#1d9bf0}',
-      '.nawa-pill-banner{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(280px,calc(100vw - 24px));width:max-content;padding:9px 14px;border-radius:22px;background:rgba(38,42,47,.78);color:#fff;border:.8px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 8px 24px rgba(0,0,0,.28);font-size:13px;display:flex;align-items:center;gap:8px;text-align:center;}',
+      '.nawa-pill-banner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:16px;right:16px;z-index:9999;max-width:92vw;width:auto;margin-inline:auto;padding:9px 14px;border-radius:22px;background:var(--surface,#fff);color:var(--text,#0f1419);border:.8px solid var(--line,rgba(128,128,128,.2));box-shadow:0 4px 14px rgba(0,0,0,.12);font-size:13px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;text-align:center;}',
       ':root[data-theme="light"] .nawa-pill-banner{background:rgba(247,249,249,.82);color:#0f1419;border-color:rgba(15,20,25,.14)}',
       '.nawa-pill-banner a{color:#1d9bf0;font-weight:700;text-decoration:none;white-space:nowrap}'
     ].join('');
@@ -332,8 +332,7 @@
     mountTopicBar();
     var obs = new MutationObserver(function () { mountTopicBar(); });
     obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-view'] });
-    var languageObserver = new MutationObserver(function () { mountTopicBar(); });
-    languageObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
     window.addEventListener('nawa:languagechange', mountTopicBar);
     setTimeout(checkForAppUpdate, 4500);
   }

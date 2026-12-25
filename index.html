@@ -568,6 +568,33 @@ img,video,iframe,canvas,svg,table{max-width:100%}
 @media(max-width:960px) and (min-width:701px){.app{grid-template-columns:76px minmax(0,1fr);gap:12px}.aside{display:none}}
 @media(max-width:700px){.app{display:block;width:100%;max-width:100%;padding:0}.app>main,main,#main{width:100%;max-width:100%;min-width:0}.side,.aside{display:none}.post{padding-inline:12px}.acts{justify-content:space-between}.bar{inset-inline:0}}
 @media(max-width:390px){.acts button{padding-inline:4px;gap:3px}.acts button svg.i{width:16px;height:16px}.post{padding-inline:10px}}
+
+/* Nawa X-style profile, toast and responsive layout fixes */
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;max-width:100%;overflow-x:clip}
+main,#main,.app,.profile-head,.profile-head *{min-width:0;max-width:100%}
+.profile-cover{height:160px}
+.profile-head{padding:12px 16px 16px}
+.profile-head .top2{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:-34px;margin-bottom:12px;min-width:0}
+.profile-head .top2>.av{flex:0 0 80px}
+.profile-actions{display:flex;flex:1 1 180px;min-width:0;max-width:100%;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.profile-actions>.fol,.profile-actions>.more-dots{min-width:40px;min-height:40px;max-width:100%;white-space:nowrap}
+.profile-head>h2,.profile-head>p,.profile-head .about-account,.profile-head .profile-meta{overflow-wrap:anywhere}
+.profile-head .cnt{display:flex;flex-wrap:wrap;gap:16px}
+.profile-head .cnt button{min-width:0;min-height:40px}
+.toast{position:fixed!important;top:calc(env(safe-area-inset-top,0px) + 12px)!important;bottom:auto!important;left:16px!important;right:16px!important;inset-inline:16px!important;transform:none!important;width:auto!important;max-width:92vw!important;margin-inline:auto!important;box-sizing:border-box;overflow-wrap:anywhere;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#nawa-enh-pill,.nawa-pill-banner{top:calc(env(safe-area-inset-top,0px) + 12px)!important;left:16px!important;right:16px!important;transform:none!important;width:auto!important;max-width:92vw!important;margin:0 auto!important;box-sizing:border-box;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+@media(max-width:420px){
+ .profile-cover{height:132px}
+ .profile-head .top2{margin-top:-30px;align-items:center}
+ .profile-head .top2>.av{width:72px;height:72px;flex-basis:72px}
+ .profile-actions{flex:1 1 calc(100% - 82px);max-width:calc(100% - 82px);gap:5px}
+ .profile-actions>.fol{padding-inline:10px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
 </style>
 
 </head>
@@ -777,7 +804,10 @@ I18N_ROWS.push(
  ["createLiveRoom","ژوندۍ خونه جوړه کړئ","ایجاد اتاق زنده","Create a live room"],
  ["liveRoomsTitle","ژوندۍ خونې","اتاق‌های زنده","Live rooms"],
  ["feedFollowing","تعقیب شوي","دنبال‌شوندگان","Following"],
- ["nawaFeatures","د نوا ځانګړنې","ویژگی‌های نوا","Nawa features"]
+ ["nawaFeatures","د نوا ځانګړنې","ویژگی‌های نوا","Nawa features"],
+ ["creatorSupport","له جوړوونکي ملاتړ","حمایت از سازنده","Support creator"],
+ ["adminPage","د نوا اداره","مدیریت نوا","Nawa administration"],
+ ["profilePostsUnavailable","پوسټونه نه پورته کېږي؛ بیا هڅه وکړئ.","نوشته‌ها بارگذاری نشدند؛ دوباره تلاش کنید.","Posts could not be loaded. Try again."]
 );
 I18N_ROWS.forEach(function(row){var key=row[0];I18N.ps[key]=row[1];I18N.fa[key]=row[2];I18N.en[key]=row[3];[row[1],row[2]].forEach(function(source){if(source&&source.length>1&&!I18N_SOURCE[source]){I18N_SOURCE[source]=key;I18N_PHRASES.push(source)}})});
 I18N_PHRASES.sort(function(a,b){return b.length-a.length});
@@ -864,17 +894,29 @@ function fmtCount(n){
 }
 function fmtBadge(n){n=Number(n)||0;if(!n)return "";return n>99?fa(99)+"+":fa(n)}
 function ago(t){
- var n=Number(t),now=Date.now(),lg=document.documentElement.lang||"ps";
+ var n=Number(t),now=Date.now(),lg=(document.documentElement.lang||"ps").toLowerCase();
+ if(lg==="prs")lg="fa";if(!["ps","fa","en"].includes(lg))lg="ps";
  if(!isFinite(n))return "—";if(n>0&&n<1000000000000)n*=1000;
- var ms=Math.max(0,now-n),sets={ps:["اوس"," ث"," د"," س"," و"," هفته"],fa:["اکنون"," ث"," د"," س"," ر"," هفته"],en:["now","s","m","h","d","w"]};
- var labels=sets[lg==="prs"?"fa":(sets[lg]?lg:"ps")],value,suffix;
- if(ms<20000)return labels[0];
- if(ms<60000){value=Math.max(20,Math.floor(ms/5000)*5);suffix=labels[1]}
- else if(ms<3600000){value=Math.floor(ms/60000);suffix=labels[2]}
- else if(ms<86400000){value=Math.floor(ms/3600000);suffix=labels[3]}
- else if(ms<604800000){value=Math.floor(ms/86400000);suffix=labels[4]}
- else if(ms<31536000000){value=Math.floor(ms/604800000);suffix=labels[5]}
- else {var dt=new Date(n),months={ps:["جنوري","فبروري","مارچ","اپرېل","مې","جون","جولای","اګست","سپتمبر","اکتوبر","نومبر","دسمبر"],fa:["جنوری","فوریه","مارس","آوریل","مه","ژوئن","ژوئیه","اوت","سپتامبر","اکتبر","نوامبر","دسامبر"],en:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]},list=months[lg==="prs"?"fa":(months[lg]?lg:"ps")];return (lg==="en"?dt.getDate():fa(dt.getDate()))+" "+list[dt.getMonth()]}
+ var ms=Math.max(0,now-n),units={
+  ps:["اوس"," ثانیې"," دقیقې"," ساعت"," ورځې"," اوونۍ"],
+  fa:["اکنون"," ثانیه"," دقیقه"," ساعت"," روز"," هفته"],
+  en:["now","s","m","h","d","w"]
+ };
+ var value,index,suffix;
+ if(ms<60000)return units[lg][0];
+ if(ms<3600000){value=Math.floor(ms/60000);index=2}
+ else if(ms<86400000){value=Math.floor(ms/3600000);index=3}
+ else if(ms<604800000){value=Math.floor(ms/86400000);index=4}
+ else if(ms<31536000000){value=Math.floor(ms/604800000);index=5}
+ else{
+  var dt=new Date(n),months={
+   ps:["جنوري","فبروري","مارچ","اپرېل","مې","جون","جولای","اګست","سپتمبر","اکتوبر","نومبر","دسمبر"],
+   fa:["جنوری","فوریه","مارس","آوریل","مه","ژوئن","ژوئیه","اوت","سپتامبر","اکتبر","نوامبر","دسامبر"],
+   en:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+  };
+  return (lg==="en"?dt.getDate():fa(dt.getDate()))+" "+months[lg][dt.getMonth()];
+ }
+ suffix=units[lg][index];
  return (lg==="en"?String(value):fa(value))+suffix;
 }
 function dateLabel(t){try{return new Date(Number(t)).toLocaleString()}catch(e){return "—"}}
@@ -2019,16 +2061,26 @@ var V={
  },
  profile:async function(){
   var me=S.me;if(!S.prof&&!me)return V.login();var p=await api.profile(S.prof||me.h),u=p.user;
+  p.counts=p.counts||{posts:0,followers:0,following:0};
+  if(!Array.isArray(p.posts))p.posts=[];
+  if(!p.locked&&S.profTab==='posts'&&p.posts.length===0&&Number(p.counts.posts)>0){
+   try{
+    var cachedProfilePosts=Object.keys(S.postsById||{}).map(function(id){return S.postsById[id]}).filter(function(post){return post&&post.user&&String(post.user.h||'').toLowerCase()===String(u.h||'').toLowerCase()});
+    if(cachedProfilePosts.length)p.posts=cachedProfilePosts;
+    var retryProfilePosts=await api.profileTab(u.h,'posts');
+    if(retryProfilePosts&&Array.isArray(retryProfilePosts.items)&&retryProfilePosts.items.length)p.posts=retryProfilePosts.items;
+   }catch(_){}
+  }
   if(S.edit&&p.isMe){var editDob='';try{var ownSettings=await api.settings();editDob=ownSettings.date_of_birth||'';}catch(e){}var latestEditDob=new Date();latestEditDob.setFullYear(latestEditDob.getFullYear()-16);var editDobMax=latestEditDob.getFullYear()+'-'+String(latestEditDob.getMonth()+1).padStart(2,'0')+'-'+String(latestEditDob.getDate()).padStart(2,'0');return hdr('پروفایل سمون')+'<form class="auth" data-form="profile"><label class="set-label">د پروفایل انځور</label><div class="set-row">'+av(u,'id="avatar-preview"')+'<div><input type="file" id="avatar-file" accept="image/*" aria-label="د پروفایل انځور وټاکئ"><small>انځور به مربع ته پرې او کوچنی شي.</small></div></div><label class="set-label">د پوښ انځور</label><div class="cover-edit" id="cover-preview">'+(u.cover?'<img src="'+esc(u.cover)+'" alt="د پوښ انځور">':'<span class="hint">د پوښ انځور نه دی ټاکل شوی</span>')+'</div><input type="file" id="cover-file" accept="image/*" aria-label="د پوښ انځور وټاکئ"><div class="set-actions"><label class="set-check"><input type="checkbox" id="remove-avatar"> پروفایل انځور لرې کول</label><label class="set-check"><input type="checkbox" id="remove-cover"> پوښ انځور لرې کول</label></div><div class="set-field"><label for="profile-name">نوم</label><input class="in" id="profile-name" name="n" maxlength="40" value="'+esc(u.n)+'" required></div><div class="set-field"><label for="profile-bio">ځان پېژندنه (تر ۱۶۰ توري)</label><textarea class="in" id="profile-bio" name="b" maxlength="160" rows="3">'+esc(u.bio||'')+'</textarea></div><div class="set-field"><label for="profile-website">وېبپاڼه</label><input class="in" id="profile-website" name="website" type="url" maxlength="200" dir="ltr" value="'+esc(u.website||'')+'" placeholder="https://example.com"></div><div class="set-field"><label for="profile-location">ځای</label><input class="in" id="profile-location" name="location" maxlength="80" value="'+esc(u.location||'')+'"></div><div class="set-field"><label for="profile-dob">د زېږون نېټه (اختیاري؛ لږ تر لږه ۱۶ کلن)</label><input class="in" id="profile-dob" name="dob" type="date" max="'+editDobMax+'" value="'+esc(editDob)+'"></div><div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">ثبتول</button><a href="#profile" class="lnk" data-act="editx">لغوه</a></form>';}
   var cover=u.cover?'<div class="profile-cover"><img src="'+esc(u.cover)+'" alt="د پوښ انځور"></div>':'<div class="profile-cover"></div>';
-  var locked=p.locked?'<div class="empty">دا شخصي حساب دی. د پوسټونو لیدلو لپاره د تعقیب غوښتنه واستوئ.</div>':'';
+  var locked=p.locked?'<div class="empty">'+i18n.privateAccount+'</div>':'';
   var actBtns=p.isMe
-   ?'<div class="profile-actions"><button class="fol" data-act="edit">پروفایل سمون</button><button class="more-dots" data-act="profile-menu" data-id="'+esc(u.id)+'" data-h="'+esc(u.h)+'" data-me="1" aria-label="د پروفایل مېنو">'+ic('dots')+'</button></div>'
-   :'<div class="profile-actions"><button class="more-dots" data-act="profile-menu" data-id="'+esc(u.id)+'" data-h="'+esc(u.h)+'" data-me="0" aria-label="د پروفایل مېنو">'+ic('dots')+'</button><button class="fol" data-act="chat-user" data-id="'+esc(u.id)+'">پیغام</button><button class="fol'+(p.following?' on':' primary')+'" data-act="follow" data-id="'+esc(u.id)+'">'+(p.following?'تعقیبوئ':(p.requested?'غوښتنه لېږل شوې':'تعقیب'))+'</button></div>';
-  var tabsHtml=p.locked?'':'<div class="tabs prof-icon-tabs"><button data-act="prof-tab" data-tab="posts" class="'+(S.profTab==='posts'?'on':'')+'" title="پوسټونه">'+ic('post')+'<span class="tab-lbl">پوسټونه</span></button><button data-act="prof-tab" data-tab="replies" class="'+(S.profTab==='replies'?'on':'')+'" title="ځوابونه">'+ic('msg')+'<span class="tab-lbl">ځوابونه</span></button><button data-act="prof-tab" data-tab="media" class="'+(S.profTab==='media'?'on':'')+'" title="رسنۍ">'+ic('img')+'<span class="tab-lbl">رسنۍ</span></button>'+(p.isMe?'<button data-act="prof-tab" data-tab="likes" class="'+(S.profTab==='likes'?'on':'')+'" title="خوښ شوي">'+ic('heart')+'<span class="tab-lbl">خوښ شوي</span></button>':'')+'</div>';
+   ?'<div class="profile-actions"><button class="fol" data-act="edit">'+i18n.editProfile+'</button><button class="more-dots" data-act="profile-menu" data-id="'+esc(u.id)+'" data-h="'+esc(u.h)+'" data-me="1" aria-label="'+esc(i18n.profileMenu)+'">'+ic('dots')+'</button></div>'
+   :'<div class="profile-actions"><button class="more-dots" data-act="profile-menu" data-id="'+esc(u.id)+'" data-h="'+esc(u.h)+'" data-me="0" aria-label="'+esc(i18n.profileMenu)+'">'+ic('dots')+'</button><button class="fol" data-act="chat-user" data-id="'+esc(u.id)+'">'+i18n.message+'</button><button class="fol'+(p.following?' on':' primary')+'" data-act="follow" data-id="'+esc(u.id)+'">'+(p.following?i18n.followingAction:(p.requested?i18n.followRequested:i18n.follow))+'</button></div>';
+  var tabsHtml=p.locked?'':'<div class="tabs prof-icon-tabs"><button data-act="prof-tab" data-tab="posts" class="'+(S.profTab==='posts'?'on':'')+'" title="'+esc(i18n.posts)+'">'+ic('post')+'<span class="tab-lbl">'+i18n.posts+'</span></button><button data-act="prof-tab" data-tab="replies" class="'+(S.profTab==='replies'?'on':'')+'" title="'+esc(i18n.replies)+'">'+ic('msg')+'<span class="tab-lbl">'+i18n.replies+'</span></button><button data-act="prof-tab" data-tab="media" class="'+(S.profTab==='media'?'on':'')+'" title="'+esc(i18n.media)+'">'+ic('img')+'<span class="tab-lbl">'+i18n.media+'</span></button>'+(p.isMe?'<button data-act="prof-tab" data-tab="likes" class="'+(S.profTab==='likes'?'on':'')+'" title="خوښ شوي">'+ic('heart')+'<span class="tab-lbl">خوښ شوي</span></button>':'')+'</div>';
   var bodyHtml='';
   if(!p.locked){
-   if(S.profTab==='posts')bodyHtml=list(p.posts,'لا هېڅ پوسټ نشته.');
+   if(S.profTab==='posts')bodyHtml=list(p.posts,Number(p.counts.posts)>0?i18n.profilePostsUnavailable:i18n.profilePostsEmpty);
    else{
     var td=await api.profileTab(u.h,S.profTab);
     if(S.profTab==='replies'){
@@ -2036,7 +2088,7 @@ var V={
     }else bodyHtml=list(td.items,'دلته لا هېڅ نشته.');
    }
   }
-  return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button><div><div>'+esc(u.n)+ver(u)+'</div><small>'+fmtCount(p.counts.posts)+' پوسټونه</small></div>')+cover+'<div class="profile-head" data-id="'+esc(u.id)+'"><div class="top2">'+av(u)+actBtns+'</div>'+(!p.isMe?'<button class="fol" style="margin:8px 0" data-act="creator-support" data-h="'+esc(u.h)+'">له جوړوونکي ملاتړ</button>':'')+'<h2 style="font-size:21px;font-weight:700">'+esc(u.n)+ver(u)+'</h2><small>'+bidiHandle(u.h)+'</small>'+(u.bio?'<p dir="auto" style="margin-top:6px">'+richText(u.bio)+'</p>'+trLink(u.bio):'')+'<section class="about-account"><h3>د دې حساب په اړه</h3><p>هېواد: '+esc(u.country==='نامعلوم'?t('unknownCountry'):u.country||i18n.unknownCountry||'Unknown')+' · د جوړېدو نېټه: '+esc(u.created?dateLabel(u.created):'نه ده ثبت شوې')+'</p>'+(u.role==='admin'?'<p>د نوا اداره</p>':'')+'</section><div class="profile-meta">'+(u.location?'<span>'+esc(u.location)+'</span>':'')+(u.website?'<a class="lnk" href="'+esc(u.website)+'" rel="noopener noreferrer" target="_blank">'+bidiText(u.website)+'</a>':'')+'</div><div class="cnt"><button data-act="network" data-id="'+esc(u.id)+'" data-type="following"><b>'+fmtCount(p.counts.following)+'</b><small>تعقیب</small></button><button data-act="network" data-id="'+esc(u.id)+'" data-type="followers"><b>'+fmtCount(p.counts.followers)+'</b><small>تعقیبوونکي</small></button></div></div>'+tabsHtml+locked+bodyHtml;
+  return hdr('<button class="back-btn" data-act="back2" aria-label="'+esc(i18n.back)+'">'+(activeI18nLanguage()==='en'?'←':'→')+'</button><div><div>'+esc(u.n)+ver(u)+'</div><small>'+fmtCount(p.counts.posts)+' '+i18n.posts+'</small></div>')+cover+'<div class="profile-head" data-id="'+esc(u.id)+'"><div class="top2">'+av(u)+actBtns+'</div>'+(!p.isMe?'<button class="fol" style="margin:8px 0" data-act="creator-support" data-h="'+esc(u.h)+'">'+i18n.creatorSupport+'</button>':'')+'<h2 style="font-size:21px;font-weight:700">'+esc(u.n)+ver(u)+'</h2><small>'+bidiHandle(u.h)+'</small>'+(u.bio?'<p dir="auto" style="margin-top:6px">'+richText(u.bio)+'</p>'+trLink(u.bio):'')+'<section class="about-account"><h3>'+i18n.aboutThisAccount+'</h3><p>'+i18n.countryLabel+' '+esc(u.country==='نامعلوم'?t('unknownCountry'):u.country||i18n.unknownCountry||'Unknown')+' · د جوړېدو نېټه: '+esc(u.created?dateLabel(u.created):'نه ده ثبت شوې')+'</p>'+(u.role==='admin'?'<p>'+i18n.adminPage+'</p>':'')+'</section><div class="profile-meta">'+(u.location?'<span>'+esc(u.location)+'</span>':'')+(u.website?'<a class="lnk" href="'+esc(u.website)+'" rel="noopener noreferrer" target="_blank">'+bidiText(u.website)+'</a>':'')+'</div><div class="cnt"><button data-act="network" data-id="'+esc(u.id)+'" data-type="following"><b>'+fmtCount(p.counts.following)+'</b><small>'+i18n.followingCount+'</small></button><button data-act="network" data-id="'+esc(u.id)+'" data-type="followers"><b>'+fmtCount(p.counts.followers)+'</b><small>'+i18n.followers+'</small></button></div></div>'+tabsHtml+locked+bodyHtml;
  },
  post:async function(){
   var d=await api.getPost(S.pid),me=S.me;

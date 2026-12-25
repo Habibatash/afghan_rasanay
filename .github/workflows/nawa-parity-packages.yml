@@ -72,7 +72,8 @@ jobs:
           if checked == 0:
               raise SystemExit("No inline JavaScript blocks were checked.")
           subprocess.run(["node", "--check", "sw.js"], check=True)
-          print(f"Node syntax check passed for {checked} inline script block(s) and sw.js.")
+          subprocess.run(["node", "--check", "nawa-enhancements.js"], check=True)
+          print(f"Node syntax check passed for {checked} inline script block(s), sw.js, and nawa-enhancements.js.")
           PY
       - name: Create single InfinityFree htdocs ZIP
         shell: bash
@@ -86,13 +87,45 @@ jobs:
             echo "User uploads must not be included in the deployment ZIP." >&2
             exit 1
           fi
-          (cd package-out && zip -q -r nawa-htdocs-deployment.zip htdocs)
-          if unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Eiq '(^|/)config\.php$'; then
-            echo "Refusing to package protected config.php" >&2
+          (cd package-out/htdocs && zip -q -r ../nawa-htdocs-deployment.zip .)
+          if unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Eiq '(^|/)config\.php$|(^|/)private_uploads(/|$)|\.jks
+              echo "Missing required package path: $required" >&2
+              exit 1
+            }
+          done
+          echo "Verified single deployment ZIP:"
+          unzip -l package-out/nawa-htdocs-deployment.zip
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Flutter pub get, analyze, and test
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+      - name: Upload single htdocs ZIP
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nawa-htdocs-deployment
+          path: package-out/nawa-htdocs-deployment.zip
+          if-no-files-found: error
+          retention-days: 30
+; then
+            echo "Refusing to package protected configuration, private uploads, or signing keys." >&2
+            exit 1
+          fi
+          if unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Eq '^htdocs/'; then
+            echo "The htdocs ZIP must not contain an htdocs/ wrapper directory." >&2
             exit 1
           fi
           for required in api.php share.php index.html nawa-enhancements.js .htaccess uploads/.htaccess sw.js manifest.webmanifest offline.html help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html favicon.ico assets/apple-touch-icon.png assets/icon-192.png assets/icon-512.png assets/nawa_logo.png backend/schema.sql backend/webauthn_helper.php .well-known/assetlinks.json; do
-            unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Fxq "htdocs/$required" || {
+            unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Fxq "$required" || {
               echo "Missing required package path: $required" >&2
               exit 1
             }

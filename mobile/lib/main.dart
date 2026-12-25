@@ -2239,7 +2239,7 @@ class _AppShellState extends State<AppShell> {
                     children: [
                       Row(
                         children: [
-                          _Avatar(api: widget.api, user: user, size: 58),
+                          _Avatar(api: widget.api, user: user, size: 40),
                           const Spacer(),
                           ..._drawerAccounts
                               .where((account) =>
@@ -2268,7 +2268,7 @@ class _AppShellState extends State<AppShell> {
                                       child: _Avatar(
                                         api: widget.api,
                                         user: miniUser,
-                                        size: 29,
+                                        size: 28,
                                       ),
                                     ),
                                   ),
@@ -3042,24 +3042,25 @@ class _AuthPageState extends State<AuthPage> {
   );
 
 
-  Widget _authChoiceButton({required IconData icon, required String label, required VoidCallback onPressed}) {
+  Widget _authChoiceButton({required IconData icon, required String label, required VoidCallback onPressed, bool filled = false}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = filled ? (dark ? Colors.black : Colors.white) : Theme.of(context).colorScheme.onSurface;
     return SizedBox(
-      height: 60,
+      height: 52,
       child: OutlinedButton(
         onPressed: busy ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-          side: BorderSide(color: Theme.of(context).dividerColor, width: 1.2),
+          foregroundColor: foreground,
+          side: BorderSide(color: filled ? (dark ? Colors.white : Colors.black) : Theme.of(context).dividerColor, width: filled ? 0 : 1),
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 22),
-          backgroundColor: dark ? Theme.of(context).colorScheme.surface : Colors.white,
+          backgroundColor: filled ? (dark ? Colors.white : Colors.black) : (dark ? Theme.of(context).colorScheme.surface : Colors.white),
         ),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 23),
+          Icon(icon, size: 21),
           const SizedBox(width: 12),
           Flexible(child: Text(label, textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
         ]),
       ),
     );
@@ -3073,10 +3074,10 @@ class _AuthPageState extends State<AuthPage> {
     final ImageProvider<Object>? image = uri != null && (uri.scheme == 'https' || uri.scheme == 'http')
         ? NetworkImage(avatar) : null;
     return Container(
-      margin: const EdgeInsets.only(bottom: 22),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(19),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Theme.of(context).dividerColor),
       ),
       child: Row(children: [
@@ -3094,7 +3095,7 @@ class _AuthPageState extends State<AuthPage> {
             child: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(15, 14, 8, 14),
               child: Row(children: [
-                CircleAvatar(radius: 25, backgroundImage: image,
+                CircleAvatar(radius: 20, backgroundImage: image,
                   child: image == null ? const Icon(Icons.person_outline_rounded) : null),
                 const SizedBox(width: 13),
                 Expanded(
@@ -3189,7 +3190,7 @@ class _AuthPageState extends State<AuthPage> {
                     ),
                   ]),
                   const SizedBox(height: 25),
-                  const Center(child: _BrandLogo(size: 76)),
+                  const Center(child: _BrandLogo(size: 54)),
                   const SizedBox(height: 22),
                   Text(title, textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -3201,11 +3202,12 @@ class _AuthPageState extends State<AuthPage> {
                       color: Theme.of(context).hintColor, height: 1.65)),
                   const SizedBox(height: 28),
                   if (isChooser) ...[
-                    if (!signupMode && savedAccounts.isNotEmpty) _savedAccountCard(savedAccounts.first),
+                    if (!signupMode && savedAccounts.isNotEmpty) ...savedAccounts.map(_savedAccountCard),
                     if (signupMode)
                       _authChoiceButton(
                         icon: Icons.email_outlined,
                         label: _nawaAuthText('له برېښنالیک سره دوام', 'ادامه با ایمیل', 'Continue with Email'),
+                        filled: true,
                         onPressed: () => setState(() { authMethod = 'email'; showAuthChooser = false; error = null; notice = null; }),
                       )
                     else ...[
@@ -17931,12 +17933,22 @@ class _SettingsPageState extends State<SettingsPage> {
         builder: (_) => StatefulBuilder(
           builder: (pageContext, refresh) => Scaffold(
             appBar: AppBar(
+              surfaceTintColor: Colors.transparent,
               title: Text(tr(title)),
               actions: [
                 if (saveable)
-                  TextButton(
-                    onPressed: save,
-                    child: Text(tr('خوندي کول')),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 10),
+                    child: TextButton(
+                      onPressed: save,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(pageContext).brightness == Brightness.dark ? Colors.black : Colors.white,
+                        backgroundColor: Theme.of(pageContext).brightness == Brightness.dark ? Colors.white : Colors.black,
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                      ),
+                      child: Text(tr('خوندي کول')),
+                    ),
                   ),
               ],
             ),
@@ -17959,8 +17971,9 @@ class _SettingsPageState extends State<SettingsPage> {
     String? subtitle,
     Color? iconColor,
   }) => ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-        leading: Icon(icon, color: iconColor),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        minVerticalPadding: 16,
+        leading: Icon(icon, color: iconColor ?? Theme.of(context).hintColor),
         title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: subtitle == null
             ? null
@@ -17970,15 +17983,22 @@ class _SettingsPageState extends State<SettingsPage> {
                     : AppLanguage.direction,
                 child: Text(subtitle),
               ),
-        trailing: const Icon(Icons.chevron_left),
+        trailing: Icon(
+          AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
+          color: Theme.of(context).hintColor,
+        ),
         onTap: onTap,
       );
 
   Widget _legalTile(String label, String path) => ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-        leading: const Icon(Icons.open_in_new),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        minVerticalPadding: 16,
+        leading: Icon(Icons.open_in_new, color: Theme.of(context).hintColor),
         title: Text(tr(label)),
-        trailing: const Icon(Icons.chevron_left),
+        trailing: Icon(
+          AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
+          color: Theme.of(context).hintColor,
+        ),
         onTap: () => launchUrl(
           Uri.parse('https://afghanrasanay.kesug.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
           mode: LaunchMode.externalApplication,
@@ -18798,14 +18818,47 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       );
 
+  Future<void> _checkForUpdates() async {
+    try {
+      final package = await PackageInfo.fromPlatform();
+      final latest = await NawaReleaseUpdater.checkLatest(currentVersion: package.version, force: true);
+      if (!mounted) return;
+      if (latest == null) {
+        showAppSnackBar(context, _nawaUi('تاسو د نوا وروستۍ نسخه کاروئ.', 'شما از آخرین نسخهٔ نوا استفاده می‌کنید.', 'You are using the latest version of Nawa.'));
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Nawa ' + latest.tagName),
+          content: Text(_nawaUi('نوې نسخه چمتو ده.', 'نسخهٔ تازه آماده است.', 'A new version is available.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(_nawaUi('وروسته', 'بعداً', 'Later'))),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                final url = latest.apkUrl ?? latest.releaseUrl;
+                if (url.startsWith('https://github.com/')) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+              },
+              child: Text(_nawaUi('ډاونلوډ', 'دانلود', 'Download')),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) showAppSnackBar(context, _nawaFeatureErrorMessage(error), isError: true, preserveMessage: true);
+    }
+  }
+
   Future<void> _openResources() => openSection(
         'نورې سرچینې',
         (_) => [
           FutureBuilder<PackageInfo>(
             future: PackageInfo.fromPlatform(),
             builder: (context, snapshot) => ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.info_outline),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              minVerticalPadding: 16,
+              leading: Icon(Icons.info_outline, color: Theme.of(context).hintColor),
               title: Text(tr('د اپ نسخه')),
               subtitle: Text(
                 snapshot.hasData
@@ -18815,10 +18868,20 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            minVerticalPadding: 16,
+            leading: Icon(Icons.system_update_alt_outlined, color: Theme.of(context).hintColor),
+            title: Text(_nawaUi('د اپ تازه کول', 'به‌روزرسانی برنامه', 'App updates')),
+            trailing: Icon(AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right, color: Theme.of(context).hintColor),
+            onTap: _checkForUpdates,
+          ),
           _legalTile('د مرستې مرکز', 'help.html'),
           _legalTile('د کارولو شرایط', 'terms.html'),
           _legalTile('د محرمیت تګلاره', 'privacy.html'),
           _legalTile('د کوکیز تګلاره', 'cookies.html'),
+          _legalTile('د ټولنې اصول', 'community-rules.html'),
+          _legalTile('د حساب حذف او غیرفعالول', 'account-deletion.html'),
           _legalTile('قانوني معلومات', 'legal.html'),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -18863,7 +18926,7 @@ class _SettingsPageState extends State<SettingsPage> {
           }
           return Scaffold(
             
-            appBar: AppBar(title: const Text('امستنې')),
+            appBar: AppBar(surfaceTintColor: Colors.transparent, title: Text(tr('امستنې'))),
             body: ListView(
               padding: EdgeInsets.fromLTRB(
                 12, 8, 12, 24 + MediaQuery.viewInsetsOf(context).bottom,
@@ -18877,12 +18940,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       hintText: tr('په امستنو کې لټون'),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                      prefixIcon: Icon(Icons.search_rounded, size: 20, color: Theme.of(context).hintColor),
                       filled: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        borderSide: BorderSide.none,
-                      ),
+                      fillColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF202327) : const Color(0xFFF1F3F4),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
                     ),
                   ),
                 ),
@@ -18993,12 +19057,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   future: PackageInfo.fromPlatform(),
                   builder: (context, snapshot) => snapshot.hasData
                       ? Center(
-                          child: Text(
-                            snapshot.data!.version +
-                                '-prod.' +
-                                snapshot.data!.buildNumber,
-                            textDirection: TextDirection.ltr,
-                            style: TextStyle(color: Theme.of(context).hintColor),
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 10,
+                            children: [
+                              Text(snapshot.data!.version + '-prod.' + snapshot.data!.buildNumber,
+                                textDirection: TextDirection.ltr,
+                                style: TextStyle(color: Theme.of(context).hintColor)),
+                              TextButton(onPressed: _checkForUpdates,
+                                child: Text(_nawaUi('د تازه کولو پلټنه', 'بررسی به‌روزرسانی', 'Check for updates'))),
+                            ],
                           ),
                         )
                       : const SizedBox.shrink(),

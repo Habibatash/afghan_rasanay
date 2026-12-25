@@ -28,7 +28,7 @@ class AccountSwitcherSheet {
             ? Colors.black
             : Colors.white,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         builder: (sheetContext) => _AccountSwitcherContent(
           api: api,
@@ -110,15 +110,15 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
     final path = (account['avatar'] ?? '').toString();
     final name = (account['name'] ?? account['handle'] ?? 'ر').toString();
     return CircleAvatar(
-      radius: 23,
+      radius: 20,
       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
       child: path.isEmpty
           ? Text(name.isEmpty ? 'ر' : name.substring(0, 1))
           : ClipOval(
               child: Image.network(
                 widget.api.imageUrl(path),
-                width: 46,
-                height: 46,
+                width: 40,
+                height: 40,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) =>
                     const Icon(Icons.person_outline),
@@ -209,7 +209,7 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 10,
-                                        vertical: 9,
+                                        vertical: 11,
                                       ),
                                       child: Row(
                                         children: [
@@ -276,8 +276,11 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
                   child: SizedBox(
                     width: double.infinity,
                     height: 48,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.onSurface,
+                        backgroundColor: Theme.of(context).colorScheme.surface,
+                        side: BorderSide(color: Theme.of(context).dividerColor),
                         shape: const StadiumBorder(),
                       ),
                       onPressed: switching == null ? widget.onAddAccount : null,

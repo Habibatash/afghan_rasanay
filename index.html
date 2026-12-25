@@ -546,6 +546,31 @@ button,a,[role="button"]{touch-action:manipulation}
 @media(max-width:380px){.acts button,.acts .views-stat{font-size:11px}.acts button svg.i,.acts .views-stat svg.i{width:15px;height:15px}}
 @supports not (overflow:clip){html,body{overflow-x:hidden}}
 </style>
+
+<style id="nawa-responsive-hardening">
+/* Nawa responsive layout guard: keep page width stable in both writing directions. */
+html,body{width:100%;max-width:100%;min-width:0;overflow-x:clip;overscroll-behavior-x:none}
+*,*::before,*::after{box-sizing:border-box}
+body{min-width:0}
+.app{width:100%;max-width:1280px;min-width:0;grid-template-columns:minmax(0,275px) minmax(0,600px) minmax(0,300px);gap:16px;padding-inline:16px;margin-inline:auto;justify-content:center}
+.app>* ,main,.side,.aside,#main,#aside,.post,.post-main,.post-top,.body,.compose,.compose-box,.row,.rowi,.card,.modal-card,.drawer-panel,.settings-wrap,.auth{min-width:0;max-width:100%}
+main,#main{width:100%;min-width:0;overflow-x:clip}
+img,video,iframe,canvas,svg,table{max-width:100%}
+.post video,.post img,.quoted,.quote-card,.link-preview-card,.post-gallery,.post-embed{max-width:100%;min-width:0}
+.stories,.network-tabs,.nawa-tabs,.mod-tabs,.nawa-topic-bar{max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;-webkit-overflow-scrolling:touch}
+.stories,.network-tabs,.nawa-tabs,.mod-tabs,.nawa-topic-bar{width:100%}
+.acts{width:100%;max-width:100%;min-width:0;gap:2px}
+.acts button,.bar a,.nav a,.nav button,.more-dots,.fol,.btn{min-width:36px;min-height:40px;touch-action:manipulation}
+.acts button{justify-content:center;flex:0 1 auto}
+.pop-backdrop{pointer-events:auto}
+.pop-menu,.modal-card,.drawer-panel{max-width:min(100vw,520px);min-width:0}
+.bar{left:0;right:0;width:100%;max-width:100%;padding-inline:max(4px,env(safe-area-inset-left,0px)) max(4px,env(safe-area-inset-right,0px));}
+@media (min-width:1121px){.app{grid-template-columns:minmax(0,275px) minmax(0,600px) minmax(0,300px)}}
+@media (max-width:1120px) and (min-width:961px){.app{grid-template-columns:76px minmax(0,1fr) minmax(0,260px);gap:16px}}
+@media (max-width:960px) and (min-width:701px){.app{grid-template-columns:76px minmax(0,1fr);gap:12px}.aside{display:none}}
+@media (max-width:700px){.app{display:block;width:100%;max-width:100%;padding:0}.app>main,main,#main{width:100%;max-width:100%;min-width:0}.side,.aside{display:none}.post{padding-inline:12px}.acts{justify-content:space-between}.bar{inset-inline:0;}}
+@media (max-width:390px){.acts button{padding-inline:4px;gap:3px}.acts button svg.i{width:16px;height:16px}.post{padding-inline:10px}}
+</style>
 </head>
 <body data-auth="1">
 
@@ -2855,7 +2880,36 @@ async function act(el,e){
     var exportData=await api.pocketExport(S.nawaPocketSelected,S.nawaPocketSource);
     var exportHtml='<!doctype html><html lang="ps" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nawa Pocket Edition</title><style>body{font:16px/1.8 Arial,sans-serif;max-width:780px;margin:auto;padding:20px;background:#f2f5f8;color:#17212b}article{background:#fff;border:1px solid #dbe2e8;border-radius:14px;padding:16px;margin:12px 0}p{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#526173}</style></head><body><h1>نوا | Nawa Pocket Edition</h1><p>د عامه پوسټونو آفلاین ټولګه</p>';
     exportHtml+=(exportData.items||[]).map(function(item){var author=item.author||{};return '<article dir="auto"><b>'+esc(author.name||'')+' · @'+esc(author.handle||'')+'</b><small> · '+esc(new Date(Number(item.created||0)).toLocaleString())+'</small><p>'+esc(item.text||'')+'</p></article>'}).join('');
-    exportHtml+='</body></html>';
+    exportHtml+='<script id="nawa-live-label-language-guard">
+/* Re-apply known interface labels inside live-space controls after language changes.
+   Host names and user-authored titles remain untouched; only exact UI phrases are replaced. */
+(function(){
+ var rows={
+  'ژوندی ویډیو':['ژوندی ویډیو','ویدیوی زنده','Live video'],
+  'ژوندۍ ویډیو':['ژوندۍ ویډیو','ویدیوی زنده','Live video'],
+  'ژوندۍ خونه':['ژوندۍ خونه','اتاق زنده','Live room'],
+  'ژوندۍ ناسته':['ژوندۍ ناسته','نشست زنده','Live session'],
+  'ژوندی ګډونوال':['ژوندی ګډونوال','شرکت‌کننده زنده','Live participant'],
+  'خبرو خونه جوړول':['خبرو خونه جوړول','ایجاد اتاق گفتگو','Create chat room']
+ };
+ function apply(){
+  var lang=(document.documentElement.lang||'ps').toLowerCase();if(lang==='prs')lang='fa';
+  if(!['ps','fa','en'].includes(lang))lang='ps';
+  document.querySelectorAll('.live-space-copy,.live-space-pill,.live-space-title').forEach(function(el){
+   Array.from(el.childNodes).forEach(function(node){
+    if(node.nodeType!==Node.TEXT_NODE)return;
+    var source=node.__nawaLiveSource||node.nodeValue;node.__nawaLiveSource=source;
+    Object.keys(rows).forEach(function(ps){if(source.indexOf(ps)!==-1){var replacement=rows[ps][lang==='ps'?0:lang==='fa'?1:2];source=source.split(ps).join(replacement)}});
+    node.nodeValue=source;
+   });
+  });
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply);else apply();
+ new MutationObserver(apply).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['lang','dir']});
+ window.addEventListener('nawa:languagechange',apply);
+})();
+</script>
+</body></html>';
     var pocketBlob=new Blob([exportHtml],{type:'text/html;charset=utf-8'}),pocketUrl=URL.createObjectURL(pocketBlob),aLink=document.createElement('a');
     aLink.href=pocketUrl;aLink.download='nawa-pocket-edition.html';document.body.appendChild(aLink);aLink.click();aLink.remove();setTimeout(function(){URL.revokeObjectURL(pocketUrl)},1000);
     showToast('آفلاین Pocket Edition ښکته شوه.');return;

@@ -244,7 +244,10 @@
     if (bar) {
       bar.querySelectorAll('.nawa-topic-chip').forEach(function (button) {
         var existingTopic = TOPICS.find(function (topic) { return topic.id === button.dataset.topicId; });
-        if (existingTopic) button.textContent = pick(existingTopic.ps, existingTopic.fa, existingTopic.en);
+        if (existingTopic) {
+          var nextLabel = pick(existingTopic.ps, existingTopic.fa, existingTopic.en);
+          if (button.textContent !== nextLabel) button.textContent = nextLabel;
+        }
       });
       applyTopicFilter();
       return;

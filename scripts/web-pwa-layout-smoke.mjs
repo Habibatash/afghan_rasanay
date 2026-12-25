@@ -23,10 +23,13 @@ try {
 
   for (const language of ['ps', 'fa', 'en']) {
     for (const width of [390, 1280]) {
+      console.log('Starting browser case:', language, width);
       const page = await browser.newPage({
         viewport: { width, height: 900 },
         serviceWorkers: 'block'
       });
+      page.setDefaultTimeout(5000);
+      page.setDefaultNavigationTimeout(15000);
       page.on('pageerror', error => failures.push({
         language, width, reason: 'browser JavaScript error', message: error.message
       }));
@@ -38,7 +41,7 @@ try {
         contentType: 'application/json',
         body: '{}'
       }));
-      await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'domcontentloaded' });
+      await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'domcontentloaded', timeout: 15000 });
       await page.waitForTimeout(300);
       await page.evaluate(({ language }) => {
         const root = document.documentElement;
@@ -111,7 +114,16 @@ try {
       const topicApplied = await page.locator('#nawa-topic-bar .nawa-topic-chip').nth(1).evaluate(node => node.classList.contains('on'));
       if (!topicApplied) failures.push({ language, width, reason: 'topic chip click did not activate' });
 
-      await page.evaluate(async () => { await go('login'); });
+      await page.evaluate(async () => {
+        S.me = null;
+        S.signup = false;
+        S.signupStep = null;
+        S.authMethod = '';
+        S.err = '';
+        S.addingAccount = false;
+        S.view = 'login';
+        await render();
+      });
       await page.waitForSelector('.auth-chooser', { timeout: 5000 });
       const authCount = await page.locator('.auth-choice').count();
       if (authCount !== 2) failures.push({ language, width, reason: 'auth must show Email and Username choices only', authCount });

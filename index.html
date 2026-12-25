@@ -807,7 +807,10 @@ I18N_ROWS.push(
  ["nawaFeatures","د نوا ځانګړنې","ویژگی‌های نوا","Nawa features"],
  ["creatorSupport","له جوړوونکي ملاتړ","حمایت از سازنده","Support creator"],
  ["adminPage","د نوا اداره","مدیریت نوا","Nawa administration"],
- ["profilePostsUnavailable","پوسټونه نه پورته کېږي؛ بیا هڅه وکړئ.","نوشته‌ها بارگذاری نشدند؛ دوباره تلاش کنید.","Posts could not be loaded. Try again."]
+ ["profilePostsUnavailable","پوسټونه نه پورته کېږي؛ بیا هڅه وکړئ.","نوشته‌ها بارگذاری نشدند؛ دوباره تلاش کنید.","Posts could not be loaded. Try again."],
+ ["verifiedFollowers","تایید شوي تعقیبوونکي","دنبال‌کنندگان تأییدشده","Verified followers"],
+ ["followersYouKnow","ګډ تعقیبوونکي","دنبال‌کنندگان مشترک","Followers you know"],
+ ["youFollow","تاسو تعقیبوي","شما را دنبال می‌کند","Follows you"]
 );
 I18N_ROWS.forEach(function(row){var key=row[0];I18N.ps[key]=row[1];I18N.fa[key]=row[2];I18N.en[key]=row[3];[row[1],row[2]].forEach(function(source){if(source&&source.length>1&&!I18N_SOURCE[source]){I18N_SOURCE[source]=key;I18N_PHRASES.push(source)}})});
 I18N_PHRASES.sort(function(a,b){return b.length-a.length});
@@ -2099,17 +2102,17 @@ var V={
  network:async function(){
   var items=await api.followList(S.networkId,S.networkType);
   var tabs=[
-   ['verified_followers','تایید شوي تعقیبوونکي'],
-   ['followers_you_know','ګډ تعقیبوونکي'],
-   ['followers','تعقیبوونکي'],
-   ['following','تعقیب شوي']
+   ['verified_followers',i18n.verifiedFollowers],
+   ['followers_you_know',i18n.followersYouKnow],
+   ['followers',i18n.followers],
+   ['following',i18n.followingCount]
   ];
   var tabHtml='<div class="tabs network-tabs">'+tabs.map(function(t){return '<button data-act="network-tab" data-type="'+t[0]+'" class="'+(S.networkType===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div>';
   var rows=items.map(function(u){
    var followsMe=!!u.follows_me,followedByMe=!!u.followed_by_me;
-   var label=followedByMe?'تعقیبوئ':(followsMe?'بېرته تعقیب':'تعقیب');
+   var label=followedByMe?i18n.followingAction:(followsMe?i18n.followBack:i18n.follow);
    var btnClass='fol network-follow'+(followedByMe?' following':'');
-   var indicator=followsMe?'<small class="network-you-follow">تاسو تعقیبوي</small>':'';
+   var indicator=followsMe?'<small class="network-you-follow">'+i18n.youFollow+'</small>':'';
    var bio=u.bio?'<small class="network-bio" dir="auto">'+richText(u.bio)+'</small>':'';
    return '<div class="network-user">'+av(u)+'<div class="network-main" data-act="user" data-h="'+esc(u.h)+'">'+indicator+
     '<span class="network-name">'+esc(u.n)+ver(u)+'</span>'+
@@ -2117,7 +2120,7 @@ var V={
     '</div>'+(S.me&&String(S.me.id)!==String(u.id)?'<button class="'+btnClass+'" data-act="network-follow" data-id="'+esc(u.id)+'">'+label+'</button>':'')+
     '</div>';
   }).join('');
-  return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button>تعقیبوونکي او تعقیب شوي')+tabHtml+
+  return hdr('<button class="back-btn" data-act="back2" aria-label="'+esc(i18n.back)+'">'+(activeI18nLanguage()==='en'?'←':'→')+'</button>'+i18n.followers+' · '+i18n.followingCount)+tabHtml+
     (rows||'<div class="empty">دا لېست تش دی.</div>');
  },
  story:async function(){var stories=await api.stories(S.storyUser),me=S.me;if(!stories.length)return hdr('کیسې')+'<div class="empty">دا کیسه نوره نشته.</div>';var index=Math.max(0,Math.min(S.storyIndex,stories.length-1)),x=stories[index];return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button>کیسه '+fa(index+1)+' / '+fa(stories.length))+'<div class="story-view"><div class="story-owner">'+av(x.user)+'<b>'+esc(x.user.n)+'</b>'+ver(x.user)+'<small>'+ago(x.created)+'</small></div><img src="'+esc(x.image)+'" alt="د '+esc(x.user.n)+' کیسه">'+(x.user.id===me.id?'<button class="fol set-danger" style="margin-top:10px" data-act="delete-story" data-id="'+esc(x.id)+'">کیسه حذف کړه</button>':'')+'<div class="story-controls"><button class="fol" data-act="story-prev" '+(index===0?'disabled':'')+'>مخکینۍ</button><button class="fol" data-act="story-next" '+(index>=stories.length-1?'disabled':'')+'>بله</button></div></div>'},

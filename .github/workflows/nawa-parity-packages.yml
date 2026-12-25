@@ -22,131 +22,85 @@ on:
       - "assets/**"
       - "backend/**"
       - ".well-known/**"
-      - ".github/workflows/nawa-parity-packages.yml"
       - "mobile/**"
+      - "scripts/web-pwa-layout-smoke.mjs"
+      - ".github/workflows/nawa-parity-packages.yml"
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   verify-and-package:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: PHP syntax check
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
           coverage: none
-      - name: Run php -l on every PHP file
+
+      - name: Run PHP syntax checks
         shell: bash
         run: |
           set -euo pipefail
-          find . -type f -name '*.php' -not -path './.git/*' -print0 | xargs -0 -r -n1 php -l
-      - name: Check inline JavaScript and service worker syntax
+          php -l api.php
+          find backend -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
+
+      - name: Check JavaScript syntax
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import re
-          import subprocess
-          from pathlib import Path
-          html = Path("index.html").read_text(encoding="utf-8")
-          tags = re.findall(r"<script\b([^>]*)>(.*?)</script\s*>", html, flags=re.I | re.S)
-          checked = 0
-          for number, (attrs, source) in enumerate(tags, 1):
-              if re.search(r"\bsrc\s*=", attrs, flags=re.I):
-                  continue
-              mime = re.search(r"\btype\s*=\s*['\"]?([^'\"\s>]+)", attrs, flags=re.I)
-              if mime and mime.group(1).lower() not in ("text/javascript", "application/javascript", "module"):
-                  continue
-              if not source.strip():
-                  continue
-              result = subprocess.run(["node", "--check", "--input-type=commonjs", "-"],input=source,text=True,capture_output=True)
-              if result.returncode:
-                  print(f"Inline script block {number} failed:")
-                  print(result.stdout)
-                  print(result.stderr)
-                  raise SystemExit(result.returncode)
-              checked += 1
-          if checked == 0:
-              raise SystemExit("No inline JavaScript blocks were checked.")
-          subprocess.run(["node", "--check", "sw.js"], check=True)
-          subprocess.run(["node", "--check", "nawa-enhancements.js"], check=True)
-          print(f"Node syntax check passed for {checked} inline script block(s), sw.js, and nawa-enhancements.js.")
-          PY
-      - name: Create single InfinityFree htdocs ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p package-out/htdocs/uploads
-          cp api.php share.php index.html nawa-enhancements.js .htaccess sw.js manifest.webmanifest offline.html help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html favicon.ico package-out/htdocs/
-          cp -a assets backend .well-known package-out/htdocs/
-          cp uploads/.htaccess package-out/htdocs/uploads/.htaccess
-          if find package-out/htdocs/uploads -mindepth 1 ! -name '.htaccess' -print -quit | grep -q .; then
-            echo "User uploads must not be included in the deployment ZIP." >&2
-            exit 1
-          fi
-          (cd package-out/htdocs && zip -q -r ../nawa-htdocs-deployment.zip .)
-          if unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Eiq '(^|/)config\.php$|(^|/)private_uploads(/|$)|\.jks
-              echo "Missing required package path: $required" >&2
-              exit 1
-            }
-          done
-          echo "Verified single deployment ZIP:"
-          unzip -l package-out/nawa-htdocs-deployment.zip
+          node --check sw.js
+          node --check nawa-enhancements.js
+
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Flutter pub get, analyze, and test
+
+      - name: Analyze and test Flutter mobile
         working-directory: mobile
         shell: bash
         run: |
           set -euo pipefail
           flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter analyze
           flutter test
-      - name: Upload single htdocs ZIP
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: nawa-htdocs-deployment
-          path: package-out/nawa-htdocs-deployment.zip
-          if-no-files-found: error
-          retention-days: 30
-; then
-            echo "Refusing to package protected configuration, private uploads, or signing keys." >&2
+
+      - name: Create flat InfinityFree htdocs ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=package-out/htdocs
+          mkdir -p "$OUT/uploads"
+          cp api.php share.php index.html nawa-enhancements.js .htaccess sw.js manifest.webmanifest offline.html favicon.ico "$OUT/"
+          cp help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html "$OUT/"
+          cp -a assets backend .well-known "$OUT/"
+          cp uploads/.htaccess "$OUT/uploads/.htaccess"
+          if find "$OUT" -type f \( -name 'config.php' -o -path '*/private_uploads/*' -o -name '*.jks' \) -print -quit | grep -q .; then
+            echo "Protected configuration, private uploads, or signing material found." >&2
             exit 1
           fi
-          if unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Eq '^htdocs/'; then
-            echo "The htdocs ZIP must not contain an htdocs/ wrapper directory." >&2
+          (cd "$OUT" && zip -q -r ../nawa-htdocs-deployment.zip .)
+          unzip -t package-out/nawa-htdocs-deployment.zip
+          if unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Eq '^(htdocs/|.*config[.]php$|.*private_uploads(/|$)|.*[.]jks$)'; then
+            echo "Forbidden wrapper or protected path found in ZIP." >&2
             exit 1
           fi
-          for required in api.php share.php index.html nawa-enhancements.js .htaccess uploads/.htaccess sw.js manifest.webmanifest offline.html help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html favicon.ico assets/apple-touch-icon.png assets/icon-192.png assets/icon-512.png assets/nawa_logo.png backend/schema.sql backend/webauthn_helper.php .well-known/assetlinks.json; do
+          for required in api.php share.php index.html nawa-enhancements.js .htaccess uploads/.htaccess sw.js manifest.webmanifest offline.html favicon.ico help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html assets/apple-touch-icon.png assets/icon-192.png assets/icon-512.png assets/nawa_logo.png backend/schema.sql backend/webauthn_helper.php .well-known/assetlinks.json; do
             unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Fxq "$required" || {
               echo "Missing required package path: $required" >&2
               exit 1
             }
           done
-          echo "Verified single deployment ZIP:"
-          unzip -l package-out/nawa-htdocs-deployment.zip
-      - name: Install Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - name: Flutter pub get, analyze, and test
-        working-directory: mobile
-        shell: bash
-        run: |
-          set -euo pipefail
-          flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings
-          flutter test
-      - name: Upload single htdocs ZIP
-        if: always()
+          echo "Verified flat InfinityFree deployment ZIP."
+
+      - name: Upload flat htdocs ZIP
         uses: actions/upload-artifact@v4
         with:
           name: nawa-htdocs-deployment

@@ -22,7 +22,7 @@ try {
   if (!ready) throw new Error('Static test server did not start.');
 
   for (const language of ['ps', 'fa', 'en']) {
-    for (const width of [390, 1280]) {
+    for (const width of [360, 390, 420, 768, 1280, 1440]) {
       console.log('Starting browser case:', language, width);
       const page = await browser.newPage({
         viewport: { width, height: 900 },

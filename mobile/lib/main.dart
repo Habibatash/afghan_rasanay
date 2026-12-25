@@ -8647,7 +8647,7 @@ class _QuoteCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
-          tr('اصلي پوسټ حذف شوی یا نور شتون نه لري.'),
+          _nawaUi('اصلي پوسټ حذف شوی یا نور شتون نه لري.','نوشتهٔ اصلی حذف شده یا دیگر در دسترس نیست.','The original post was deleted or is no longer available.'),
           style: TextStyle(color: Theme.of(context).hintColor, fontStyle: FontStyle.italic),
         ),
       );

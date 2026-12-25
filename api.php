@@ -98,6 +98,33 @@ function out($data, $code = 200) {
     exit;
 }
 function fail($msg, $code = 400) { out(['error' => $msg], $code); }
+function googleAuthLocalized($ps, $fa, $en): string {
+    $lang = (string)($_SERVER['HTTP_X_NAWA_LANG'] ?? '');
+    if ($lang === 'fa') return $fa;
+    if ($lang === 'en') return $en;
+    return $ps;
+}
+function googleIdTokenInfo(string $idToken): ?array {
+    if (!function_exists('curl_init')) return null;
+    $url = 'https://oauth2.googleapis.com/tokeninfo?' . http_build_query(['id_token' => $idToken]);
+    $ch = curl_init($url);
+    if ($ch === false) return null;
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 12,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+    ]);
+    $raw = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if (!is_string($raw) || $status !== 200) return null;
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : null;
+}
 function db() {
     static $pdo = null;
     if ($pdo === null) {
@@ -577,14 +604,14 @@ function userJ($r) {
     // the same current tier and affiliate mini-badge without repeated queries.
     static $badgeMetaCache = [];
     $uidForMeta = (int)($r['id'] ?? 0);
-    $requiredMeta = ['verified_tier','verified_until','badge_expires_at','organization_id','badge_source','is_spokesperson','role','created','country'];
+    $requiredMeta = ['verified_tier','verified_until','badge_expires_at','organization_id','badge_source','is_spokesperson','role','created','country','google_connected'];
     $missingMeta = false;
     foreach ($requiredMeta as $metaKey) {
         if (!array_key_exists($metaKey, $r)) { $missingMeta = true; break; }
     }
     if ($uidForMeta > 0 && $missingMeta) {
         if (!array_key_exists($uidForMeta, $badgeMetaCache)) {
-            $badgeMetaCache[$uidForMeta] = q('SELECT verified_tier,verified_until,badge_expires_at,organization_id,badge_source,is_spokesperson,role,created,country FROM users WHERE id=? LIMIT 1', [$uidForMeta])->fetch() ?: [];
+            $badgeMetaCache[$uidForMeta] = q('SELECT verified_tier,verified_until,badge_expires_at,organization_id,badge_source,is_spokesperson,role,created,country,google_connected FROM users WHERE id=? LIMIT 1', [$uidForMeta])->fetch() ?: [];
         }
         $r = array_merge($badgeMetaCache[$uidForMeta], $r);
     }
@@ -652,6 +679,7 @@ function userJ($r) {
         '_moderation_reason' => (string)($r['moderation_reason'] ?? ''),
         '_status_until' => isset($r['status_until']) && $r['status_until'] ? (int)$r['status_until'] : null,
         'termsAccepted' => ($termsVersion === '2026-12'),
+        'google_connected' => (int)($r['google_connected'] ?? 0) === 1,
     ];
 }
 function getUser($id) {
@@ -3039,7 +3067,7 @@ function requireSecondStep($u, $code) {
  * Every table/column used by the app is created or migrated here, safely and idempotently.
  * The version marker means the heavy work runs once per deployment; each later request costs one tiny SELECT.
  */
-const CORE_SCHEMA_VERSION = '2026-12-17.1';
+const CORE_SCHEMA_VERSION = '2026-12-26.1';
 
 function schemaReady($set = null): bool {
     static $ready = false;
@@ -3123,6 +3151,8 @@ function coreSchemaColumns(): array {
         ['users', 'terms_accepted_at', 'BIGINT NULL'],
         ['users', 'terms_version', 'VARCHAR(20) NOT NULL DEFAULT \'\''],
         ['users', 'email_verified', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'google_sub', 'VARCHAR(191) NULL'],
+        ['users', 'google_connected', 'TINYINT(1) NOT NULL DEFAULT 0'],
         ['users', 'email_verify_code', 'VARCHAR(255) NULL'],
         ['users', 'email_verify_expires', 'BIGINT NULL'],
         ['users', 'reset_code', 'VARCHAR(255) NULL'],
@@ -3193,6 +3223,14 @@ function ensureCoreSchema($force = false): void {
         }
         safeCreateTable("CREATE TABLE IF NOT EXISTS app_schema_state (k VARCHAR(40) NOT NULL PRIMARY KEY, v VARCHAR(40) NOT NULL DEFAULT '')");
         foreach (coreSchemaColumns() as $col) { safeAddColumn($col[0], $col[1], $col[2]); }
+        if (schemaTableExists('users') && schemaColumnExists('users', 'google_sub')) {
+            try {
+                $googleIndex = q("SHOW INDEX FROM users WHERE Key_name='uq_users_google_sub'")->fetch();
+                if (!$googleIndex) q('ALTER TABLE users ADD UNIQUE KEY uq_users_google_sub (google_sub)');
+            } catch (Throwable $googleIndexError) {
+                apiLogThrowable($googleIndexError, 'google-index');
+            }
+        }
         foreach ([
             ['posts', 'video_path', 'VARCHAR(512) NULL'], ['posts', 'img', 'VARCHAR(512) NULL'],
             ['messages', 'audio_url', 'VARCHAR(512) NULL DEFAULT NULL'],
@@ -3436,7 +3474,7 @@ $POSTS = ['fadeSet','exCreate','exStatus','exReport','exDelete',
     'markNotifsRead','createStory','deleteStory','editPost','quotePost','pinPost','deleteComment','deleteMessage','reactMessage',
     'videoUploadSign','postVideoUrl','setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash','sendDmPinResetCode','resetDmPinWithCode',
     'acceptTerms','publicDeletionRequest','set2fa','folderCreate','folderSet','adminDeletionAction',
-    'sendEmailCode','verifyEmailCode','forgotPassword','resetPassword','uploadVideo','adminAppUpdateSave','savePushToken','removePushToken',
+    'sendEmailCode','verifyEmailCode','forgotPassword','resetPassword','uploadVideo','adminAppUpdateSave','savePushToken','removePushToken','google_auth',
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
@@ -3895,6 +3933,11 @@ try {
         if ($_SERVER['REQUEST_METHOD'] !== 'GET') fail('ناسم میتود', 405);
         out(['token' => csrfToken()]);
 
+    case 'googleConfig': {
+        $clientId = defined('GOOGLE_WEB_CLIENT_ID') ? trim((string)GOOGLE_WEB_CLIENT_ID) : '';
+        out(['configured' => $clientId !== '', 'client_id' => $clientId]);
+    }
+
     case 'appUpdateInfo': {
         $row = q('SELECT force_update,min_version_code,latest_version_name,update_message,apk_download_url FROM app_update_settings WHERE id=1')->fetch();
         if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د نوا نوې نسخه چمتو ده.','apk_download_url'=>''];
@@ -4001,6 +4044,142 @@ try {
         if (!isset($b['accepted']) || $b['accepted'] !== true) fail('د کارولو شرایط او د ټولنې اصول باید ومنئ');
         q('UPDATE users SET terms_accepted_at=?, terms_version=? WHERE id=?', [now(), '2026-12', $meId]);
         out(['accepted'=>true,'version'=>'2026-12']);
+    }
+
+    case 'google_auth': {
+        requireIpNotBlacklisted();
+        $clientId = defined('GOOGLE_WEB_CLIENT_ID') ? trim((string)GOOGLE_WEB_CLIENT_ID) : '';
+        if ($clientId === '') {
+            fail(googleAuthLocalized(
+                'د ګوګل ننوتل لا نه دي تنظیم شوي؛ مهرباني وکړئ وروسته بیا هڅه وکړئ.',
+                'ورود گوگل هنوز پیکربندی نشده است؛ لطفاً بعداً دوباره تلاش کنید.',
+                'Google sign-in is not configured yet. Please try again later.'
+            ), 503);
+        }
+        $b = body();
+        $idToken = s($b['id_token'] ?? '');
+        if ($idToken === '' || strlen($idToken) > 20000) {
+            fail(googleAuthLocalized('د ګوګل نښه ناسمه ده.', 'نشان گوگل نامعتبر است.', 'The Google sign-in token is invalid.'), 400);
+        }
+        throttle('google-auth:' . hash('sha256', ip()), 20, 600);
+        $claims = googleIdTokenInfo($idToken);
+        if (!$claims) {
+            fail(googleAuthLocalized(
+                'د ګوګل حساب تایید نه شو؛ مهرباني وکړئ بیا هڅه وکړئ.',
+                'حساب گوگل تأیید نشد؛ لطفاً دوباره تلاش کنید.',
+                'Google could not verify this account. Please try again.'
+            ), 401);
+        }
+        $issuer = (string)($claims['iss'] ?? '');
+        $expiry = isset($claims['exp']) && is_numeric($claims['exp']) ? (int)$claims['exp'] : 0;
+        $emailVerified = ($claims['email_verified'] ?? null) === true || ($claims['email_verified'] ?? null) === 'true';
+        $email = strtolower(trim((string)($claims['email'] ?? '')));
+        $googleSub = trim((string)($claims['sub'] ?? ''));
+        if (!hash_equals($clientId, (string)($claims['aud'] ?? '')) ||
+            !$emailVerified ||
+            !in_array($issuer, ['accounts.google.com', 'https://accounts.google.com'], true) ||
+            $expiry <= time() ||
+            $googleSub === '' || strlen($googleSub) > 191 ||
+            $email === '' || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            fail(googleAuthLocalized(
+                'د ګوګل د ننوتلو معلومات سم نه دي یا یې وخت تېر شوی دی.',
+                'اطلاعات ورود گوگل معتبر نیست یا مهلت آن پایان یافته است.',
+                'The Google sign-in details are invalid or the token has expired.'
+            ), 401);
+        }
+
+        $bySubject = q('SELECT * FROM users WHERE google_sub=? LIMIT 1', [$googleSub])->fetch();
+        $byEmail = q('SELECT * FROM users WHERE LOWER(email)=? LIMIT 1', [$email])->fetch();
+        if ($bySubject && $byEmail && (int)$bySubject['id'] !== (int)$byEmail['id']) {
+            fail(googleAuthLocalized(
+                'دا ګوګل حساب له بل حساب سره تړلی دی.',
+                'این حساب گوگل به حساب دیگری پیوند شده است.',
+                'This Google account is already linked to a different Nawa account.'
+            ), 409);
+        }
+        $userRow = $bySubject ?: $byEmail;
+        if ($userRow && !empty($userRow['deactivated_at'])) {
+            fail(googleAuthLocalized(
+                'دا حساب غیرفعال شوی دی؛ د ننوتلو اجازه نه لري.',
+                'این حساب غیرفعال شده و اجازهٔ ورود ندارد.',
+                'This account is deactivated and cannot sign in.'
+            ), 403);
+        }
+
+        if ($userRow) {
+            if (!empty($userRow['google_sub']) && !hash_equals((string)$userRow['google_sub'], $googleSub)) {
+                fail(googleAuthLocalized(
+                    'دا برېښنالیک له بل ګوګل حساب سره تړلی دی.',
+                    'این ایمیل به حساب گوگل دیگری پیوند شده است.',
+                    'This email is linked to a different Google account.'
+                ), 409);
+            }
+            requireSecondStep($userRow, s($b['code'] ?? ''));
+            if (empty($userRow['google_sub'])) {
+                q('UPDATE users SET google_sub=?,google_connected=1,email_verified=1 WHERE id=?', [$googleSub, (int)$userRow['id']]);
+            } else {
+                q('UPDATE users SET google_connected=1,email_verified=1 WHERE id=?', [(int)$userRow['id']]);
+            }
+            $userId = (int)$userRow['id'];
+        } else {
+            if (($b['terms_accepted'] ?? false) !== true) {
+                fail(googleAuthLocalized(
+                    'نوی حساب جوړولو لپاره د کارولو شرایط او د ټولنې اصول ومنئ.',
+                    'برای ساخت حساب تازه، شرایط استفاده و قوانین جامعه را بپذیرید.',
+                    'To create a new account, accept the Terms and Community Rules first.'
+                ), 428);
+            }
+            $dob = validBirthDate($b['dob'] ?? null);
+            $localPart = (string)strstr($email, '@', true);
+            $baseHandle = strtolower((string)preg_replace('/[^a-z0-9_]+/', '_', $localPart));
+            $baseHandle = trim($baseHandle, '_');
+            if (strlen($baseHandle) < 3) $baseHandle = 'google_user';
+            $baseHandle = substr($baseHandle, 0, 14);
+            $handle = '';
+            for ($attempt = 0; $attempt < 30; $attempt++) {
+                $suffix = (string)random_int(100, 99999);
+                $candidate = substr($baseHandle, 0, max(3, 20 - strlen($suffix) - 1)) . '_' . $suffix;
+                if (!q('SELECT id FROM users WHERE LOWER(handle)=? LIMIT 1', [$candidate])->fetchColumn()) {
+                    $handle = $candidate;
+                    break;
+                }
+            }
+            if ($handle === '') {
+                fail(googleAuthLocalized(
+                    'د کارن نوم جوړول ناکام شول؛ مهرباني وکړئ بیا هڅه وکړئ.',
+                    'ساخت نام کاربری ناموفق بود؛ لطفاً دوباره تلاش کنید.',
+                    'A unique username could not be generated. Please try again.'
+                ), 500);
+            }
+            $displayName = trim((string)preg_replace('/[[:space:]]+/', ' ', strip_tags((string)($claims['name'] ?? ''))));
+            if ($displayName === '') $displayName = $localPart !== '' ? $localPart : 'Google user';
+            if (function_exists('mb_substr')) $displayName = mb_substr($displayName, 0, 40, 'UTF-8');
+            else $displayName = substr($displayName, 0, 40);
+            if (strlen($displayName) < 2) $displayName = 'Google user';
+            $passwordHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+            try {
+                q('INSERT INTO users (name,handle,pass_hash,email,dob,email_verified,google_sub,google_connected,created,country,terms_accepted_at,terms_version)
+                   VALUES (?,?,?,?,?,1,?,1,?,?,?,?)',
+                  [$displayName, $handle, $passwordHash, $email, $dob, $googleSub, now(), signupCountry(), now(), '2026-12']);
+                $userId = (int)db()->lastInsertId();
+            } catch (PDOException $createError) {
+                $concurrent = q('SELECT * FROM users WHERE LOWER(email)=? LIMIT 1', [$email])->fetch();
+                if (!$concurrent || (!empty($concurrent['google_sub']) && !hash_equals((string)$concurrent['google_sub'], $googleSub))) {
+                    throw $createError;
+                }
+                requireSecondStep($concurrent, s($b['code'] ?? ''));
+                q('UPDATE users SET google_sub=?,google_connected=1,email_verified=1 WHERE id=?', [$googleSub, (int)$concurrent['id']]);
+                $userId = (int)$concurrent['id'];
+            }
+        }
+
+        session_regenerate_id(false);
+        $_SESSION['uid'] = $userId;
+        registerSession($userId);
+        $user = getUser($userId);
+        if (!is_array($user)) fail(googleAuthLocalized('حساب ونه موندل شو؛ بیا هڅه وکړئ.', 'حساب پیدا نشد؛ دوباره تلاش کنید.', 'The account could not be loaded. Please try again.'), 500);
+        $user['session_token'] = session_id();
+        out($user);
     }
 
     case 'login': {

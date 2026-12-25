@@ -1,0 +1,106 @@
+name: Nawa Web/PWA Verification and htdocs ZIP
+
+on:
+  push:
+    branches: [fix/focused-mobile-items]
+    paths:
+      - 'index.html'
+      - 'nawa-enhancements.js'
+      - 'sw.js'
+      - 'api.php'
+      - 'share.php'
+      - '.htaccess'
+      - 'assets/**'
+      - 'uploads/.htaccess'
+      - '.github/workflows/nawa-web-pwa-verify.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate JavaScript and PHP
+        run: |
+          node --check sw.js
+          node --check nawa-enhancements.js
+          php -l api.php
+          php -l share.php
+
+      - name: Install Chromium test runner
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+
+      - name: Test rendered RTL/LTR layouts at mobile and desktop widths
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/nawa-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          node <<'NODE'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({ headless: true });
+            const failures = [];
+            for (const language of ['ps', 'fa', 'en']) {
+              for (const width of [390, 1280]) {
+                const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+                await page.addInitScript((lang) => {
+                  localStorage.setItem('nawa.pwa.preferences.v2', JSON.stringify({ theme: 'light', language: lang }));
+                }, language);
+                await page.goto('http://127.0.0.1:4173/', { waitUntil: 'domcontentloaded' });
+                await page.waitForTimeout(900);
+                const result = await page.evaluate(() => ({
+                  width: innerWidth,
+                  htmlClient: document.documentElement.clientWidth,
+                  htmlScroll: document.documentElement.scrollWidth,
+                  bodyClient: document.body.clientWidth,
+                  bodyScroll: document.body.scrollWidth,
+                  lang: document.documentElement.lang,
+                  dir: document.documentElement.dir
+                }));
+                const expectedDir = language === 'en' ? 'ltr' : 'rtl';
+                const overflow = result.htmlScroll > result.htmlClient || result.bodyScroll > result.bodyClient;
+                if (overflow || result.lang !== language || result.dir !== expectedDir) {
+                  failures.push({ language, width, expectedDir, ...result, overflow });
+                }
+                console.log(JSON.stringify({ language, viewport: width, ...result }));
+                await page.close();
+              }
+            }
+            await browser.close();
+            if (failures.length) {
+              console.error('Responsive layout failures:', JSON.stringify(failures, null, 2));
+              process.exit(1);
+            }
+          })().catch(error => { console.error(error); process.exit(1); });
+          NODE
+
+      - name: Build clean flat InfinityFree htdocs ZIP
+        run: |
+          set -euo pipefail
+          rm -rf htdocs htdocs-flat.zip
+          mkdir -p htdocs/uploads
+          for file in index.html nawa-enhancements.js sw.js api.php share.php .htaccess manifest.webmanifest favicon.ico offline.html help.html terms.html privacy.html cookies.html community-rules.html account-deletion.html; do
+            if [ -f "$file" ]; then cp -p "$file" htdocs/; fi
+          done
+          if [ -d assets ]; then cp -a assets htdocs/assets; fi
+          if [ -f uploads/.htaccess ]; then cp -p uploads/.htaccess htdocs/uploads/.htaccess; fi
+          if find htdocs -type f \( -name 'config.php' -o -name '*.jks' -o -name '*.keystore' \) | grep -q .; then
+            echo 'Forbidden secret/config file found in package'; exit 1
+          fi
+          if [ -d htdocs/private_uploads ]; then echo 'private_uploads must not be packaged'; exit 1; fi
+          (cd htdocs && zip -qr ../htdocs-flat.zip .)
+          unzip -l htdocs-flat.zip
+      - name: Upload htdocs ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: nawa-htdocs-flat
+          path: htdocs-flat.zip
+          if-no-files-found: error
+          retention-days: 30

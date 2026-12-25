@@ -2769,6 +2769,14 @@ class _BadgeIcon extends StatelessWidget {
   ]);
 }
 
+String _nawaAuthText(String ps, String fa, String en) {
+  switch (AppLanguage.current) {
+    case 'en': return en;
+    case 'fa': return fa;
+    default: return ps;
+  }
+}
+
 class AuthPage extends StatefulWidget {
   const AuthPage({
     super.key,
@@ -2801,6 +2809,9 @@ class _AuthPageState extends State<AuthPage> {
   DateTime? birthDate;
 
   bool signupMode = false;
+  bool showAuthChooser = true;
+  String authMethod = '';
+  List<Map<String, dynamic>> savedAccounts = <Map<String, dynamic>>[];
   bool codeSent = false;
   bool forgotMode = false;
   bool resetCodeSent = false;
@@ -2814,12 +2825,29 @@ class _AuthPageState extends State<AuthPage> {
     super.initState();
     signupMode = widget.initialSignup;
     forgotMode = widget.initialForgot;
-    if (widget.initialIdentifier != null) handle.text = widget.initialIdentifier!;
+    if (widget.initialIdentifier != null) {
+      handle.text = widget.initialIdentifier!;
+      showAuthChooser = false;
+      authMethod = 'username';
+    }
+    unawaited(_loadSavedAccounts());
+  }
+
+  Future<void> _loadSavedAccounts() async {
+    try {
+      final items = await SavedAccountStore.all();
+      if (mounted) setState(() => savedAccounts = items);
+    } catch (_) {}
+  }
+
+  Future<void> _removeSavedAccount(String handleValue) async {
+    await SavedAccountStore.remove(handleValue);
+    await _loadSavedAccounts();
   }
 
   Future<RasanayApi> _apiForEnteredAccount() async {
     final handleValue = handle.text.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
-    if (handleValue.isEmpty) throw const ApiException('کارن نوم ولیکئ.');
+    if (handleValue.isEmpty) throw ApiException(_nawaAuthText('کارن نوم ولیکئ.', 'نام کاربری را وارد کنید.', 'Enter your username.'));
     if (widget.accountKeyOverride != null) {
       _accountHandle = handleValue;
       return widget.api;
@@ -2841,9 +2869,9 @@ class _AuthPageState extends State<AuthPage> {
       initialDate: birthDate ?? DateTime(now.year - 20, now.month, now.day),
       firstDate: DateTime(1900),
       lastDate: lastAllowed,
-      helpText: tr('د زېږون نېټه وټاکئ'),
-      cancelText: tr('لغوه'),
-      confirmText: tr('تایید'),
+      helpText: _nawaAuthText('د زېږون نېټه وټاکئ', 'تاریخ تولد را انتخاب کنید', 'Choose your date of birth'),
+      cancelText: _nawaAuthText('لغوه', 'لغو', 'Cancel'),
+      confirmText: _nawaAuthText('تایید', 'تأیید', 'Confirm'),
     );
     if (chosen != null && mounted) setState(() => birthDate = chosen);
   }
@@ -2854,7 +2882,7 @@ class _AuthPageState extends State<AuthPage> {
   Future<void> _openLegal(String path) async {
     final url = Uri.parse('https://afghanrasanay.kesug.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}');
     if (!await openWebLink(url) && mounted) {
-      showAppSnackBar(context, 'دا لینک نه پرانیستل کېږي.');
+      showAppSnackBar(context, _nawaAuthText('دا لینک نه پرانیستل کېږي.', 'این پیوند باز نمی‌شود.', 'This link could not be opened.'));
     }
   }
 
@@ -2867,7 +2895,7 @@ class _AuthPageState extends State<AuthPage> {
         await widget.api.forgotPassword(handle.text.trim());
         if (mounted) setState(() {
           resetCodeSent = true;
-          notice = 'که دا حساب برېښنالیک ولري، د بیا ټاکلو کوډ ورته ولېږل شو.';
+          notice = _nawaAuthText('که دا حساب برېښنالیک ولري، د بیا ټاکلو کوډ ورته ولېږل شو.', 'اگر این حساب ایمیل داشته باشد، کد بازنشانی برای آن ارسال شد.', 'If this account has an email, a reset code has been sent.');
         });
         return;
       }
@@ -2883,7 +2911,7 @@ class _AuthPageState extends State<AuthPage> {
           signupMode = false;
           code.clear();
           password.clear();
-          notice = 'پټنوم بدل شو. اوس له نوي پټنوم سره ننوځئ.';
+          notice = _nawaAuthText('پټنوم بدل شو. اوس له نوي پټنوم سره ننوځئ.', 'گذرواژه تغییر کرد. اکنون با گذرواژه جدید وارد شوید.', 'Password changed. Sign in with your new password.');
         });
         return;
       }
@@ -2893,10 +2921,10 @@ class _AuthPageState extends State<AuthPage> {
         final now = DateTime.now();
         final minimumDate = DateTime(now.year - 16, now.month, now.day);
         if (dob.isAfter(minimumDate)) {
-          throw const ApiException('د ثبت لپاره باید لږ تر لږه ۱۶ کلن یاست.');
+          throw ApiException(_nawaAuthText('د ثبت لپاره باید لږ تر لږه ۱۶ کلن یاست.', 'برای ثبت‌نام باید دست‌کم ۱۶ سال داشته باشید.', 'You must be at least 16 years old to sign up.'));
         }
         if (!termsAccepted) {
-          throw const ApiException('د کارولو شرایط او د ټولنې اصول ومنئ.');
+          throw ApiException(_nawaAuthText('د کارولو شرایط او د ټولنې اصول ومنئ.', 'شرایط استفاده و قوانین جامعه را بپذیرید.', 'Accept the Terms and Community Rules to continue.'));
         }
         final accountApi = await _apiForEnteredAccount();
         await accountApi.sendSignupCode(
@@ -2909,7 +2937,7 @@ class _AuthPageState extends State<AuthPage> {
         );
         if (mounted) setState(() {
           codeSent = true;
-          notice = 'د تایید شپږ عددي کوډ ستاسې برېښنالیک ته ولېږل شو.';
+          notice = _nawaAuthText('د تایید شپږ عددي کوډ ستاسې برېښنالیک ته ولېږل شو.', 'کد تأیید شش‌رقمی به ایمیل شما ارسال شد.', 'A six-digit verification code was sent to your email.');
         });
         return;
       }
@@ -2930,7 +2958,7 @@ class _AuthPageState extends State<AuthPage> {
       if (!mounted) return;
       final user = extractUser(result);
       if (user == null) {
-        throw const ApiException('حساب تایید نه شو؛ د سرور ځواب کې د کارن معلومات نشته.');
+        throw ApiException(_nawaAuthText('حساب تایید نه شو؛ د سرور ځواب کې د کارن معلومات نشته.', 'حساب تأیید نشد؛ پاسخ سرور شامل اطلاعات کاربر نیست.', 'Account could not be verified; the server response did not include user details.'));
       }
       final authResult = AuthResult(user: user, api: accountApi);
       _accountApi = null;
@@ -2960,7 +2988,7 @@ class _AuthPageState extends State<AuthPage> {
     return StatefulBuilder(
       builder: (context, setFieldState) => TextField(
         controller: controller,
-        textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+        textDirection: ltr ? TextDirection.ltr : AppLanguage.direction,
         keyboardType: keyboard,
         autofillHints: autofillHints,
         obscureText: hidden,
@@ -2969,7 +2997,7 @@ class _AuthPageState extends State<AuthPage> {
         textInputAction: TextInputAction.next,
         style: const TextStyle(fontSize: 19),
         decoration: InputDecoration(
-          hintText: tr(label),
+          hintText: label,
           suffixIcon: obscure
               ? IconButton(
                   tooltip: tr(hidden ? 'پټنوم ښودل' : 'پټنوم پټول'),
@@ -3013,57 +3041,144 @@ class _AuthPageState extends State<AuthPage> {
     child: Text(label),
   );
 
+
+  Widget _authChoiceButton({required IconData icon, required String label, required VoidCallback onPressed}) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SizedBox(
+      height: 60,
+      child: OutlinedButton(
+        onPressed: busy ? null : onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+          side: BorderSide(color: Theme.of(context).dividerColor, width: 1.2),
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          backgroundColor: dark ? Theme.of(context).colorScheme.surface : Colors.white,
+        ),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 23),
+          const SizedBox(width: 12),
+          Flexible(child: Text(label, textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _savedAccountCard(Map<String, dynamic> account) {
+    final accountHandle = txt(account['handle']);
+    final displayName = txt(account['name'], accountHandle);
+    final avatar = txt(account['avatar']);
+    final uri = Uri.tryParse(avatar);
+    final ImageProvider<Object>? image = uri != null && (uri.scheme == 'https' || uri.scheme == 'http')
+        ? NetworkImage(avatar) : null;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 22),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: Theme.of(context).dividerColor),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(19),
+            onTap: busy ? null : () => setState(() {
+              handle.text = accountHandle;
+              password.clear();
+              authMethod = 'username';
+              showAuthChooser = false;
+              error = null;
+              notice = null;
+            }),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(15, 14, 8, 14),
+              child: Row(children: [
+                CircleAvatar(radius: 25, backgroundImage: image,
+                  child: image == null ? const Icon(Icons.person_outline_rounded) : null),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Directionality(textDirection: TextDirection.ltr,
+                      child: Text('@$accountHandle', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Theme.of(context).hintColor, fontSize: 14))),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: _nawaAuthText('خوندي شوی حساب لرې کول', 'حذف حساب ذخیره‌شده', 'Remove saved account'),
+          onPressed: busy ? null : () => _removeSavedAccount(accountHandle),
+          icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).hintColor),
+        ),
+        const SizedBox(width: 7),
+      ]),
+    );
+  }
+
+  Widget _legalFooter() => Padding(
+    padding: const EdgeInsets.only(top: 26),
+    child: Column(children: [
+      Divider(color: Theme.of(context).dividerColor),
+      const SizedBox(height: 5),
+      Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 0, children: [
+        _legalLink(_nawaAuthText('شرایط', 'شرایط استفاده', 'Terms'), 'terms.html'),
+        _legalLink(_nawaAuthText('محرمیت', 'حریم خصوصی', 'Privacy'), 'privacy.html'),
+        _legalLink(_nawaAuthText('کوکیز', 'کوکی‌ها', 'Cookies'), 'cookies.html'),
+      ]),
+    ]),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final isChooser = showAuthChooser && !forgotMode && !codeSent;
     final title = forgotMode
-        ? (resetCodeSent ? 'نوی پټنوم وټاکئ' : 'پټنوم مو هېر شوی؟')
+        ? (resetCodeSent ? _nawaAuthText('نوی پټنوم وټاکئ', 'گذرواژه جدید را تعیین کنید', 'Set a new password') : _nawaAuthText('پټنوم مو هېر شوی؟', 'گذرواژه را فراموش کرده‌اید؟', 'Forgot password?'))
         : signupMode
-            ? (codeSent ? 'د برېښنالیک تایید' : 'نوی حساب جوړ کړئ')
-            : 'ننوتل';
+            ? _nawaAuthText('حساب جوړول', 'ایجاد حساب کاربری', 'Create account')
+            : _nawaAuthText('نوا ته ننوتل', 'ورود به نوا', 'Sign in to Nawa');
     final subtitle = forgotMode
-        ? 'خپل کارن نوم یا برېښنالیک ولیکئ.'
+        ? _nawaAuthText('خپل کارن نوم یا برېښنالیک ولیکئ.', 'نام کاربری یا ایمیل خود را وارد کنید.', 'Enter your username or email.')
         : signupMode
-            ? (codeSent
-                ? 'هغه شپږ عددي کوډ ولیکئ چې برېښنالیک ته مو راغلی.'
-                : 'د نوا لپاره نوی حساب جوړ کړئ.')
-            : 'خپل حساب ته ننوځئ او له ټولنې سره یوځای شئ.';
+            ? (codeSent ? _nawaAuthText('هغه شپږ عددي کوډ ولیکئ چې برېښنالیک ته مو راغلی.', 'کد شش‌رقمی ارسال‌شده به ایمیل خود را وارد کنید.', 'Enter the six-digit code sent to your email.') : _nawaAuthText('د نوا لپاره نوی حساب جوړ کړئ.', 'برای نوا یک حساب جدید بسازید.', 'Create a new Nawa account.'))
+            : isChooser
+                ? _nawaAuthText('له خپلې خوښې لارې حساب ته ننوځئ.', 'با روش دلخواه خود وارد حساب شوید.', 'Choose how you want to sign in.')
+                : authMethod == 'email'
+                    ? _nawaAuthText('د برېښنالیک له لارې دوام ورکړئ.', 'با ایمیل ادامه دهید.', 'Continue with email.')
+                    : _nawaAuthText('د کارن‌نوم له لارې دوام ورکړئ.', 'با نام کاربری ادامه دهید.', 'Continue with username.');
+    final selectedLanguage = const {'ps', 'fa', 'en'}.contains(AppLanguage.current) ? AppLanguage.current : 'ps';
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 30),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Center(child: _BrandLogo(size: 72)),
-                  const SizedBox(height: 10),
-                  Center(
-                    child: SizedBox(
-                      width: 148,
-                      child: DropdownButtonFormField<String>(
-                        value: AppLanguage.current,
-                        isDense: true,
-                        decoration: InputDecoration(
-                          labelText: tr('ژبه'),
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
+        child: Directionality(
+          textDirection: AppLanguage.direction,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    IconButton(
+                      tooltip: _nawaAuthText('شاته', 'بازگشت', 'Back'),
+                      onPressed: () => Navigator.maybePop(context),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    ),
+                    const Spacer(),
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: selectedLanguage,
+                        borderRadius: BorderRadius.circular(14),
                         items: [
-                          DropdownMenuItem(value: 'ps', child: Text(tr('پښتو'), style: const TextStyle(fontSize: 13))),
-                          DropdownMenuItem(value: 'fa', child: Text(tr('دري'), style: const TextStyle(fontSize: 13))),
-                          const DropdownMenuItem(value: 'ar', child: Text('العربية', style: TextStyle(fontSize: 13))),
-                          const DropdownMenuItem(value: 'ur', child: Text('اردو', style: TextStyle(fontSize: 13))),
-                          const DropdownMenuItem(value: 'en', child: Text('English', style: TextStyle(fontSize: 13))),
+                          DropdownMenuItem(value: 'ps', child: Text('پښتو')),
+                          DropdownMenuItem(value: 'fa', child: Text('دری')),
+                          DropdownMenuItem(value: 'en', child: const Text('English')),
                         ],
                         onChanged: (value) {
                           if (value == null) return;
@@ -3072,223 +3187,205 @@ class _AuthPageState extends State<AuthPage> {
                         },
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    title,
-                    textAlign: TextAlign.start,
+                  ]),
+                  const SizedBox(height: 25),
+                  const Center(child: _BrandLogo(size: 76)),
+                  const SizedBox(height: 22),
+                  Text(title, textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    subtitle,
+                      fontSize: 29, fontWeight: FontWeight.w800, letterSpacing: 0,
+                      color: Theme.of(context).colorScheme.onSurface)),
+                  const SizedBox(height: 7),
+                  Text(subtitle, textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).hintColor,
-                      height: 1.7,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (signupMode && !codeSent) ...[
-                    _field(name, 'بشپړ نوم'),
-                    const SizedBox(height: 13),
-                    _field(handle, 'کارن نوم (انګلیسي)', ltr: true),
-                    const SizedBox(height: 13),
-                    _field(email, 'برېښنالیک', ltr: true,
-                      keyboard: TextInputType.emailAddress),
-                    const SizedBox(height: 8),
-                    Card(
-                      margin: EdgeInsets.zero,
-                      child: ListTile(
-                        leading: const Icon(Icons.calendar_month_outlined),
-                        title: const Text('د زېږون نېټه'),
-                        subtitle: Text(
-                          birthDate == null
-                              ? 'حتمي ده؛ عمر باید لږ تر لږه ۱۶ کاله وي.'
-                              : _birthDateValue(birthDate!),
-                          textDirection: TextDirection.ltr,
-                        ),
-                        trailing: const Icon(Icons.edit_calendar_outlined),
-                        onTap: busy ? null : _pickBirthDate,
+                      color: Theme.of(context).hintColor, height: 1.65)),
+                  const SizedBox(height: 28),
+                  if (isChooser) ...[
+                    if (!signupMode && savedAccounts.isNotEmpty) _savedAccountCard(savedAccounts.first),
+                    if (signupMode)
+                      _authChoiceButton(
+                        icon: Icons.email_outlined,
+                        label: _nawaAuthText('له برېښنالیک سره دوام', 'ادامه با ایمیل', 'Continue with Email'),
+                        onPressed: () => setState(() { authMethod = 'email'; showAuthChooser = false; error = null; notice = null; }),
+                      )
+                    else ...[
+                      _authChoiceButton(
+                        icon: Icons.email_outlined,
+                        label: _nawaAuthText('له برېښنالیک سره دوام', 'ادامه با ایمیل', 'Continue with Email'),
+                        onPressed: () => setState(() { authMethod = 'email'; showAuthChooser = false; error = null; notice = null; }),
                       ),
-                    ),
-                    const SizedBox(height: 13),
-                    _field(password, 'پټنوم', obscure: true),
-                    const SizedBox(height: 12),
-                    CheckboxListTile(
-                      value: termsAccepted,
-                      onChanged: busy ? null : (v) => setState(() => termsAccepted = v ?? false),
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          const Text('ما د '),
-                          GestureDetector(
-                            onTap: () => _openLegal('terms.html'),
-                            child: const Text('کارولو شرایط', style: TextStyle(color: brand, decoration: TextDecoration.underline)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 17),
+                        child: Row(children: [
+                          Expanded(child: Divider(color: Theme.of(context).dividerColor)),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 13),
+                            child: Text(_nawaAuthText('یا', 'یا', 'OR'),
+                              style: TextStyle(color: Theme.of(context).hintColor, fontSize: 14)),
                           ),
-                          const Text(' او '),
-                          GestureDetector(
-                            onTap: () => _openLegal('community-rules.html'),
-                            child: const Text('د ټولنې اصول', style: TextStyle(color: brand, decoration: TextDecoration.underline)),
-                          ),
-                          const Text(' ولوستل او منم.'),
-                        ],
+                          Expanded(child: Divider(color: Theme.of(context).dividerColor)),
+                        ]),
                       ),
-                      activeColor: brand,
-                    ),
-                  ] else if (signupMode && codeSent) ...[
-                    _field(code, 'د تایید ۶ عددي کوډ', ltr: true,
-                      keyboard: TextInputType.number),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        AppLanguage.current == 'en'
-                            ? "Can't find the code? Check your Spam or Junk folder."
-                            : 'که کوډ په Inbox کې نه وي، Spam/Junk فولډر هم وګورئ.',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      _authChoiceButton(
+                        icon: Icons.alternate_email_rounded,
+                        label: _nawaAuthText('له کارن‌نوم سره دوام', 'ادامه با نام کاربری', 'Continue with Username'),
+                        onPressed: () => setState(() { authMethod = 'username'; showAuthChooser = false; error = null; notice = null; }),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() {
-                        codeSent = false;
-                        code.clear();
-                        notice = null;
-                      }),
-                      child: const Text('د حساب معلومات بېرته سمول'),
-                    ),
-                  ] else if (forgotMode) ...[
-                    _field(handle, 'کارن نوم یا برېښنالیک', ltr: true,
-                      keyboard: TextInputType.emailAddress),
-                    if (resetCodeSent) ...[
-                      const SizedBox(height: 13),
-                      _field(code, 'د تایید ۶ عددي کوډ', ltr: true,
-                        keyboard: TextInputType.number),
-                      const SizedBox(height: 13),
-                      _field(password, 'نوی پټنوم', obscure: true),
                     ],
-                  ] else ...[
-                    _field(
-                      handle,
-                      'کارن نوم یا برېښنالیک',
-                      ltr: true,
-                      keyboard: TextInputType.emailAddress,
-                      autofillHints: const [
-                        AutofillHints.username,
-                        AutofillHints.email,
-                      ],
-                    ),
-                    const SizedBox(height: 13),
-                    _field(
-                      password,
-                      'پټنوم',
-                      obscure: true,
-                      autofillHints: const [AutofillHints.password],
-                    ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton(
-                        onPressed: busy ? null : () => setState(() {
-                          forgotMode = true;
-                          resetCodeSent = false;
-                          notice = null;
-                          error = null;
-                        }),
-                        child: const Text('پټنوم مو هېر شوی؟'),
-                      ),
-                    ),
-                  ],
-                  if (notice != null) ...[
-                    const SizedBox(height: 9),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: brand.withOpacity(.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(notice!, style: const TextStyle(color: brand, height: 1.5)),
-                    ),
-                  ],
-                  if (error != null) ...[
-                    const SizedBox(height: 9),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.red.withOpacity(.10),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(error!, style: const TextStyle(color: Colors.red, height: 1.5)),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    height: 56,
-                    child: FilledButton(
-                      onPressed: busy ? null : submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Theme.of(context).brightness == Brightness.dark
-                            ? brand
-                            : brand,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size.fromHeight(60),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: busy
-                          ? const SizedBox(width: 22, height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : Text(
-                              forgotMode
-                                  ? (resetCodeSent ? 'پټنوم بدلول' : 'کوډ راولېږئ')
-                                  : signupMode
-                                      ? (codeSent ? 'حساب جوړ کړئ' : 'د تایید کوډ ولېږئ')
-                                      : 'ننوځئ',
-                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (!forgotMode && !codeSent)
+                    const SizedBox(height: 19),
                     TextButton(
                       onPressed: busy ? null : () => setState(() {
                         signupMode = !signupMode;
+                        showAuthChooser = true;
                         termsAccepted = false;
                         error = null;
                         notice = null;
                       }),
                       child: Text(
-                        signupMode ? 'حساب لرئ؟ ننوتل' : 'نوی حساب جوړ کړئ',
-                        style: const TextStyle(color: brand, fontWeight: FontWeight.bold),
+                        signupMode
+                            ? _nawaAuthText('حساب لرئ؟ ننوتل', 'حساب دارید؟ وارد شوید', 'Already have an account? Sign in')
+                            : _nawaAuthText('نوی حساب جوړ کړئ', 'ایجاد حساب جدید', 'Create a new account'),
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ] else ...[
+                    if (signupMode && !codeSent) ...[
+                      _field(name, _nawaAuthText('بشپړ نوم', 'نام کامل', 'Full name')),
+                      const SizedBox(height: 13),
+                      _field(handle, _nawaAuthText('کارن نوم (انګلیسي)', 'نام کاربری (انگلیسی)', 'Username (English)'), ltr: true),
+                      const SizedBox(height: 13),
+                      _field(email, _nawaAuthText('برېښنالیک', 'ایمیل', 'Email address'), ltr: true, keyboard: TextInputType.emailAddress),
+                      const SizedBox(height: 8),
+                      Card(
+                        margin: EdgeInsets.zero,
+                        child: ListTile(
+                          leading: const Icon(Icons.calendar_month_outlined),
+                          title: Text(_nawaAuthText('د زېږون نېټه', 'تاریخ تولد', 'Date of birth')),
+                          subtitle: Text(birthDate == null
+                              ? _nawaAuthText('اړینه ده؛ عمر باید لږ تر لږه ۱۶ کاله وي.', 'ضروری است؛ سن باید دست‌کم ۱۶ سال باشد.', 'Required; you must be at least 16 years old.')
+                              : _birthDateValue(birthDate!), textDirection: TextDirection.ltr),
+                          trailing: const Icon(Icons.edit_calendar_outlined),
+                          onTap: busy ? null : _pickBirthDate),
                       ),
-                    ),
-                  if (forgotMode)
-                    TextButton(
-                      onPressed: busy ? null : () => setState(() {
-                        forgotMode = false;
-                        resetCodeSent = false;
-                        error = null;
-                        notice = null;
-                      }),
-                      child: const Text('بېرته ننوتل'),
-                    ),
-                  const SizedBox(height: 20),
-                  Divider(color: Theme.of(context).dividerColor),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 2,
-                    children: [
-                      _legalLink('محرمیت', 'privacy.html'),
-                      _legalLink('شرایط', 'terms.html'),
-                      _legalLink('د ټولنې اصول', 'community-rules.html'),
-                      _legalLink('حساب حذفول', 'account-deletion.html'),
+                      const SizedBox(height: 13),
+                      _field(password, _nawaAuthText('پټنوم', 'گذرواژه', 'Password'), obscure: true),
+                      const SizedBox(height: 12),
+                      CheckboxListTile(
+                        value: termsAccepted,
+                        onChanged: busy ? null : (value) => setState(() => termsAccepted = value ?? false),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          Text(_nawaAuthText('ما د ', 'من ', 'I have read and accept the ')),
+                          GestureDetector(
+                            onTap: () => _openLegal('terms.html'),
+                            child: Text(_nawaAuthText('کارولو شرایط', 'شرایط استفاده', 'Terms'),
+                              style: const TextStyle(color: brand, decoration: TextDecoration.underline))),
+                          Text(_nawaAuthText(' او ', ' و ', ' and the ')),
+                          GestureDetector(
+                            onTap: () => _openLegal('community-rules.html'),
+                            child: Text(_nawaAuthText('د ټولنې اصول', 'قوانین جامعه', 'Community Rules'),
+                              style: const TextStyle(color: brand, decoration: TextDecoration.underline))),
+                          Text(_nawaAuthText(' منلي دي.', ' را می‌پذیرم.', '.')),
+                        ]),
+                        activeColor: brand),
+                    ] else if (signupMode && codeSent) ...[
+                      _field(code, _nawaAuthText('د تایید ۶ عددي کوډ', 'کد تأیید ۶ رقمی', '6-digit verification code'), ltr: true, keyboard: TextInputType.number),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(_nawaAuthText('که کوډ په Inbox کې نه وي، Spam/Junk فولډر هم وګورئ.', 'اگر کد در صندوق ورودی نیست، پوشه Spam/Junk را هم بررسی کنید.', "Can't find the code? Check your Spam or Junk folder."),
+                          style: Theme.of(context).textTheme.bodySmall)),
+                      TextButton(
+                        onPressed: () => setState(() { codeSent = false; code.clear(); notice = null; }),
+                        child: Text(_nawaAuthText('د حساب معلومات بېرته سمول', 'ویرایش دوباره اطلاعات حساب', 'Edit account details'))),
+                    ] else if (forgotMode) ...[
+                      _field(handle, _nawaAuthText('کارن نوم یا برېښنالیک', 'نام کاربری یا ایمیل', 'Username or email'), ltr: true, keyboard: TextInputType.emailAddress),
+                      if (resetCodeSent) ...[
+                        const SizedBox(height: 13),
+                        _field(code, _nawaAuthText('د تایید ۶ عددي کوډ', 'کد تأیید ۶ رقمی', '6-digit verification code'), ltr: true, keyboard: TextInputType.number),
+                        const SizedBox(height: 13),
+                        _field(password, _nawaAuthText('نوی پټنوم', 'گذرواژه جدید', 'New password'), obscure: true),
+                      ],
+                    ] else ...[
+                      _field(
+                        handle,
+                        authMethod == 'email'
+                            ? _nawaAuthText('برېښنالیک', 'ایمیل', 'Email address')
+                            : _nawaAuthText('کارن نوم', 'نام کاربری', 'Username'),
+                        ltr: true,
+                        keyboard: authMethod == 'email' ? TextInputType.emailAddress : TextInputType.text,
+                        autofillHints: authMethod == 'email'
+                            ? const [AutofillHints.email, AutofillHints.username]
+                            : const [AutofillHints.username]),
+                      const SizedBox(height: 13),
+                      _field(password, _nawaAuthText('پټنوم', 'گذرواژه', 'Password'),
+                        obscure: true, autofillHints: const [AutofillHints.password]),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          onPressed: busy ? null : () => setState(() { forgotMode = true; resetCodeSent = false; notice = null; error = null; }),
+                          child: Text(_nawaAuthText('پټنوم مو هېر شوی؟', 'گذرواژه را فراموش کرده‌اید؟', 'Forgot password?')))),
                     ],
-                  ),
-                ],
+                    if (notice != null) ...[
+                      const SizedBox(height: 9),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: brand.withOpacity(.12), borderRadius: BorderRadius.circular(12)),
+                        child: Text(notice!, style: const TextStyle(color: brand, height: 1.5))),
+                    ],
+                    if (error != null) ...[
+                      const SizedBox(height: 9),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: Colors.red.withOpacity(.10), borderRadius: BorderRadius.circular(12)),
+                        child: Text(error!, style: const TextStyle(color: Colors.red, height: 1.5))),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 58,
+                      child: FilledButton(
+                        onPressed: busy ? null : submit,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black,
+                          foregroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+                          shape: const StadiumBorder()),
+                        child: busy
+                            ? SizedBox(width: 22, height: 22,
+                                child: CircularProgressIndicator(strokeWidth: 2,
+                                  color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white))
+                            : Text(
+                                forgotMode
+                                    ? (resetCodeSent ? _nawaAuthText('پټنوم بدلول', 'تغییر گذرواژه', 'Reset password') : _nawaAuthText('کوډ راولېږئ', 'ارسال کد', 'Send code'))
+                                    : signupMode
+                                        ? (codeSent ? _nawaAuthText('حساب جوړ کړئ', 'ایجاد حساب', 'Create account') : _nawaAuthText('د تایید کوډ ولېږئ', 'ارسال کد تأیید', 'Send verification code'))
+                                        : _nawaAuthText('ننوځئ', 'ورود', 'Sign in'),
+                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+                    ),
+                    const SizedBox(height: 12),
+                    if (forgotMode)
+                      TextButton(
+                        onPressed: busy ? null : () => setState(() {
+                          forgotMode = false; resetCodeSent = false; showAuthChooser = true;
+                          error = null; notice = null;
+                        }),
+                        child: Text(_nawaAuthText('بېرته ننوتل', 'بازگشت به ورود', 'Back to sign in')))
+                    else if (!codeSent)
+                      TextButton(
+                        onPressed: busy ? null : () => setState(() {
+                          signupMode = !signupMode; showAuthChooser = true;
+                          termsAccepted = false; error = null; notice = null;
+                        }),
+                        child: Text(signupMode
+                            ? _nawaAuthText('حساب لرئ؟ ننوتل', 'حساب دارید؟ وارد شوید', 'Already have an account? Sign in')
+                            : _nawaAuthText('نوی حساب جوړ کړئ', 'ایجاد حساب جدید', 'Create a new account'))),
+                    if (!forgotMode && !codeSent)
+                      TextButton(
+                        onPressed: busy ? null : () => setState(() {
+                          showAuthChooser = true; password.clear(); error = null; notice = null;
+                        }),
+                        child: Text(_nawaAuthText('د ننوتلو لارې', 'روش‌های ورود', 'Sign-in options'))),
+                  ],
+                  _legalFooter(),
+                ]),
               ),
             ),
           ),
@@ -19073,12 +19170,7 @@ class _AccountDeletePageState extends State<AccountDeletePage> {
 }
 
 class SavedAccountsPage extends StatefulWidget {
-  const SavedAccountsPage({
-    super.key,
-    required this.currentHandle,
-    required this.onSwitch,
-    required this.onAdd,
-  });
+  const SavedAccountsPage({super.key, required this.currentHandle, required this.onSwitch, required this.onAdd});
   final String currentHandle;
   final Future<void> Function(String handle) onSwitch;
   final LoginAction onAdd;
@@ -19087,69 +19179,162 @@ class SavedAccountsPage extends StatefulWidget {
 }
 
 class _SavedAccountsPageState extends State<SavedAccountsPage> {
-  List<Map<String, dynamic>> accounts = [];
+  List<Map<String, dynamic>> accounts = <Map<String, dynamic>>[];
   bool loading = true;
   String? switching;
+
   @override
   void initState() { super.initState(); load(); }
+
   Future<void> load() async {
     final items = await SavedAccountStore.all();
     if (mounted) setState(() { accounts = items; loading = false; });
   }
+
+  Future<void> removeAccount(String handle) async {
+    await SavedAccountStore.remove(handle);
+    await load();
+  }
+
+  Future<void> addAccount({required bool signup}) async {
+    await widget.onAdd(signup: signup);
+    await load();
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _xTimelineBackground(context),
-    appBar: AppBar(
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
       backgroundColor: _xTimelineBackground(context),
-      surfaceTintColor: Colors.transparent,
-      title: const Text('خوندي شوي حسابونه'),
-    ),
-    body: loading
-      ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
-      : ListView(children: [
-          ...accounts.map((item) {
-            final handle = txt(item['handle']);
-            final current = handle.toLowerCase() == widget.currentHandle.toLowerCase();
-            return ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-              title: Text(txt(item['name'], handle)),
-              subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@$handle')),
-              trailing: current
-                ? const Chip(label: Text('اوسنی حساب'))
-                : switching == handle
-                  ? const SizedBox(width: 22,height: 22,child: CircularProgressIndicator(strokeWidth: 2))
-                  : IconButton(
-                      tooltip: tr('دې حساب ته اوښتل'),
-                      icon: const Icon(Icons.switch_account),
-                      onPressed: () async {
-                        setState(() => switching = handle);
-                        try {
-                          await widget.onSwitch(handle);
-                          if (mounted) Navigator.pop(context);
-                        } catch (e) {
-                          if (mounted) showAppSnackBar(context, '$e');
-                        } finally {
-                          if (mounted) setState(() => switching = null);
-                        }
-                      },
+      appBar: AppBar(
+        backgroundColor: _xTimelineBackground(context),
+        surfaceTintColor: Colors.transparent,
+        title: Text(_nawaAuthText('خوندي شوي حسابونه', 'حساب‌های ذخیره‌شده', 'Saved accounts'))),
+      body: loading
+          ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+              children: [
+                if (accounts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Text(_nawaAuthText('تر اوسه خوندي حساب نشته.', 'هنوز حساب ذخیره‌شده‌ای وجود ندارد.', 'There are no saved accounts yet.'),
+                      textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor))),
+                ...accounts.map((item) {
+                  final handle = txt(item['handle']);
+                  final name = txt(item['name'], handle);
+                  final avatar = txt(item['avatar']);
+                  final uri = Uri.tryParse(avatar);
+                  final ImageProvider<Object>? image = uri != null && (uri.scheme == 'https' || uri.scheme == 'http')
+                      ? NetworkImage(avatar) : null;
+                  final current = handle.toLowerCase() == widget.currentHandle.toLowerCase();
+                  final isSwitching = switching == handle;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Material(
+                      color: Theme.of(context).cardColor,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        side: BorderSide(color: Theme.of(context).dividerColor)),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: current || switching != null ? null : () async {
+                          setState(() => switching = handle);
+                          try {
+                            await widget.onSwitch(handle);
+                            if (mounted) Navigator.pop(context);
+                          } catch (error) {
+                            if (mounted) showAppSnackBar(context, '$error');
+                          } finally {
+                            if (mounted) setState(() => switching = null);
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
+                          child: Row(children: [
+                            CircleAvatar(radius: 26, backgroundImage: image,
+                              child: image == null ? const Icon(Icons.person_outline_rounded) : null),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                                const SizedBox(height: 3),
+                                Directionality(textDirection: TextDirection.ltr,
+                                  child: Text('@$handle', style: TextStyle(color: Theme.of(context).hintColor, fontSize: 14))),
+                              ]),
+                            ),
+                            if (isSwitching)
+                              const SizedBox(width: 23, height: 23, child: CircularProgressIndicator(strokeWidth: 2))
+                            else if (current)
+                              const Icon(Icons.check_circle_rounded, color: brand, size: 23)
+                            else ...[
+                              IconButton(
+                                tooltip: _nawaAuthText('حساب ته اوښتل', 'ورود به حساب', 'Switch account'),
+                                onPressed: switching != null ? null : () async {
+                                  setState(() => switching = handle);
+                                  try {
+                                    await widget.onSwitch(handle);
+                                    if (mounted) Navigator.pop(context);
+                                  } catch (error) {
+                                    if (mounted) showAppSnackBar(context, '$error');
+                                  } finally {
+                                    if (mounted) setState(() => switching = null);
+                                  }
+                                },
+                                icon: const Icon(Icons.arrow_forward_rounded)),
+                              IconButton(
+                                tooltip: _nawaAuthText('حساب لرې کول', 'حذف حساب', 'Remove account'),
+                                onPressed: switching != null ? null : () => removeAccount(handle),
+                                icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).hintColor)),
+                            ],
+                          ]),
+                        )),
                     ),
-            );
-          }),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.person_add_alt_1),
-            title: const Text('بل حساب ورزیات کړئ'),
-            onTap: () async {
-              await widget.onAdd(signup: false);
-              await load();
-            },
-          ),
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('د حساب نومونه په خوندي زېرمه کې ساتل کېږي؛ د پټنومونو ذخیره نه کېږي او د هر حساب ناسته جلا ده.'),
-          ),
-        ]),
-  );
+                  );
+                }),
+                const SizedBox(height: 6),
+                Material(
+                  color: dark ? Theme.of(context).colorScheme.surface : Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(color: Theme.of(context).dividerColor)),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: switching == null ? () => addAccount(signup: false) : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                      child: Row(children: [
+                        const Icon(Icons.add_rounded, size: 34),
+                        const SizedBox(width: 15),
+                        Expanded(child: Text(_nawaAuthText('بل حساب ورزیات کړئ', 'افزودن حساب دیگر', 'Add another account'),
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                        Icon(Icons.email_outlined, color: Theme.of(context).hintColor),
+                        const SizedBox(width: 8),
+                        Icon(Icons.alternate_email_rounded, color: Theme.of(context).hintColor),
+                      ]),
+                    )),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 58,
+                  child: OutlinedButton(
+                    onPressed: switching == null ? () => addAccount(signup: true) : null,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      side: BorderSide(color: Theme.of(context).dividerColor, width: 1.2),
+                      shape: const StadiumBorder()),
+                    child: Text(_nawaAuthText('نوی حساب جوړ کړئ', 'ایجاد حساب کاربری جدید', 'Create a new account'),
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)))),
+                const SizedBox(height: 20),
+                Text(_nawaAuthText(
+                  'د حساب نومونه په خوندي زېرمه کې ساتل کېږي؛ پټنومونه نه ساتل کېږي او د هر حساب ناسته جلا ده.',
+                  'نام حساب‌ها به‌صورت امن ذخیره می‌شود؛ گذرواژه‌ها ذخیره نمی‌شوند و نشست هر حساب جداست.',
+                  'Account names are stored securely. Passwords are not saved, and each account has a separate session.'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Theme.of(context).hintColor, height: 1.5, fontSize: 13)),
+              ]),
+    );
+  }
 }
 
 class _SettingsHeading extends StatelessWidget {

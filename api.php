@@ -1025,12 +1025,12 @@ function nawaText($userId, $key) {
         'creator_subscription_rejected' => ['ستاسې د جوړوونکي ګډون تادیه رد شوه.', 'پرداخت اشتراک سازنده شما رد شد.', 'Your creator subscription payment was rejected.'],
         'sponsored_pause' => ['ستاسې سپانسر شوی اعلان د مدیر له خوا ودرول شو.', 'تبلیغ حمایت‌شدهٔ شما توسط مدیر متوقف شد.', 'An administrator paused your sponsored post.'],
         'sponsored_expired' => ['ستاسو د سپانسر شوي اعلان د تادیې موده پای ته ورسېده.', 'مدت پرداخت تبلیغ حمایت‌شدهٔ شما به پایان رسید.', 'The paid period for your sponsored post has expired.'],
-        'organization_invite' => ['تاسې ته د یوې تایید شوې ادارې د کارکوونکي بلنه راغلې ده.', 'برای پیوستن به‌عنوان عضو یک سازمان تأییدشده دعوت شده‌اید.', 'You have been invited to join a verified organization.'],
-        'organization_invite_accepted' => ['ستاسې د سازمان بلنه ومنل شوه.', 'دعوت سازمان شما پذیرفته شد.', 'Your organization invitation was accepted.'],
-        'organization_invite_rejected' => ['ستاسې د سازمان بلنه رد شوه.', 'دعوت سازمان شما رد شد.', 'Your organization invitation was declined.'],
-        'organization_invite_cancelled' => ['د سازمان بلنه بېرته واخیستل شوه.', 'دعوت سازمان لغو شد.', 'The organization invitation was cancelled.'],
-        'organization_affiliate_removed' => ['ستاسې سازماني وابستګي لرې شوه.', 'وابستگی سازمانی شما برداشته شد.', 'Your organization affiliation was removed.'],
-        'organization_affiliate_left' => ['یو غړي له سازمانه خپله وابستګي پرېښوده.', 'یکی از اعضا وابستگی خود را ترک کرد.', 'An affiliate left the organization.'],
+        'organization_invite' => ['تاسې ته د یوې تایید شوې ادارې د کارکوونکي بلنه راغلې ده.', 'برای پیوستن به‌عنوان عضو یک سازمان تأییدشده دعوت شده‌اید.', 'You have been invited to join a verified organization.', 'دُعيت للانضمام إلى مؤسسة موثقة.', 'آپ کو ایک تصدیق شدہ ادارے میں شامل ہونے کی دعوت دی گئی ہے۔'],
+        'organization_invite_accepted' => ['ستاسې د سازمان بلنه ومنل شوه.', 'دعوت سازمان شما پذیرفته شد.', 'Your organization invitation was accepted.', 'تم قبول دعوت مؤسستك.', 'آپ کی ادارے کی دعوت قبول کر لی گئی۔'],
+        'organization_invite_rejected' => ['ستاسې د سازمان بلنه رد شوه.', 'دعوت سازمان شما رد شد.', 'Your organization invitation was declined.', 'تم رفض دعوة مؤسستك.', 'آپ کے ادارے کی دعوت مسترد کر دی گئی۔'],
+        'organization_invite_cancelled' => ['د سازمان بلنه بېرته واخیستل شوه.', 'دعوت سازمان لغو شد.', 'The organization invitation was cancelled.', 'أُلغيت دعوة المؤسسة.', 'ادارے کی دعوت منسوخ کر دی گئی۔'],
+        'organization_affiliate_removed' => ['ستاسې سازماني وابستګي لرې شوه.', 'وابستگی سازمانی شما برداشته شد.', 'Your organization affiliation was removed.', 'تمت إزالة انتسابك إلى المؤسسة.', 'آپ کی ادارے سے وابستگی ختم کر دی گئی۔'],
+        'organization_affiliate_left' => ['یو غړي له سازمانه خپله وابستګي پرېښوده.', 'یکی از اعضا وابستگی خود را ترک کرد.', 'An affiliate left the organization.', 'غادر أحد الأعضاء المؤسسة.', 'ایک رکن ادارے سے وابستگی ختم کر کے چلا گیا۔'],
     ];
     $lang = 'ps';
     try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}
@@ -7837,7 +7837,7 @@ try {
             $members=q("SELECT m.user_id,m.member_role,m.created,m.accepted_at,u.* FROM organization_members m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? AND m.status='active' ORDER BY FIELD(m.member_role,'owner','admin','member'),m.created ASC LIMIT 200",[(int)$current['id']])->fetchAll();
             $members=array_map(static function($r){$role=$r['member_role']??'member';unset($r['member_role']);$u=userJ($r);$u['organization_member_role']=$role;return $u;},$members);
         }
-        out(['current'=>$current?['id'=>(string)$current['id'],'owner_user_id'=>(string)$current['owner_user_id'],'name'=>$current['name'],'logo_path'=>$current['logo_path'],'role'=>(int)$current['owner_user_id']===$uid?'owner':($current['member_role']??'member'),'can_manage'=>$canManage?1:0]:null,
+        out(['self_id'=>(string)$uid,'current'=>$current?['id'=>(string)$current['id'],'owner_user_id'=>(string)$current['owner_user_id'],'name'=>$current['name'],'logo_path'=>$current['logo_path'],'role'=>(int)$current['owner_user_id']===$uid?'owner':($current['member_role']??'member'),'can_manage'=>$canManage?1:0]:null,
              'incoming'=>array_map(static function($r){return ['id'=>(string)$r['id'],'note'=>$r['note'],'created'=>(int)$r['created'],'organization'=>['id'=>(string)$r['organization_id'],'name'=>$r['organization_name'],'logo'=>$r['logo_path']],'inviter'=>['id'=>(string)$r['inviter_id'],'name'=>$r['inviter_name'],'handle'=>$r['inviter_handle']]];},$incoming),
              'outgoing'=>array_map(static function($r){return ['id'=>(string)$r['id'],'note'=>$r['note'],'created'=>(int)$r['created'],'user'=>['id'=>(string)$r['user_id'],'name'=>$r['name'],'handle'=>$r['handle'],'avatar'=>$r['avatar']]];},$outgoing),'members'=>$members]);
     }

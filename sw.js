@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='nawa-shell-';
-const CACHE_NAME=CACHE_PREFIX+'v20261226-4-network-i18n';
+const CACHE_NAME=CACHE_PREFIX+'v20261226-5-profile-video-account';
 const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
 const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
 const MAX_CACHED_ASSETS=100;

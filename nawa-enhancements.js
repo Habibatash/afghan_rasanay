@@ -331,7 +331,9 @@
     injectStyles();
     mountTopicBar();
     var obs = new MutationObserver(function () { mountTopicBar(); });
-    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-view'] });
+    // View and locale changes are sufficient; observing every subtree mutation
+    // caused topic-bar work on every feed, notification, and composer update.
+    obs.observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
     window.addEventListener('nawa:languagechange', mountTopicBar);
     setTimeout(checkForAppUpdate, 4500);
@@ -399,10 +401,14 @@
       if (r.more) { var m = el(root, 'button', L('نور', 'بیشتر', 'More'), function () { m.remove(); exchange(root, type, r.cards[r.cards.length - 1].id); }); }
     }).catch(fail);
   }
-  new MutationObserver(function () {
+  function mountExchangeRoot() {
     var root = document.getElementById('nx-root');
     if (!root || root.dataset.ready) return;
     root.dataset.ready = '1';
     (root.dataset.tab === 'fading' ? fading : exchange)(root);
-  }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  mountExchangeRoot();
+  // The app replaces #main when navigating; no need to watch the full document.
+  var exchangeHost = document.getElementById('main') || document.body;
+  new MutationObserver(mountExchangeRoot).observe(exchangeHost, { childList: true });
 })();

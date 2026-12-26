@@ -2846,6 +2846,10 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
               FROM posts p JOIN users u ON u.id = p.user_id
               WHERE ($pFilter)
                 AND u.deactivated_at IS NULL
+                AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
+                AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
+                AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
+                AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
                 AND (u.private_account = 0 OR u.id = :v_p1 OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :v_f1 AND vf.followee_id = u.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :v_b1a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :v_b1b))
                 " . ($profileUid === null ? "AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :v_m1 AND um.muted_id = u.id)" : ":v_m1 IS NOT NULL") . "
@@ -5806,19 +5810,33 @@ try {
                 'posts' => [],
             ]);
         }
-        $c = function ($sql) use ($id) { return (int) q($sql, [$id])->fetchColumn(); };
+        $c = function ($sql, $params = null) use ($id) { return (int) q($sql, $params === null ? [$id] : $params)->fetchColumn(); };
+        $visiblePostCount = $privateLocked ? 0 : $c(
+            "SELECT COUNT(*) FROM posts p JOIN users u ON u.id=p.user_id
+             WHERE p.user_id = ? AND u.deactivated_at IS NULL
+               AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
+               AND (u.private_account = 0 OR u.id = ? OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = ? AND vf.followee_id = u.id))
+               AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = ?))
+               AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)",
+            [$id, $meId, $meId, $meId, $meId]
+        );
+        $postsPage = $privateLocked
+            ? ['items'=>[], 'next_cursor'=>null, 'has_more'=>false]
+            : feedUnionPage($meId, 'profile', null, 50, $id);
         out([
             'user' => $uOut,
             'counts' => [
                 'followers' => $c('SELECT COUNT(*) FROM follows WHERE followee_id = ?'),
                 'following' => $c('SELECT COUNT(*) FROM follows WHERE follower_id = ?'),
-                'posts' => $c('SELECT COUNT(*) FROM posts WHERE user_id = ?'),
+                'posts' => $visiblePostCount,
             ],
             'isMe' => $id === $meId,
             'following' => $following,
             'requested' => $requested,
             'locked' => $privateLocked,
-            'posts' => $privateLocked ? [] : feedUnionPage($meId, 'profile', null, 50, $id)['items'],
+            'posts' => $postsPage['items'],
+            'posts_next_cursor' => $postsPage['next_cursor'],
+            'posts_has_more' => $postsPage['has_more'],
         ]);
     }
 
@@ -5880,7 +5898,8 @@ try {
             }
             out(['items' => $items]);
         }
-        out(['items' => feedUnionPage($meId, 'profile', null, 50, $id)['items']]);
+        $cursor = isset($_GET['cursor']) && is_string($_GET['cursor']) ? trim($_GET['cursor']) : null;
+        out(feedUnionPage($meId, 'profile', $cursor, 50, $id));
     }
 
     case 'followList': {
@@ -8180,6 +8199,45 @@ try {
         out(['items' => $items]);
     }
 
+    case 'adminExploreAdVideoUploadSign': {
+        $staff = needStaff(['admin']);
+        $staffId = (int)($staff['id'] ?? 0);
+        if ($staffId < 1) fail('د مدیر ناسته ناسمه ده.', 403);
+        throttle('admin-ad-video-sign:' . $staffId, 12, 3600);
+        $cfg = cloudinaryConfig();
+        if (!$cfg) fail('د ویډیو لپاره بهرنی Cloudinary ذخیره فعاله نه ده.', 503);
+        if (session_status() !== PHP_SESSION_ACTIVE) fail('د اپلوډ امنیتي ناسته فعاله نه ده.', 503);
+        $ts = time();
+        $folder = 'afghan_rasanay_ads';
+        $publicId = 'video_' . bin2hex(random_bytes(12));
+        $signature = cloudinarySignParameters([
+            'folder' => $folder,
+            'public_id' => $publicId,
+            'timestamp' => $ts,
+        ], $cfg['api_secret']);
+        if (!isset($_SESSION['cloudinary_admin_ad_uploads']) || !is_array($_SESSION['cloudinary_admin_ad_uploads'])) {
+            $_SESSION['cloudinary_admin_ad_uploads'] = [];
+        }
+        foreach ($_SESSION['cloudinary_admin_ad_uploads'] as $key => $pending) {
+            if (!is_array($pending) || (int)($pending['expires'] ?? 0) < $ts) unset($_SESSION['cloudinary_admin_ad_uploads'][$key]);
+        }
+        if (count($_SESSION['cloudinary_admin_ad_uploads']) >= 20) fail('ډېرې ناتکمیلې اپلوډ غوښتنې شته؛ لږ وروسته بیا هڅه وکړئ.', 429);
+        $_SESSION['cloudinary_admin_ad_uploads'][$folder . '/' . $publicId] = [
+            'staff_id' => $staffId,
+            'expires' => $ts + 900,
+        ];
+        out([
+            'configured' => true,
+            'cloud_name' => $cfg['cloud_name'],
+            'api_key' => $cfg['api_key'],
+            'timestamp' => $ts,
+            'folder' => $folder,
+            'public_id' => $publicId,
+            'signature' => $signature,
+            'max_bytes' => 50 * 1024 * 1024,
+        ]);
+    }
+
     case 'adminSaveExploreAd': {
         $staff = needStaff(['admin']);
         ensureExploreAdsTable();
@@ -8204,7 +8262,22 @@ try {
         $active = ($activeRaw === true || $activeRaw === 1 || $activeRaw === '1' || $activeRaw === 'true') ? 1 : 0;
         // External links (including Google Drive share links) are normalised to direct https media URLs.
         $imgPath = normalizeExternalMediaUrl($b['image_url'] ?? ($_POST['image_url'] ?? ''), 'image');
-        $vidPath = normalizeExternalMediaUrl($b['video_url'] ?? ($_POST['video_url'] ?? ''), 'video');
+        $rawAdVideoUrl = trim((string)($b['video_url'] ?? ($_POST['video_url'] ?? '')));
+        $adVideoPublicId = $rawAdVideoUrl !== ''
+            ? cloudinaryPublicIdFromUrl($rawAdVideoUrl, 'video', 'afghan_rasanay_ads')
+            : null;
+        if ($adVideoPublicId !== null) {
+            $pendingAdUpload = $_SESSION['cloudinary_admin_ad_uploads'][$adVideoPublicId] ?? null;
+            if (!is_array($pendingAdUpload) ||
+                (int)($pendingAdUpload['staff_id'] ?? 0) !== (int)($staff['id'] ?? 0) ||
+                (int)($pendingAdUpload['expires'] ?? 0) < time()) {
+                fail('د اعلان ویډیو اپلوډ د دې مدیر لپاره نه دی تایید شوی؛ بیا یې پورته کړئ.', 403);
+            }
+            unset($_SESSION['cloudinary_admin_ad_uploads'][$adVideoPublicId]);
+            $vidPath = $rawAdVideoUrl;
+        } else {
+            $vidPath = normalizeExternalMediaUrl($rawAdVideoUrl, 'video');
+        }
         foreach (['image' => 'انځور', 'video' => 'ویډیو'] as $adFileKey => $adFileLabel) {
             if (!isset($_FILES[$adFileKey])) continue;
             $adErr = (int)($_FILES[$adFileKey]['error'] ?? UPLOAD_ERR_NO_FILE);

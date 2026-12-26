@@ -56,6 +56,9 @@ import 'package:cross_file/cross_file.dart';
 
 const brand = Color(0xFF0088FF);
 
+// Keep per-account HTTP clients, cookie jars, and SWR snapshots warm on switches.
+final Map<String, RasanayApi> _nawaAccountApiCache = <String, RasanayApi>{};
+
 bool nawaIsNetworkFailure(Object error) =>
     error is SocketException || error is TimeoutException ||
     (error is DioException && error.response == null) ||
@@ -1019,42 +1022,110 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   }
 
   Future<void> switchAccount(String handle) async {
+    final cleanHandle = handle.trim().replaceFirst(RegExp(r'^@+'), '').toLowerCase();
     final savedAccounts = await SavedAccountStore.all();
     var sessionKey = handle;
     for (final row in savedAccounts) {
-      if (txt(row['handle']).toLowerCase() == handle.toLowerCase()) {
+      if (txt(row['handle']).replaceFirst(RegExp(r'^@+'), '').toLowerCase() == cleanHandle) {
         sessionKey = txt(row['session_key'], handle);
         break;
       }
     }
-    final client = await RasanayApi.create(accountKey: sessionKey);
-    try {
-      final user = extractUser(await client.session());
-      if (user == null) {
-        await SavedAccountStore.remove(handle);
-        throw const ApiException('دا حساب بېرته ننوتلو ته اړتیا لري؛ بیا یې ورزیات کړئ.');
+
+    Map<String, dynamic>? cachedUser;
+    for (final row in await AccountStore.accounts()) {
+      if (txt(row['handle']).replaceFirst(RegExp(r'^@+'), '').toLowerCase() != cleanHandle) continue;
+      final snapshot = row['user_snapshot'];
+      if (snapshot is Map) {
+        cachedUser = Map<String, dynamic>.from(snapshot);
+      } else {
+        cachedUser = <String, dynamic>{
+          'id': row['id'], 'uid': row['id'],
+          'n': row['name'], 'name': row['name'],
+          'h': row['handle'], 'handle': row['handle'],
+          'avatar': row['avatar'],
+        };
       }
-      if (api != null && me != null) await FirebasePushService.unregister();
-      await SavedAccountStore.setActive(sessionKey);
-      final id = txt(user['id'], txt(user['uid']));
-      if (id.isNotEmpty) {
-        await AccountStore.saveAccount(user, cookieKey: sessionKey);
-        await AccountStore.setActiveAccountId(id);
+      break;
+    }
+
+    final previousApi = api;
+    final previousUser = me;
+    if (previousApi != null) _nawaAccountApiCache[previousApi.accountKey] = previousApi;
+    final client = _nawaAccountApiCache[sessionKey] ??
+        await RasanayApi.create(accountKey: sessionKey);
+    _nawaAccountApiCache[sessionKey] = client;
+    if (!mounted) return;
+
+    // Start cleanup in the old session context; do not block the visual switch.
+    final unregisterFuture = previousApi != null && previousUser != null && previousApi != client
+        ? FirebasePushService.unregister()
+        : Future<void>.value();
+
+    if (cachedUser != null) {
+      final cachedId = txt(cachedUser['id'], txt(cachedUser['uid']));
+      setState(() { api = client; me = cachedUser; });
+      unawaited(SavedAccountStore.setActive(sessionKey).catchError((_) {}));
+      if (cachedId.isNotEmpty) {
+        unawaited(AccountStore.setActiveAccountId(cachedId).catchError((_) {}));
       }
-      api?.close();
-      if (!mounted) { client.close(); return; }
-      setState(() { api = client; me = user; });
-      if (id.isNotEmpty) {
-        await FirebasePushService.bindAccount(client, id);
-        _drainPendingPushOpen();
-      }
-      await checkForcedUpdate(client);
-      if (!yes(user['_restricted'])) {
-        try { applySettings(await client.settings()); } catch (_) {}
-      }
-    } catch (e) {
+      unawaited(() async {
+        try {
+          await unregisterFuture;
+          final freshUser = extractUser(await client.session());
+          if (freshUser == null) {
+            await SavedAccountStore.remove(handle);
+            _nawaAccountApiCache.remove(sessionKey);
+            client.close();
+            if (mounted && identical(api, client)) {
+              setState(() { api = null; me = null; });
+              showAppSnackBar(context, 'دا حساب بېرته ننوتلو ته اړتیا لري؛ بیا یې ورزیات کړئ.');
+            }
+            return;
+          }
+          final id = txt(freshUser['id'], txt(freshUser['uid']));
+          if (mounted && identical(api, client)) setState(() => me = freshUser);
+          await SavedAccountStore.setActive(sessionKey);
+          if (id.isNotEmpty) {
+            await AccountStore.saveAccount(freshUser, cookieKey: sessionKey);
+            await AccountStore.setActiveAccountId(id);
+            await FirebasePushService.bindAccount(client, id);
+            _drainPendingPushOpen();
+          }
+          await checkForcedUpdate(client);
+          if (!yes(freshUser['_restricted'])) {
+            try { applySettings(await client.settings()); } catch (_) {}
+          }
+        } catch (e) {
+          if (mounted && identical(api, client)) showAppSnackBar(context, '$e');
+        }
+      }());
+      return;
+    }
+
+    final user = extractUser(await client.session());
+    if (user == null) {
+      await SavedAccountStore.remove(handle);
+      _nawaAccountApiCache.remove(sessionKey);
       client.close();
-      rethrow;
+      throw const ApiException('دا حساب بېرته ننوتلو ته اړتیا لري؛ بیا یې ورزیات کړئ.');
+    }
+    await unregisterFuture;
+    await SavedAccountStore.setActive(sessionKey);
+    final id = txt(user['id'], txt(user['uid']));
+    if (id.isNotEmpty) {
+      await AccountStore.saveAccount(user, cookieKey: sessionKey);
+      await AccountStore.setActiveAccountId(id);
+    }
+    if (!mounted) return;
+    setState(() { api = client; me = user; });
+    if (id.isNotEmpty) {
+      unawaited(FirebasePushService.bindAccount(client, id));
+      _drainPendingPushOpen();
+    }
+    unawaited(checkForcedUpdate(client));
+    if (!yes(user['_restricted'])) {
+      unawaited(client.settings().then(applySettings).catchError((_) {}));
     }
   }
 
@@ -14441,6 +14512,10 @@ class _ProfilePageState extends State<ProfilePage> {
   List<dynamic> posts = [];
   String tab = 'posts';
   bool loading = true;
+  bool _loadingMorePosts = false;
+  bool _postsHasMore = false;
+  String? _postsCursor;
+  String? _postsNetworkError;
   String? error;
 
   @override
@@ -14456,6 +14531,44 @@ class _ProfilePageState extends State<ProfilePage> {
     if (collapsed != _profileCollapsed && mounted) {
       setState(() => _profileCollapsed = collapsed);
     }
+    if (tab == 'posts' && _postsHasMore && !_loadingMorePosts &&
+        _profileScroll.position.extentAfter < 480) {
+      unawaited(_loadMoreProfilePosts());
+    }
+  }
+
+  Future<void> _loadMoreProfilePosts() async {
+    if (!mounted || tab != 'posts' || !_postsHasMore ||
+        _loadingMorePosts || (_postsCursor ?? '').isEmpty) return;
+    final cleanHandle = widget.handle.trim().replaceFirst(RegExp(r'^@+'), '');
+    setState(() { _loadingMorePosts = true; _postsNetworkError = null; });
+    try {
+      final result = await widget.api.profileTab(cleanHandle, 'posts', cursor: _postsCursor);
+      final existing = posts.map((raw) => txt(obj(raw)['id'])).where((id) => id.isNotEmpty).toSet();
+      final additions = RasanayApi.list(result['items']).where((raw) {
+        final id = txt(obj(raw)['id']);
+        return id.isNotEmpty && existing.add(id);
+      }).toList();
+      final nextCursor = txt(result['next_cursor']);
+      if (mounted) setState(() {
+        posts = [...posts, ...additions];
+        _postsCursor = nextCursor.isEmpty ? null : nextCursor;
+        _postsHasMore = yes(result['has_more']) && nextCursor.isNotEmpty;
+      });
+      final profile = data;
+      if (profile != null) {
+        widget.api.swr['profile:$cleanHandle:posts'] = [
+          profile, posts, _postsCursor ?? '', _postsHasMore,
+        ];
+        unawaited(OfflineCacheStore.saveProfile(cleanHandle, 'posts', profile, posts).catchError((_) {}));
+      }
+    } catch (e) {
+      if (mounted && nawaIsNetworkFailure(e)) {
+        setState(() => _postsNetworkError = e.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _loadingMorePosts = false);
+    }
   }
 
   Future<void> load({bool refresh = false}) async {
@@ -14469,6 +14582,8 @@ class _ProfilePageState extends State<ProfilePage> {
     if (cached is List && cached.length >= 2 && txt(obj(obj(cached[0])['user'])['h']).isNotEmpty) {
       data = obj(cached[0]);
       posts = RasanayApi.list(cached[1]);
+      _postsCursor = cached.length > 2 && txt(cached[2]).isNotEmpty ? txt(cached[2]) : null;
+      _postsHasMore = cached.length > 3 && yes(cached[3]);
       loading = false;
     } else {
       final postsCached = widget.api.swr['profile:$cleanHandle:posts'];
@@ -14499,13 +14614,22 @@ class _ProfilePageState extends State<ProfilePage> {
         throw ApiException('پروفایل ونه موندل شو');
       }
       var values = RasanayApi.list(profile['posts']);
-      if (!yes(profile['locked'])) {
+      if (tab == 'posts') {
+        _postsCursor = txt(profile['posts_next_cursor']).isEmpty
+            ? null
+            : txt(profile['posts_next_cursor']);
+        _postsHasMore = yes(profile['posts_has_more']) && _postsCursor != null;
+        _postsNetworkError = null;
+      } else if (!yes(profile['locked'])) {
+        _postsCursor = null;
+        _postsHasMore = false;
+        _postsNetworkError = null;
         try {
           final result = await widget.api.profileTab(cleanHandle, tab);
           values = RasanayApi.list(result['items']);
         } catch (_) {}
       }
-      widget.api.swr[key] = [profile, values];
+      widget.api.swr[key] = [profile, values, _postsCursor ?? '', _postsHasMore];
       unawaited(OfflineCacheStore.saveProfile(cleanHandle, tab, profile, values).catchError((_) {}));
       if (mounted) setState(() {
         data = profile;
@@ -14524,6 +14648,7 @@ class _ProfilePageState extends State<ProfilePage> {
         final hasUsableProfile = txt(obj(data?['user'])['h']).isNotEmpty;
         setState(() {
           if (!hasUsableProfile) error = '$e';
+          if (tab == 'posts' && nawaIsNetworkFailure(e)) _postsNetworkError = e.toString();
           loading = false;
         });
         if (refresh && hasUsableProfile) {
@@ -14751,19 +14876,20 @@ class _ProfilePageState extends State<ProfilePage> {
     if (date == null) return tr('د یوځای کېدو نېټه نشته');
     const psMonths = ['جنوري', 'فبروري', 'مارچ', 'اپرېل', 'مې', 'جون', 'جولای', 'اګست', 'سپټمبر', 'اکتوبر', 'نومبر', 'دسمبر'];
     const faMonths = ['ژانویه', 'فوریه', 'مارچ', 'آوریل', 'مه', 'ژوئن', 'ژوئیه', 'اوت', 'سپتامبر', 'اکتبر', 'نوامبر', 'دسامبر'];
-    const enMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    final months = AppLanguage.current == 'en' ? enMonths : AppLanguage.current == 'fa' ? faMonths : psMonths;
-    if (AppLanguage.current == 'en') return '${months[date.month - 1]} ${date.year}';
-    if (AppLanguage.current == 'fa') return '${months[date.month - 1]} ${localizeDigits('${date.year}')}';
-    return 'د ${localizeDigits('${date.year}')} په ${months[date.month - 1]} کې';
+    const enMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
+    final months = language == 'en' ? enMonths : language == 'fa' ? faMonths : psMonths;
+    final year = language == 'en' ? '${date.year}' : localizeDigits('${date.year}', language);
+    return '${months[date.month - 1]} $year';
   }
 
   String _joinedLabel(dynamic value) {
     if (_profileDate(value) == null) return tr('د یوځای کېدو نېټه نشته');
     final dateLabel = _joinedMonthYear(value);
-    if (AppLanguage.current == 'en') return 'Joined $dateLabel';
-    if (AppLanguage.current == 'fa') return 'در $dateLabel به نوا پیوسته است';
-    return '$dateLabel یوځای شوی';
+    final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
+    if (language == 'en') return 'Joined $dateLabel';
+    if (language == 'fa') return 'در $dateLabel پیوست';
+    return 'په $dateLabel کې یوځای شوی';
   }
 
   Future<void> _openProfileMessage(Map<String, dynamic> user) async {
@@ -14931,7 +15057,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ListTile(
               dense: true, contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.calendar_month_outlined),
-              title: const Text('د یوځای کېدو نېټه'),
+              title: Text(tr('د یوځای کېدو نېټه')),
               subtitle: Text(_joinedMonthYear(user['created'] ?? user['created_at'])),
             ),
             ListTile(
@@ -15661,7 +15787,14 @@ class _ProfilePageState extends State<ProfilePage> {
                         child: InkWell(
                           onTap: () async {
                             if (isActiveTab) return;
-                            setState(() { tab = entry.key; loading = true; });
+                            setState(() {
+                              tab = entry.key;
+                              loading = true;
+                              _postsCursor = null;
+                              _postsHasMore = false;
+                              _postsNetworkError = null;
+                              _loadingMorePosts = false;
+                            });
                             await load();
                           },
                           child: SizedBox(
@@ -16008,6 +16141,39 @@ class _ProfilePageState extends State<ProfilePage> {
                     );
                   },
                   childCount: posts.length,
+                ),
+              ),
+            if (tab == 'posts' &&
+                (_postsHasMore || _loadingMorePosts || _postsNetworkError != null))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  child: Center(
+                    child: _loadingMorePosts
+                        ? const SizedBox(
+                            width: 22, height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : OutlinedButton.icon(
+                            onPressed: _postsNetworkError != null
+                                ? () {
+                                    if (_postsHasMore) {
+                                      unawaited(_loadMoreProfilePosts());
+                                    } else {
+                                      unawaited(load(refresh: true));
+                                    }
+                                  }
+                                : () => unawaited(_loadMoreProfilePosts()),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: Text(_postsNetworkError != null
+                                ? tr('بیا هڅه وکړئ')
+                                : tr('نور پوسټونه')),
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                            ),
+                          ),
+                  ),
                 ),
               ),
             ],
@@ -21450,6 +21616,7 @@ class _AdminPageState extends State<AdminPage> {
   String? exploreAdPickedVideoPath;
   bool exploreAdActive = true;
   bool savingExploreAd = false;
+  double? exploreAdUploadProgress;
   List<dynamic> audit = [];
   Map<String, dynamic> creatorQueue = {};
   Map<String, dynamic> appUpdateSettings = {};
@@ -22156,9 +22323,20 @@ class _AdminPageState extends State<AdminPage> {
           ],
         ),
         const SizedBox(height: 10),
+        if (savingExploreAd && exploreAdUploadProgress != null) ...[
+          LinearProgressIndicator(value: exploreAdUploadProgress),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text('${(exploreAdUploadProgress! * 100).round()}%'),
+          ),
+          const SizedBox(height: 8),
+        ],
         FilledButton.icon(
           onPressed: savingExploreAd ? null : () async {
-            setState(() => savingExploreAd = true);
+            setState(() {
+              savingExploreAd = true;
+              exploreAdUploadProgress = 0;
+            });
             try {
               await widget.api.adminSaveExploreAd({
                 'advertiser': exploreAdAdvertiserController.text.trim(),
@@ -22168,7 +22346,14 @@ class _AdminPageState extends State<AdminPage> {
                 'image_url': exploreAdImgUrlController.text.trim(),
                 'video_url': exploreAdVideoUrlController.text.trim(),
                 'active': exploreAdActive ? '1' : '0',
-              }, imagePath: exploreAdPickedPath, videoPath: exploreAdPickedVideoPath);
+              }, imagePath: exploreAdPickedPath,
+                 videoPath: exploreAdPickedVideoPath,
+                 onProgress: (sent, total) {
+                   if (mounted && total > 0) {
+                     setState(() => exploreAdUploadProgress =
+                         (sent / total).clamp(0.0, 1.0).toDouble());
+                   }
+                 });
               exploreAdAdvertiserController.clear();
               exploreAdTitleController.clear();
               exploreAdSubtitleController.clear();
@@ -22182,7 +22367,10 @@ class _AdminPageState extends State<AdminPage> {
             } catch (e) {
               if (mounted) showAppSnackBar(context, '$e');
             } finally {
-              if (mounted) setState(() => savingExploreAd = false);
+              if (mounted) setState(() {
+                savingExploreAd = false;
+                exploreAdUploadProgress = null;
+              });
             }
           },
           icon: const Icon(Icons.campaign_outlined),

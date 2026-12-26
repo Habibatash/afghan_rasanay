@@ -810,7 +810,10 @@ I18N_ROWS.push(
  ["profilePostsUnavailable","پوسټونه نه پورته کېږي؛ بیا هڅه وکړئ.","نوشته‌ها بارگذاری نشدند؛ دوباره تلاش کنید.","Posts could not be loaded. Try again."],
  ["verifiedFollowers","تایید شوي تعقیبوونکي","دنبال‌کنندگان تأییدشده","Verified followers"],
  ["followersYouKnow","ګډ تعقیبوونکي","دنبال‌کنندگان مشترک","Followers you know"],
- ["youFollow","تاسو تعقیبوي","شما را دنبال می‌کند","Follows you"]
+ ["youFollow","تاسو تعقیبوي","شما را دنبال می‌کند","Follows you"],
+  ["nawaDrawerSummary","د نوا نوې ځانګړنې · مشاعره · آفلاین کڅوړه · پوښتنې","ویژگی‌های تازهٔ نوا · مشاعره · بستهٔ آفلاین · پرسش‌ها","New Nawa features · Mushaira · Offline pack · Questions"],
+  ["retry","بیا هڅه وکړئ","دوباره تلاش کنید","Retry"],
+  ["loadMorePosts","نور پوسټونه","نوشته‌های بیشتر","Load more posts"]
 );
 I18N_ROWS.forEach(function(row){var key=row[0];I18N.ps[key]=row[1];I18N.fa[key]=row[2];I18N.en[key]=row[3];[row[1],row[2]].forEach(function(source){if(source&&source.length>1&&!I18N_SOURCE[source]){I18N_SOURCE[source]=key;I18N_PHRASES.push(source)}})});
 I18N_PHRASES.sort(function(a,b){return b.length-a.length});
@@ -899,6 +902,7 @@ function fmtBadge(n){n=Number(n)||0;if(!n)return "";return n>99?fa(99)+"+":fa(n)
 function ago(t){
  var n=Number(t),now=Date.now(),lg=(document.documentElement.lang||"ps").toLowerCase();
  if(lg==="prs")lg="fa";if(!["ps","fa","en"].includes(lg))lg="ps";
+ var isolate=function(value){return lg==="en"?value:"\u2066"+value+"\u2069"};
  if(!isFinite(n))return "—";if(n>0&&n<1000000000000)n*=1000;
  var ms=Math.max(0,now-n),units={
   ps:["اوس"," ثانیې"," دقیقې"," ساعت"," ورځې"," اوونۍ"],
@@ -906,7 +910,7 @@ function ago(t){
   en:["now","s","m","h","d","w"]
  };
  var value,index,suffix;
- if(ms<60000)return units[lg][0];
+ if(ms<60000)return isolate(units[lg][0]);
  if(ms<3600000){value=Math.floor(ms/60000);index=2}
  else if(ms<86400000){value=Math.floor(ms/3600000);index=3}
  else if(ms<604800000){value=Math.floor(ms/86400000);index=4}
@@ -917,12 +921,20 @@ function ago(t){
    fa:["جنوری","فوریه","مارس","آوریل","مه","ژوئن","ژوئیه","اوت","سپتامبر","اکتبر","نوامبر","دسامبر"],
    en:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
   };
-  return (lg==="en"?dt.getDate():fa(dt.getDate()))+" "+months[lg][dt.getMonth()];
+  return isolate((lg==="en"?dt.getDate():fa(dt.getDate()))+" "+months[lg][dt.getMonth()]);
  }
  suffix=units[lg][index];
- return (lg==="en"?String(value):fa(value))+suffix;
+ return isolate((lg==="en"?String(value):fa(value))+suffix);
 }
-function dateLabel(t){try{return new Date(Number(t)).toLocaleString()}catch(e){return "—"}}
+function dateLabel(t){
+ var value=Number(t),date;
+ if(typeof t==="string"&&!isFinite(value))date=new Date(t);
+ else{if(value>0&&value<1000000000000)value*=1000;date=new Date(value)}
+ if(!isFinite(date.getTime()))return "—";
+ var lg=(document.documentElement.lang||"ps").toLowerCase();if(lg==="prs")lg="fa";
+ try{return new Intl.DateTimeFormat(lg,{dateStyle:"medium",timeStyle:"short"}).format(date)}
+ catch(e){return date.toLocaleString()}
+}
 function bidiHandle(h){return '<bdi dir="ltr" class="bidi-ltr">@'+esc(h)+'</bdi>'}
 function bidiText(v){return '<bdi dir="ltr" class="bidi-ltr">'+esc(v)+'</bdi>'}
 
@@ -988,7 +1000,7 @@ var api={
  react:function(pid,kind){return call("react",null,{pid:pid,kind:kind})},
  follow:function(id){return call("follow",null,{id:id})},
  profile:function(h){return call("profile",{h:h})},
- profileTab:function(h,tab){return call("profileTab",{h:h,tab:tab})},
+ profileTab:function(h,tab,cursor){var q={h:h,tab:tab};if(cursor)q.cursor=cursor;return call("profileTab",q)},
  suggest:function(){return call("suggest")},
  search:function(q){return call("search",{q:q})},
  searchPage:function(q,type,cursor){var p={q:q,type:type};if(cursor)p.cursor=cursor;return call("searchPage",p)},
@@ -2066,14 +2078,38 @@ var V={
   var me=S.me;if(!S.prof&&!me)return V.login();var p=await api.profile(S.prof||me.h),u=p.user;
   p.counts=p.counts||{posts:0,followers:0,following:0};
   if(!Array.isArray(p.posts))p.posts=[];
-  if(!p.locked&&S.profTab==='posts'&&p.posts.length===0&&Number(p.counts.posts)>0){
-   try{
-    var cachedProfilePosts=Object.keys(S.postsById||{}).map(function(id){return S.postsById[id]}).filter(function(post){return post&&post.user&&String(post.user.h||'').toLowerCase()===String(u.h||'').toLowerCase()});
-    if(cachedProfilePosts.length)p.posts=cachedProfilePosts;
-    var retryProfilePosts=await api.profileTab(u.h,'posts');
-    if(retryProfilePosts&&Array.isArray(retryProfilePosts.items)&&retryProfilePosts.items.length)p.posts=retryProfilePosts.items;
-   }catch(_){}
+  var profileKey=String(u.h||'').toLowerCase();
+  if(S.profilePostsHandle!==profileKey){
+   S.profilePostsHandle=profileKey;S.profilePostsMore=[];S.profilePostsCursor=String(p.posts_next_cursor||'');
+   S.profilePostsHasMore=!!p.posts_has_more;S.profilePostsNetworkError=false;
+  }else if(!S.profilePostsCursor&&!S.profilePostsMore?.length){
+   S.profilePostsCursor=String(p.posts_next_cursor||'');S.profilePostsHasMore=!!p.posts_has_more;
   }
+  if(!p.locked&&S.profTab==='posts'&&p.posts.length<Number(p.counts.posts)){
+   try{
+    var cachedProfilePosts=Object.keys(S.postsById||{}).map(function(id){return S.postsById[id]}).filter(function(post){return post&&post.user&&String(post.user.h||'').toLowerCase()===profileKey});
+    if(cachedProfilePosts.length){
+     var seenCached=Object.create(null);p.posts.forEach(function(post){seenCached[String(post.id)]=1});
+     cachedProfilePosts.forEach(function(post){if(!seenCached[String(post.id)]){p.posts.push(post);seenCached[String(post.id)]=1}});
+    }
+    var retryProfilePosts=await api.profileTab(u.h,'posts');
+    if(retryProfilePosts&&Array.isArray(retryProfilePosts.items)){
+     if(retryProfilePosts.items.length)p.posts=retryProfilePosts.items;
+     S.profilePostsCursor=String(retryProfilePosts.next_cursor||'');
+     S.profilePostsHasMore=!!retryProfilePosts.has_more&&!!S.profilePostsCursor;
+     S.profilePostsNetworkError=false;
+    }
+   }catch(e){
+    S.profilePostsNetworkError=!navigator.onLine||Number(e&&e.status)===0||/network|timeout|failed to fetch|fetch failed/i.test(String(e&&e.message||e));
+   }
+  }
+  S.profileBasePostIds=p.posts.map(function(post){return String(post&&post.id||'')});
+  if(Array.isArray(S.profilePostsMore)&&S.profilePostsMore.length){
+   var existingProfileIds=Object.create(null);S.profileBasePostIds.forEach(function(id){existingProfileIds[id]=1});
+   p.posts=p.posts.concat(S.profilePostsMore.filter(function(post){var id=String(post&&post.id||'');if(!id||existingProfileIds[id])return false;existingProfileIds[id]=1;return true}));
+  }
+  p.posts_has_more=!!S.profilePostsHasMore;p.posts_next_cursor=S.profilePostsCursor;
+
   if(S.edit&&p.isMe){var editDob='';try{var ownSettings=await api.settings();editDob=ownSettings.date_of_birth||'';}catch(e){}var latestEditDob=new Date();latestEditDob.setFullYear(latestEditDob.getFullYear()-16);var editDobMax=latestEditDob.getFullYear()+'-'+String(latestEditDob.getMonth()+1).padStart(2,'0')+'-'+String(latestEditDob.getDate()).padStart(2,'0');return hdr('پروفایل سمون')+'<form class="auth" data-form="profile"><label class="set-label">د پروفایل انځور</label><div class="set-row">'+av(u,'id="avatar-preview"')+'<div><input type="file" id="avatar-file" accept="image/*" aria-label="د پروفایل انځور وټاکئ"><small>انځور به مربع ته پرې او کوچنی شي.</small></div></div><label class="set-label">د پوښ انځور</label><div class="cover-edit" id="cover-preview">'+(u.cover?'<img src="'+esc(u.cover)+'" alt="د پوښ انځور">':'<span class="hint">د پوښ انځور نه دی ټاکل شوی</span>')+'</div><input type="file" id="cover-file" accept="image/*" aria-label="د پوښ انځور وټاکئ"><div class="set-actions"><label class="set-check"><input type="checkbox" id="remove-avatar"> پروفایل انځور لرې کول</label><label class="set-check"><input type="checkbox" id="remove-cover"> پوښ انځور لرې کول</label></div><div class="set-field"><label for="profile-name">نوم</label><input class="in" id="profile-name" name="n" maxlength="40" value="'+esc(u.n)+'" required></div><div class="set-field"><label for="profile-bio">ځان پېژندنه (تر ۱۶۰ توري)</label><textarea class="in" id="profile-bio" name="b" maxlength="160" rows="3">'+esc(u.bio||'')+'</textarea></div><div class="set-field"><label for="profile-website">وېبپاڼه</label><input class="in" id="profile-website" name="website" type="url" maxlength="200" dir="ltr" value="'+esc(u.website||'')+'" placeholder="https://example.com"></div><div class="set-field"><label for="profile-location">ځای</label><input class="in" id="profile-location" name="location" maxlength="80" value="'+esc(u.location||'')+'"></div><div class="set-field"><label for="profile-dob">د زېږون نېټه (اختیاري؛ لږ تر لږه ۱۶ کلن)</label><input class="in" id="profile-dob" name="dob" type="date" max="'+editDobMax+'" value="'+esc(editDob)+'"></div><div class="err" role="alert">'+esc(S.err)+'</div><button class="btn" type="submit">ثبتول</button><a href="#profile" class="lnk" data-act="editx">لغوه</a></form>';}
   var cover=u.cover?'<div class="profile-cover"><img src="'+esc(u.cover)+'" alt="د پوښ انځور"></div>':'<div class="profile-cover"></div>';
   var locked=p.locked?'<div class="empty">'+i18n.privateAccount+'</div>':'';
@@ -2083,7 +2119,11 @@ var V={
   var tabsHtml=p.locked?'':'<div class="tabs prof-icon-tabs"><button data-act="prof-tab" data-tab="posts" class="'+(S.profTab==='posts'?'on':'')+'" title="'+esc(i18n.posts)+'">'+ic('post')+'<span class="tab-lbl">'+i18n.posts+'</span></button><button data-act="prof-tab" data-tab="replies" class="'+(S.profTab==='replies'?'on':'')+'" title="'+esc(i18n.replies)+'">'+ic('msg')+'<span class="tab-lbl">'+i18n.replies+'</span></button><button data-act="prof-tab" data-tab="media" class="'+(S.profTab==='media'?'on':'')+'" title="'+esc(i18n.media)+'">'+ic('img')+'<span class="tab-lbl">'+i18n.media+'</span></button>'+(p.isMe?'<button data-act="prof-tab" data-tab="likes" class="'+(S.profTab==='likes'?'on':'')+'" title="خوښ شوي">'+ic('heart')+'<span class="tab-lbl">خوښ شوي</span></button>':'')+'</div>';
   var bodyHtml='';
   if(!p.locked){
-   if(S.profTab==='posts')bodyHtml=list(p.posts,Number(p.counts.posts)>0?i18n.profilePostsUnavailable:i18n.profilePostsEmpty);
+   if(S.profTab==='posts'){
+    bodyHtml=list(p.posts,Number(p.counts.posts)>0?i18n.profilePostsUnavailable:i18n.profilePostsEmpty);
+    if(S.profilePostsNetworkError)bodyHtml+='<div class="more"><button class="fol" data-act="profile-posts-retry">'+esc(i18n.retry)+'</button></div>';
+    else if(S.profilePostsHasMore)bodyHtml+='<div class="more"><button class="fol" data-act="profile-posts-more">'+esc(i18n.loadMorePosts)+'</button></div>';
+   }
    else{
     var td=await api.profileTab(u.h,S.profTab);
     if(S.profTab==='replies'){
@@ -3411,6 +3451,25 @@ async function act(el,e){
   if(a==='reset-signup-step'){S.signupStep=null;S.err='';return render()}
   if(a==='resend-signup-code'&&S.signupStep){try{await api.sendSignupCode(S.signupStep.n,S.signupStep.h,S.signupStep.p,true,S.signupStep.email,S.signupStep.dob);showToast('نوی ۶ عددي کوډ واستول شو')}catch(x){S.err=x.message;render()}return}
   if(a==='tab'){S.tab=el.dataset.t;return render()}
+  if(a==='profile-posts-retry'||a==='profile-posts-more'){
+   if(!S.profilePostsCursor){S.profilePostsNetworkError=false;return render()}
+   try{
+    var profileMore=await api.profileTab(S.profilePostsHandle,'posts',S.profilePostsCursor);
+    var knownProfileIds=Object.create(null);
+    (S.profileBasePostIds||[]).forEach(function(id){knownProfileIds[String(id)]=1});
+    (S.profilePostsMore||[]).forEach(function(post){knownProfileIds[String(post&&post.id||'')]=1});
+    var newProfilePosts=(Array.isArray(profileMore.items)?profileMore.items:[]).filter(function(post){
+     var id=String(post&&post.id||'');if(!id||knownProfileIds[id])return false;knownProfileIds[id]=1;return true;
+    });
+    S.profilePostsMore=(S.profilePostsMore||[]).concat(newProfilePosts);
+    S.profilePostsCursor=String(profileMore.next_cursor||'');
+    S.profilePostsHasMore=!!profileMore.has_more&&!!S.profilePostsCursor;
+    S.profilePostsNetworkError=false;
+   }catch(e){
+    S.profilePostsNetworkError=!navigator.onLine||Number(e&&e.status)===0||/network|timeout|failed to fetch|fetch failed/i.test(String(e&&e.message||e));
+   }
+   return render();
+  }
   if(a==='prof-tab'){S.profTab=el.dataset.tab;return render()}
   if(a==='notif-tab'){S.notifTab=el.dataset.tab;return render()}
   if(a==='user'){if(!el.dataset.h)return;S.prof=el.dataset.h;S.profTab='posts';return go('profile')}

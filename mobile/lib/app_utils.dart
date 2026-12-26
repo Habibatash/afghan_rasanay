@@ -2469,13 +2469,13 @@ String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
   }
   if (elapsed.inDays < 7) {
     if (language == 'en') return '${number(elapsed.inDays)}d';
-    final unit = language == 'fa' ? 'ر' : 'و';
+    final unit = language == 'fa' ? 'روز' : 'ورځې';
     return '${number(elapsed.inDays)} $unit';
   }
   if (elapsed.inDays < 30) {
     final weeks = elapsed.inDays ~/ 7;
     if (language == 'en') return '${number(weeks)}w';
-    return '${number(weeks)} هفته';
+    return '${number(weeks)} ${language == 'fa' ? 'هفته' : 'اوونۍ'}';
   }
   return _shortRelativeDate(date, language);
 }

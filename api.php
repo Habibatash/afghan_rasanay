@@ -1809,12 +1809,13 @@ function hasBookmarkFolderAccess($userId): bool {
             in_array($handle, ['afghan_rasanay','afghanrasanay','nawa'], true)) {
             return true;
         }
+        clearLegacyStaffBadge($row);
         expirePaidBadgeRow($row);
         $tier = activeTier(
             $row['verified_tier'] ?? ((int)($row['verified'] ?? 0) ? 'blue' : 'none'),
             $row['badge_expires_at'] ?? $row['verified_until'] ?? null
         );
-        return in_array($tier, ['gold','gray'], true);
+        return $tier !== 'none';
     } catch (Throwable $e) {
         error_log('[afghan-rasanay] Bookmark folder entitlement check failed.');
         return false;
@@ -1823,7 +1824,7 @@ function hasBookmarkFolderAccess($userId): bool {
 
 function requireBookmarkFolderAccess($userId): void {
     if (!hasBookmarkFolderAccess($userId)) {
-        fail('د نښه‌لرونکو د فولډرونو ځانګړنه یوازې د طلایي یا خړې فعالې نښې ګډونوالو ته شته.', 403);
+        fail('د نښه‌لرونکو د فولډرونو ځانګړنه یوازې د فعالې تاییدي نښې لرونکو حسابونو لپاره ده.', 403);
     }
 }
 function deviceLabel($ua) {

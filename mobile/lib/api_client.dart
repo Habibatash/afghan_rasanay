@@ -571,7 +571,7 @@ class RasanayApi {
     final hasVid = videoPath != null && videoPath.trim().isNotEmpty;
     final payload = Map<String, dynamic>.from(fields);
     if (hasVid) {
-      final ext = videoPath!.split('.').last.toLowerCase();
+      final ext = videoPath.split('.').last.toLowerCase();
       if (!const ['mp4', 'mov', 'webm', 'm4v'].contains(ext)) {
         throw const ApiException('د اعلان ویډیو باید MP4، MOV، WEBM یا M4V وي.');
       }
@@ -682,7 +682,7 @@ class RasanayApi {
       final form = FormData.fromMap({
         ...payload,
         'image': await MultipartFile.fromFile(
-          imagePath!,
+          imagePath,
           filename: imagePath.split('/').last,
         ),
       });

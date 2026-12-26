@@ -16922,8 +16922,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final rawStamp = numOf(n['t']).toInt();
     final stamp = rawStamp > 0 ? (rawStamp < 1000000000000 ? rawStamp * 1000 : rawStamp) : 0;
     final date = stamp > 0 ? DateTime.fromMillisecondsSinceEpoch(stamp).toLocal() : null;
+    final clock = date == null ? '' : date.hour.toString().padLeft(2, '0') + ':' + date.minute.toString().padLeft(2, '0');
     final timeLabel = date == null ? tr('وخت معلوم نه دی')
-        : '${formatCalendarDate(date, includeYear: true)} · ${localizeDigits('${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}')}';
+        : '${formatCalendarDate(date, includeYear: true)} · ${localizeDigits(clock)}';
     final postId = txt(n['post_id']).trim();
     final status = txt(n['status']).trim();
     await showModalBottomSheet<void>(

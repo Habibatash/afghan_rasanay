@@ -2171,9 +2171,10 @@ int verifiedPostLimit(Map<String, dynamic>? user) {
   if (user == null) return 280;
   final role = (user['role'] ?? '').toString().toLowerCase();
   final handle = (user['h'] ?? user['handle'] ?? '').toString().toLowerCase();
-  final staff = role == 'admin' || role == 'moderator' || handle == 'afghan_rasanay';
+  final staff = role == 'admin' || role == 'moderator' || const {'afghan_rasanay', 'afghanrasanay', 'nawa'}.contains(handle);
   final verified = _verifiedBool(user['v'] ?? user['verified']);
-  return staff || verified ? 25000 : 280;
+  final canLongPost = _verifiedBool(user['can_long_post']);
+  return staff || verified || canLongPost ? 25000 : 280;
 }
 
 class VerifiedName extends StatelessWidget {

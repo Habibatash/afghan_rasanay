@@ -318,6 +318,17 @@ function body() {
     return is_array($j) ? $j : [];
 }
 function s($v) { return is_string($v) ? trim($v) : ''; }
+function clearLegacyStaffBadge(&$r) {
+    // Older role assignment granted Gold automatically; staff affiliation is not a checkmark.
+    $uid = (int)($r['id'] ?? 0);
+    if ($uid < 1 || (string)($r['badge_source'] ?? 'none') !== 'staff') return;
+    q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source='staff'", [$uid]);
+    $r['verified'] = 0;
+    $r['verified_tier'] = 'none';
+    $r['verified_until'] = null;
+    $r['badge_expires_at'] = null;
+    $r['badge_source'] = 'none';
+}
 function expirePaidBadgeRow(&$r) {
     static $checked = [];
     $uid = (int)($r['id'] ?? 0);
@@ -337,6 +348,7 @@ function expirePaidBadgeRow(&$r) {
 function postLimit($uid) {
     $r = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?', [$uid])->fetch();
     if (!$r) return 280;
+    clearLegacyStaffBadge($r);
     expirePaidBadgeRow($r);
     $staff = in_array((string)($r['role'] ?? ''), ['admin','moderator'], true) || in_array(strtolower((string)($r['handle'] ?? '')), ['afghan_rasanay','afghanrasanay','nawa'], true);
     $tier = activeTier($r['verified_tier'] ?? ((int)$r['verified'] ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
@@ -642,6 +654,7 @@ function userJ($r) {
             $badgeMetaCache[$uidForMeta]['created'] = $fallbackCreated;
         }
     }
+    clearLegacyStaffBadge($r);
     expirePaidBadgeRow($r);
     $termsVersion = isset($r['terms_version']) ? (string)$r['terms_version'] : '';
     $tier = activeTier($r['verified_tier'] ?? ((int)($r['verified'] ?? 0) ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
@@ -650,17 +663,17 @@ function userJ($r) {
     $orgId = (int)($r['organization_id'] ?? 0);
     if ($orgId > 0) {
         if (!array_key_exists($orgId, $organizationMetaCache)) {
-            $organizationMetaCache[$orgId] = q("SELECT name,logo_path,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
+            $organizationMetaCache[$orgId] = q("SELECT owner_user_id,name,logo_path,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
         }
         $org = $organizationMetaCache[$orgId];
-        if ($org && ($org['status'] !== 'approved' || activeTier($org['verified_tier'], $org['verified_until']) !== 'gold')) $org = null;
+        if ($org && ($org['status'] !== 'approved' || !in_array(activeTier($org['verified_tier'], $org['verified_until']), ['gold','gray'], true))) $org = null;
     }
     $role = isset($r['role']) ? $r['role'] : 'user';
     $official = in_array(strtolower((string)($r['handle'] ?? '')), ['afghan_rasanay', 'afghanrasanay', 'nawa'], true);
-    $miniBadge = '';
-    if ($official || in_array($role, ['admin','moderator'], true)) $miniBadge = 'staff';
-    elseif ($org !== null) $miniBadge = 'organization';
-    $tier = ($official || in_array($role, ['admin','moderator'], true)) ? 'gold' : $tier;
+    $staff = $official || in_array($role, ['admin','moderator'], true);
+    $organizationAccount = $org !== null && (int)($org['owner_user_id'] ?? 0) === $uidForMeta;
+    // The staff logo/organization affiliation is separate from the account's checkmark.
+    $miniBadge = $staff ? 'staff' : (($org !== null && !$organizationAccount) ? 'organization' : '');
     $orgLogo = null;
     if ($org !== null && !empty($org['logo_path'])) {
         $logoPath = (string)$org['logo_path'];
@@ -692,8 +705,11 @@ function userJ($r) {
         'organization_id' => isset($r['organization_id']) ? ($r['organization_id'] ? (string)$r['organization_id'] : null) : null,
         'organization_name' => $org ? (string)$org['name'] : '',
         'organization_logo' => $orgLogo,
+        'organization_account' => $organizationAccount ? 1 : 0,
         'mini_badge' => $miniBadge,
-        'can_download_video' => in_array($tier, ['gold', 'gray'], true),
+        'can_long_post' => $staff || $tier !== 'none',
+        'can_upload_long_video' => $staff || $tier !== 'none',
+        'can_download_video' => $staff || in_array($tier, ['gold', 'gray'], true),
         '_restricted' => isset($r['account_status']) && $r['account_status'] !== 'active',
         '_moderation_reason' => (string)($r['moderation_reason'] ?? ''),
         '_status_until' => isset($r['status_until']) && $r['status_until'] ? (int)$r['status_until'] : null,
@@ -1765,9 +1781,15 @@ function userTier($userId): string {
     $id = (int)$userId;
     if ($id <= 0) return 'none';
     try {
-        $row = q('SELECT verified_tier, verified_tier_expires, verified FROM users WHERE id=? LIMIT 1', [$id])->fetch();
+        $row = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=? LIMIT 1', [$id])->fetch();
         if (!$row) return 'none';
-        $tier = activeTier($row['verified_tier'] ?? 'none', $row['verified_tier_expires'] ?? null);
+        clearLegacyStaffBadge($row);
+        expirePaidBadgeRow($row);
+        $role = (string)($row['role'] ?? 'user');
+        $handle = strtolower(trim((string)($row['handle'] ?? '')));
+        // Internal upload allowance only; staff do not receive a visible checkmark.
+        if (in_array($role, ['admin','moderator'], true) || in_array($handle, ['afghan_rasanay','afghanrasanay','nawa'], true)) return 'blue';
+        $tier = activeTier($row['verified_tier'] ?? 'none', $row['badge_expires_at'] ?? $row['verified_until'] ?? null);
         if ($tier === 'none' && !empty($row['verified'])) return 'blue';
         return $tier;
     } catch (Throwable $e) {
@@ -7823,17 +7845,19 @@ try {
         $details=isset($b['details']) && is_string($b['details']) ? trim($b['details']) : '';
         $tier=isset($b['tier']) && is_string($b['tier']) ? $b['tier'] : 'blue';
         $period=isset($b['period']) && is_string($b['period']) ? $b['period'] : 'month';
-        if (!in_array($category,['journalist','organization','public_figure','creator','government_official'],true) || len($linksRaw)>2000 || len($details)>8000) fail('د تایید غوښتنې معلومات ناسم دي');
+        $allowedCategories = ['journalist','organization','public_figure','creator','government_official','government_organization','multilateral_organization','multilateral_official'];
+        if (!in_array($category,$allowedCategories,true) || len($linksRaw)>2000 || len($details)>8000) fail('د تایید غوښتنې معلومات ناسم دي');
         if (!in_array($tier,['blue','gold','gray'],true) || !in_array($period,['month','year'],true)) fail('د تایید کچه یا موده ناسم انتخاب شوې ده');
-        $current = q('SELECT handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?',[$meId])->fetch();
+        $current = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?',[$meId])->fetch();
         if (!$current) fail('حساب ونه موندل شو',404);
+        clearLegacyStaffBadge($current);
         $currentTier = activeTier($current['verified_tier'] ?? ((int)$current['verified'] ? 'blue' : 'none'), $current['badge_expires_at'] ?? $current['verified_until'] ?? null);
-        if (in_array(strtolower((string)$current['handle']), ['afghan_rasanay','afghanrasanay','nawa'], true) || in_array($current['role'],['admin','moderator'],true) || in_array($current['badge_source'],['staff','admin'],true)) fail('د ادارې او رسمي حسابونو نښه د پیسو له لارې نه بدلېږي',409);
+        if (in_array(strtolower((string)$current['handle']), ['afghan_rasanay','afghanrasanay','nawa'], true)) fail('د نوا اصلي رسمي حساب د تایید ځانګړې اداري ارزونه غواړي.',409);
         if ($tier === 'blue' && $currentTier !== 'none') fail('ستاسې حساب لا دمخه تایید شوی دی',409);
         if ($tier !== 'blue' && in_array($currentTier,['gold','gray'],true)) fail('ستاسې تادیه شوې نښه لا فعاله ده؛ د پای نېټې وروسته د نوي کولو غوښتنه وکړئ',409);
-        if ($tier === 'gray' && $category !== 'government_official') fail('خړه نښه یوازې د دولتي چارواکو لپاره ده');
-        if ($tier === 'gold' && !in_array($category,['journalist','organization'],true)) fail('طلایي نښه یوازې د رسنیو او سازمانونو لپاره ده؛ افراد وړیا آبي نښه غوښتلای شي');
-        if ($category === 'organization' && $tier !== 'gold') fail('د سازمان د تایید لپاره Gold کچه اړینه ده');
+        $grayCategories = ['government_official','government_organization','multilateral_organization','multilateral_official'];
+        if ($tier === 'gray' && !in_array($category,$grayCategories,true)) fail('خړه نښه یوازې د وړ دولتي او څو اړخیزو ادارو او چارواکو لپاره ده');
+        if ($tier === 'gold' && $category !== 'organization') fail('طلایي نښه یوازې د رسمي سازمان/شرکت اصلي حساب ته ورکول کېږي؛ کارکوونکي جلا وابستګي نښه لري.');
         $linkItems=$linksRaw===''?[]:preg_split('/[\r\n,]+/',$linksRaw);
         if (count($linkItems)>10) fail('تر لسو ډېر ثبوت لینکونه مه لېږئ');
         $validLinks=[];
@@ -8272,8 +8296,8 @@ try {
             if (!in_array($role,['user','moderator','admin'],true)) fail('د رول انتخاب ناسم دی');
             if ($target['role']==='admin' && $target['account_status']==='active' && $role!=='admin' && (int)q("SELECT COUNT(*) FROM users WHERE role='admin' AND account_status='active'")->fetchColumn()<=1) fail('وروستی فعال عمومي مدیر نه شئ لرې کولای');
             q('UPDATE users SET role=? WHERE id=?',[$role,$id]);
-            if (in_array($role,['admin','moderator'],true)) q("UPDATE users SET verified=1,verified_tier='gold',verified_until=NULL,badge_source='staff' WHERE id=?",[$id]);
-            else q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_source='none' WHERE id=? AND badge_source='staff'",[$id]);
+            // Staff affiliation is represented by the Nawa logo, not a Gold checkmark.
+            q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source='staff'",[$id]);
             $roleNames=['user'=>'عادي کارن','moderator'=>'منځنی مدیر','admin'=>'عمومي مدیر']; $reason='نوی رول: '.$roleNames[$role];
         } elseif ($action==='tier') {
             $tier=s($b['tier'] ?? 'none'); $days=filter_var($b['days'] ?? 0,FILTER_VALIDATE_INT);
@@ -8287,14 +8311,15 @@ try {
             $reason=$action==='spokesperson_on'?'د ویاند نښه ورکړل شوه':'د ویاند نښه لرې شوه';
         } elseif ($action==='org_link') {
             $orgId=filter_var($b['organization_id'] ?? null,FILTER_VALIDATE_INT);
-            if (!$orgId || !q("SELECT id FROM organizations WHERE id=? AND status='approved' AND verified_tier='gold' AND (verified_until IS NULL OR verified_until=0 OR verified_until>=?)",[$orgId,now()])->fetchColumn()) fail('تایید شوی او فعال Gold سازمان ونه موندل شو');
+            if (!$orgId || !q("SELECT id FROM organizations WHERE id=? AND status='approved' AND verified_tier IN ('gold','gray') AND (verified_until IS NULL OR verified_until=0 OR verified_until>=?)",[$orgId,now()])->fetchColumn()) fail('تایید شوی او فعال سازمان ونه موندل شو');
             q('DELETE FROM organization_members WHERE user_id=? AND organization_id<>?',[$id,$orgId]);
-            q("UPDATE users SET organization_id=?,badge_source=CASE WHEN badge_source='staff' THEN badge_source ELSE 'organization' END WHERE id=?",[$orgId,$id]);
+            // Affiliation never changes the member's personal checkmark or badge source.
+            q('UPDATE users SET organization_id=? WHERE id=?',[$orgId,$id]);
             q('INSERT IGNORE INTO organization_members (organization_id,user_id,created) VALUES (?,?,?)',[$orgId,$id,now()]);
             $reason='کارن له تایید شوي سازمان سره ونښلول شو';
         } elseif ($action==='org_unlink') {
             q('DELETE FROM organization_members WHERE user_id=?',[$id]);
-            q('UPDATE users SET organization_id=NULL,badge_source=IF(badge_source=\'organization\',\'none\',badge_source) WHERE id=?',[$id]);
+            q('UPDATE users SET organization_id=NULL WHERE id=?',[$id]);
             $reason='د سازمان اړیکه لرې شوه';
         } else fail('دا اقدام نه پېژندل کېږي');
         $auditDetail=$reason; if ($action==='suspend') $auditDetail=trim($auditDetail.'؛ د ځنډ ورځې: '.(int)$days);
@@ -8371,7 +8396,9 @@ try {
             $expiry = null;
             if ($tier !== 'blue') $expiry = now() + (($r['billing_period'] ?? 'month') === 'year' ? 365 : 30) * 86400000;
             q('UPDATE users SET verified=1,verified_tier=?,verified_until=?,badge_expires_at=?,badge_source=? WHERE id=?',[$tier,$expiry,$expiry,$tier==='blue'?'admin':'paid',(int)$r['user_id']]);
-            if (($r['category'] ?? '') === 'organization' || $tier === 'gold') {
+            $isGoldOrganization = $tier === 'gold' && ($r['category'] ?? '') === 'organization';
+            $isGrayOrganization = $tier === 'gray' && in_array(($r['category'] ?? ''), ['government_organization','multilateral_organization'], true);
+            if ($isGoldOrganization || $isGrayOrganization) {
                 // The submitted identity proof stays private. Never copy it to a public logo path.
                 $submittedLogo = null;
                 $org = q('SELECT id FROM organizations WHERE owner_user_id=? LIMIT 1',[(int)$r['user_id']])->fetchColumn();

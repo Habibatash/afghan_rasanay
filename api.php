@@ -3370,7 +3370,7 @@ function requireOrganizationManager($uid,$orgId){
 function createOrganizationAffiliationInvite($orgId,$targetId,$inviterId,$note=''){
     ensureOrganizationAffiliationTables(true);$org=activeOrganizationRow($orgId);if(!$org)fail('تایید شوی او فعال سازمان ونه موندل شو',404);
     $target=q("SELECT id,handle,name,organization_id,account_status,deactivated_at FROM users WHERE id=? LIMIT 1",[(int)$targetId])->fetch();
-    if(!$target||!empty($target['deactivated_at'])&&!empty($target['deactivated_at'])||!in_array(($target['account_status']??'active'),['active',''],true))fail('د بلنې لپاره فعال حساب ونه موندل شو',404);
+    if(!$target||!empty($target['deactivated_at'])||!in_array(($target['account_status']??'active'),['active',''],true))fail('د بلنې لپاره فعال حساب ونه موندل شو',404);
     if((int)$target['id']===(int)$org['owner_user_id'])fail('د سازمان مالک ته د کارکوونکي بلنه نه لېږل کېږي');
     $linked=(int)($target['organization_id']??0);if($linked>0&&$linked!==(int)$orgId)fail('دا حساب لا له بل سازمان سره تړلی دی؛ لومړی دې خپل اوسنی تړاو جلا کړي.',409);
     if(q("SELECT status FROM organization_members WHERE organization_id=? AND user_id=? LIMIT 1",[(int)$orgId,(int)$targetId])->fetchColumn()==='active')fail('دا حساب له همدې سازمان سره لا له مخکې تړلی دی.',409);

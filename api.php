@@ -3609,10 +3609,10 @@ try {
                 if ($downloadUrl === '' ||
                     !filter_var($downloadUrl, FILTER_VALIDATE_URL) ||
                     strtolower((string)parse_url($downloadUrl, PHP_URL_SCHEME)) !== 'https') {
-                    $downloadUrl = 'https://github.com/Habibatash/nawa-releases/releases/latest';
+                    $downloadUrl = 'https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk';
                 }
                 out([
-                    'error' => 'د نوا نوې نسخه اړینه ده. مهرباني وکړئ له https://github.com/Habibatash/nawa-releases/releases/latest څخه نوی اپ ډاونلوډ کړئ.',
+                    'error' => 'د نوا نوې نسخه اړینه ده. مهرباني وکړئ نوی اپ له https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk څخه ډاونلوډ کړئ.',
                     'code' => 'APP_UPDATE_REQUIRED',
                     'apk_download_url' => $downloadUrl,
                 ], 426);
@@ -4084,12 +4084,16 @@ try {
     case 'appUpdateInfo': {
         $row = q('SELECT force_update,min_version_code,latest_version_name,update_message,apk_download_url FROM app_update_settings WHERE id=1')->fetch();
         if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د نوا نوې نسخه چمتو ده.','apk_download_url'=>''];
+        $apkDownloadUrl = trim((string)($row['apk_download_url'] ?? ''));
+        if ($apkDownloadUrl === '') {
+            $apkDownloadUrl = 'https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk';
+        }
         out([
             'force_update' => (int)$row['force_update'] === 1,
             'min_version_code' => (int)$row['min_version_code'],
             'latest_version_name' => (string)$row['latest_version_name'],
             'update_message' => (string)$row['update_message'],
-            'apk_download_url' => (string)$row['apk_download_url'],
+            'apk_download_url' => $apkDownloadUrl,
         ]);
     }
 

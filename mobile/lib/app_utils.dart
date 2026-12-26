@@ -2163,6 +2163,7 @@ class VerifiedName extends StatelessWidget {
     Map<String, dynamic> user, {
     TextStyle? style,
     TextOverflow? overflow,
+    bool singleLine = false,
   }) => VerifiedName(
         name: (user['n'] ?? user['name'] ?? '').toString(),
         verified: _verifiedBool(user['v'] ?? user['verified']),
@@ -2176,6 +2177,7 @@ class VerifiedName extends StatelessWidget {
         organizationName: (user['organization_name'] ?? user['organizationName'] ?? '').toString(),
         style: style,
         overflow: overflow,
+        singleLine: singleLine,
       );
 
   const VerifiedName({

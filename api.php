@@ -661,7 +661,6 @@ function userJ($r) {
     clearLegacyStaffBadge($r);
     expirePaidBadgeRow($r);
     $termsVersion = isset($r['terms_version']) ? (string)$r['terms_version'] : '';
-    ensureOrganizationAffiliationTables(false);
     $tier = activeTier($r['verified_tier'] ?? ((int)($r['verified'] ?? 0) ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
     static $organizationMetaCache = [];
     $org = null;
@@ -1035,7 +1034,8 @@ function nawaText($userId, $key) {
     ];
     $lang = 'ps';
     try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}
-    return $t[$key][['ps' => 0, 'fa' => 1, 'en' => 2][$lang] ?? 0] ?? '';
+    $langIndex=['ps'=>0,'fa'=>1,'en'=>2,'ar'=>3,'ur'=>4][$lang]??0;
+    return $t[$key][$langIndex] ?? ($t[$key][0] ?? '');
 }
 /* Never fails the request. No sender is passed, so block and mute filters cannot drop these. */
 function nawaTell($userId, $key, $note = '', $type = 'moderation') {
@@ -8001,6 +8001,7 @@ try {
         if (!$creator || $creator===$uid || !$amount || $amount<50 || $amount>50000 || !in_array($plan,['month','year'],true)) fail('د ګډون معلومات ناسم دي');
         $target=q("SELECT id FROM users WHERE id=? AND deactivated_at IS NULL AND (account_status='active' OR account_status IS NULL OR account_status='')",[$creator])->fetchColumn();
         if (!$target) fail('دا جوړوونکی حساب ونه موندل شو',404);
+        requireAdultMonetization((int)$target);
         if (q("SELECT 1 FROM creator_subscriptions WHERE subscriber_id=? AND creator_id=? AND status='pending' LIMIT 1",[$uid,$creator])->fetchColumn()) fail('ستاسې د دې جوړوونکي ګډون لا د تایید په تمه دی',409);
         if (empty($b['payment_receipt'])) fail('د ګډون د بانکي رسید انځور اړین دی');
         $receipt=privateImage($b['payment_receipt'],'receipt_');
@@ -8541,7 +8542,7 @@ try {
             'suspend'=>'moderation_suspend','ban'=>'moderation_ban','unban'=>'moderation_restored',
             'role'=>'admin_role_changed','tier'=>'admin_tier_changed',
             'spokesperson_on'=>'admin_spokesperson_added','spokesperson_off'=>'admin_spokesperson_removed',
-            'org_link'=>'admin_org_linked','org_unlink'=>'admin_org_unlinked',
+            'org_link'=>null,'org_unlink'=>'admin_org_unlinked',
         ][$action] ?? null;
         if ($adminNoticeKey !== null) {
             $noticeNote = $reason;

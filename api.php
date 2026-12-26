@@ -5976,14 +5976,14 @@ try {
 
     case 'suggest': {
         $meId = need();
-        $rows = q('SELECT u.*,
+        $rows = q("SELECT u.*,
                        EXISTS(SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS f,
                        (SELECT COUNT(*) FROM follows mine JOIN follows theirs ON theirs.follower_id=mine.followee_id
                         WHERE mine.follower_id=:me_mutual AND theirs.followee_id=u.id) AS mutual_count
                    FROM users u WHERE u.id <> :me AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND (u.hide_search = 0 OR u.id = :me2)
                      AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=:me3 AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=:me4))
                      AND NOT EXISTS(SELECT 1 FROM follows self_follow WHERE self_follow.follower_id=:me5 AND self_follow.followee_id=u.id)
-                   ORDER BY mutual_count DESC, u.id DESC LIMIT 8', ['me' => $meId, 'me2' => $meId, 'me3' => $meId, 'me4' => $meId, 'me5' => $meId, 'me_mutual'=>$meId])->fetchAll();
+                   ORDER BY mutual_count DESC, u.id DESC LIMIT 8", ['me' => $meId, 'me2' => $meId, 'me3' => $meId, 'me4' => $meId, 'me5' => $meId, 'me_mutual'=>$meId])->fetchAll();
         $res = [];
         foreach ($rows as $r) {
             $isFollow = (bool) $r['f'];
@@ -6167,7 +6167,7 @@ try {
                   AND (n.post_id IS NULL OR p.id IS NOT NULL)
                   AND (n.from_id IS NULL OR (
                     u.deactivated_at IS NULL
-                    AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
+                    AND (u.account_status = \'active\' OR u.account_status IS NULL OR u.account_status = \'\')
                     AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = n.from_id) OR (ub.blocker_id = n.from_id AND ub.blocked_id = ?))
                     AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = ? AND um.muted_id = n.from_id)
                   ))';

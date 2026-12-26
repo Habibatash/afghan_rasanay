@@ -2453,7 +2453,7 @@ class _AppShellState extends State<AppShell> {
                       ListTile(
                         leading: const Icon(Icons.auto_awesome_outlined),
                         title: Text(tr('د نوا نوې ځانګړنې'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                        subtitle: const Text('مشاعره · آفلاین کڅوړه · پوښتنې'),
+                        subtitle: Text(_nawaUi('مشاعره · آفلاین کڅوړه · پوښتنې', 'مشاعره · بستهٔ آفلاین · پرسش‌ها', 'Mushaira · Offline pack · Questions')),
                         onTap: () {
                           Navigator.pop(context);
                           _pushDrawerPage(NawaInnovationsPage(api: widget.api));

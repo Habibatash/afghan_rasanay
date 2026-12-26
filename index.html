@@ -946,7 +946,7 @@ function nawaRequestStart(){nawaPendingRequests++;setNawaProgress(true)}
 function nawaRequestEnd(){nawaPendingRequests=Math.max(0,nawaPendingRequests-1);if(!nawaPendingRequests)setNawaProgress(false)}
 async function call(route,query,payload){
  if(payload&&!csrfToken){var c=await call("csrf");csrfToken=c.token||""}
- var qs=new URLSearchParams(Object.assign({r:route},query||{})),init={method:payload?"POST":"GET",credentials:"same-origin",headers:{"X-Requested-With":"fetch"}};
+ var qs=new URLSearchParams(Object.assign({r:route},query||{})),init={method:payload?"POST":"GET",credentials:"same-origin",headers:{"X-Requested-With":"fetch","X-Nawa-Client":"web"}};
  var sessionId=activeWebSessionToken();if(sessionId)init.headers["X-AR-Session-ID"]=sessionId;
  if(payload){init.headers["Content-Type"]="application/json";init.headers["X-CSRF-Token"]=csrfToken;init.headers["X-Nawa-Lang"]=activeI18nLanguage();if(S.composeTopic)init.headers["X-Nawa-Topic"]=S.composeTopic;init.body=JSON.stringify(payload)}
  var res,j=null;nawaRequestStart();
@@ -1104,7 +1104,7 @@ var api={
    }
   }catch(sigErr){if(sigErr&&sigErr.message&&sigErr.message.indexOf("لویه ده")>=0)throw sigErr}
   var fd=new FormData();fd.append("video",file,file.name);fd.append("text",text||"");fd.append("reply_policy",reply||"everyone");
-  var res,j=null;try{res=await fetch(API_URL+"?r=uploadVideo",{method:"POST",credentials:"same-origin",headers:{"X-Requested-With":"fetch","X-Nawa-Topic":S.composeTopic||"","X-CSRF-Token":csrfToken},body:fd})}catch(e){throw new Error("له سرور سره اړیکه نشته")}
+  var res,j=null;try{res=await fetch(API_URL+"?r=uploadVideo",{method:"POST",credentials:"same-origin",headers:{"X-Nawa-Client":"web","X-Requested-With":"fetch","X-Nawa-Topic":S.composeTopic||"","X-CSRF-Token":csrfToken},body:fd})}catch(e){throw new Error("له سرور سره اړیکه نشته")}
   try{j=await res.json()}catch(e){if(res.ok)throw new Error("د سرور ځواب ناسم دی")}
   if(!res.ok)throw new Error((j&&j.error)||"د ویډیو اپلوډ ناکام شو");return j;
  },

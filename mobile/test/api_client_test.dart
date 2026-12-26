@@ -5,6 +5,37 @@ import 'package:afghan_rasanay_app/api_client.dart';
 import 'package:afghan_rasanay_app/main.dart';
 
 void main() {
+  test('Android API identity is attached consistently to Dio requests', () {
+    expect(
+      RasanayApi.appClientHeaders('227'),
+      {
+        'X-Nawa-Client': 'android',
+        'X-Nawa-App-Version': '227',
+      },
+    );
+  });
+
+  test('426 and APP_UPDATE_REQUIRED responses resolve to a forced-update wall', () {
+    final fromHttpStatus = RasanayApi.forcedUpdatePayload(426, {
+      'error': 'نوی اپ اړین دی',
+      'code': 'APP_UPDATE_REQUIRED',
+      'apk_download_url': '',
+    });
+    expect(fromHttpStatus?['code'], 'APP_UPDATE_REQUIRED');
+    expect(
+      fromHttpStatus?['apk_download_url'],
+      RasanayApi.forcedUpdateFallbackUrl,
+    );
+
+    final fromErrorCode = RasanayApi.forcedUpdatePayload(403, {
+      'error': 'نوی اپ اړین دی',
+      'code': 'APP_UPDATE_REQUIRED',
+      'apk_download_url': 'https://example.test/nawa.apk',
+    });
+    expect(fromErrorCode?['apk_download_url'], 'https://example.test/nawa.apk');
+    expect(RasanayApi.forcedUpdatePayload(200, {'ok': true}), isNull);
+  });
+
   test('API response helpers safely handle JSON values', () {
     expect(RasanayApi.map(null), isEmpty);
     expect(RasanayApi.map({'name': 'افغان رسنۍ'})['name'], 'افغان رسنۍ');

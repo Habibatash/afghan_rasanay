@@ -185,7 +185,7 @@
     Promise.all(legacy.map(function (item) {
       return fetch(item.url, {
         method: item.method || 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Nawa-Client': 'web' },
         credentials: 'same-origin',
         body: item.body ? JSON.stringify(item.body) : undefined
       }).then(function (response) {

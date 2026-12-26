@@ -6,6 +6,7 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'app_utils.dart' show AppLanguage;
 import 'disk_image_cache.dart';
@@ -35,6 +36,30 @@ String nawaProfileShareUrl(Object? handle) {
 class RasanayApi {
   static const String userAgent =
       'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+  static const String forcedUpdateFallbackUrl =
+      'https://github.com/Habibatash/nawa-releases/releases/latest';
+  static void Function(Map<String, dynamic> update)? onForcedUpdateRequired;
+
+  static Map<String, String> appClientHeaders(String buildNumber) => {
+        'X-Nawa-Client': 'android',
+        'X-Nawa-App-Version': buildNumber,
+      };
+
+  static Map<String, dynamic>? forcedUpdatePayload(
+    int? statusCode,
+    dynamic responseBody,
+  ) {
+    final decoded = decodeResponse(responseBody);
+    final isForcedUpdate = statusCode == 426 ||
+        (decoded is Map && decoded['code']?.toString() == 'APP_UPDATE_REQUIRED');
+    if (!isForcedUpdate) return null;
+    final payload = map(decoded);
+    payload['code'] = 'APP_UPDATE_REQUIRED';
+    final downloadUrl = str(payload['apk_download_url']).trim();
+    payload['apk_download_url'] =
+        downloadUrl.isEmpty ? forcedUpdateFallbackUrl : downloadUrl;
+    return payload;
+  }
 
   RasanayApi._(this._dio, this._cookies, this.accountKey);
 
@@ -45,6 +70,7 @@ class RasanayApi {
   final Map<String, int> _imageVersions = <String, int>{};
 
   static Future<RasanayApi> create({String accountKey = 'default'}) async {
+    final packageInfo = await PackageInfo.fromPlatform();
     final dir = await getApplicationSupportDirectory();
     final safeKey = accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
     final cookiePath = safeKey == 'default'
@@ -60,11 +86,12 @@ class RasanayApi {
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(seconds: 30),
       sendTimeout: const Duration(seconds: 45),
-      headers: const {
+      headers: {
         'Accept': 'application/json',
         'X-Requested-With': 'fetch',
         'User-Agent': userAgent,
         'Accept-Encoding': 'gzip',
+        ...appClientHeaders(packageInfo.buildNumber),
       },
       responseType: ResponseType.plain,
     ));
@@ -92,6 +119,20 @@ class RasanayApi {
             }
           }
           return handler.next(response);
+        },
+        onError: (error, handler) {
+          final update = forcedUpdatePayload(
+            error.response?.statusCode,
+            error.response?.data,
+          );
+          if (update != null) {
+            try {
+              onForcedUpdateRequired?.call(update);
+            } catch (_) {
+              // UI notification must never replace the original HTTP error.
+            }
+          }
+          handler.next(error);
         },
       ),
     );

@@ -3581,14 +3581,55 @@ $POSTS = ['fadeSet','exCreate','exStatus','exReport','exDelete',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
     'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','markMessagesRead'
 ];
+try { ensureCoreSchema(); } catch (Throwable $schemaGateError) { apiLogThrowable($schemaGateError, 'schema-gate'); }
+try { ensureAdminAuditTable(); } catch (Throwable $auditSchemaError) { apiLogThrowable($auditSchemaError, 'audit-schema'); }
+try {
+    $updateGate = q('SELECT force_update,min_version_code,apk_download_url FROM app_update_settings WHERE id=1')->fetch();
+    $forcedMinimum = (int)($updateGate['min_version_code'] ?? 1);
+    if ((int)($updateGate['force_update'] ?? 0) === 1 && $forcedMinimum > 1) {
+        $clientType = strtolower(trim((string)($_SERVER['HTTP_X_NAWA_CLIENT'] ?? '')));
+        $originHost = strtolower((string)(parse_url((string)($_SERVER['HTTP_ORIGIN'] ?? ''), PHP_URL_HOST) ?? ''));
+        $refererHost = strtolower((string)(parse_url((string)($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_HOST) ?? ''));
+        $isNawaWebRequest = $clientType === 'web'
+            || $originHost === 'afghanrasanay.kesug.com'
+            || $refererHost === 'afghanrasanay.kesug.com';
+        $updateManagementRoutes = [
+            'appUpdateInfo',
+            'app_update_status',
+            'adminAppUpdate',
+            'adminAppUpdateSave',
+        ];
+        if (!$isNawaWebRequest && !in_array($route, $updateManagementRoutes, true)) {
+            $versionHeader = trim((string)($_SERVER['HTTP_X_NAWA_APP_VERSION'] ?? ''));
+            $appVersion = $versionHeader !== ''
+                ? filter_var($versionHeader, FILTER_VALIDATE_INT)
+                : false;
+            if ($appVersion === false || $appVersion === null || (int)$appVersion < $forcedMinimum) {
+                $downloadUrl = trim((string)($updateGate['apk_download_url'] ?? ''));
+                if ($downloadUrl === '' ||
+                    !filter_var($downloadUrl, FILTER_VALIDATE_URL) ||
+                    strtolower((string)parse_url($downloadUrl, PHP_URL_SCHEME)) !== 'https') {
+                    $downloadUrl = 'https://github.com/Habibatash/nawa-releases/releases/latest';
+                }
+                out([
+                    'error' => 'د نوا نوې نسخه اړینه ده. مهرباني وکړئ له https://github.com/Habibatash/nawa-releases/releases/latest څخه نوی اپ ډاونلوډ کړئ.',
+                    'code' => 'APP_UPDATE_REQUIRED',
+                    'apk_download_url' => $downloadUrl,
+                ], 426);
+            }
+        }
+    }
+} catch (Throwable $updateGateError) {
+    // An unavailable update-settings table must not take down the API.
+    apiLogThrowable($updateGateError, 'forced-update-gate');
+}
+
 if (in_array($route, $POSTS, true)) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('ناسم میتود', 405);
     if (!isset($_SERVER['HTTP_X_REQUESTED_WITH']) || $_SERVER['HTTP_X_REQUESTED_WITH'] !== 'fetch') fail('غوښتنه رد شوه', 403);
     if (empty($_SESSION['csrf']) || !isset($_SERVER['HTTP_X_CSRF_TOKEN']) || !hash_equals($_SESSION['csrf'], (string) $_SERVER['HTTP_X_CSRF_TOKEN'])) fail('د امنیت نښه ناسمه ده؛ پاڼه تازه کړئ', 403);
 }
 
-try { ensureCoreSchema(); } catch (Throwable $schemaGateError) { apiLogThrowable($schemaGateError, 'schema-gate'); }
-try { ensureAdminAuditTable(); } catch (Throwable $auditSchemaError) { apiLogThrowable($auditSchemaError, 'audit-schema'); }
 $schemaRetried = false;
 dispatch_route:
 try {
@@ -4039,6 +4080,7 @@ try {
         out(['configured' => $clientId !== '', 'client_id' => $clientId]);
     }
 
+    case 'app_update_status':
     case 'appUpdateInfo': {
         $row = q('SELECT force_update,min_version_code,latest_version_name,update_message,apk_download_url FROM app_update_settings WHERE id=1')->fetch();
         if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د نوا نوې نسخه چمتو ده.','apk_download_url'=>''];

@@ -581,6 +581,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     AppLanguage.notifier.addListener(_languageChanged);
     AppCalendar.notifier.addListener(_calendarChanged);
     RasanayNotifications.setNotificationOpenHandler(_handlePushNotificationOpen);
+    RasanayApi.onForcedUpdateRequired = _handleForcedUpdateRequired;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_initializeServices());
@@ -595,6 +596,19 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     unawaited(() async { try { await RasanayNotifications.initialize(); } catch (_) {} }());
     unawaited(() async { try { await FirebasePushService.initialize(); } catch (_) {} }());
     unawaited(() async { try { await AfghanRasanayNotificationScheduler.initialize(); } catch (_) {} }());
+  }
+
+  void _handleForcedUpdateRequired(Map<String, dynamic> payload) {
+    if (!mounted) return;
+    final next = Map<String, dynamic>.from(payload);
+    final downloadUrl = txt(next['apk_download_url']);
+    next['apk_download_url'] = downloadUrl.isEmpty
+        ? RasanayApi.forcedUpdateFallbackUrl
+        : downloadUrl;
+    setState(() {
+      updateInfo = next;
+      forceUpdateLocked = true;
+    });
   }
 
   void _languageChanged() {
@@ -1298,7 +1312,10 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
               ? ForceUpdatePage(
                   message: txt(updateInfo['update_message'], 'د نوا نوې نسخه نصب کړئ.'),
                   version: txt(updateInfo['latest_version_name']),
-                  downloadUrl: txt(updateInfo['apk_download_url']),
+                  downloadUrl: txt(
+                    updateInfo['apk_download_url'],
+                    RasanayApi.forcedUpdateFallbackUrl,
+                  ),
                 )
               : api == null
                   ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
@@ -1329,6 +1346,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     AppLanguage.notifier.removeListener(_languageChanged);
     AppCalendar.notifier.removeListener(_calendarChanged);
     RasanayNotifications.setNotificationOpenHandler(null);
+    RasanayApi.onForcedUpdateRequired = null;
     api?.close();
     super.dispose();
   }

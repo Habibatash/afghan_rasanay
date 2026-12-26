@@ -971,6 +971,32 @@ function nawaText($userId, $key) {
         'payout_approve' => ['ستاسو د پیسو غوښتنه ومنل شوه.', 'درخواست برداشت شما پذیرفته شد.', 'Your payout request was approved.'],
         'payout_reject'  => ['ستاسو د پیسو غوښتنه رد شوه.', 'درخواست برداشت شما رد شد.', 'Your payout request was rejected.'],
         'payout_paid'    => ['ستاسو پیسې ورکړل شوې.', 'مبلغ شما پرداخت شد.', 'Your payout has been paid.'],
+        'admin_note_label' => ['د مدیر یادونه / لامل', 'یادداشت / دلیل مدیر', 'Admin note / reason'],
+        'moderation_warn' => ['د نوا د اصولو له مخې، ستاسې پر حساب یا منځپانګه رسمي خبرتیا ثبت شوه.', 'بر اساس مقررات نوا، برای حساب یا محتوای شما اخطار رسمی ثبت شد.', 'Nawa issued an official warning about your account or content.'],
+        'moderation_suspend' => ['ستاسې حساب د مدیر له خوا د ټاکلې مودې لپاره ځنډول شو.', 'حساب شما از سوی مدیریت برای مدت مشخص تعلیق شد.', 'An administrator suspended your account for the stated period.'],
+        'moderation_ban' => ['ستاسې حساب د مدیر له خوا د تل لپاره بند شو.', 'حساب شما از سوی مدیریت به‌صورت دائمی مسدود شد.', 'An administrator permanently banned your account.'],
+        'moderation_restored' => ['ستاسې حساب بېرته فعال شو او د حساب محدودیت لرې شو.', 'حساب شما دوباره فعال شد و محدودیت حساب برداشته شد.', 'Your account was restored and the account restriction was removed.'],
+        'moderation_content_removed' => ['ستاسې منځپانګه د راپور تر ارزونې وروسته لرې شوه.', 'محتوای شما پس از بررسی گزارش حذف شد.', 'Your content was removed after a report review.'],
+        'report_review_dismissed' => ['ستاسې راپور وڅېړل شو او بې له اداري اقدامه وتړل شو.', 'گزارش شما بررسی شد و بدون اقدام مدیریتی بسته شد.', 'Your report was reviewed and closed without administrative action.'],
+        'report_review_action_taken' => ['ستاسې راپور وڅېړل شو او اړین اداري اقدام ترسره شو.', 'گزارش شما بررسی شد و اقدام مدیریتی لازم انجام شد.', 'Your report was reviewed and the appropriate administrative action was taken.'],
+        'verification_granted' => ['ستاسې حساب ته د تایید نښه ورکړل شوه.', 'نشان تأیید به حساب شما اضافه شد.', 'A verification badge was added to your account.'],
+        'verification_removed' => ['ستاسې د حساب د تایید نښه لرې شوه.', 'نشان تأیید حساب شما برداشته شد.', 'The verification badge was removed from your account.'],
+        'admin_role_changed' => ['د مدیر له خوا ستاسې د حساب رول بدل شو.', 'نقش حساب شما توسط مدیر تغییر کرد.', 'An administrator changed your account role.'],
+        'admin_tier_changed' => ['د مدیر له خوا ستاسې د تایید کچه بدله شوه.', 'سطح تأیید حساب شما توسط مدیر تغییر کرد.', 'An administrator changed your verification tier.'],
+        'admin_spokesperson_added' => ['ستاسې حساب ته د ویاند نښه ورکړل شوه.', 'نشان سخنگو به حساب شما اضافه شد.', 'The spokesperson badge was added to your account.'],
+        'admin_spokesperson_removed' => ['ستاسې له حسابه د ویاند نښه لرې شوه.', 'نشان سخنگو از حساب شما برداشته شد.', 'The spokesperson badge was removed from your account.'],
+        'admin_org_linked' => ['ستاسې حساب له تایید شوي سازمان سره ونښلول شو.', 'حساب شما به یک سازمان تأییدشده پیوند شد.', 'Your account was linked to a verified organization.'],
+        'admin_org_unlinked' => ['ستاسې د حساب او سازمان اړیکه لرې شوه.', 'پیوند حساب شما با سازمان برداشته شد.', 'Your account was unlinked from the organization.'],
+        'account_deleted' => ['ستاسې حساب د مدیر له خوا د حذف پرېکړې له مخې ړنګېږي.', 'حساب شما بر اساس تصمیم مدیر حذف می‌شود.', 'Your account is being deleted following an administrator decision.'],
+        'deletion_contacted' => ['ستاسې د حساب د حذف غوښتنه ترلاسه او د تماس حالت ته واچول شوه.', 'درخواست حذف حساب شما دریافت شد و وضعیت آن به «در انتظار تماس» تغییر کرد.', 'Your account-deletion request was received and marked for contact.'],
+        'deletion_rejected' => ['ستاسې د حساب د حذف غوښتنه رد شوه.', 'درخواست حذف حساب شما رد شد.', 'Your account-deletion request was rejected.'],
+        'deletion_completed' => ['ستاسې د حساب د حذف غوښتنه بشپړه شوه او حساب مو حذف شو.', 'درخواست حذف حساب شما تکمیل شد و حساب حذف گردید.', 'Your account-deletion request was completed and the account was deleted.'],
+        'creator_tip_approved' => ['ستاسې د ملاتړ تادیه تایید شوه.', 'پرداخت حمایت شما تأیید شد.', 'Your creator-support payment was approved.'],
+        'creator_tip_rejected' => ['ستاسې د ملاتړ تادیه رد شوه.', 'پرداخت حمایت شما رد شد.', 'Your creator-support payment was rejected.'],
+        'creator_subscription_approved' => ['ستاسې د جوړوونکي ګډون تادیه تایید او ګډون فعال شو.', 'پرداخت اشتراک سازنده تأیید و اشتراک فعال شد.', 'Your creator subscription payment was approved and the subscription activated.'],
+        'creator_subscription_rejected' => ['ستاسې د جوړوونکي ګډون تادیه رد شوه.', 'پرداخت اشتراک سازنده شما رد شد.', 'Your creator subscription payment was rejected.'],
+        'sponsored_pause' => ['ستاسې سپانسر شوی اعلان د مدیر له خوا ودرول شو.', 'تبلیغ حمایت‌شدهٔ شما توسط مدیر متوقف شد.', 'An administrator paused your sponsored post.'],
+        'sponsored_expired' => ['ستاسو د سپانسر شوي اعلان د تادیې موده پای ته ورسېده.', 'مدت پرداخت تبلیغ حمایت‌شدهٔ شما به پایان رسید.', 'The paid period for your sponsored post has expired.'],
     ];
     $lang = 'ps';
     try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}
@@ -980,9 +1006,31 @@ function nawaText($userId, $key) {
 function nawaTell($userId, $key, $note = '', $type = 'moderation') {
     try {
         $text = nawaText($userId, $key);
-        if ($note !== '') $text .= ' ' . $note;
+        $note = trim((string)$note);
+        if ($note !== '') $text .= "\n\n" . nawaText($userId, 'admin_note_label') . ': ' . $note;
         notify((int)$userId, $type, null, null, $text);
     } catch (Throwable $e) { error_log('nawa notify: ' . $e->getMessage()); }
+}
+function expireSponsoredAds(): void {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $stamp = now();
+        $expired = q("SELECT id,user_id FROM sponsored_ads
+                      WHERE status IN ('active','paused') AND starts_at>0 AND ends_at>0 AND ends_at<=?
+                      ORDER BY ends_at ASC,id ASC LIMIT 200", [$stamp])->fetchAll();
+        foreach ($expired as $row) {
+            $changed = q("UPDATE sponsored_ads SET status='expired',updated=?
+                          WHERE id=? AND status IN ('active','paused') AND starts_at>0 AND ends_at>0 AND ends_at<=?",
+                         [$stamp,(int)$row['id'],$stamp]);
+            if ($changed->rowCount() > 0) {
+                nawaTell((int)$row['user_id'], 'sponsored_expired', '', 'sponsored');
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('sponsored expiry: ' . $e->getMessage());
+    }
 }
 function nawaStaffNotify($key) {
     try {
@@ -1028,7 +1076,7 @@ function notify($to, $type, $from, $pid = null, $detail = '') {
     $sql = $key !== null
         ? 'INSERT IGNORE INTO notifications (to_id, type, from_id, post_id, created, detail, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?)'
         : 'INSERT INTO notifications (to_id, type, from_id, post_id, created, detail, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?)';
-    $insert = q($sql, [$to, $type, $fromId, $pid ? (int) $pid : null, now(), substr((string)$detail,0,500), $key]);
+    $insert = q($sql, [$to, $type, $fromId, $pid ? (int) $pid : null, now(), substr((string)$detail,0,1200), $key]);
     if ($insert->rowCount() > 0) {
         $notificationId = (int)db()->lastInsertId();
         fcmSendToUser($to, $type, $fromId, $detail, $pid, null, $notificationId);
@@ -3160,7 +3208,7 @@ function requireSecondStep($u, $code) {
  * Every table/column used by the app is created or migrated here, safely and idempotently.
  * The version marker means the heavy work runs once per deployment; each later request costs one tiny SELECT.
  */
-const CORE_SCHEMA_VERSION = '2026-12-26.2';
+const CORE_SCHEMA_VERSION = '2026-12-26.3';
 
 function schemaReady($set = null): bool {
     static $ready = false;
@@ -3337,6 +3385,7 @@ function ensureCoreSchema($force = false): void {
             ['post_images', 'image_path', 'VARCHAR(512) NOT NULL'], ['stories', 'image_path', 'VARCHAR(512) NOT NULL'],
             ['sponsored_ads', 'image_path', 'VARCHAR(512) NULL'], ['comments', 'img', 'VARCHAR(512) NULL'],
         ] as $w) { safeWidenColumn($w[0], $w[1], 500, $w[2]); }
+        safeWidenColumn('notifications', 'detail', 1200, "VARCHAR(1200) NOT NULL DEFAULT ''");
         try {
             q("UPDATE posts p JOIN sponsored_ads a ON a.post_id=p.id SET p.sponsored_shadow=1 WHERE COALESCE(p.sponsored_shadow,0)=0 AND p.user_id=a.user_id AND p.created=a.created AND p.text=a.text AND COALESCE(p.img,'')=COALESCE(a.image_path,'')");
         } catch (Throwable $shadowMigrationError) { apiLogThrowable($shadowMigrationError, 'sponsored-shadow-migration'); }
@@ -3609,10 +3658,10 @@ try {
                 if ($downloadUrl === '' ||
                     !filter_var($downloadUrl, FILTER_VALIDATE_URL) ||
                     strtolower((string)parse_url($downloadUrl, PHP_URL_SCHEME)) !== 'https') {
-                    $downloadUrl = 'https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk';
+                    $downloadUrl = 'https://afghanrasanay.kesug.com/apk';
                 }
                 out([
-                    'error' => 'د نوا نوې نسخه اړینه ده. مهرباني وکړئ نوی اپ له https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk څخه ډاونلوډ کړئ.',
+                    'error' => 'د نوا نوې نسخه اړینه ده. مهرباني وکړئ نوی اپ له https://afghanrasanay.kesug.com/apk څخه ډاونلوډ کړئ.',
                     'code' => 'APP_UPDATE_REQUIRED',
                     'apk_download_url' => $downloadUrl,
                 ], 426);
@@ -4086,7 +4135,7 @@ try {
         if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د نوا نوې نسخه چمتو ده.','apk_download_url'=>''];
         $apkDownloadUrl = trim((string)($row['apk_download_url'] ?? ''));
         if ($apkDownloadUrl === '') {
-            $apkDownloadUrl = 'https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk';
+            $apkDownloadUrl = 'https://afghanrasanay.kesug.com/apk';
         }
         out([
             'force_update' => (int)$row['force_update'] === 1,
@@ -4775,6 +4824,7 @@ try {
 
     case 'feedPage': {
         publishDueScheduledPosts();
+        expireSponsoredAds();
         $meId = me();
         $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
@@ -7895,7 +7945,7 @@ try {
         q('UPDATE account_appeals SET status=?,staff_note=?,reviewer_id=?,updated=? WHERE id=?',[$status,$note,$staff['id'],now(),$id]);
         if ($action==='approve') {
             q("UPDATE users SET account_status='active',status_until=NULL,moderation_reason='' WHERE id=?",[(int)$appeal['user_id']]);
-            nawaTell($appeal['user_id'],'appeal_approve');
+            nawaTell($appeal['user_id'],'appeal_approve',$note);
         } else nawaTell($appeal['user_id'],'appeal_reject',$note);
         audit($staff['id'],'appeal_'.$action,'appeal',$id,$note);
         db()->commit(); out(['saved'=>true,'status'=>$status]);
@@ -8021,7 +8071,8 @@ try {
         $note=s($b['note'] ?? '');
         if (!$id || !in_array($type,['tip','subscription'],true) || !in_array($decision,['approve','reject'],true) || len($note)>500) fail('د Creator تادیې د ارزونې معلومات ناسم دي');
         $table=$type==='tip'?'creator_tips':'creator_subscriptions';
-        $row=q("SELECT creator_id,status FROM $table WHERE id=?",[$id])->fetch();
+        $payerColumn=$type==='tip'?'supporter_id':'subscriber_id';
+        $row=q("SELECT creator_id,$payerColumn AS payer_id,status FROM $table WHERE id=?",[$id])->fetch();
         if (!$row || $row['status']!=='pending') fail('دا تادیه نور د ارزونې په حالت کې نه ده',409);
         $status=$decision==='approve'?'approved':'rejected';
         $starts=$decision==='approve' && $type==='subscription' ? now() : null;
@@ -8036,6 +8087,7 @@ try {
               [$status,$starts,$ends,now(),$staff['id'],$note,$id,'pending']);
         }
         audit($staff['id'],'creator_payment_'.$status,$type,(string)$id,'د Creator تادیې غوښتنه وڅېړل شوه.');
+        nawaTell((int)$row['payer_id'], $type==='tip' ? 'creator_tip_'.$decision : 'creator_subscription_'.$decision, $note, 'creator_payment');
         out(['updated'=>true,'status'=>$status]);
     }
 
@@ -8057,7 +8109,7 @@ try {
             q('UPDATE creator_payout_requests SET status=?,reviewed=?,reviewed_by=?,staff_note=? WHERE id=? AND status=?',
               [$action==='approve'?'approved':'rejected',now(),$staff['id'],$note,$id,'pending']);
         }
-        if (in_array($action,['approve','reject','paid'],true)) nawaTell(q('SELECT creator_id FROM creator_payout_requests WHERE id=?',[$id])->fetchColumn(),'payout_'.$action,$action==='reject'?(string)$note:'');
+        if (in_array($action,['approve','reject','paid'],true)) nawaTell((int)$row['creator_id'],'payout_'.$action,$note,'creator_payment');
         audit($staff['id'],'creator_payout_'.$action,'creator_payout',(string)$id,'د Creator د پیسو ایستلو غوښتنه ارزول شوه.');
         out(['updated'=>true,'status'=>$action==='paid'?'paid':($action==='approve'?'approved':'rejected')]);
     }
@@ -8158,17 +8210,21 @@ try {
             else fail('د حساب راپور کې د منځپانګې د ړنګولو پر ځای د بندولو اقدام وکاروئ');
         } elseif ($action==='warn') {
             if (!$targetUser) fail('د راپور اړوند حساب نور نه موندل کېږي',404);
-            notify($targetUser,'moderation',$staff['id'],null,$reason);
+            nawaTell($targetUser,'moderation_warn',$reason);
         } elseif ($action==='suspend' || $action==='ban') {
             if (!$targetUser) fail('د راپور اړوند حساب ونه موندل شو',404);
             if ($action==='suspend') { $until=now()+(int)$days*86400000; q("UPDATE users SET account_status='suspended',status_until=?,moderation_reason=? WHERE id=?",[$until,$reason,$targetUser]); }
             else q("UPDATE users SET account_status='banned',status_until=NULL,moderation_reason=? WHERE id=?",[$reason,$targetUser]);
             q('DELETE FROM user_sessions WHERE user_id=?',[$targetUser]);
-            notify($targetUser,'moderation',$staff['id'],null,$reason);
+            nawaTell($targetUser,$action==='suspend'?'moderation_suspend':'moderation_ban',
+                $action==='suspend' ? trim($reason.'؛ د ځنډ ورځې: '.(int)$days) : $reason);
         }
+        if ($action==='delete' && $targetUser>0) nawaTell($targetUser,'moderation_content_removed',$reason);
         $status=$action==='dismiss'?'dismissed':($action==='delete'||$action==='warn'||$action==='suspend'||$action==='ban'?'action_taken':'reviewed');
         q('UPDATE reports SET status=?,updated=? WHERE id=?',[$status,now(),$rid]);
         $auditDetail=$reason; if ($action==='suspend') $auditDetail=trim($auditDetail.'؛ د ځنډ ورځې: '.(int)$days);
+        if ($action==='dismiss') nawaTell((int)$r['reporter_id'],'report_review_dismissed',$reason);
+        else nawaTell((int)$r['reporter_id'],'report_review_action_taken',$reason);
         audit($staff['id'],'report_'.$action,$type,$target,$auditDetail);
         db()->commit();
         if (($action==='delete' || $action==='warn') && $targetUser) {
@@ -8190,6 +8246,7 @@ try {
         if ($action === 'delete') {
             if (($b['identity_confirmed'] ?? false) !== true) fail('د حساب د حذف لپاره د هویت تایید اړین دی',403);
             if (len($reason) < 5) fail('د حساب د حذف لامل ولیکئ');
+            nawaTell((int)$id,'account_deleted',$reason);
             deleteUserAccountFully((int)$id, (int)$staff['id']);
             audit($staff['id'],'user_delete','account',$id,$reason);
             out(['saved'=>true,'deleted'=>true]);
@@ -8203,11 +8260,11 @@ try {
         } elseif ($action==='unban') q("UPDATE users SET account_status='active',status_until=NULL,moderation_reason='' WHERE id=?",[$id]);
         elseif ($action==='verify') {
             q("UPDATE users SET verified=1,verified_tier=CASE WHEN verified_tier IN ('gold','gray') THEN verified_tier ELSE 'blue' END,badge_source=CASE WHEN badge_source IN ('staff','paid') THEN badge_source ELSE 'admin' END WHERE id=?",[$id]);
-            notify($id,'verification',$staff['id'],null,'ستاسې حساب ته د تایید نښان ورکړل شو.');
+            nawaTell((int)$id,'verification_granted','', 'verification');
         }
         elseif ($action==='unverify') {
             q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_source='none' WHERE id=? AND badge_source NOT IN ('staff','paid')",[$id]);
-            notify($id,'verification',$staff['id'],null,'ستاسې د تایید نښان لرې شو.');
+            nawaTell((int)$id,'verification_removed','', 'verification');
         }
         elseif ($action==='role') {
             $role=isset($b['role']) && is_string($b['role']) ? $b['role'] : '';
@@ -8241,7 +8298,18 @@ try {
         } else fail('دا اقدام نه پېژندل کېږي');
         $auditDetail=$reason; if ($action==='suspend') $auditDetail=trim($auditDetail.'؛ د ځنډ ورځې: '.(int)$days);
         audit($staff['id'],'user_'.$action,'account',$id,$auditDetail);
-        if (in_array($action,['suspend','ban'],true)) notify($id,'moderation',$staff['id'],null,$reason);
+        $adminNoticeKey = [
+            'suspend'=>'moderation_suspend','ban'=>'moderation_ban','unban'=>'moderation_restored',
+            'role'=>'admin_role_changed','tier'=>'admin_tier_changed',
+            'spokesperson_on'=>'admin_spokesperson_added','spokesperson_off'=>'admin_spokesperson_removed',
+            'org_link'=>'admin_org_linked','org_unlink'=>'admin_org_unlinked',
+        ][$action] ?? null;
+        if ($adminNoticeKey !== null) {
+            $noticeNote = $reason;
+            if ($action==='suspend') $noticeNote=trim($reason.'؛ د ځنډ ورځې: '.(int)$days);
+            nawaTell((int)$id,$adminNoticeKey,$noticeNote,
+                in_array($action,['role','tier','spokesperson_on','spokesperson_off','org_link','org_unlink'],true) ? 'verification' : 'moderation');
+        }
         db()->commit();
         out(['saved'=>true]);
     }
@@ -8259,12 +8327,14 @@ try {
         if (!in_array($request['status'], ['open','contacted'], true)) fail('دا غوښتنه مخکې ارزول شوې ده', 409);
         if ($action === 'contacted') {
             q("UPDATE account_deletion_requests SET status='contacted',reviewed_by=?,staff_note=?,updated=? WHERE id=?", [$staff['id'], $reason, now(), $id]);
+            if (!empty($request['account_id'])) nawaTell((int)$request['account_id'],'deletion_contacted',$reason);
             audit($staff['id'], 'deletion_request_contacted', 'account_deletion_request', $id, $reason);
             out(['saved'=>true,'status'=>'contacted']);
         }
         if ($action === 'reject') {
             if ($reason === '') fail('د ردولو لامل ولیکئ');
             q("UPDATE account_deletion_requests SET status='rejected',reviewed_by=?,staff_note=?,updated=? WHERE id=?", [$staff['id'], $reason, now(), $id]);
+            if (!empty($request['account_id'])) nawaTell((int)$request['account_id'],'deletion_rejected',$reason);
             audit($staff['id'], 'deletion_request_rejected', 'account_deletion_request', $id, $reason);
             out(['saved'=>true,'status'=>'rejected']);
         }
@@ -8272,6 +8342,7 @@ try {
         $targetId = (int)($request['account_id'] ?? 0);
         if (!$targetId || !q('SELECT 1 FROM users WHERE id=?', [$targetId])->fetchColumn()) fail('دا کارن حساب نور نه لري؛ غوښتنه یوازې د پایلې په توګه وتړئ', 404);
         if ($targetId === $staff['id']) fail('له دې اداري پردې خپل حساب نه شئ حذفولای؛ د حساب خپل تنظیمات وکاروئ', 403);
+        nawaTell($targetId,'deletion_completed',$reason);
         deleteUserAccountFully($targetId, $staff['id']);
         audit($staff['id'], 'account_deletion_completed', 'account', $targetId, 'د بهرني حذف غوښتنې له لارې؛ هویت په لاسي ډول تایید شو.');
         out(['saved'=>true,'status'=>'completed','deleted'=>true]);
@@ -8316,7 +8387,7 @@ try {
             q('UPDATE users SET verified=0,verified_tier=\'none\',verified_until=NULL,badge_expires_at=NULL,badge_source=\'none\' WHERE id=? AND badge_source=\'paid\'',[(int)$r['user_id']]);
         }
         q('UPDATE verification_requests SET private_id_file=NULL WHERE id=?',[$id]);
-        nawaTell($r['user_id'],$action==='approve'?'verification_approve':'verification_reject',$action==='approve'?'':(string)$reason,'verification');
+        nawaTell($r['user_id'],$action==='approve'?'verification_approve':'verification_reject',(string)$reason,'verification');
         audit($staff['id'],'verification_'.$action,'verification',$id,$reason);
         db()->commit();
         if (!empty($privateFile)) deletePrivateImage($privateFile);
@@ -8326,6 +8397,7 @@ try {
 
     case 'sponsoredAds': {
         $meId=need();
+        expireSponsoredAds();
         $adNow=now();
         $rows=q("SELECT id,text,image_path,video_path,video_duration,link_url,status,amount_afn,starts_at,ends_at,staff_note,created,CASE WHEN status IN ('active','paused') AND ends_at>0 AND ends_at<=? THEN 'expired' ELSE status END AS display_status FROM sponsored_ads WHERE user_id=? ORDER BY created DESC LIMIT 30",[$adNow,$meId])->fetchAll();
         $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'text'=>$r['text'],'img'=>$r['image_path'],'video'=>!empty($r['video_path'])?mediaPublicVideoUrl($r['video_path']):null,'video_duration'=>(int)($r['video_duration'] ?? 0),'link_url'=>$r['link_url'],'status'=>$r['display_status'],'amount_afn'=>(int)$r['amount_afn'],'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
@@ -8374,11 +8446,23 @@ try {
 
     case 'adminSponsoredAds': {
         needStaff(['admin']);
-        $adNow=now();
-        $rows=q('SELECT a.*,u.name AS username,u.handle,u.avatar FROM sponsored_ads a JOIN users u ON u.id=a.user_id' . nawaArchiveSql('a', "(a.status IN ('rejected','completed') OR (a.status <> 'pending' AND a.ends_at > 0 AND a.ends_at < " . $adNow . "))", 'updated') . ' ORDER BY FIELD(a.status,\'pending\',\'active\',\'paused\',\'rejected\'),a.created DESC LIMIT 100')->fetchAll();
+        expireSponsoredAds();
+        $rows=q("SELECT a.*,u.name AS username,u.handle,u.avatar
+                 FROM sponsored_ads a JOIN users u ON u.id=a.user_id
+                 WHERE " . (empty($_GET['archived']) ? "a.status='pending'" : "a.status<>'pending'") . "
+                 ORDER BY a.created DESC LIMIT 100")->fetchAll();
         $result=[]; foreach($rows as $r) {
-            $displayStatus=in_array($r['status'],['active','paused'],true) && (int)($r['ends_at'] ?? 0)>0 && (int)$r['ends_at']<=$adNow?'expired':$r['status'];
-            $result[]=['id'=>(string)$r['id'],'post_id'=>isset($r['post_id'])&&$r['post_id']?(string)$r['post_id']:null,'target_region'=>$r['target_region'] ?? 'افغانستان','user'=>['n'=>$r['username'],'h'=>$r['handle'],'avatar'=>$r['avatar']],'text'=>$r['text'],'img'=>$r['image_path'],'video'=>!empty($r['video_path'])?mediaPublicVideoUrl($r['video_path']):null,'video_duration'=>(int)($r['video_duration'] ?? 0),'link_url'=>$r['link_url'],'status'=>$displayStatus,'amount_afn'=>(int)$r['amount_afn'],'has_payment_receipt'=>!empty($r['payment_receipt']),'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
+            $result[]=['id'=>(string)$r['id'],'post_id'=>isset($r['post_id'])&&$r['post_id']?(string)$r['post_id']:null,
+                'target_region'=>$r['target_region'] ?? 'افغانستان',
+                'user'=>['n'=>$r['username'],'h'=>$r['handle'],'avatar'=>$r['avatar']],
+                'text'=>$r['text'],'img'=>$r['image_path'],
+                'video'=>!empty($r['video_path'])?mediaPublicVideoUrl($r['video_path']):null,
+                'video_duration'=>(int)($r['video_duration'] ?? 0),'link_url'=>$r['link_url'],
+                'status'=>$r['status'],'amount_afn'=>(int)$r['amount_afn'],
+                'has_payment_receipt'=>!empty($r['payment_receipt']),
+                'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,
+                'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,
+                'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
         }
         out($result);
     }
@@ -8393,7 +8477,7 @@ try {
         $start=$action==='approve' ? now() : $ad['starts_at']; $end=$action==='approve' ? now()+30*86400000 : $ad['ends_at'];
         q('UPDATE sponsored_ads SET status=?,starts_at=?,ends_at=?,staff_note=?,updated=? WHERE id=?',[$status,$start,$end,$note,now(),$id]);
         audit($staff['id'],'sponsored_'.$action,'sponsored_ad',$id,$note.'؛ د ۵۰۰ افغانۍ تادیه په بهرني ډول تایید شوه');
-        if ($action==='approve' || $action==='reject') nawaTell($ad['user_id'],'sponsored_'.$action,$action==='reject'?(string)$note:''); else notify((int)$ad['user_id'],'moderation',null,null,$note ?: 'ستاسې د اعلان حالت بدل شو.');
+        nawaTell((int)$ad['user_id'], $action==='pause' ? 'sponsored_pause' : 'sponsored_'.$action, $note, 'sponsored');
         out(['saved'=>true,'status'=>$status]);
     }
 

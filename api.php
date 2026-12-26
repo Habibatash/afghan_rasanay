@@ -379,6 +379,23 @@ function mediaPublicUrl($path) {
     if (preg_match('#^https?://#i', $path)) return optimizeMediaUrl($path);
     return rtrim(appBaseUrl(), '/') . '/' . ltrim($path, '/');
 }
+/** Return a broadly supported H.264/MP4 rendition for native Explore ad playback. */
+function mediaPublicVideoUrl($path, $maxWidth = 720) {
+    $path = trim((string)$path);
+    if ($path === '') return '';
+    $url = preg_match('#^https?://#i', $path)
+        ? $path
+        : rtrim(appBaseUrl(), '/') . '/' . ltrim($path, '/');
+    if (!preg_match('#^(https://res\\.cloudinary\\.com/[^/]+/video/upload/)(.*)$#i', $url, $m)) return $url;
+    $segments = explode('/', $m[2]);
+    while ($segments && preg_match('/^(?:c_|w_|h_|q_|f_|vc_|fl_|dpr_)/i', $segments[0])) {
+        array_shift($segments);
+    }
+    $tail = implode('/', $segments);
+    if ($tail === '') return $url;
+    $width = max(320, min(1080, (int)$maxWidth));
+    return $m[1] . 'c_limit,w_' . $width . ',q_auto:eco,vc_h264,f_mp4/' . $tail;
+}
 function sendMailCode($toEmail, $subject, $bodyText) {
     if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'د ترلاسه کوونکي برېښنالیک پته ناسمه ده.'];
@@ -4691,7 +4708,7 @@ try {
             });
         }
         if (($cursor === null || $cursor === '') && empty($_GET['topic'])) {
-            $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? ORDER BY a.id ASC LIMIT 20",[now(),now()])->fetchAll();
+            $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') ORDER BY a.id ASC LIMIT 20",[now(),now()])->fetchAll();
             // Rotate between all active ads: the choice changes every 5 minutes and differs from user to user.
             if (count($ads) > 1) $ads = [$ads[((int)$meId + intdiv(time(), 300)) % count($ads)]];
             foreach ($ads as $ad) {
@@ -5819,10 +5836,7 @@ try {
         if ($isRestrictedTarget) {
             $uOut['_restricted'] = true;
             $uOut['account_status'] = $status;
-            $reason = trim((string)($r['moderation_reason'] ?? ''));
-            $uOut['_moderation_reason'] = $reason !== '' && $reason !== 'بند شو'
-                ? 'دا حساب د نوا د اصولو او قوانینو د سرغړونې له امله بند شوی دی. لامل: ' . $reason
-                : 'دا حساب د نوا د اصولو او قوانینو د سرغړونې له امله بند شوی دی.';
+            $uOut['_moderation_reason'] = 'حساب بند شوی دی';
             out([
                 'user' => $uOut,
                 'counts' => ['followers' => 0, 'following' => 0, 'posts' => 0],
@@ -5943,7 +5957,7 @@ try {
                       EXISTS(SELECT 1 FROM follows user_follow WHERE user_follow.follower_id=u.id AND user_follow.followee_id=?) AS follows_me
                FROM follows f JOIN users u ON u.id=f.followee_id WHERE f.follower_id=?';
         $params = [$meId, $meId, $uid, $meId, $meId];
-        $filters = ' AND u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))';
+        $filters = " AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))";
         if ($type === 'verified_followers') {
             $filters .= " AND (u.verified=1 OR (u.verified_tier IN ('blue','gold','gray') AND (COALESCE(u.badge_expires_at,u.verified_until) IS NULL OR COALESCE(u.badge_expires_at,u.verified_until)<=0 OR COALESCE(u.badge_expires_at,u.verified_until)>?)))";
             $params[] = now();
@@ -5966,7 +5980,7 @@ try {
                        EXISTS(SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS f,
                        (SELECT COUNT(*) FROM follows mine JOIN follows theirs ON theirs.follower_id=mine.followee_id
                         WHERE mine.follower_id=:me_mutual AND theirs.followee_id=u.id) AS mutual_count
-                   FROM users u WHERE u.id <> :me AND u.deactivated_at IS NULL AND (u.hide_search = 0 OR u.id = :me2)
+                   FROM users u WHERE u.id <> :me AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND (u.hide_search = 0 OR u.id = :me2)
                      AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=:me3 AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=:me4))
                      AND NOT EXISTS(SELECT 1 FROM follows self_follow WHERE self_follow.follower_id=:me5 AND self_follow.followee_id=u.id)
                    ORDER BY mutual_count DESC, u.id DESC LIMIT 8', ['me' => $meId, 'me2' => $meId, 'me3' => $meId, 'me4' => $meId, 'me5' => $meId, 'me_mutual'=>$meId])->fetchAll();
@@ -5983,21 +5997,64 @@ try {
         $meId = me();
         $qs = s(isset($_GET['q']) ? $_GET['q'] : '');
         if ($qs === '' || len($qs) > 60) out(['users' => [], 'posts' => []]);
+        $exactHandle = preg_match('/^@([a-z0-9_]{3,20})$/i', trim($qs), $exactMatch)
+            ? strtolower($exactMatch[1]) : '';
+        if ($exactHandle !== '') {
+            $exactUser = q("SELECT * FROM users u WHERE u.handle=? AND u.deactivated_at IS NULL
+                AND (u.account_status <> 'active' OR u.hide_search=0)
+                AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
+                AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id) LIMIT 1",
+                [$exactHandle,$meId,$meId,$meId])->fetch();
+            if ($exactUser) {
+                $result = userJ($exactUser);
+                if (($exactUser['account_status'] ?? 'active') !== 'active') {
+                    $result['_restricted'] = true;
+                    $result['account_status'] = (string)$exactUser['account_status'];
+                    $result['_moderation_reason'] = 'حساب بند شوی دی';
+                }
+                out(['users'=>[$result],'posts'=>[],'hashtags'=>[]]);
+            }
+        }
         $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $qs) . '%';
         $users = [];
-        foreach (q('SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.account_status = \'active\' OR u.account_status IS NULL OR u.account_status = \'\') AND (hide_search = 0 OR id = ?) AND (name LIKE ? OR handle LIKE ?) AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id) ORDER BY id LIMIT 10', [$meId, $like, $like, $meId, $meId, $meId])->fetchAll() as $r) $users[] = userJ($r);
-        $postRows=posts('p.text LIKE :lk AND (u.hide_search = 0 OR u.id = :searcher)', ['lk' => $like, 'searcher' => $meId], 30, true);
-        $tags=q('SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ? GROUP BY tag ORDER BY uses DESC LIMIT 20',[$qs.'%'])->fetchAll();
+        foreach (q("SELECT * FROM users u WHERE u.deactivated_at IS NULL
+            AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='')
+            AND (hide_search=0 OR id=?) AND (name LIKE ? OR handle LIKE ?)
+            AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
+            AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id)
+            ORDER BY id LIMIT 10",[$meId,$like,$like,$meId,$meId,$meId])->fetchAll() as $r) {
+            $users[] = userJ($r);
+        }
+        $postRows = posts('p.text LIKE :lk AND (u.hide_search=0 OR u.id=:searcher)', ['lk'=>$like,'searcher'=>$meId],30,true);
+        $tags = q('SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ? GROUP BY tag ORDER BY uses DESC LIMIT 20',[$qs.'%'])->fetchAll();
         out(['users'=>$users,'posts'=>$postRows,'hashtags'=>array_map(function($r){return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']];},$tags)]);
     }
 
     case 'searchPage': {
-        $meId=me(); $term=s($_GET['q'] ?? ''); $type=s($_GET['type'] ?? 'posts');
+        $meId=me(); $term=s($_GET['q'] ?? ''); $rawTerm=$term; $type=s($_GET['type'] ?? 'posts');
         if ($type === 'people') $term = ltrim($term, '@');
         $cursorRaw=isset($_GET['cursor'])?s($_GET['cursor']):'';
         $cursor=$type==='hashtags'?$cursorRaw:($cursorRaw!==''?filter_var($cursorRaw,FILTER_VALIDATE_INT):null);
         if ($term==='' || len($term)>60 || !in_array($type,['people','posts','hashtags'],true) || $cursor===false || ($type==='hashtags' && len($cursor)>80)) fail('د لټون معلومات ناسم دي');
         if ($type==='people') {
+            $exactHandle = preg_match('/^@([a-z0-9_]{3,20})$/i', trim($rawTerm), $exactMatch)
+                ? strtolower($exactMatch[1]) : '';
+            if ($exactHandle !== '') {
+                $exactUser = q("SELECT * FROM users u WHERE u.handle=? AND u.deactivated_at IS NULL
+                    AND (u.account_status <> 'active' OR u.hide_search=0)
+                    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))
+                    AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id) LIMIT 1",
+                    [$exactHandle,$meId,$meId,$meId])->fetch();
+                if ($exactUser) {
+                    $result = userJ($exactUser);
+                    if (($exactUser['account_status'] ?? 'active') !== 'active') {
+                        $result['_restricted'] = true;
+                        $result['account_status'] = (string)$exactUser['account_status'];
+                        $result['_moderation_reason'] = 'حساب بند شوی دی';
+                    }
+                    out(['items'=>[$result],'next_cursor'=>null,'has_more'=>false]);
+                }
+            }
             $like = '%' . addcslashes($term, '\\%_') . '%';
             $sql='SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.account_status = \'active\' OR u.account_status IS NULL OR u.account_status = \'\') AND (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ? OR (u.discoverable_by_email=1 AND u.email=?) OR (u.discoverable_by_phone=1 AND u.phone_number=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id)';
             $args=[$meId,$like,$like,$term,$term,$meId,$meId,$meId]; if($cursor){$sql.=' AND u.id<?';$args[]=$cursor;} $rows=q($sql.' ORDER BY u.id DESC LIMIT 21',$args)->fetchAll();
@@ -6109,7 +6166,9 @@ try {
                   AND n.type <> \'message\'
                   AND (n.post_id IS NULL OR p.id IS NOT NULL)
                   AND (n.from_id IS NULL OR (
-                    NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = n.from_id) OR (ub.blocker_id = n.from_id AND ub.blocked_id = ?))
+                    u.deactivated_at IS NULL
+                    AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
+                    AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = n.from_id) OR (ub.blocker_id = n.from_id AND ub.blocked_id = ?))
                     AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = ? AND um.muted_id = n.from_id)
                   ))';
         $args = [$meId, $meId, $meId, $meId];
@@ -6173,6 +6232,8 @@ try {
                      JOIN users u ON u.id = p.user_id
                      WHERE p.created >= ?
                        AND p.user_id <> ?
+                       AND u.deactivated_at IS NULL
+                       AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                        AND NOT EXISTS(SELECT 1 FROM community_posts cpx WHERE cpx.post_id = p.id)
                        AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = p.user_id) OR (ub.blocker_id = p.user_id AND ub.blocked_id = ?))
                        AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = ? AND um.muted_id = p.user_id)
@@ -6259,8 +6320,8 @@ try {
         if (isset($prefs['notif_follows']) && !(int)$prefs['notif_follows']) { $disabled[] = "'follow'"; $disabled[] = "'follow_accepted'"; }
         if (isset($prefs['notif_mentions']) && !(int)$prefs['notif_mentions']) $disabled[] = "'mention'";
         $filter = $disabled ? " AND n.type NOT IN (" . implode(',', $disabled) . ")" : '';
-        $notificationRows = q("SELECT n.id,n.type,n.created,n.detail,n.post_id,u.id AS uid,u.handle,u.name,u.avatar FROM notifications n LEFT JOIN users u ON u.id=n.from_id WHERE n.to_id=? AND n.is_read=0 AND n.type NOT IN ('message','welcome') AND n.id>? $filter AND (n.from_id IS NULL OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=n.from_id) OR (b.blocker_id=n.from_id AND b.blocked_id=?))) ORDER BY n.id ASC LIMIT 30", [$meId, (int)$afterNotification, $meId, $meId])->fetchAll();
-        $messageRows = q('SELECT m.id,m.text,m.created,u.id AS uid,u.handle,u.name,u.avatar FROM messages m JOIN users u ON u.id=m.from_id JOIN users recipient ON recipient.id=m.to_id WHERE m.to_id=? AND m.id>? AND m.read_at IS NULL AND m.is_deleted=0 AND recipient.notif_messages=1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id)) ORDER BY m.id ASC LIMIT 30', [$meId, (int)$afterMessage])->fetchAll();
+        $notificationRows = q("SELECT n.id,n.type,n.created,n.detail,n.post_id,u.id AS uid,u.handle,u.name,u.avatar FROM notifications n LEFT JOIN users u ON u.id=n.from_id WHERE n.to_id=? AND n.is_read=0 AND n.type NOT IN ('message','welcome') AND n.id>? $filter AND (n.from_id IS NULL OR (u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=n.from_id) OR (b.blocker_id=n.from_id AND b.blocked_id=?)))) ORDER BY n.id ASC LIMIT 30", [$meId, (int)$afterNotification, $meId, $meId])->fetchAll();
+        $messageRows = q("SELECT m.id,m.text,m.created,u.id AS uid,u.handle,u.name,u.avatar FROM messages m JOIN users u ON u.id=m.from_id JOIN users recipient ON recipient.id=m.to_id WHERE m.to_id=? AND m.id>? AND m.read_at IS NULL AND m.is_deleted=0 AND recipient.notif_messages=1 AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id)) ORDER BY m.id ASC LIMIT 30", [$meId, (int)$afterMessage])->fetchAll();
         $n=[]; foreach($notificationRows as $r) $n[]=['id'=>(string)$r['id'],'type'=>$r['type'],'detail'=>(string)($r['detail'] ?? ''),'post_id'=>$r['post_id']?(string)$r['post_id']:null,'t'=>(int)$r['created'],'user'=>['id'=>(string)$r['uid'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar']]];
         $m=[]; foreach($messageRows as $r) $m[]=['id'=>(string)$r['id'],'text'=>$r['text'],'img'=>!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null,'t'=>(int)$r['created'],'user'=>['id'=>(string)$r['uid'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar']]];
         out(['notifications'=>$n,'messages'=>$m,'last_notification_id'=>$n ? (int)end($n)['id'] : (int)$afterNotification,'last_message_id'=>$m ? (int)end($m)['id'] : (int)$afterMessage]);
@@ -6624,7 +6685,7 @@ try {
         $res = [];
         foreach ($rows as $r) {
             $u = getUser($r['other']);
-            if ($u && !isBlockedPair($meId, (int)$r['other'])) { $unread=(int)q('SELECT COUNT(*) FROM messages WHERE from_id=? AND to_id=? AND read_at IS NULL AND is_deleted=0',[(int)$r['other'],$meId])->fetchColumn(); $res[]=['user'=>$u,'last'=>$r['text'],'t'=>(int)$r['created'],'unread'=>$unread]; }
+            if ($u && empty($u['_restricted']) && !isBlockedPair($meId, (int)$r['other'])) { $unread=(int)q('SELECT COUNT(*) FROM messages WHERE from_id=? AND to_id=? AND read_at IS NULL AND is_deleted=0',[(int)$r['other'],$meId])->fetchColumn(); $res[]=['user'=>$u,'last'=>$r['text'],'t'=>(int)$r['created'],'unread'=>$unread]; }
         }
         if (ensureGroupDmTables(false)) {
             try {
@@ -6644,7 +6705,7 @@ try {
         $meId = need();
         $o = filter_var(isset($_GET['uid']) ? $_GET['uid'] : null, FILTER_VALIDATE_INT);
         $u = $o ? getUser($o) : null;
-        if (!$u || isBlockedPair($meId, $o)) fail('دا خبرې نه شي پرانیستل کېدای', 404);
+        if (!$u || !empty($u['_restricted']) || isBlockedPair($meId, $o)) fail('دا خبرې نه شي پرانیستل کېدای', 404);
         $readReceipts = (int)q('SELECT read_receipts FROM users WHERE id=?', [$meId])->fetchColumn();
         if ($readReceipts === 1) {
             q('UPDATE messages SET read_at=? WHERE from_id=? AND to_id=? AND read_at IS NULL', [now(),$o,$meId]);
@@ -6888,7 +6949,7 @@ try {
         } catch (Throwable $e) {
             $commentRows = q("SELECT c.id AS comment_id,NULL AS parent_id,c.text,NULL AS img,c.created,0 AS edited,0 AS views,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
                     FROM comments c JOIN users u ON u.id = c.user_id
-                    WHERE c.post_id = ? ORDER BY c.id DESC LIMIT 21", [(int) $p['id']])->fetchAll();
+                    WHERE c.post_id = ? AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') ORDER BY c.id DESC LIMIT 21", [(int) $p['id']])->fetchAll();
         }
         foreach ($commentRows as $r) {
             $replies[] = ['id'=>(string)$r['comment_id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'edited'=>!empty($r['edited']),'views'=>(int)($r['views']??0),'mine'=>(int)$r['id']===$meId,'user'=>userJ($r),'text'=>$r['text'],'img'=>!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null,'t'=>(int)$r['created']];
@@ -8184,7 +8245,7 @@ try {
             'subtitle' => (string)$row['subtitle'],
             'advertiser' => (string)$row['advertiser'],
             'img' => mediaPublicUrl($row['image_path'] ?? ''),
-            'video' => mediaPublicUrl($row['video_path'] ?? ''),
+            'video' => mediaPublicVideoUrl($row['video_path'] ?? ''),
             'media_type' => (string)($row['media_type'] ?? 'image'),
             'link_url' => (string)$row['link_url'],
             'active' => (bool)$row['active'],
@@ -8213,7 +8274,7 @@ try {
                 'subtitle' => (string)$row['subtitle'],
                 'advertiser' => (string)$row['advertiser'],
                 'img' => mediaPublicUrl($row['image_path'] ?? ''),
-                'video' => mediaPublicUrl($row['video_path'] ?? ''),
+                'video' => mediaPublicVideoUrl($row['video_path'] ?? ''),
                 'media_type' => (string)($row['media_type'] ?? 'image'),
                 'link_url' => (string)$row['link_url'],
                 'active' => (bool)$row['active'],
@@ -8388,7 +8449,7 @@ try {
             'subtitle' => (string)$row['subtitle'],
             'advertiser' => (string)$row['advertiser'],
             'img' => mediaPublicUrl($row['image_path'] ?? ''),
-            'video' => mediaPublicUrl($row['video_path'] ?? ''),
+            'video' => mediaPublicVideoUrl($row['video_path'] ?? ''),
             'media_type' => (string)($row['media_type'] ?? 'image'),
             'link_url' => (string)$row['link_url'],
             'active' => (bool)$row['active'],

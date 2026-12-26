@@ -22161,8 +22161,8 @@ class _AdminPageState extends State<AdminPage> {
   Widget _adminContent(BuildContext context) {
     if ((tab == 'audit' || tab == 'deletions' || tab == 'sponsored' || tab == 'explore_ads' || tab == 'creator_payments' || tab == 'app_update') && !isAdmin) {
       return Scaffold(
-        appBar: AppBar(title: const Text('اداري برخه')),
-        body: const _EmptyPanel('د پلټنې ثبت یوازې عمومي مدیر لیدلی شي.'),
+        appBar: AppBar(title: Text(_nawaUi('اداري برخه', 'بخش مدیریت', 'Admin'))),
+        body: _EmptyPanel(_nawaUi('د پلټنې ثبت یوازې عمومي مدیر لیدلی شي.', 'گزارش‌های حسابرسی فقط برای مدیرکل قابل مشاهده است.', 'Audit logs are only visible to the super admin.')),
       );
     }
     return Scaffold(
@@ -22175,16 +22175,16 @@ class _AdminPageState extends State<AdminPage> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _AdminTab(label: 'راپورونه', count: reports.length, selected: tab == 'reports', onTap: () { setState(() => tab = 'reports'); load(); }),
-                _AdminTab(label: 'بیا غوښتنې', count: appeals.length, selected: tab == 'appeals', onTap: () { setState(() => tab = 'appeals'); load(); }),
-                _AdminTab(label: 'کارنان', selected: tab == 'users', onTap: () { setState(() => tab = 'users'); load(); }),
-                _AdminTab(label: 'تایید غوښتنې', count: verifications.length, selected: tab == 'verification', onTap: () { setState(() => tab = 'verification'); load(); }),
-                if (isAdmin) _AdminTab(label: 'حذف غوښتنې', selected: tab == 'deletions', onTap: () { setState(() => tab = 'deletions'); load(); }),
-                if (isAdmin) _AdminTab(label: 'سپانسر شوي', count: sponsoredAds.length, selected: tab == 'sponsored', onTap: () { setState(() => tab = 'sponsored'); load(); }),
-                if (isAdmin) _AdminTab(label: 'د سرچ اعلانات', selected: tab == 'explore_ads', onTap: () { setState(() => tab = 'explore_ads'); load(); }),
-                if (isAdmin) _AdminTab(label: 'پلټنې', selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
-                if (isAdmin) _AdminTab(label: 'د جوړوونکو پیسې', selected: tab == 'creator_payments', onTap: () { setState(() => tab = 'creator_payments'); load(); }),
-                if (isAdmin) _AdminTab(label: 'د اپ تازه کول', selected: tab == 'app_update', onTap: () { setState(() => tab = 'app_update'); load(); }),
+                _AdminTab(label: _nawaUi('راپورونه', 'گزارش‌ها', 'Reports'), count: reports.length, selected: tab == 'reports', onTap: () { setState(() => tab = 'reports'); load(); }),
+                _AdminTab(label: _nawaUi('بیا غوښتنې', 'درخواست‌های بازبینی', 'Appeals'), count: appeals.length, selected: tab == 'appeals', onTap: () { setState(() => tab = 'appeals'); load(); }),
+                _AdminTab(label: _nawaUi('کارنان', 'کاربران', 'Users'), selected: tab == 'users', onTap: () { setState(() => tab = 'users'); load(); }),
+                _AdminTab(label: _nawaUi('تایید غوښتنې', 'درخواست‌های تأیید', 'Verification'), count: verifications.length, selected: tab == 'verification', onTap: () { setState(() => tab = 'verification'); load(); }),
+                if (isAdmin) _AdminTab(label: _nawaUi('حذف غوښتنې', 'درخواست‌های حذف', 'Deletion requests'), selected: tab == 'deletions', onTap: () { setState(() => tab = 'deletions'); load(); }),
+                if (isAdmin) _AdminTab(label: _nawaUi('سپانسر شوي', 'تبلیغات حمایت‌شده', 'Sponsored'), count: sponsoredAds.length, selected: tab == 'sponsored', onTap: () { setState(() => tab = 'sponsored'); load(); }),
+                if (isAdmin) _AdminTab(label: _nawaUi('د سرچ اعلانات', 'تبلیغات جستجو', 'Search Ads'), selected: tab == 'explore_ads', onTap: () { setState(() => tab = 'explore_ads'); load(); }),
+                if (isAdmin) _AdminTab(label: _nawaUi('پلټنې', 'گزارش حسابرسی', 'Audit log'), selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
+                if (isAdmin) _AdminTab(label: _nawaUi('د جوړوونکو پیسې', 'پرداخت به تولیدکنندگان', 'Creator payments'), selected: tab == 'creator_payments', onTap: () { setState(() => tab = 'creator_payments'); load(); }),
+                if (isAdmin) _AdminTab(label: _nawaUi('د اپ تازه کول', 'به‌روزرسانی برنامه', 'App update'), selected: tab == 'app_update', onTap: () { setState(() => tab = 'app_update'); load(); }),
                 _AdminTab(label: _nawaUi('آرشیف', 'بایگانی', 'Archive'), selected: widget.api.adminArchived, onTap: () {
                 setState(() {
                   widget.api.adminArchived = !widget.api.adminArchived;

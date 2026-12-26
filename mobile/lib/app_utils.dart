@@ -2532,7 +2532,7 @@ String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
   if (elapsed.inDays < 7) {
     if (language == 'en') return '${number(elapsed.inDays)}d';
     final unit = language == 'fa' ? 'روز' : (elapsed.inDays == 1 ? 'ورځ' : 'ورځې');
-    return '${isolated(elapsed.inDays)} $unit';
+    return '${number(elapsed.inDays)} $unit';
   }
   if (elapsed.inDays < 90) {
     final weeks = elapsed.inDays ~/ 7;

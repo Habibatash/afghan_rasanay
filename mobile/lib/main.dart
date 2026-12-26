@@ -18919,7 +18919,13 @@ class _SettingsPageState extends State<SettingsPage> {
       context,
       MaterialPageRoute(builder: (_) => page),
     );
-    if (changed == true && mounted) await load();
+    if (changed == true && mounted) {
+      try {
+        final latest = extractUser(await widget.api.session());
+        if (latest != null) widget.onMeChanged(latest);
+      } catch (_) {}
+      await load();
+    }
   }
 
   Future<void> openSheet(Widget page, {double heightFactor = .9}) async {
@@ -20050,6 +20056,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   
                 ],
+                if (visible('سازماني تړاو organization affiliation employees invitations team'))
+                  _settingsRow('سازماني تړاو', Icons.business_outlined,
+                    () => open(OrganizationAffiliationsPage(api: widget.api))),
                 if (visible('جوړوونکي عاید creator monetization dashboard tips subscriptions payout'))
                   _settingsRow('د جوړوونکي ډشبورډ', Icons.insights_outlined,
                     () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me))),

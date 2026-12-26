@@ -582,7 +582,8 @@ class RasanayApi {
           : 50 * 1024 * 1024;
       if (byteLength < 1 || byteLength > maxBytes) {
         final maxMb = (maxBytes / (1024 * 1024)).floor();
-        throw ApiException('د اعلان ویډیو تر $maxMb MB کوچنۍ وټاکئ، یا د ویډیو لینک وکاروئ.');
+        throw ApiException('د اعلان ویډیو تر ' + maxMb.toString() +
+            ' MB کوچنۍ وټاکئ، یا د ویډیو لینک وکاروئ.');
       }
       final cloudName = (signed['cloud_name'] ?? '').toString().trim();
       final apiKey = (signed['api_key'] ?? '').toString().trim();
@@ -590,8 +591,105 @@ class RasanayApi {
       final publicId = (signed['public_id'] ?? '').toString().trim();
       final signature = (signed['signature'] ?? '').toString().trim();
       final timestamp = (signed['timestamp'] ?? '').toString().trim();
-      if (cloudName.isEmpty || apiKey.isEmpty || folder != 'afghan_rasanay_ads' ||
-          !RegExp(r'^video_[a-f0-9]{24}
+      if (cloudName.isEmpty ||
+          apiKey.isEmpty ||
+          folder != 'afghan_rasanay_ads' ||
+          !RegExp(r'^video_[a-f0-9]{24}$').hasMatch(publicId) ||
+          signature.isEmpty ||
+          timestamp.isEmpty) {
+        throw const ApiException('د اعلان خوندي اپلوډ لاسلیک ناسم دی؛ بیا هڅه وکړئ.');
+      }
+
+      final uploadDio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        sendTimeout: const Duration(minutes: 4),
+        receiveTimeout: const Duration(minutes: 3),
+        responseType: ResponseType.json,
+        headers: const {'Accept': 'application/json'},
+      ));
+      try {
+        final upload = FormData.fromMap({
+          'file': await MultipartFile.fromFile(
+            videoPath,
+            filename: videoPath.split('/').last,
+          ),
+          'api_key': apiKey,
+          'timestamp': timestamp,
+          'folder': folder,
+          'public_id': publicId,
+          'signature': signature,
+        });
+        final response = await uploadDio.post<dynamic>(
+          'https://api.cloudinary.com/v1_1/$cloudName/video/upload',
+          data: upload,
+          onSendProgress: onProgress,
+        );
+        final uploaded = response.data is Map
+            ? Map<String, dynamic>.from(response.data as Map)
+            : <String, dynamic>{};
+        final secureUrl = (uploaded['secure_url'] ?? '').toString().trim();
+        final uri = Uri.tryParse(secureUrl);
+        final pathParts = uri?.pathSegments ?? const <String>[];
+        var folderIndex = 3;
+        if (pathParts.length > 3 && RegExp(r'^v[0-9]+$').hasMatch(pathParts[3])) {
+          folderIndex = 4;
+        }
+        if (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.toLowerCase() != 'res.cloudinary.com' ||
+            pathParts.length <= folderIndex + 1 ||
+            pathParts[0] != cloudName ||
+            pathParts[1] != 'video' ||
+            pathParts[2] != 'upload' ||
+            pathParts[folderIndex] != folder ||
+            pathParts[folderIndex + 1].split('.').first != publicId) {
+          throw const ApiException('Cloudinary د اعلان خوندي ویډیو URL بېرته ورنه کړ.');
+        }
+        payload['video_url'] = secureUrl;
+      } on DioException catch (error) {
+        final body = decodeResponse(error.response?.data);
+        var detail = '';
+        if (body is Map) {
+          final serverError = body['error'];
+          if (serverError is Map) {
+            detail = (serverError['message'] ?? '').toString();
+          } else if (serverError != null) {
+            detail = serverError.toString();
+          }
+        }
+        if (detail.trim().isEmpty) {
+          if (error.response?.statusCode == 413) {
+            detail = 'Cloudinary د فایل د اندازې حد رد کړ (HTTP 413).';
+          } else if (error.response?.statusCode == 415) {
+            detail = 'Cloudinary د ویډیو بڼه نه مني (HTTP 415).';
+          } else if (error.type == DioExceptionType.sendTimeout ||
+              error.type == DioExceptionType.receiveTimeout) {
+            detail = 'د Cloudinary اپلوډ وخت پای ته ورسېد؛ اړیکه وګورئ او بیا هڅه وکړئ.';
+          } else if (error.type == DioExceptionType.connectionError ||
+              error.type == DioExceptionType.connectionTimeout) {
+            detail = 'Cloudinary ته اړیکه جوړه نه شوه؛ انټرنېټ وګورئ.';
+          } else {
+            detail = error.message ?? 'Cloudinary د ویډیو اپلوډ ناکام کړ.';
+          }
+        }
+        throw ApiException('د اعلان ویډیو اپلوډ ناکام شو: ' + detail,
+            statusCode: error.response?.statusCode);
+      } finally {
+        uploadDio.close(force: true);
+      }
+    }
+    if (hasImg) {
+      final form = FormData.fromMap({
+        ...payload,
+        'image': await MultipartFile.fromFile(
+          imagePath!,
+          filename: imagePath.split('/').last,
+        ),
+      });
+      return map(await send('adminSaveExploreAd', form));
+    }
+    return map(await send('adminSaveExploreAd', payload));
+  }
 
   Future<void> adminDeleteExploreAd(int id) async {
     await send('adminDeleteExploreAd', {'id': id});

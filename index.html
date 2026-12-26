@@ -2418,6 +2418,48 @@ V.nawa=async function(){
  return hdr(''+nawaT("د نوا ځانګړنې")+'',tabs)+body;
 };
 
+V.organization=async function(){
+ if(!S.me)return V.login();
+ var d=await api.organizationAffiliations(),cur=d.current||null;
+ S.organizationData=d;
+ var incoming=d.incoming||[],outgoing=d.outgoing||[],members=d.members||[],canManage=!!(cur&&Number(cur.can_manage));
+ var h='<div class="settings-wrap">';
+ if(cur)h+='<section class="set-card"><h2>'+esc(cur.name||'')+'</h2><p class="hint">'+esc(t(cur.role==='owner'?'organizationOwnerAccount':'organizationAffiliateAccount'))+'</p></section>';
+ h+='<section class="set-card"><h3>'+esc(t('organizationIncomingInvites'))+' ('+incoming.length+')</h3>';
+ if(!incoming.length)h+='<p class="hint">'+esc(t('organizationNoIncomingInvites'))+'</p>';
+ incoming.forEach(function(i){
+  var org=i.organization||{},inv=i.inviter||{};
+  h+='<div class="req-row"><div class="who"><b>'+esc(org.name||'')+'</b><small>'+bidiHandle(inv.handle||'')+' · '+esc(inv.name||'')+'</small>'+(i.note?'<small>'+esc(i.note)+'</small>':'')+'</div>'+
+   '<button class="fol set-danger" data-act="organization-invite-decision" data-id="'+esc(i.id)+'" data-choice="reject">'+esc(t('declineInvite'))+'</button>'+
+   '<button class="fol" data-act="organization-invite-decision" data-id="'+esc(i.id)+'" data-choice="accept">'+esc(t('acceptInvite'))+'</button></div>';
+ });
+ h+='</section>';
+ if(canManage){
+  h+='<section class="set-card"><h3>'+esc(t('organizationInviteMember'))+'</h3><div class="set-field"><label for="org-invite-handle">'+esc(t('username'))+'</label><input id="org-invite-handle" class="set-input" dir="ltr" maxlength="20" placeholder="@username"></div>'+
+   '<div class="set-field"><label for="org-invite-note">'+esc(t('optionalNote'))+'</label><input id="org-invite-note" class="set-input" maxlength="240"></div>'+
+   '<button class="btn" data-act="organization-send-invite" data-orgid="'+esc(cur.id)+'">'+esc(t('sendOrganizationInvite'))+'</button></section>';
+  h+='<section class="set-card"><h3>'+esc(t('organizationMembers'))+' ('+members.length+')</h3>';
+  if(!members.length)h+='<p class="hint">'+esc(t('organizationNoMembers'))+'</p>';
+  members.forEach(function(u){
+   var role=u.organization_member_role||'member',isOwner=role==='owner',isSelf=String(u.id)===String(d.self_id);
+   h+='<div class="req-row">'+av(u)+'<div class="who"><b>'+esc(u.n||u.name||'')+'</b>'+ver(u)+'<small>'+bidiHandle(u.h||u.handle||'')+' · '+esc(t(role==='owner'?'orgRoleOwner':role==='admin'?'orgRoleAdmin':'orgRoleMember'))+'</small></div>';
+   if(!isOwner&&!isSelf&&cur.role==='owner')h+='<button class="fol" data-act="organization-member-role" data-id="'+esc(u.id)+'" data-role="'+(role==='admin'?'member':'admin')+'">'+esc(t(role==='admin'?'demoteOrgAdmin':'promoteOrgAdmin'))+'</button>';
+   if(!isOwner&&!isSelf)h+='<button class="fol set-danger" data-act="organization-member-remove" data-id="'+esc(u.id)+'">'+esc(t('removeOrgMember'))+'</button>';
+   h+='</div>';
+  });
+  h+='</section><section class="set-card"><h3>'+esc(t('organizationPendingInvites'))+' ('+outgoing.length+')</h3>';
+  if(!outgoing.length)h+='<p class="hint">'+esc(t('organizationNoPendingInvites'))+'</p>';
+  outgoing.forEach(function(i){
+   var u=i.user||{};
+   h+='<div class="req-row"><div class="who"><b>'+esc(u.name||'')+'</b><small>'+bidiHandle(u.handle||'')+'</small></div><button class="fol set-danger" data-act="organization-invite-cancel" data-id="'+esc(i.id)+'">'+esc(t('cancelOrganizationInvite'))+'</button></div>';
+  });
+  h+='</section>';
+ }else if(cur&&cur.role!=='owner'){
+  h+='<section class="set-card"><button class="fol set-danger" data-act="organization-leave">'+esc(t('leaveOrganization'))+'</button></section>';
+ }
+ h+='<p class="hint">'+esc(t('organizationAffiliationSeparate'))+'</p></div>';
+ return hdr('<button class="back-btn" data-act="organization-back">→</button>'+esc(t('organizationAffiliationTitle')))+h;
+};
 V.creator=async function(){
  var me=S.me;
  if(!me)return V.login();

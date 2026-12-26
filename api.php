@@ -1143,9 +1143,13 @@ function cloudinarySignParameters($parameters, $secret) {
     foreach ($parameters as $key => $value) $parts[] = $key . '=' . $value;
     return sha1(implode('&', $parts) . $secret);
 }
-function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType, $folder = 'afghan_rasanay') {
+function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType, $folder = 'afghan_rasanay', &$failureReason = null) {
+    $failureReason = null;
     $config = cloudinaryConfig();
-    if (!$config || !function_exists('curl_init') || !class_exists('CURLFile') || !is_file($filePath)) return null;
+    if (!$config || !function_exists('curl_init') || !class_exists('CURLFile') || !is_file($filePath)) {
+        $failureReason = 'Cloudinary ذخیره یا د سرور د اپلوډ خدمت چمتو نه دی.';
+        return null;
+    }
     if (!in_array($resourceType, ['image', 'video'], true) || !is_string($folder) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $folder)) return null;
     $timestamp = time();
     $publicId = 'asset_' . bin2hex(random_bytes(12));
@@ -1181,6 +1185,7 @@ function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType, $fold
     ]);
     $response = curl_exec($curl);
     $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    $transportError = $response === false ? curl_error($curl) : '';
     curl_close($curl);
     $decoded = is_string($response) ? json_decode($response, true) : null;
     $secureUrl = is_array($decoded) ? (string)($decoded['secure_url'] ?? '') : '';
@@ -1190,7 +1195,22 @@ function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType, $fold
         !is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https' ||
         strtolower((string)($parts['host'] ?? '')) !== 'res.cloudinary.com' ||
         strpos((string)($parts['path'] ?? ''), $expectedPrefix) !== 0) {
-        error_log('[afghan-rasanay] Cloudinary upload unavailable; public media write rejected.');
+        $reason = is_array($decoded) ? (string)($decoded['error']['message'] ?? '') : '';
+        if ($response === false) {
+            $reason = $transportError !== '' ? 'Cloudinary transport error: ' . $transportError : 'د Cloudinary سرور سره اړیکه ناکامه شوه.';
+        } elseif ($status === 413 && $reason === '') {
+            $reason = 'Cloudinary د ویډیو فایل د اندازې له حد څخه لوی وباله (HTTP 413).';
+        } elseif ($status === 415 && $reason === '') {
+            $reason = 'Cloudinary د ویډیو فایل بڼه نه مني (HTTP 415).';
+        } elseif ($reason === '') {
+            $reason = 'Cloudinary د ویډیو اپلوډ رد کړ (HTTP ' . $status . ').';
+        }
+        $reason = trim(strip_tags($reason));
+        $reason = preg_replace('/[\\r\\n\\t]+/', ' ', $reason) ?: '';
+        if (function_exists('mb_substr')) $reason = mb_substr($reason, 0, 240, 'UTF-8');
+        else $reason = substr($reason, 0, 240);
+        $failureReason = $reason !== '' ? $reason : 'Cloudinary د ویډیو اپلوډ بشپړ نه کړ.';
+        error_log('[afghan-rasanay] Cloudinary upload unavailable; public media write rejected (HTTP ' . $status . ').');
         return null;
     }
     return $secureUrl;
@@ -2520,7 +2540,7 @@ function nawaPlaces() {
     return $out;
 }
 
-function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false) {
+function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false, $includeFaded = false) {
     $meId = me();
     ensurePostVideoDurationColumn(true);
     $viewsField = ensurePostViewsColumn(false) ? 'p.views' : '0';
@@ -2553,7 +2573,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
               AND qu.deactivated_at IS NULL
               AND (qu.private_account = 0 OR qu.id = :viewer_quote_private OR EXISTS(SELECT 1 FROM follows qf WHERE qf.follower_id = :viewer_quote_follow AND qf.followee_id = qu.id))
               AND NOT EXISTS(SELECT 1 FROM user_blocks qbl WHERE (qbl.blocker_id = :viewer_quote_block_a AND qbl.blocked_id = qu.id) OR (qbl.blocker_id = qu.id AND qbl.blocked_id = :viewer_quote_block_b))
-            WHERE ($where)" . nawaFadeSql('p') . "
+            WHERE ($where)" . ($includeFaded ? '' : nawaFadeSql('p')) . "
               AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
               AND u.deactivated_at IS NULL
               AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
@@ -2807,7 +2827,8 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
         $pFilter = "($pFilter) AND $topicSql";
         $rFilter = "($rFilter) AND $topicSql";
     }
-    $fade = nawaFadeSql('p');
+    // Fading is a home-feed preference, not a reason to hide posts on a public profile.
+    $fade = $profileUid === null ? nawaFadeSql('p') : '';
     if ($fade !== '') { $pFilter = "($pFilter)$fade"; $rFilter = "($rFilter)$fade"; }
     $pinExpr1 = $profileUid !== null ? 'p.is_pinned' : '0';
     $having = '';
@@ -2858,7 +2879,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
     $marks = implode(',', array_fill(0, count($ids), '?'));
     $namedMarks = []; $namedArgs = [];
     foreach ($ids as $idx => $pidVal) { $k = 'pid_' . $idx; $namedMarks[] = ':' . $k; $namedArgs[$k] = $pidVal; }
-    $hydrated = posts('p.id IN (' . implode(',', $namedMarks) . ')', $namedArgs, count($ids), false, false);
+    $hydrated = posts('p.id IN (' . implode(',', $namedMarks) . ')', $namedArgs, count($ids), false, false, $profileUid !== null);
     $byId = [];
     foreach ($hydrated as $item) $byId[(int)$item['id']] = $item;
 
@@ -5820,10 +5841,10 @@ try {
             out(['items' => posts('p.id IN (SELECT post_id FROM likes WHERE user_id = :lu)', ['lu' => $id], 50)]);
         }
         if ($tab === 'reposts') {
-            out(['items' => posts('p.id IN (SELECT post_id FROM reposts WHERE user_id = :ru)', ['ru' => $id], 50)]);
+            out(['items' => posts('p.id IN (SELECT post_id FROM reposts WHERE user_id = :ru)', ['ru' => $id], 50, false, false, true)]);
         }
         if ($tab === 'media') {
-            out(['items' => posts('(p.user_id = :uid AND (p.img IS NOT NULL OR p.video_path IS NOT NULL OR EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)))', ['uid' => $id], 50)]);
+            out(['items' => posts('(p.user_id = :uid AND (p.img IS NOT NULL OR p.video_path IS NOT NULL OR EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)))', ['uid' => $id], 50, false, false, true)]);
         }
         if ($tab === 'replies') {
             $rows = q("SELECT c.id, c.post_id, c.text, c.created, c.edited, p.text AS post_text, pu.handle AS reply_to_handle, pu.name AS reply_to_name
@@ -8164,6 +8185,12 @@ try {
         ensureExploreAdsTable();
         // Multipart uploads (image/video) carry no JSON body and may be far larger than body()'s 5 MB JSON cap.
         $isMultipartAd = stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data') === 0;
+        $requestBytes = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
+        $postMaxBytes = iniSizeToBytes(ini_get('post_max_size'));
+        if ($isMultipartAd && $requestBytes > 0 && $postMaxBytes > 0 && $requestBytes > $postMaxBytes) {
+            $limitMb = max(1, (int)floor(hostVideoLimitBytes() / 1048576));
+            fail('د سرچ اعلان فایل د سرور له اندازې حد څخه لوی دی؛ د اپلوډ حد شاوخوا ' . $limitMb . ' MB دی. کوچنی فایل یا د ویډیو لینک وکاروئ.', 413);
+        }
         $b = $isMultipartAd ? [] : body();
         $id = filter_var($b['id'] ?? ($_POST['id'] ?? null), FILTER_VALIDATE_INT);
         $title = s($b['title'] ?? ($_POST['title'] ?? ''), 160);
@@ -8178,11 +8205,20 @@ try {
         // External links (including Google Drive share links) are normalised to direct https media URLs.
         $imgPath = normalizeExternalMediaUrl($b['image_url'] ?? ($_POST['image_url'] ?? ''), 'image');
         $vidPath = normalizeExternalMediaUrl($b['video_url'] ?? ($_POST['video_url'] ?? ''), 'video');
-        foreach (['image', 'video'] as $adFileKey) {
-            $adErr = isset($_FILES[$adFileKey]) ? (int)($_FILES[$adFileKey]['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
-            if ($adErr === UPLOAD_ERR_INI_SIZE || $adErr === UPLOAD_ERR_FORM_SIZE) {
-                fail('فایل د هاست له اپلوډ حد څخه لوی دی؛ کوچنی فایل وټاکئ یا د ویډیو لینک وکاروئ.', 413);
-            }
+        foreach (['image' => 'انځور', 'video' => 'ویډیو'] as $adFileKey => $adFileLabel) {
+            if (!isset($_FILES[$adFileKey])) continue;
+            $adErr = (int)($_FILES[$adFileKey]['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($adErr === UPLOAD_ERR_OK || $adErr === UPLOAD_ERR_NO_FILE) continue;
+            $limitMb = max(1, (int)floor(hostVideoLimitBytes() / 1048576));
+            $uploadErrors = [
+                UPLOAD_ERR_INI_SIZE => $adFileLabel . ' د هاست د upload_max_filesize حد څخه لوی دی؛ حد شاوخوا ' . $limitMb . ' MB دی.',
+                UPLOAD_ERR_FORM_SIZE => $adFileLabel . ' د فورم له ټاکلي اندازې څخه لوی دی.',
+                UPLOAD_ERR_PARTIAL => $adFileLabel . ' نیمګړی اپلوډ شوی؛ بیا یې وټاکئ.',
+                UPLOAD_ERR_NO_TMP_DIR => 'سرور د اپلوډ موقتي پوښۍ نه لري.',
+                UPLOAD_ERR_CANT_WRITE => 'سرور د فایل په خوندي کولو کې پاتې راغی.',
+                UPLOAD_ERR_EXTENSION => 'د PHP یوه پراختیا د فایل اپلوډ بند کړ.',
+            ];
+            fail('د اعلان ' . ($uploadErrors[$adErr] ?? ($adFileLabel . ' اپلوډ ناکام شو؛ د فایل اپلوډ تېروتنه ' . $adErr . '.')), $adErr === UPLOAD_ERR_INI_SIZE || $adErr === UPLOAD_ERR_FORM_SIZE ? 413 : 400);
         }
         if (isset($_FILES['image']) && !empty($_FILES['image']['tmp_name'])) {
             $savedImg = saveUploadedImageFile($_FILES['image'], 1600);
@@ -8195,12 +8231,18 @@ try {
             if ($adVideoSize > hostVideoLimitBytes()) {
                 fail('ویډیو باید تر ' . (int)floor(hostVideoLimitBytes() / 1048576) . ' MB کوچنۍ وي (د هاستینګ حد)؛ یا د ویډیو لینک وکاروئ.', 413);
             }
-            $ext = strtolower(pathinfo((string)($_FILES['video']['name'] ?? 'mp4'), PATHINFO_EXTENSION) ?: 'mp4');
-            if (!in_array($ext, ['mp4','mov','webm','m4v'], true)) $ext = 'mp4';
+            $ext = strtolower(pathinfo((string)($_FILES['video']['name'] ?? ''), PATHINFO_EXTENSION));
+            if (!in_array($ext, ['mp4','mov','webm','m4v'], true)) {
+                fail('د اعلان ویډیو بڼه نه منل کېږي؛ یوازې MP4، MOV، WEBM او M4V فایلونه منل کېږي.', 415);
+            }
             $mime = class_exists('finfo') ? ((new finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: 'video/mp4') : 'video/mp4';
             if (strpos($mime, 'video/') !== 0 && $mime !== 'application/octet-stream' && $mime !== 'application/mp4') fail('د فایل ډول د ویډیو سره سمون نه لري');
-            $cloudVid = cloudinaryUploadFile($tmp, $mime, $ext, 'video');
-            if ($cloudVid === null) fail('د اعلان ویډیو بهرني Cloudinary ذخیرې ته اپلوډ نه شوه.', 503);
+            $cloudinaryError = null;
+            $cloudVid = cloudinaryUploadFile($tmp, $mime, $ext, 'video', 'afghan_rasanay', $cloudinaryError);
+            if ($cloudVid === null) {
+                $detail = trim((string)$cloudinaryError);
+                fail('د اعلان ویډیو اپلوډ ناکام شو: ' . ($detail !== '' ? $detail : 'Cloudinary د ویډیو اپلوډ ونه مانه.'), 503);
+            }
             $vidPath = $cloudVid;
         }
         $mediaType = $vidPath !== '' ? 'video' : 'image';

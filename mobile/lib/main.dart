@@ -2377,7 +2377,7 @@ class _AppShellState extends State<AppShell> {
                       ),
                       ListTile(
                         leading: const Icon(Icons.auto_awesome_outlined),
-                        title: const Text('د نوا نوې ځانګړنې', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        title: Text(tr('د نوا نوې ځانګړنې'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                         subtitle: const Text('مشاعره · آفلاین کڅوړه · پوښتنې'),
                         onTap: () {
                           Navigator.pop(context);
@@ -14750,8 +14750,16 @@ class _ProfilePageState extends State<ProfilePage> {
     const enMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     final months = AppLanguage.current == 'en' ? enMonths : AppLanguage.current == 'fa' ? faMonths : psMonths;
     if (AppLanguage.current == 'en') return '${months[date.month - 1]} ${date.year}';
-    if (AppLanguage.current == 'fa') return 'در ${localizeDigits('${date.year}')} در ${months[date.month - 1]}';
+    if (AppLanguage.current == 'fa') return '${months[date.month - 1]} ${localizeDigits('${date.year}')}';
     return 'د ${localizeDigits('${date.year}')} په ${months[date.month - 1]} کې';
+  }
+
+  String _joinedLabel(dynamic value) {
+    if (_profileDate(value) == null) return tr('د یوځای کېدو نېټه نشته');
+    final dateLabel = _joinedMonthYear(value);
+    if (AppLanguage.current == 'en') return 'Joined $dateLabel';
+    if (AppLanguage.current == 'fa') return 'در $dateLabel به نوا پیوسته است';
+    return '$dateLabel یوځای شوی';
   }
 
   Future<void> _openProfileMessage(Map<String, dynamic> user) async {
@@ -15499,9 +15507,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               size: 16, color: Theme.of(context).hintColor),
                             const SizedBox(width: 5),
                             Text(
-                              AppLanguage.current == 'en'
-                                  ? 'Joined ${_joinedMonthYear(user['created'] ?? user['created_at'])}'
-                                  : '${_joinedMonthYear(user['created'] ?? user['created_at'])} ${tr('یوځای شوی')}',
+                              _joinedLabel(user['created'] ?? user['created_at']),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             const SizedBox(width: 2),
@@ -18227,46 +18233,59 @@ class _SettingsPageState extends State<SettingsPage> {
     if (changed == true && mounted) await load();
   }
 
+  Future<void> openSheet(Widget page, {double heightFactor = .9}) async {
+    final changed = await XSettingsBottomSheet.show<bool>(
+      context,
+      child: page,
+      heightFactor: heightFactor,
+    );
+    if (changed == true && mounted) await load();
+  }
+
   Future<void> openSection(
     String title,
     List<Widget> Function(StateSetter refresh) children, {
     bool saveable = true,
+    bool asSheet = false,
   }) async {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => StatefulBuilder(
-          builder: (pageContext, refresh) => Scaffold(
-            appBar: AppBar(
-              surfaceTintColor: Colors.transparent,
-              title: Text(tr(title)),
-              actions: [
-                if (saveable)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 10),
-                    child: TextButton(
-                      onPressed: save,
-                      style: TextButton.styleFrom(
-                        foregroundColor: Theme.of(pageContext).brightness == Brightness.dark ? Colors.black : Colors.white,
-                        backgroundColor: Theme.of(pageContext).brightness == Brightness.dark ? Colors.white : Colors.black,
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                      ),
-                      child: Text(tr('خوندي کول')),
-                    ),
+    final sectionPage = StatefulBuilder(
+      builder: (pageContext, refresh) => Scaffold(
+        appBar: AppBar(
+          surfaceTintColor: Colors.transparent,
+          title: Text(tr(title)),
+          actions: [
+            if (saveable)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 10),
+                child: TextButton(
+                  onPressed: save,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(pageContext).brightness == Brightness.dark ? Colors.black : Colors.white,
+                    backgroundColor: Theme.of(pageContext).brightness == Brightness.dark ? Colors.white : Colors.black,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                   ),
-              ],
-            ),
-            body: ListView(
-              padding: EdgeInsets.fromLTRB(
-                12, 8, 12, 20 + MediaQuery.viewInsetsOf(pageContext).bottom,
+                  child: Text(tr('خوندي کول')),
+                ),
               ),
-              children: children(refresh),
-            ),
+          ],
+        ),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(
+            12, 8, 12, 20 + MediaQuery.viewInsetsOf(pageContext).bottom,
           ),
+          children: children(refresh),
         ),
       ),
     );
+    if (asSheet) {
+      await XSettingsBottomSheet.show<void>(context, child: sectionPage, heightFactor: .92);
+    } else {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(builder: (_) => sectionPage),
+      );
+    }
   }
 
   Widget _settingsRow(
@@ -18357,7 +18376,7 @@ class _SettingsPageState extends State<SettingsPage> {
           .map((value) => value.toString()).join(', ');
       final joinDate = data['join_date'];
       final dob = data['date_of_birth'];
-      await open(AccountDataPage(rows: [
+      await openSheet(AccountDataPage(rows: [
         MapEntry(tr('کارن نوم'), '@' + txt(data['username'])),
         MapEntry(tr('نوم'), txt(data['name'])),
         MapEntry(tr('برېښنالیک'), txt(data['email'], '—')),
@@ -18443,7 +18462,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _settingsRow(
             'خاموشې شوې کلمې',
             Icons.volume_off_outlined,
-            () => open(MutedWordsPage(api: widget.api)),
+            () => openSheet(MutedWordsPage(api: widget.api)),
           ),
           _settingsRow(
             'د غلي شویو خبرتیاوو فلټر',
@@ -18485,7 +18504,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _settingsRow(
             'د حساب معلومات',
             Icons.person_outline,
-            () => open(AccountSettingsPage(
+            () => openSheet(AccountSettingsPage(
               api: widget.api,
               user: widget.me,
               currentEmail: txt(
@@ -18509,12 +18528,10 @@ class _SettingsPageState extends State<SettingsPage> {
             'پټ نوم بدلول',
             Icons.lock_outline,
             () async {
-              final changed = await showModalBottomSheet<bool>(
-                context: context,
-                isScrollControlled: true,
-                showDragHandle: true,
-                useSafeArea: true,
-                builder: (_) => ChangePasswordPage(
+              final changed = await XSettingsBottomSheet.show<bool>(
+                context,
+                heightFactor: .64,
+                child: ChangePasswordPage(
                   api: widget.api,
                   handle: txt(widget.me['h']),
                 ),
@@ -18666,6 +18683,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
         saveable: false,
+        asSheet: true,
       );
 
   Future<void> _openSecurity() => openSection(
@@ -18674,7 +18692,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _settingsRow(
             'فعالې ناستې او وسایل',
             Icons.devices_outlined,
-            () => open(SessionsPage(api: widget.api)),
+            () => openSheet(SessionsPage(api: widget.api)),
           ),
           
           _settingsRow('دوه‌پړاویز امنیت (ایمیل)', Icons.security_outlined, () async {
@@ -18701,6 +18719,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
         saveable: false,
+        asSheet: true,
       );
 
   Future<void> _openPrivacy() => openSection(
@@ -18793,17 +18812,17 @@ class _SettingsPageState extends State<SettingsPage> {
           _settingsRow(
             'خاموش شوي او بند شوي حسابونه',
             Icons.block_outlined,
-            () => open(BlockListsPage(api: widget.api)),
+            () => openSheet(BlockListsPage(api: widget.api)),
           ),
           _settingsRow(
             'خاموشې شوې کلمې',
             Icons.volume_off_outlined,
-            () => open(MutedWordsPage(api: widget.api)),
+            () => openSheet(MutedWordsPage(api: widget.api)),
           ),
           _settingsRow(
             'ستاسو د حساب په اړه',
             Icons.info_outline,
-            () => open(AboutAccountPage(
+            () => openSheet(AboutAccountPage(
               user: widget.me,
               calendar: AppCalendar.current,
             )),
@@ -18812,6 +18831,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _legalTile('د محرمیت تګلاره', 'privacy.html'),
           _legalTile('د کارولو شرایط', 'terms.html'),
         ],
+        asSheet: true,
       );
 
   Future<void> _openChat() => openSection(

@@ -4,6 +4,79 @@ import 'api_client.dart';
 import 'app_utils.dart' as app;
 import 'app_utils.dart' show Text;
 
+/// Monochrome X-style bottom-sheet shell for settings sub-screens.
+class XSettingsBottomSheet {
+  XSettingsBottomSheet._();
+
+  static Future<T?> show<T>(
+    BuildContext context, {
+    required Widget child,
+    double heightFactor = .9,
+  }) {
+    final base = Theme.of(context);
+    final dark = base.brightness == Brightness.dark;
+    final surface = dark ? Colors.black : Colors.white;
+    final foreground = dark ? Colors.white : Colors.black;
+    final divider = dark ? const Color(0xFF2F3336) : const Color(0xFFE1E8ED);
+    final sheetTheme = base.copyWith(
+      scaffoldBackgroundColor: surface,
+      canvasColor: surface,
+      cardColor: surface,
+      dividerColor: divider,
+      colorScheme: base.colorScheme.copyWith(
+        primary: foreground,
+        onPrimary: surface,
+        secondary: foreground,
+        onSecondary: surface,
+        surface: surface,
+        onSurface: foreground,
+        outline: divider,
+        surfaceTint: Colors.transparent,
+      ),
+      textTheme: base.textTheme.apply(bodyColor: foreground, displayColor: foreground),
+      appBarTheme: base.appBarTheme.copyWith(
+        backgroundColor: surface,
+        foregroundColor: foreground,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
+      iconTheme: base.iconTheme.copyWith(color: foreground),
+      cardTheme: base.cardTheme.copyWith(
+        color: surface,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: divider),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: foreground)),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(foregroundColor: foreground, side: BorderSide(color: divider)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(backgroundColor: foreground, foregroundColor: surface),
+      ),
+    );
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      clipBehavior: Clip.antiAlias,
+      backgroundColor: surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => Theme(
+        data: sheetTheme,
+        child: SizedBox(height: MediaQuery.sizeOf(sheetContext).height * heightFactor, child: child),
+      ),
+    );
+  }
+}
+
 typedef AddAccountAction = Future<void> Function({bool? signup});
 typedef SwitchAccountAction = Future<void> Function(String handle);
 
@@ -359,7 +432,6 @@ class AboutAccountPage extends StatelessWidget {
             icon: verified ? Icons.verified : Icons.verified_outlined,
             label: 'د تایید حالت',
             value: verified ? 'تایید شوی' : 'لا تایید شوی نه دی',
-            valueColor: verified ? const Color(0xFF1D9BF0) : null,
           ),
           if (verifiedAt != null)
             _AccountInfoRow(

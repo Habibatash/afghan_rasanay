@@ -817,6 +817,142 @@ const Map<String, Map<String, String>> _translations = {
   '۱ ورځ': {'fa': '۱ روز', 'en': '1 day'},
   '۳ ورځې': {'fa': '۳ روز', 'en': '3 days'},
   '۷ ورځې': {'fa': '۷ روز', 'en': '7 days'},
+  'رسمي سازماني حساب': {
+    'en': 'Official organization account',
+    'fa': 'حساب رسمی سازمان',
+    'ar': 'حساب مؤسسة رسمي',
+    'ur': 'سرکاری ادارے کا اکاؤنٹ',
+  },
+  'رسمي دولتي یا څو اړخیز حساب': {
+    'en': 'Official government or multilateral account',
+    'fa': 'حساب رسمی دولتی یا چندجانبه',
+    'ar': 'حساب حكومي أو متعدد الأطراف رسمي',
+    'ur': 'سرکاری حکومتی یا کثیرالجہتی اکاؤنٹ',
+  },
+  'د هویت اسناد تایید شوي': {
+    'en': 'Identity documents verified',
+    'fa': 'مدارک هویتی تأیید شده‌اند',
+    'ar': 'تم التحقق من وثائق الهوية',
+    'ur': 'شناختی دستاویزات کی تصدیق ہو گئی',
+  },
+  'د دې سازمان فرعي برانډ؛ له ': {
+    'en': 'Official affiliated brand of ',
+    'fa': 'برند وابستهٔ رسمیِ ',
+    'ar': 'علامة تجارية تابعة رسميًا لـ ',
+    'ur': 'کا باضابطہ منسلک برانڈ ',
+  },
+  'له سازمان سره تړلی حساب: ': {
+    'en': 'Affiliated with organization: ',
+    'fa': 'وابسته به سازمان: ',
+    'ar': 'منتسب إلى المؤسسة: ',
+    'ur': 'ادارے سے وابستہ: ',
+  },
+  'تایید شوی له': {
+    'en': 'Verified since',
+    'fa': 'تأیید شده از',
+    'ar': 'موثّق منذ',
+    'ur': 'تصدیق شدہ از',
+  },
+  'د هویت تایید شوی': {
+    'en': 'ID verified',
+    'fa': 'هویت تأیید شده',
+    'ar': 'تم التحقق من الهوية',
+    'ur': 'شناخت کی تصدیق شدہ',
+  },
+  'د سازمان کارکوونکی': {
+    'en': 'Organization affiliate',
+    'fa': 'عضو وابسته به سازمان',
+    'ar': 'منتسب إلى المؤسسة',
+    'ur': 'ادارے سے وابستہ رکن',
+  },
+
+  'د سازمان رسمي ډومېن برېښنالیک': {
+    'en': 'Organization-domain email', 'fa': 'ایمیل رسمی با دامنهٔ سازمان',
+    'ar': 'البريد الإلكتروني الرسمي بنطاق المؤسسة', 'ur': 'ادارے کے ڈومین کا سرکاری ای میل',
+  },
+  'د سازمان رسمي وېبپاڼه': {
+    'en': 'Official organization website', 'fa': 'وب‌سایت رسمی سازمان',
+    'ar': 'الموقع الرسمي للمؤسسة', 'ur': 'ادارے کی سرکاری ویب سائٹ',
+  },
+  'د اصلي سازمان کارن نوم (اختیاري؛ د فرعي برانډ لپاره)': {
+    'en': 'Parent organization handle (optional for affiliated brands)', 'fa': 'نام کاربری سازمان مادر (برای برند وابسته، اختیاری)',
+    'ar': 'اسم مستخدم المؤسسة الأم (اختياري للعلامة التابعة)', 'ur': 'اصل ادارے کا صارف نام (منسلک برانڈ کے لیے اختیاری)',
+  },
+  'د استازي پېژندپاڼه اپلوډ کړئ (حتمي)': {
+    'en': 'Upload representative ID (required)', 'fa': 'بارگذاری مدرک هویت نماینده (الزامی)',
+    'ar': 'ارفع هوية الممثل (مطلوب)', 'ur': 'نمائندے کی شناخت اپ لوڈ کریں (ضروری)',
+  },
+  'د استازي پېژندپاڼه ټاکل شوې؛ بدلول': {
+    'en': 'Representative ID selected; replace', 'fa': 'مدرک هویت نماینده انتخاب شد؛ جایگزین کنید',
+    'ar': 'تم اختيار هوية الممثل؛ استبدلها', 'ur': 'نمائندے کی شناخت منتخب ہے؛ تبدیل کریں',
+  },
+  'د استازي د واک/صلاحیت سند اپلوډ کړئ (حتمي)': {
+    'en': 'Upload representative authority proof (required)', 'fa': 'بارگذاری مدرک اختیار نماینده (الزامی)',
+    'ar': 'ارفع إثبات صلاحية الممثل (مطلوب)', 'ur': 'نمائندے کے اختیار کا ثبوت اپ لوڈ کریں (ضروری)',
+  },
+  'رسمي ثبت/جواز سند اپلوډ کړئ (حتمي)': {
+    'en': 'Upload official registration/license (required)', 'fa': 'بارگذاری سند ثبت رسمی یا جواز (الزامی)',
+    'ar': 'ارفع وثيقة التسجيل أو الترخيص الرسمي (مطلوب)', 'ur': 'سرکاری رجسٹریشن یا لائسنس اپ لوڈ کریں (ضروری)',
+  },
+  'د صلاحیت سند ټاکل شوی؛ بدلول': {
+    'en': 'Authority proof selected; replace', 'fa': 'مدرک اختیار انتخاب شد؛ جایگزین کنید',
+    'ar': 'تم اختيار إثبات الصلاحية؛ استبدله', 'ur': 'اختیار کا ثبوت منتخب ہے؛ تبدیل کریں',
+  },
+  'د ثبت سند ټاکل شوی؛ بدلول': {
+    'en': 'Registration proof selected; replace', 'fa': 'سند ثبت انتخاب شد؛ جایگزین کنید',
+    'ar': 'تم اختيار وثيقة التسجيل؛ استبدلها', 'ur': 'رجسٹریشن کا ثبوت منتخب ہے؛ تبدیل کریں',
+  },
+  'د استازي د واک یا صلاحیت سند اړین دی.': {
+    'en': 'Representative authority proof is required.', 'fa': 'مدرک اختیار نماینده الزامی است.',
+    'ar': 'إثبات صلاحية الممثل مطلوب.', 'ur': 'نمائندے کے اختیار کا ثبوت ضروری ہے۔',
+  },
+  'د رسمي ثبت یا جواز سند اړین دی.': {
+    'en': 'Official registration or license is required.', 'fa': 'سند ثبت رسمی یا جواز الزامی است.',
+    'ar': 'وثيقة التسجيل أو الترخيص مطلوبة.', 'ur': 'سرکاری رجسٹریشن یا لائسنس کی دستاویز ضروری ہے۔',
+  },
+  'د سازمان رسمي برېښنالیک او وېبپاڼه ولیکئ.': {
+    'en': 'Enter the organization-domain email and official website.', 'fa': 'ایمیل دامنهٔ سازمان و وب‌سایت رسمی را وارد کنید.',
+    'ar': 'أدخل البريد الإلكتروني بنطاق المؤسسة وموقعها الرسمي.', 'ur': 'ادارے کے ڈومین والا ای میل اور سرکاری ویب سائٹ درج کریں۔',
+  },
+  'د استازي د صلاحیت سند کتل': {
+    'en': 'View representative authority proof', 'fa': 'مشاهده مدرک اختیار نماینده',
+    'ar': 'عرض إثبات صلاحية الممثل', 'ur': 'نمائندے کے اختیار کا ثبوت دیکھیں',
+  },
+  'د رسمي ثبت/جواز سند کتل': {
+    'en': 'View registration/license', 'fa': 'مشاهده سند ثبت یا جواز',
+    'ar': 'عرض وثيقة التسجيل أو الترخيص', 'ur': 'رجسٹریشن یا لائسنس دیکھیں',
+  },
+  'د تایید سند ونه لوستل شو: ': {
+    'en': 'Could not read verification document: ', 'fa': 'خواندن سند تأیید ممکن نشد: ',
+    'ar': 'تعذرت قراءة مستند التحقق: ', 'ur': 'تصدیقی دستاویز نہیں پڑھی جا سکی: ',
+  },
+  '۱۰۰۰ افغانۍ / میاشت': {
+    'en': 'AFN 1,000 / month', 'fa': '۱٬۰۰۰ افغانی / ماه',
+    'ar': '١٬٠٠٠ أفغاني / شهر', 'ur': '۱،۰۰۰ افغانی / ماہ',
+  },
+  '۱۲۰۰۰ افغانۍ / کال': {
+    'en': 'AFN 12,000 / year', 'fa': '۱۲٬۰۰۰ افغانی / سال',
+    'ar': '١٢٬٠٠٠ أفغاني / سنة', 'ur': '۱۲،۰۰۰ افغانی / سال',
+  },
+  '۵۰۰ افغانۍ / میاشت': {
+    'en': 'AFN 500 / month', 'fa': '۵۰۰ افغانی / ماه',
+    'ar': '٥٠٠ أفغاني / شهر', 'ur': '۵۰۰ افغانی / ماہ',
+  },
+  '۶۰۰۰ افغانۍ / کال': {
+    'en': 'AFN 6,000 / year', 'fa': '۶٬۰۰۰ افغانی / سال',
+    'ar': '٦٬٠٠٠ أفغاني / سنة', 'ur': '۶،۰۰۰ افغانی / سال',
+  },
+  'کارکوونکو ته اختیاري سازماني آبي نښه': {
+    'en': 'Optional organization-sponsored Blue badge for employees', 'fa': 'نشان آبی اختیاری با حمایت سازمان برای کارکنان',
+    'ar': 'علامة زرقاء اختيارية برعاية المؤسسة للموظفين', 'ur': 'ملازمین کے لیے ادارے کی سرپرستی والا اختیاری نیلا بیج',
+  },
+  'دا د کارکوونکي شخصي تایید نه بدلوي؛ یوازې د سازمان سپانسر شوې آبي نښه ورزیاتوي.': {
+    'en': 'This does not change an employee’s personal verification; it only adds an organization-sponsored Blue badge.',
+    'fa': 'این گزینه تأیید شخصی کارمند را تغییر نمی‌دهد؛ فقط نشان آبی با حمایت سازمان را اضافه می‌کند.',
+    'ar': 'لا يغيّر هذا التحقق الشخصي للموظف؛ بل يضيف علامة زرقاء برعاية المؤسسة.',
+    'ur': 'یہ ملازم کی ذاتی تصدیق تبدیل نہیں کرتا؛ صرف ادارے کی سرپرستی والا نیلا بیج شامل کرتا ہے۔',
+  },
+
 };
 
 const Map<String, Map<String, String>> _extraTranslations = {
@@ -2194,6 +2330,11 @@ class SavedAccountStore {
 bool _verifiedBool(dynamic value) =>
     value == true || value == 1 || value == '1';
 
+int _verifiedTimestamp(dynamic value) {
+  if (value is num) return value.toInt();
+  return int.tryParse((value ?? '').toString()) ?? 0;
+}
+
 int verifiedPostLimit(Map<String, dynamic>? user) {
   if (user == null) return 280;
   final role = (user['role'] ?? '').toString().toLowerCase();
@@ -2215,12 +2356,23 @@ class VerifiedName extends StatelessWidget {
         verified: _verifiedBool(user['v'] ?? user['verified']),
         verifiedTier: (user['verified_tier'] ?? user['verifiedTier'] ?? 'blue').toString(),
         miniBadge: (user['mini_badge'] ?? user['miniBadge'] ?? '').toString(),
-        miniBadgeLogo: (user['organization_logo'] ?? user['miniBadgeLogo'] ?? '').toString(),
+        miniBadgeLogo: (user['organization_parent_handle'] != null &&
+                user['organization_parent_handle'].toString().isNotEmpty
+            ? (user['organization_parent_logo'] ?? '')
+            : (user['organization_logo'] ?? user['miniBadgeLogo'] ?? '')).toString(),
+        isAffiliatedBrand: _verifiedBool(user['is_affiliated_brand'] ?? user['isAffiliatedBrand']),
+        parentOrganizationName: (user['organization_parent_name'] ?? user['parentOrganizationName'] ?? '').toString(),
+        parentOrganizationHandle: (user['organization_parent_handle'] ?? user['parentOrganizationHandle'] ?? '').toString(),
+        verifiedSince: _verifiedTimestamp(user['verified_since'] ?? user['verifiedSince']),
+        idVerified: _verifiedBool(user['id_verified'] ?? user['idVerified']),
         isSpokesperson: _verifiedBool(user['is_spokesperson'] ?? user['isSpokesperson']),
         automatedAccount: _verifiedBool(user['automated_account'] ?? user['automatedAccount']),
         parodyAccount: _verifiedBool(user['parody_account'] ?? user['parodyAccount']),
         privateAccount: _verifiedBool(user['private'] ?? user['private_account'] ?? user['privateAccount']),
-        organizationName: (user['organization_name'] ?? user['organizationName'] ?? '').toString(),
+        organizationName: (user['organization_parent_handle'] != null &&
+                user['organization_parent_handle'].toString().isNotEmpty
+            ? (user['organization_parent_name'] ?? '')
+            : (user['organization_name'] ?? user['organizationName'] ?? '')).toString(),
         style: style,
         overflow: overflow,
         singleLine: singleLine,
@@ -2233,6 +2385,11 @@ class VerifiedName extends StatelessWidget {
     this.verifiedTier = 'blue',
     this.miniBadge = '',
     this.miniBadgeLogo = '',
+    this.isAffiliatedBrand = false,
+    this.parentOrganizationName = '',
+    this.parentOrganizationHandle = '',
+    this.verifiedSince = 0,
+    this.idVerified = false,
     this.isSpokesperson = false,
     this.automatedAccount = false,
     this.parodyAccount = false,
@@ -2247,6 +2404,11 @@ class VerifiedName extends StatelessWidget {
   final String verifiedTier;
   final String miniBadge;
   final String miniBadgeLogo;
+  final bool isAffiliatedBrand;
+  final String parentOrganizationName;
+  final String parentOrganizationHandle;
+  final int verifiedSince;
+  final bool idVerified;
   final bool isSpokesperson;
   final bool automatedAccount;
   final bool parodyAccount;
@@ -2255,6 +2417,10 @@ class VerifiedName extends StatelessWidget {
   final TextStyle? style;
   final TextOverflow? overflow;
   final bool singleLine;
+
+  String get _organizationBadgeTitle => isAffiliatedBrand
+      ? (parentOrganizationName.isEmpty ? tr('د سازمان فرعي برانډ') : parentOrganizationName)
+      : (organizationName.isEmpty ? tr('د سازمان کارکوونکی') : organizationName);
 
   Color get _tierColor {
     switch (verifiedTier) {
@@ -2273,16 +2439,78 @@ class VerifiedName extends StatelessWidget {
           Text(name, style: style, overflow: overflow,
             maxLines: singleLine ? 1 : null, softWrap: !singleLine),
           if (verified)
-            Tooltip(
-              message: tr(
-                verifiedTier == 'gold'
-                    ? 'طلایي تایید'
-                    : verifiedTier == 'gray'
-                        ? 'خړه تایید'
-                        : 'آبي تایید',
-              ),
-              child: Icon(Icons.verified, color: _tierColor, size: 17),
-            ),
+            Builder(builder: (badgeContext) {
+              final isOrganizationTier = verifiedTier == 'gold';
+              final isPublicSectorTier = verifiedTier == 'gray';
+              final verifiedReason = isAffiliatedBrand && parentOrganizationHandle.isNotEmpty
+                  ? tr('د دې سازمان فرعي برانډ؛ له ') + '@' + parentOrganizationHandle
+                  : miniBadge == 'organization'
+                      ? (parentOrganizationHandle.isNotEmpty
+                          ? tr('له سازمان سره تړلی حساب: ') + '@' + parentOrganizationHandle
+                          : tr('له سازمان سره تړلی حساب: ') + organizationName)
+                      : isOrganizationTier
+                          ? tr('رسمي سازماني حساب')
+                          : isPublicSectorTier
+                              ? tr('رسمي دولتي یا څو اړخیز حساب')
+                              : tr('د هویت اسناد تایید شوي');
+              return Tooltip(
+                message: tr('تایید شوی حساب'),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () {
+                    showModalBottomSheet<void>(
+                      context: badgeContext,
+                      showDragHandle: true,
+                      isScrollControlled: true,
+                      builder: (sheetContext) => SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(children: [
+                                Icon(Icons.verified_rounded, color: _tierColor, size: 25),
+                                const SizedBox(width: 9),
+                                Expanded(child: Text(tr('تایید شوی حساب'),
+                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                              ]),
+                              const SizedBox(height: 13),
+                              Text(verifiedReason, style: const TextStyle(fontSize: 14, height: 1.45)),
+                              if (verifiedSince > 0) ...[
+                                const SizedBox(height: 13),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.calendar_month_outlined),
+                                  title: Text(tr('تایید شوی له')),
+                                  subtitle: Text(MaterialLocalizations.of(sheetContext).formatMonthYear(
+                                    DateTime.fromMillisecondsSinceEpoch(
+                                      verifiedSince < 1000000000000 ? verifiedSince * 1000 : verifiedSince,
+                                    ),
+                                  )),
+                                ),
+                              ],
+                              if (idVerified) ...[
+                                const SizedBox(height: 3),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.badge_outlined, color: Color(0xFF1D9BF0)),
+                                  title: Text(tr('د هویت تایید شوی')),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(Icons.verified, color: _tierColor, size: 17),
+                  ),
+                ),
+              );
+            }),
           if (miniBadge == 'staff')
             Tooltip(
               message: tr('د نوا کارکوونکی'),
@@ -2296,11 +2524,9 @@ class VerifiedName extends StatelessWidget {
                 ),
               ),
             )
-          else if (miniBadge == 'organization')
+          else if (miniBadge == 'organization' || miniBadge == 'organization_brand')
             Tooltip(
-              message: organizationName.isEmpty
-                  ? tr('د تایید شوي سازمان غړی')
-                  : tr('د سازمان غړی: ') + organizationName,
+              message: _organizationBadgeTitle,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: SizedBox(

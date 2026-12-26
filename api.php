@@ -632,19 +632,20 @@ function validProfileWebsiteUrl($value): bool {
     return is_string($tld) && (bool)preg_match('/^(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i', $tld);
 }
 function userJ($r) {
+    ensureOrganizationAffiliationTables();
     // Feed, search and comment queries sometimes select only display fields.
     // Load the badge/org metadata once per user/request so every screen uses
     // the same current tier and affiliate mini-badge without repeated queries.
     static $badgeMetaCache = [];
     $uidForMeta = (int)($r['id'] ?? 0);
-    $requiredMeta = ['verified_tier','verified_until','badge_expires_at','organization_id','badge_source','is_spokesperson','role','created','country','google_connected','automated_account','parody_account'];
+    $requiredMeta = ['verified_tier','verified_until','badge_expires_at','verified_at','id_verified','organization_id','badge_source','is_spokesperson','role','created','country','google_connected','automated_account','parody_account'];
     $missingMeta = false;
     foreach ($requiredMeta as $metaKey) {
         if (!array_key_exists($metaKey, $r)) { $missingMeta = true; break; }
     }
     if ($uidForMeta > 0 && $missingMeta) {
         if (!array_key_exists($uidForMeta, $badgeMetaCache)) {
-            $badgeMetaCache[$uidForMeta] = q('SELECT verified_tier,verified_until,badge_expires_at,organization_id,badge_source,is_spokesperson,role,created,country,google_connected,automated_account,parody_account FROM users WHERE id=? LIMIT 1', [$uidForMeta])->fetch() ?: [];
+            $badgeMetaCache[$uidForMeta] = q('SELECT verified_tier,verified_until,badge_expires_at,verified_at,id_verified,organization_id,badge_source,is_spokesperson,role,created,country,google_connected,automated_account,parody_account FROM users WHERE id=? LIMIT 1', [$uidForMeta])->fetch() ?: [];
         }
         $r = array_merge($badgeMetaCache[$uidForMeta], $r);
     }
@@ -665,10 +666,11 @@ function userJ($r) {
     static $organizationMetaCache = [];
     $org = null;
     $orgId = (int)($r['organization_id'] ?? 0);
-    $orgMemberRole=''; $orgMemberStatus='';
+    $orgMemberRole=''; $orgMemberStatus=''; $orgParent=null;
     if ($orgId > 0) {
+        ensureOrganizationAffiliationTables();
         if (!array_key_exists($orgId, $organizationMetaCache)) {
-            $organizationMetaCache[$orgId] = q("SELECT owner_user_id,name,logo_path,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
+            $organizationMetaCache[$orgId] = q("SELECT owner_user_id,name,logo_path,status,verified_tier,verified_until,parent_organization_id,sponsor_employee_blue,sponsor_employee_blue_since FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
         }
         $org = $organizationMetaCache[$orgId];
         if ($org) {
@@ -677,19 +679,41 @@ function userJ($r) {
             if ((int)($org['owner_user_id']??0)===$uidForMeta) { $orgMemberRole='owner'; $orgMemberStatus='active'; }
             if ($orgMemberStatus!=='active' || $org['status']!=='approved' || !in_array(activeTier($org['verified_tier'],$org['verified_until']),['gold','gray'],true)) $org=null;
         }
+        if ($org && (int)($org['parent_organization_id'] ?? 0) > 0) {
+            $parentId=(int)$org['parent_organization_id'];
+            static $organizationParentCache=[];
+            if (!array_key_exists($parentId,$organizationParentCache)) {
+                $organizationParentCache[$parentId]=q("SELECT o.id,o.name,o.logo_path,o.status,o.verified_tier,o.verified_until,u.handle AS owner_handle FROM organizations o JOIN users u ON u.id=o.owner_user_id WHERE o.id=? LIMIT 1",[$parentId])->fetch() ?: null;
+            }
+            $orgParent=$organizationParentCache[$parentId];
+            if (!$orgParent || $orgParent['status']!=='approved' || activeTier($orgParent['verified_tier'],$orgParent['verified_until'])!=='gold') $orgParent=null;
+        }
     }
     $role = isset($r['role']) ? $r['role'] : 'user';
     $official = in_array(strtolower((string)($r['handle'] ?? '')), ['afghan_rasanay', 'afghanrasanay', 'nawa'], true);
     $staff = $official || in_array($role, ['admin','moderator'], true);
     $organizationAccount = $org !== null && (int)($org['owner_user_id'] ?? 0) === $uidForMeta;
     // The staff logo/organization affiliation is separate from the account's checkmark.
-    $miniBadge = $staff ? 'staff' : (($org !== null && !$organizationAccount) ? 'organization' : '');
+    $miniBadge = $staff ? 'staff' : (($organizationAccount && $orgParent !== null) ? 'organization_brand' : (($org !== null && !$organizationAccount) ? 'organization' : ''));
+    $organizationSponsoredBlue = $org !== null && !$organizationAccount && (int)($org['sponsor_employee_blue'] ?? 0) === 1;
+    $displayTier = ($organizationSponsoredBlue && $tier === 'none') ? 'blue' : $tier;
     $orgLogo = null;
+    $orgParentLogo = null;
     if ($org !== null && !empty($org['logo_path'])) {
         $logoPath = (string)$org['logo_path'];
         $orgLogo = preg_match('#^https?://#i', $logoPath)
             ? optimizeMediaUrl($logoPath, 160)
             : appBaseUrl() . '/' . ltrim($logoPath, '/');
+    }
+    if ($orgParent !== null && !empty($orgParent['logo_path'])) {
+        $parentLogoPath=(string)$orgParent['logo_path'];
+        $orgParentLogo=preg_match('#^https?://#i',$parentLogoPath)
+            ? optimizeMediaUrl($parentLogoPath,160)
+            : appBaseUrl().'/'.ltrim($parentLogoPath,'/');
+    }
+    // Employees affiliated through a sub-brand show the parent organization logo.
+    if ($org !== null && !$organizationAccount && $orgParent !== null && $orgParentLogo !== null) {
+        $orgLogo=$orgParentLogo;
     }
     return [
         'id' => (string) $r['id'],
@@ -697,7 +721,7 @@ function userJ($r) {
         'n' => $r['name'],
         'bio' => isset($r['bio']) ? $r['bio'] : '',
         'c' => 'c' . (1 + ((int) $r['id']) % 5),
-        'v' => $tier !== 'none' ? 1 : 0,
+        'v' => $displayTier !== 'none' ? 1 : 0,
         'avatar' => !empty($r['avatar']) ? optimizeMediaUrl($r['avatar'], 160) : null,
         'cover' => !empty($r['cover']) ? optimizeMediaUrl($r['cover'], 1080) : null,
         'website' => isset($r['website']) ? $r['website'] : '',
@@ -708,14 +732,22 @@ function userJ($r) {
         'automated_account' => (int)($r['automated_account'] ?? 0),
         'parody_account' => (int)($r['parody_account'] ?? 0),
         'role' => $role,
-        'verified_tier' => $tier,
+        'verified_tier' => $displayTier,
         'verified_until' => isset($r['verified_until']) ? ($r['verified_until'] === null ? null : (int)$r['verified_until']) : null,
         'badge_expires_at' => isset($r['badge_expires_at']) && $r['badge_expires_at'] !== null ? (int)$r['badge_expires_at'] : null,
+        'verified_since' => isset($r['verified_at']) && $r['verified_at'] !== null ? (int)$r['verified_at'] : ($organizationSponsoredBlue && !empty($org['sponsor_employee_blue_since']) ? (int)$org['sponsor_employee_blue_since'] : null),
+        'id_verified' => (int)($r['id_verified'] ?? 0),
         'is_spokesperson' => (int)($r['is_spokesperson'] ?? 0),
         'organization_id' => isset($r['organization_id']) ? ($r['organization_id'] ? (string)$r['organization_id'] : null) : null,
         'organization_name' => $org ? (string)$org['name'] : '',
         'organization_logo' => $orgLogo,
         'organization_account' => $organizationAccount ? 1 : 0,
+        'is_affiliated_brand' => $organizationAccount && $orgParent !== null ? 1 : 0,
+        'organization_parent_name' => $orgParent ? (string)$orgParent['name'] : '',
+        'organization_parent_handle' => $orgParent ? (string)$orgParent['owner_handle'] : '',
+        'organization_parent_logo' => $orgParentLogo,
+        'organization_sponsored_blue' => $organizationSponsoredBlue ? 1 : 0,
+        'badge_source' => $organizationSponsoredBlue && $tier === 'none' ? 'organization_sponsored' : (string)($r['badge_source'] ?? 'none'),
         'organization_role' => $org!==null?$orgMemberRole:'',
         'can_manage_organization' => $org!==null&&in_array($orgMemberRole,['owner','admin'],true)?1:0,
         'mini_badge' => $miniBadge,
@@ -1976,7 +2008,9 @@ function deleteUserAccountFully($uid, $reviewerId = null) {
     $postVideos = q('SELECT video_path FROM posts WHERE user_id = ? AND video_path IS NOT NULL', [$uid])->fetchAll(PDO::FETCH_COLUMN);
     $galleryImages = q('SELECT pi.image_path FROM post_images pi JOIN posts p ON p.id=pi.post_id WHERE p.user_id=?', [$uid])->fetchAll();
     $storyImages = q('SELECT image_path FROM stories WHERE user_id=?', [$uid])->fetchAll();
+    ensureOrganizationAffiliationTables();
     $privateFiles = q('SELECT private_id_file FROM verification_requests WHERE user_id = ? AND private_id_file IS NOT NULL', [$uid])->fetchAll();
+    $verificationDocFiles = q('SELECT registration_document,authority_document FROM verification_requests WHERE user_id=?',[$uid])->fetchAll();
     $receiptFiles = q('SELECT payment_receipt FROM verification_requests WHERE user_id=? AND payment_receipt IS NOT NULL UNION SELECT payment_receipt FROM sponsored_ads WHERE user_id=? AND payment_receipt IS NOT NULL',[$uid,$uid])->fetchAll(PDO::FETCH_COLUMN);
     db()->beginTransaction();
     try {
@@ -1996,6 +2030,10 @@ function deleteUserAccountFully($uid, $reviewerId = null) {
     foreach ($storyImages as $image) if (!empty($image['image_path'])) $files[] = $image['image_path'];
     foreach (array_unique($files) as $file) deleteStoredImage($file);
     foreach ($privateFiles as $file) deletePrivateImage($file['private_id_file']);
+    foreach ($verificationDocFiles as $docs) {
+        if (!empty($docs['registration_document'])) deletePrivateImage($docs['registration_document']);
+        if (!empty($docs['authority_document'])) deletePrivateImage($docs['authority_document']);
+    }
     foreach ($receiptFiles as $file) deletePrivateImage($file);
     foreach ($postVideos as $file) deleteStoredVideo($file);
     return true;
@@ -3314,8 +3352,18 @@ function ensureOrganizationAffiliationTables($strict=false): bool {
           ['owner_user_id','INT UNSIGNED NOT NULL DEFAULT 0'],['name',"VARCHAR(120) NOT NULL DEFAULT ''"],
           ['logo_path','VARCHAR(512) NULL'],['status',"VARCHAR(16) NOT NULL DEFAULT 'pending'"],
           ['verified_tier',"VARCHAR(16) NOT NULL DEFAULT 'none'"],['verified_until','BIGINT NULL'],
+          ['parent_organization_id','INT UNSIGNED NULL'],['sponsor_employee_blue',"TINYINT(1) NOT NULL DEFAULT 0"],['sponsor_employee_blue_since','BIGINT NULL'],
+          ['organization_email','VARCHAR(254) NULL'],['website_url','VARCHAR(200) NULL'],
           ['created','BIGINT NOT NULL DEFAULT 0'],['updated','BIGINT NOT NULL DEFAULT 0']
         ] as $x)safeAddColumn('organizations',$x[0],$x[1]);
+        foreach([
+          ['verified_at','BIGINT NULL'],['id_verified',"TINYINT(1) NOT NULL DEFAULT 0"]
+        ] as $x)safeAddColumn('users',$x[0],$x[1]);
+        foreach([
+          ['organization_email','VARCHAR(254) NULL'],['website_url','VARCHAR(200) NULL'],
+          ['parent_organization_id','INT UNSIGNED NULL'],['parent_organization_handle','VARCHAR(32) NULL'],
+          ['registration_document','VARCHAR(100) NULL'],['authority_document','VARCHAR(100) NULL']
+        ] as $x)safeAddColumn('verification_requests',$x[0],$x[1]);
         safeCreateTable("CREATE TABLE IF NOT EXISTS organization_members (
             organization_id INT UNSIGNED NOT NULL,user_id INT UNSIGNED NOT NULL,
             created BIGINT NOT NULL DEFAULT 0,status VARCHAR(16) NOT NULL DEFAULT 'active',
@@ -7828,7 +7876,7 @@ try {
 
     case 'organizationAffiliations': {
         ensureOrganizationAffiliationTables(true); $uid=need();
-        $current=q("SELECT o.id,o.owner_user_id,o.name,o.logo_path,o.status,o.verified_tier,o.verified_until,m.member_role,m.status AS member_status FROM organizations o LEFT JOIN organization_members m ON m.organization_id=o.id AND m.user_id=? WHERE o.owner_user_id=? OR (m.user_id=? AND m.status='active') ORDER BY (o.owner_user_id=?) DESC,o.id DESC LIMIT 1",[$uid,$uid,$uid,$uid])->fetch();
+        $current=q("SELECT o.id,o.owner_user_id,o.name,o.logo_path,o.status,o.verified_tier,o.verified_until,o.sponsor_employee_blue,m.member_role,m.status AS member_status FROM organizations o LEFT JOIN organization_members m ON m.organization_id=o.id AND m.user_id=? WHERE o.owner_user_id=? OR (m.user_id=? AND m.status='active') ORDER BY (o.owner_user_id=?) DESC,o.id DESC LIMIT 1",[$uid,$uid,$uid,$uid])->fetch();
         if($current&&($current['status']!=='approved'||!in_array(activeTier($current['verified_tier'],$current['verified_until']),['gold','gray'],true)))$current=null;
         $canManage=$current&&((int)$current['owner_user_id']===$uid||(($current['member_status']??'')==='active'&&in_array(($current['member_role']??''),['owner','admin'],true)));
         $incoming=q("SELECT i.id,i.note,i.created,i.organization_id,o.name AS organization_name,o.logo_path,u.id AS inviter_id,u.name AS inviter_name,u.handle AS inviter_handle FROM organization_affiliation_invites i JOIN organizations o ON o.id=i.organization_id JOIN users u ON u.id=i.inviter_id WHERE i.invited_user_id=? AND i.status='pending' AND i.created>=? AND o.status='approved' AND o.verified_tier IN ('gold','gray') AND (o.verified_until IS NULL OR o.verified_until=0 OR o.verified_until>=?) ORDER BY i.created DESC LIMIT 30",[$uid,now()-1209600000,now()])->fetchAll();
@@ -7838,9 +7886,19 @@ try {
             $members=q("SELECT m.user_id,m.member_role,m.created,m.accepted_at,u.* FROM organization_members m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? AND m.status='active' ORDER BY FIELD(m.member_role,'owner','admin','member'),m.created ASC LIMIT 200",[(int)$current['id']])->fetchAll();
             $members=array_map(static function($r){$role=$r['member_role']??'member';unset($r['member_role']);$u=userJ($r);$u['organization_member_role']=$role;return $u;},$members);
         }
-        out(['self_id'=>(string)$uid,'current'=>$current?['id'=>(string)$current['id'],'owner_user_id'=>(string)$current['owner_user_id'],'name'=>$current['name'],'logo_path'=>$current['logo_path'],'role'=>(int)$current['owner_user_id']===$uid?'owner':($current['member_role']??'member'),'can_manage'=>$canManage?1:0]:null,
+        out(['self_id'=>(string)$uid,'current'=>$current?['id'=>(string)$current['id'],'owner_user_id'=>(string)$current['owner_user_id'],'name'=>$current['name'],'logo_path'=>$current['logo_path'],'role'=>(int)$current['owner_user_id']===$uid?'owner':($current['member_role']??'member'),'can_manage'=>$canManage?1:0,'sponsor_employee_blue'=>(int)($current['sponsor_employee_blue']??0)]:null,
              'incoming'=>array_map(static function($r){return ['id'=>(string)$r['id'],'note'=>$r['note'],'created'=>(int)$r['created'],'organization'=>['id'=>(string)$r['organization_id'],'name'=>$r['organization_name'],'logo'=>$r['logo_path']],'inviter'=>['id'=>(string)$r['inviter_id'],'name'=>$r['inviter_name'],'handle'=>$r['inviter_handle']]];},$incoming),
              'outgoing'=>array_map(static function($r){return ['id'=>(string)$r['id'],'note'=>$r['note'],'created'=>(int)$r['created'],'user'=>['id'=>(string)$r['user_id'],'name'=>$r['name'],'handle'=>$r['handle'],'avatar'=>$r['avatar']]];},$outgoing),'members'=>$members]);
+    }
+
+    case 'organizationSponsorBadge': {
+        ensureOrganizationAffiliationTables(true);$uid=need();$b=body();throttle('org-sponsored-badge:'.$uid,20,3600);
+        $orgId=filter_var($b['organization_id']??null,FILTER_VALIDATE_INT);
+        $enabled=filter_var($b['enabled']??false,FILTER_VALIDATE_BOOLEAN);
+        if(!$orgId)fail('د سازمان پېژندشمېره ناسم ده');
+        requireOrganizationManager($uid,$orgId);
+        q('UPDATE organizations SET sponsor_employee_blue=?,sponsor_employee_blue_since=CASE WHEN ?=1 THEN COALESCE(sponsor_employee_blue_since,?) ELSE NULL END,updated=? WHERE id=?',[$enabled?1:0,$enabled?1:0,now(),now(),$orgId]);
+        out(['saved'=>true,'sponsor_employee_blue'=>$enabled?1:0]);
     }
 
     case 'organizationInvite': {
@@ -8063,11 +8121,13 @@ try {
 
     case 'verificationStatus': {
         $meId=need();
-        $r=q('SELECT id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_status,status,staff_note,created,updated FROM verification_requests WHERE user_id=? ORDER BY created DESC LIMIT 1',[$meId])->fetch();
+        ensureOrganizationAffiliationTables();
+        $r=q('SELECT id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_status,status,staff_note,organization_email,website_url,parent_organization_id,parent_organization_handle,created,updated FROM verification_requests WHERE user_id=? ORDER BY created DESC LIMIT 1',[$meId])->fetch();
         out($r ?: null);
     }
 
     case 'requestVerification': {
+        ensureOrganizationAffiliationTables(true);
         $meId=need(); $b=body();
         $verificationThrottleKey = 'verification-request:' . $meId;
         $verificationIpThrottleKey = 'vrip:' . hash('sha256', ip());
@@ -8077,6 +8137,9 @@ try {
         $category=isset($b['category']) && is_string($b['category']) ? $b['category'] : '';
         $linksRaw=isset($b['proof_links']) && is_string($b['proof_links']) ? trim($b['proof_links']) : '';
         $details=isset($b['details']) && is_string($b['details']) ? trim($b['details']) : '';
+        $organizationEmail=isset($b['organization_email'])&&is_string($b['organization_email'])?strtolower(trim($b['organization_email'])):'';
+        $websiteUrl=isset($b['website_url'])&&is_string($b['website_url'])?trim($b['website_url']):'';
+        $parentHandle=isset($b['parent_organization_handle'])&&is_string($b['parent_organization_handle'])?strtolower(ltrim(trim($b['parent_organization_handle']),'@')):'';
         $tier=isset($b['tier']) && is_string($b['tier']) ? $b['tier'] : 'blue';
         $period=isset($b['period']) && is_string($b['period']) ? $b['period'] : 'month';
         $allowedCategories = ['journalist','organization','public_figure','creator','government_official','government_organization','multilateral_organization','multilateral_official'];
@@ -8101,13 +8164,30 @@ try {
             $validLinks[]=$link;
         }
         $links=implode("\n",$validLinks);
+        $organizationCategories=['organization','government_organization','multilateral_organization'];
+        $isOrganizationCategory=in_array($category,$organizationCategories,true);
+        if ($tier !== 'blue') {
+            if ($organizationEmail==='' || !filter_var($organizationEmail,FILTER_VALIDATE_EMAIL)) fail('د سازمان رسمي برېښنالیک ولیکئ');
+            if ($websiteUrl==='' || !validProfileWebsiteUrl($websiteUrl)) fail('د سازمان رسمي وېبپاڼه په سم HTTP/HTTPS لینک ولیکئ');
+            $websiteHost=strtolower(rtrim((string)(parse_url($websiteUrl,PHP_URL_HOST)?:''),'.'));
+            $websiteHost=preg_replace('/^www\\./i','',$websiteHost);
+            $emailDomain=strtolower(substr(strrchr($organizationEmail,'@')?:'',1));
+            if ($websiteHost==='' || $emailDomain==='' || !($emailDomain===$websiteHost || str_ends_with($emailDomain,'.'.$websiteHost))) fail('د سازمان برېښنالیک باید د رسمي وېبپاڼې له ډومېن سره برابر وي');
+        } else {
+            $organizationEmail=''; $websiteUrl='';
+        }
+        if ($parentHandle!=='') {
+            if ($tier!=='gold' || $category!=='organization' || !preg_match('/^[a-z0-9_]{3,20}$/',$parentHandle)) fail('د فرعي سازمان اصلي سازمان یوازې د Gold سازمان غوښتنې لپاره ټاکل کېدای شي');
+        }
         if (q("SELECT 1 FROM verification_requests WHERE user_id=? AND status='pending' LIMIT 1",[$meId])->fetchColumn()) fail('تاسې لا دمخه د تایید یوه غوښتنه لرئ',409);
 
-        // Validate required upload presence and basic data-URI shape before recording
-        // either 24-hour attempt counter. Full MIME/image decoding follows below.
-        if ($tier !== 'blue' && empty($b['id_image'])) fail('د تادیه شوې نښې لپاره د هویت سند هم اړین دی');
-        if ($tier !== 'blue' && empty($b['payment_receipt'])) fail('د Gold/Gray تایید لپاره د بانکي تادیې رسید اړین دی');
-        foreach (['id_image', 'payment_receipt'] as $imageField) {
+        // Validate all private evidence before consuming the attempt counters.
+        if ($tier !== 'blue' && empty($b['id_image'])) fail('د تادیه شوې نښې لپاره د استازي پېژندپاڼه اړینه ده');
+        if ($tier !== 'blue' && empty($b['payment_receipt'])) fail('د Gold/Gray تایید لپاره د تازه بانکي تادیې رسید اړین دی');
+        if ($tier !== 'blue' && empty($b['authority_document'])) fail('د استازي د واک یا صلاحیت سند اړین دی');
+        if ($tier === 'gold' && $category === 'organization' && empty($b['registration_document'])) fail('د سازمان رسمي ثبت یا جواز سند اړین دی');
+        if ($tier === 'gray' && in_array($category,['government_organization','multilateral_organization'],true) && empty($b['registration_document'])) fail('د ادارې رسمي ثبت یا جواز سند اړین دی');
+        foreach (['id_image', 'payment_receipt', 'registration_document', 'authority_document'] as $imageField) {
             if (!empty($b[$imageField])) {
                 $imageData = $b[$imageField];
                 if (!is_string($imageData) || strlen($imageData) > 950000 ||
@@ -8117,18 +8197,35 @@ try {
             }
         }
 
-        // Decode and verify actual image content before consuming either 24-hour quota.
-        $file=null; $receipt=null;
-        if (!empty($b['id_image'])) $file=privateImage($b['id_image'], 'verify_');
-        if ($tier !== 'blue') $receipt=privateImage($b['payment_receipt'], 'receipt_');
+        // Decode and store each private image before consuming either 24-hour quota.
+        $file=null; $receipt=null; $registrationFile=null; $authorityFile=null;
+        $parentOrganizationId=null;
+        if ($parentHandle!=='') {
+            ensureOrganizationAffiliationTables(true);
+            $parent=q("SELECT o.id,o.owner_user_id,o.status,o.verified_tier,o.verified_until FROM organizations o JOIN users u ON u.id=o.owner_user_id WHERE u.handle=? LIMIT 1",[$parentHandle])->fetch();
+            if (!$parent || (int)$parent['owner_user_id']===$meId || $parent['status']!=='approved' || activeTier($parent['verified_tier'],$parent['verified_until'])!=='gold') fail('اصلي سازمان باید یو فعال او تایید شوی Gold سازمان وي',409);
+            $parentOrganizationId=(int)$parent['id'];
+        }
+        try {
+            if (!empty($b['id_image'])) $file=privateImage($b['id_image'], 'verify_');
+            if ($tier !== 'blue') $receipt=privateImage($b['payment_receipt'], 'receipt_');
+            if (!empty($b['registration_document'])) $registrationFile=privateImage($b['registration_document'], 'registration_');
+            if (!empty($b['authority_document'])) $authorityFile=privateImage($b['authority_document'], 'authority_');
+        } catch (Throwable $uploadError) {
+            foreach ([$file,$receipt,$registrationFile,$authorityFile] as $storedFile) if ($storedFile) deletePrivateImage($storedFile);
+            throw $uploadError;
+        }
 
         // Only a fully validated request consumes the per-user 3 / 24h and per-IP counters.
         throttleRecord($verificationThrottleKey);
         throttleRecord($verificationIpThrottleKey);
-        $amount = $tier === 'gold' ? ($period === 'year' ? 6000 : 500) : ($tier === 'gray' ? ($period === 'year' ? 3600 : 300) : 0);
+        $amount = $tier === 'gold' ? ($period === 'year' ? 12000 : 1000) : ($tier === 'gray' ? ($period === 'year' ? 6000 : 500) : 0);
         try {
-            q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='blue'?'not_required':'pending',$file,now(),now()]);
-        } catch (Throwable $e) { if ($file) deletePrivateImage($file); if ($receipt) deletePrivateImage($receipt); throw $e; }
+            q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,organization_email,website_url,parent_organization_id,parent_organization_handle,registration_document,authority_document,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='blue'?'not_required':'pending',$file,$organizationEmail?:null,$websiteUrl?:null,$parentOrganizationId,$parentHandle?:null,$registrationFile,$authorityFile,now(),now()]);
+        } catch (Throwable $e) {
+            foreach ([$file,$receipt,$registrationFile,$authorityFile] as $storedFile) if ($storedFile) deletePrivateImage($storedFile);
+            throw $e;
+        }
         nawaStaffNotify('verification'); out(['submitted'=>true,'status'=>'pending','tier'=>$tier,'amount_afn'=>$amount,'payment_status'=>$tier==='blue'?'not_required':'pending']);
     }
 
@@ -8399,9 +8496,10 @@ try {
     }
 
     case 'adminVerifications': {
+        ensureOrganizationAffiliationTables(true);
         needStaff();
         $rows=q('SELECT v.*,u.name AS username,u.handle,u.avatar FROM verification_requests v JOIN users u ON u.id=v.user_id' . nawaArchiveSql('v', "v.status IN ('approved','rejected')", 'updated') . ' ORDER BY FIELD(v.status,\'pending\',\'approved\',\'rejected\'),v.created DESC LIMIT 100')->fetchAll();
-        $res=[]; foreach ($rows as $r) $res[]=['id'=>(string)$r['id'],'user_id'=>(string)$r['user_id'],'user'=>['name'=>$r['username'],'handle'=>$r['handle'],'avatar'=>$r['avatar']],'full_name'=>$r['full_name'],'category'=>$r['category'],'proof_links'=>$r['proof_links'],'details'=>$r['details'] ?? '', 'tier'=>$r['requested_tier'] ?? 'blue','period'=>$r['billing_period'] ?? 'month','amount_afn'=>(int)($r['amount_afn'] ?? 0),'payment_status'=>$r['payment_status'] ?? 'not_required','has_payment_receipt'=>!empty($r['payment_receipt']),'has_private_id'=>!empty($r['private_id_file']),'status'=>$r['status'],'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
+        $res=[]; foreach ($rows as $r) $res[]=['id'=>(string)$r['id'],'user_id'=>(string)$r['user_id'],'user'=>['name'=>$r['username'],'handle'=>$r['handle'],'avatar'=>$r['avatar']],'full_name'=>$r['full_name'],'category'=>$r['category'],'proof_links'=>$r['proof_links'],'details'=>$r['details'] ?? '', 'tier'=>$r['requested_tier'] ?? 'blue','period'=>$r['billing_period'] ?? 'month','amount_afn'=>(int)($r['amount_afn'] ?? 0),'payment_status'=>$r['payment_status'] ?? 'not_required','organization_email'=>$r['organization_email'] ?? '', 'website_url'=>$r['website_url'] ?? '', 'parent_organization_handle'=>$r['parent_organization_handle'] ?? '', 'has_registration_document'=>!empty($r['registration_document']), 'has_authority_document'=>!empty($r['authority_document']), 'has_payment_receipt'=>!empty($r['payment_receipt']),'has_private_id'=>!empty($r['private_id_file']),'status'=>$r['status'],'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
         out($res);
     }
 
@@ -8415,6 +8513,21 @@ try {
         if (!is_string($bytes) || $bytes === '') fail('شخصي سند نور موجود نه دی',404);
         while (ob_get_level() > 0) { @ob_end_clean(); } header_remove('Content-Encoding'); header_remove('Content-Type'); header('Content-Type: image/jpeg'); header('Content-Length: '.strlen($bytes)); header('Content-Disposition: inline; filename="verification-proof.jpg"'); header('Cache-Control: no-store, private');
         echo $bytes; exit;
+    }
+
+    case 'adminVerificationDocument': {
+        ensureOrganizationAffiliationTables(true);
+        $staff=needStaff(['admin']); throttle('admin-verification-document:'.$staff['id'],40,600);
+        $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
+        $type=s($_GET['type'] ?? 'registration');
+        $columns=['registration'=>'registration_document','authority'=>'authority_document'];
+        if (!$id || !isset($columns[$type])) fail('د تایید سند غوښتنه ناسم ده');
+        $column=$columns[$type];
+        $name=q('SELECT '.$column.' FROM verification_requests WHERE id=?',[$id])->fetchColumn();
+        if (!$name || (!preg_match('/^cloudinary_private:[a-f0-9]{32}$/D',(string)$name) && !preg_match('/^(?:registration|authority)_[a-f0-9]{24}\\.jpg$/D',(string)$name))) fail('د تایید سند ونه موندل شو',404);
+        $bytes=privateImageBytes((string)$name);
+        if (!is_string($bytes) || $bytes==='') fail('د تایید سند نور موجود نه دی',404);
+        while(ob_get_level()>0){@ob_end_clean();} header_remove('Content-Encoding');header_remove('Content-Type');header('Content-Type: image/jpeg');header('Content-Length: '.strlen($bytes));header('Content-Disposition: inline; filename="organization-verification.jpg"');header('Cache-Control: no-store, private');echo $bytes;exit;
     }
 
     case 'adminPaymentReceipt': {
@@ -8612,6 +8725,7 @@ try {
     }
 
     case 'adminVerificationAction': {
+        ensureOrganizationAffiliationTables(true);
         $staff=needStaff(['admin']); throttle('admin-verification-action:'.$staff['id'],60,600); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
         $action=isset($b['action']) && is_string($b['action']) ? $b['action'] : '';
         $reason=isset($b['reason']) && is_string($b['reason']) ? trim($b['reason']) : '';
@@ -8621,10 +8735,12 @@ try {
         if ((int)$r['user_id']===$staff['id']) fail('تاسې خپله د تایید غوښتنه نه شئ ارزولای؛ بل کارکوونکی دې وڅېړي',403);
         $status=$action==='approve'?'approved':'rejected';
         $privateFile=$r['private_id_file'];
+        $registrationFile=$r['registration_document'] ?? null;
+        $authorityFile=$r['authority_document'] ?? null;
         $tier = in_array(($r['requested_tier'] ?? 'blue'), ['blue','gold','gray'], true) ? ($r['requested_tier'] ?? 'blue') : 'blue';
         if ($action === 'approve' && $tier !== 'blue') {
             $period = ($r['billing_period'] ?? 'month') === 'year' ? 'year' : 'month';
-            $expectedAmount = $tier === 'gold' ? ($period === 'year' ? 6000 : 500) : ($period === 'year' ? 3600 : 300);
+            $expectedAmount = $tier === 'gold' ? ($period === 'year' ? 12000 : 1000) : ($period === 'year' ? 6000 : 500);
             if (empty($r['payment_receipt']) || ($r['payment_status'] ?? '') !== 'pending' || (int)($r['amount_afn'] ?? 0) !== $expectedAmount) fail('د Gold/Gray تادیه، مبلغ او رسید باید سم وي؛ له تایید مخکې یې وڅېړئ', 409);
         }
         db()->beginTransaction();
@@ -8632,19 +8748,26 @@ try {
         if ($action === 'approve') {
             $expiry = null;
             if ($tier !== 'blue') $expiry = now() + (($r['billing_period'] ?? 'month') === 'year' ? 365 : 30) * 86400000;
-            q('UPDATE users SET verified=1,verified_tier=?,verified_until=?,badge_expires_at=?,badge_source=? WHERE id=?',[$tier,$expiry,$expiry,$tier==='blue'?'admin':'paid',(int)$r['user_id']]);
+            q('UPDATE users SET verified=1,verified_tier=?,verified_until=?,badge_expires_at=?,badge_source=?,verified_at=?,id_verified=? WHERE id=?',[$tier,$expiry,$expiry,$tier==='blue'?'admin':'paid',now(),!empty($privateFile)?1:0,(int)$r['user_id']]);
             ensureOrganizationAffiliationTables(true);
             $isGoldOrganization = $tier === 'gold' && ($r['category'] ?? '') === 'organization';
             $isGrayOrganization = $tier === 'gray' && in_array(($r['category'] ?? ''), ['government_organization','multilateral_organization'], true);
             if ($isGoldOrganization || $isGrayOrganization) {
-                // The submitted identity proof stays private. Never copy it to a public logo path.
+                // Identity/license/authority evidence remains private; never publish it as a logo.
                 $submittedLogo = null;
+                $parentOrganizationId=(int)($r['parent_organization_id'] ?? 0) ?: null;
+                if ($parentOrganizationId) {
+                    $parent=q("SELECT id,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1",[$parentOrganizationId])->fetch();
+                    if (!$parent || $parent['status']!=='approved' || activeTier($parent['verified_tier'],$parent['verified_until'])!=='gold') fail('د فرعي سازمان اصلي Gold سازمان نور فعال نه دی',409);
+                }
+                $organizationEmail=$r['organization_email'] ?? null;
+                $websiteUrl=$r['website_url'] ?? null;
                 $org = q('SELECT id FROM organizations WHERE owner_user_id=? LIMIT 1',[(int)$r['user_id']])->fetchColumn();
                 if (!$org) {
-                    q('INSERT INTO organizations (owner_user_id,name,logo_path,status,verified_tier,verified_until,created,updated) SELECT id,name,COALESCE(?,avatar),\'approved\',?,?,?,? FROM users WHERE id=?',[$submittedLogo,$tier,$expiry,now(),now(),(int)$r['user_id']]);
+                    q('INSERT INTO organizations (owner_user_id,name,logo_path,status,verified_tier,verified_until,parent_organization_id,organization_email,website_url,created,updated) SELECT id,name,COALESCE(?,avatar),\'approved\',?,?,?,?,?,?,? FROM users WHERE id=?',[$submittedLogo,$tier,$expiry,$parentOrganizationId,$organizationEmail,$websiteUrl,now(),now(),(int)$r['user_id']]);
                     $org = (int)db()->lastInsertId();
                 } else {
-                    q('UPDATE organizations SET status=\'approved\',logo_path=COALESCE(?,logo_path),verified_tier=?,verified_until=?,updated=? WHERE id=?',[$submittedLogo,$tier,$expiry,now(),(int)$org]);
+                    q('UPDATE organizations SET status=\'approved\',logo_path=COALESCE(?,logo_path),verified_tier=?,verified_until=?,parent_organization_id=?,organization_email=?,website_url=?,updated=? WHERE id=?',[$submittedLogo,$tier,$expiry,$parentOrganizationId,$organizationEmail,$websiteUrl,now(),(int)$org]);
                 }
                 q("UPDATE users SET organization_id=?,badge_source=CASE WHEN badge_source='paid' THEN 'paid' ELSE 'organization' END WHERE id=?",[(int)$org,(int)$r['user_id']]);
                 q("INSERT INTO organization_members (organization_id,user_id,created,status,member_role,accepted_at,updated) VALUES (?,?,?,'active','owner',?,?) ON DUPLICATE KEY UPDATE status='active',member_role='owner',accepted_at=VALUES(accepted_at),updated=VALUES(updated)",[(int)$org,(int)$r['user_id'],now(),now(),now()]);
@@ -8652,11 +8775,11 @@ try {
         } else {
             q('UPDATE users SET verified=0,verified_tier=\'none\',verified_until=NULL,badge_expires_at=NULL,badge_source=\'none\' WHERE id=? AND badge_source=\'paid\'',[(int)$r['user_id']]);
         }
-        q('UPDATE verification_requests SET private_id_file=NULL WHERE id=?',[$id]);
+        q('UPDATE verification_requests SET private_id_file=NULL,registration_document=NULL,authority_document=NULL WHERE id=?',[$id]);
         nawaTell($r['user_id'],$action==='approve'?'verification_approve':'verification_reject',(string)$reason,'verification');
         audit($staff['id'],'verification_'.$action,'verification',$id,$reason);
         db()->commit();
-        if (!empty($privateFile)) deletePrivateImage($privateFile);
+        foreach ([$privateFile,$registrationFile,$authorityFile] as $privateDocument) if (!empty($privateDocument)) deletePrivateImage($privateDocument);
         out(['saved'=>true,'status'=>$status,'tier'=>$tier]);
     }
 

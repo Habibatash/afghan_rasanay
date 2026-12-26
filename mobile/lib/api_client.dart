@@ -1453,12 +1453,28 @@ class RasanayApi {
     String period = 'month',
     String? paymentReceipt,
     String? idImage,
+    String? registrationDocument,
+    String? authorityDocument,
+    String organizationEmail = '',
+    String websiteUrl = '',
+    String parentOrganizationHandle = '',
   }) async {
     if (!const {'blue', 'gold', 'gray'}.contains(tier)) {
       throw const ApiException('د تایید نښې کچه ناسم انتخاب شوی.');
     }
     if (tier != 'blue' && (paymentReceipt == null || paymentReceipt.isEmpty)) {
       throw const ApiException('د Gold/Gray تایید لپاره د بانکي تادیې رسید اړین دی.');
+    }
+    if (tier != 'blue' && (idImage == null || idImage.isEmpty || authorityDocument == null || authorityDocument.isEmpty)) {
+      throw const ApiException('د استازي پېژندپاڼه او د صلاحیت سند اړین دي.');
+    }
+    if ((tier == 'gold' && category == 'organization' ||
+            tier == 'gray' && const {'government_organization','multilateral_organization'}.contains(category)) &&
+        (registrationDocument == null || registrationDocument.isEmpty)) {
+      throw const ApiException('د سازمان د ثبت یا جواز سند اړین دی.');
+    }
+    if (tier != 'blue' && (organizationEmail.trim().isEmpty || websiteUrl.trim().isEmpty)) {
+      throw const ApiException('د سازمان رسمي برېښنالیک او وېبپاڼه ولیکئ.');
     }
     await send('requestVerification', {
       'full_name': name,
@@ -1467,9 +1483,16 @@ class RasanayApi {
       'details': details,
       'tier': tier,
       'period': period,
+      'organization_email': organizationEmail.trim(),
+      'website_url': websiteUrl.trim(),
+      'parent_organization_handle': parentOrganizationHandle.trim(),
       if (paymentReceipt != null && paymentReceipt.isNotEmpty)
         'payment_receipt': paymentReceipt,
       if (idImage != null && idImage.isNotEmpty) 'id_image': idImage,
+      if (registrationDocument != null && registrationDocument.isNotEmpty)
+        'registration_document': registrationDocument,
+      if (authorityDocument != null && authorityDocument.isNotEmpty)
+        'authority_document': authorityDocument,
     });
   }
 
@@ -1592,6 +1615,30 @@ class RasanayApi {
     } on DioException catch (error) {
       throw _error(error);
     }
+  }
+
+  Future<Uint8List> adminVerificationDocument(
+    String requestId, {String type = 'registration'}) async {
+    if (!const {'registration', 'authority'}.contains(type)) {
+      throw const ApiException('د تایید سند ډول ناسم دی.');
+    }
+    try {
+      final response = await _dio.getUri<List<int>>(
+        _url('adminVerificationDocument', {'id': requestId, 'type': type}),
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return Uint8List.fromList(response.data ?? const <int>[]);
+    } on DioException catch (error) {
+      throw _error(error);
+    }
+  }
+
+  Future<void> organizationSponsorBadge({
+    required String organizationId, required bool enabled,
+  }) async {
+    await send('organizationSponsorBadge', {
+      'organization_id': organizationId, 'enabled': enabled,
+    });
   }
 
   Future<Uint8List> adminPaymentReceipt(

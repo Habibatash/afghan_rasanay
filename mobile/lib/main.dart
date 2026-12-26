@@ -2460,16 +2460,10 @@ class _AppShellState extends State<AppShell> {
                       ),
                       const SizedBox(height: 11),
                       Row(children: [
-                        Flexible(child: VerifiedName(
-                        name: txt(user['n'], 'کارن'),
-                        verified: yes(user['v']),
-                        verifiedTier: txt(user['verified_tier'], 'blue'),
-                        miniBadge: txt(user['mini_badge']),
-                      miniBadgeLogo: txt(user['organization_logo']),
-                        isSpokesperson: yes(user['is_spokesperson']),
-                        organizationName: txt(user['organization_name']),
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      )),
+                        Flexible(child: VerifiedName.fromUser(
+                          user,
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        )),
                       ]),
                       const SizedBox(height: 2),
                       Align(
@@ -11137,10 +11131,8 @@ class _ComposePageState extends State<ComposePage> {
                             final isSel = selected.any((x) => txt(x['id']) == uid);
                             return ListTile(
                               leading: _Avatar(api: widget.api, user: u, size: 42),
-                              title: VerifiedName(
-                                name: txt(u['n'], txt(u['h'])),
-                                verified: yes(u['v']),
-                                verifiedTier: txt(u['verified_tier'], 'blue'),
+                              title: VerifiedName.fromUser(
+                                u,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               subtitle: Directionality(textDirection: TextDirection.ltr, child: Text('@${txt(u['h'])}')),
@@ -12238,10 +12230,8 @@ class _QuotePickerSheetState extends State<_QuotePickerSheet> with SingleTickerP
           title: Row(
             children: [
               Flexible(
-                child: VerifiedName(
-                  name: txt(author['n'], txt(author['h'])),
-                  verified: yes(author['v']),
-                  verifiedTier: txt(author['verified_tier'], 'blue'),
+                child: VerifiedName.fromUser(
+                  author,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -13309,14 +13299,8 @@ class _CommentTile extends StatelessWidget {
                 Flexible(
                   child: GestureDetector(
                     onTap: () => onProfile(txt(user['h'])),
-                    child: VerifiedName(
-                      name: txt(user['n']),
-                      verified: yes(user['v']),
-                      verifiedTier: txt(user['verified_tier'], 'blue'),
-                      miniBadge: txt(user['mini_badge']),
-                      miniBadgeLogo: txt(user['organization_logo']),
-                      isSpokesperson: yes(user['is_spokesperson']),
-                      organizationName: txt(user['organization_name']),
+                    child: VerifiedName.fromUser(
+                      user,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -14198,14 +14182,8 @@ class _ExplorePageState extends State<ExplorePage> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      VerifiedName(
-                                        name: txt(user['n']),
-                                        verified: yes(user['v']),
-                                        verifiedTier: txt(user['verified_tier'], 'blue'),
-                                        miniBadge: txt(user['mini_badge']),
-                                        miniBadgeLogo: txt(user['organization_logo']),
-                                        isSpokesperson: yes(user['is_spokesperson']),
-                                        organizationName: txt(user['organization_name']),
+                                      VerifiedName.fromUser(
+                                        user,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       Directionality(
@@ -14275,14 +14253,8 @@ class _ExplorePageState extends State<ExplorePage> {
                         if (type == 'people') {
                           return ListTile(
                             leading: _Avatar(api: widget.api, user: item),
-                            title: VerifiedName(
-                              name: txt(item['n']),
-                              verified: yes(item['v']),
-                              verifiedTier: txt(item['verified_tier'], 'blue'),
-                              miniBadge: txt(item['mini_badge']),
-                              miniBadgeLogo: txt(item['organization_logo']),
-                              isSpokesperson: yes(item['is_spokesperson']),
-                              organizationName: txt(item['organization_name']),
+                            title: VerifiedName.fromUser(
+                              item,
                               overflow: TextOverflow.ellipsis,
                             ),
                             subtitle: yes(item['_restricted'])
@@ -16382,14 +16354,8 @@ class _FollowListPageState extends State<FollowListPage> {
                     color: Theme.of(context).hintColor, fontSize: 11,
                   )),
                 ),
-              VerifiedName(
-                name: txt(user['n']),
-                verified: yes(user['v']),
-                verifiedTier: txt(user['verified_tier'], 'blue'),
-                miniBadge: txt(user['mini_badge']),
-                miniBadgeLogo: txt(user['organization_logo']),
-                isSpokesperson: yes(user['is_spokesperson']),
-                organizationName: txt(user['organization_name']),
+              VerifiedName.fromUser(
+                user,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
@@ -17793,14 +17759,8 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              VerifiedName(
-                name: txt(widget.user['n']),
-                verified: yes(widget.user['v']),
-                verifiedTier: txt(widget.user['verified_tier'], 'blue'),
-                miniBadge: txt(widget.user['mini_badge']),
-                miniBadgeLogo: txt(widget.user['organization_logo']),
-                isSpokesperson: yes(widget.user['is_spokesperson']),
-                organizationName: txt(widget.user['organization_name']),
+              VerifiedName.fromUser(
+                widget.user,
                 overflow: TextOverflow.ellipsis,
               ),
               if (txt(widget.user['h']).isNotEmpty)
@@ -18779,6 +18739,18 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
                       subtitle: Text(tr(txt(current['role']) == 'owner' ? 'د سازمان اصلي حساب' : 'له دې سازمان سره تړلی حساب')),
                     ),
                   ),
+                  if (canManage)
+                    SwitchListTile.adaptive(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      value: yes(current['sponsor_employee_blue']),
+                      onChanged: busy ? null : (enabled) => _perform(() =>
+                        widget.api.organizationSponsorBadge(
+                          organizationId: txt(current['id']),
+                          enabled: enabled,
+                        )),
+                      title: Text(tr('کارکوونکو ته اختیاري سازماني آبي نښه')),
+                      subtitle: Text(tr('د کارکوونکي شخصي تایید نه بدلوي؛ یوازې د سازمان سپانسر شوې آبي نښه ورزیاتوي.')),
+                    ),
                   _sectionTitle('راتلونکې بلنې', incoming.length),
                   if (incoming.isEmpty) _empty('اوس د سازمان بلنه نشته.'),
                   ...incoming.map(_inviteCard),
@@ -21431,13 +21403,22 @@ class _VerificationPageState extends State<VerificationPage> {
   final name = TextEditingController();
   final links = TextEditingController();
   final details = TextEditingController();
+  final organizationEmail = TextEditingController();
+  final organizationWebsite = TextEditingController();
+  final parentOrganizationHandle = TextEditingController();
   late String category;
   late String tier;
   String period = 'month';
   String? idImage;
   String? paymentReceipt;
+  String? registrationDocument;
+  String? authorityDocument;
   bool busy = false;
   dynamic status;
+
+  bool get _requiresOrganizationDetails => tier != 'blue';
+  bool get _requiresRegistrationDocument => tier == 'gold' && category == 'organization' ||
+      tier == 'gray' && const {'government_organization','multilateral_organization'}.contains(category);
 
   @override
   void initState() {
@@ -21469,6 +21450,25 @@ class _VerificationPageState extends State<VerificationPage> {
       if (mounted) showAppSnackBar(context, '$e');
     }
   }
+
+  Future<void> _pickEvidenceImage({required String title, required ValueChanged<String?> onPicked}) async {
+    try {
+      final source = await chooseImageSource(context, title: title);
+      if (source == null) return;
+      final file = await ImagePicker().pickImage(source: source, imageQuality: 88, maxWidth: 1440, maxHeight: 1440);
+      if (file == null) return;
+      final value = await compressImage(file);
+      if (mounted) setState(() => onPicked(value));
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> pickRegistrationDocument() => _pickEvidenceImage(
+    title: 'د رسمي ثبت یا جواز سند', onPicked: (value) => registrationDocument = value);
+
+  Future<void> pickAuthorityDocument() => _pickEvidenceImage(
+    title: 'د استازي د واک او صلاحیت سند', onPicked: (value) => authorityDocument = value);
 
   Future<void> pickPaymentReceipt() async {
     try {
@@ -21506,6 +21506,18 @@ class _VerificationPageState extends State<VerificationPage> {
       showAppSnackBar(context, tr('د Gold/Gray تایید لپاره د تادیې رسید ورزیات کړئ.'));
       return;
     }
+    if (tier != 'blue' && (authorityDocument == null || authorityDocument!.isEmpty)) {
+      showAppSnackBar(context, tr('د استازي د واک یا صلاحیت سند اړین دی.'));
+      return;
+    }
+    if (_requiresRegistrationDocument && (registrationDocument == null || registrationDocument!.isEmpty)) {
+      showAppSnackBar(context, tr('د رسمي ثبت یا جواز سند اړین دی.'));
+      return;
+    }
+    if (_requiresOrganizationDetails && (organizationEmail.text.trim().isEmpty || organizationWebsite.text.trim().isEmpty)) {
+      showAppSnackBar(context, tr('د سازمان رسمي برېښنالیک او وېبپاڼه ولیکئ.'));
+      return;
+    }
     setState(() => busy = true);
     try {
       await widget.api.requestVerification(
@@ -21517,6 +21529,11 @@ class _VerificationPageState extends State<VerificationPage> {
         period: period,
         paymentReceipt: paymentReceipt,
         idImage: idImage,
+        registrationDocument: registrationDocument,
+        authorityDocument: authorityDocument,
+        organizationEmail: organizationEmail.text.trim(),
+        websiteUrl: organizationWebsite.text.trim(),
+        parentOrganizationHandle: parentOrganizationHandle.text.trim(),
       );
       final updatedStatus = await widget.api.verificationStatus();
       if (mounted) {
@@ -21566,8 +21583,8 @@ class _VerificationPageState extends State<VerificationPage> {
         style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
       const SizedBox(height: 12),
       _plan('blue', 'آبي نښه', 'وړیا', 'د ادارې له تایید وروسته', 'د آبي نښې پېژندنه'),
-      _plan('gold', 'طلایي نښه', '۵۰۰ افغانۍ / میاشت', '۶۰۰۰ افغانۍ / کال', 'د طلایي نښې پېژندنه'),
-      _plan('gray', 'خړه نښه', '۳۰۰ افغانۍ / میاشت', '۳۶۰۰ افغانۍ / کال', 'د خړې نښې پېژندنه'),
+      _plan('gold', 'طلایي نښه', '۱۰۰۰ افغانۍ / میاشت', '۱۲۰۰۰ افغانۍ / کال', 'د طلایي نښې پېژندنه'),
+      _plan('gray', 'خړه نښه', '۵۰۰ افغانۍ / میاشت', '۶۰۰۰ افغانۍ / کال', 'د خړې نښې پېژندنه'),
       if (status != null)
         Container(
           padding: const EdgeInsets.all(12),
@@ -21633,9 +21650,9 @@ class _VerificationPageState extends State<VerificationPage> {
         items: [
           DropdownMenuItem(value: 'blue', child: Text(tr('آبي — وړیا (د ادارې تایید)'))),
           if (category == 'organization')
-            DropdownMenuItem(value: 'gold', child: Text(tr('طلایي — ۵۰۰ افغانۍ / میاشت یا ۶۰۰۰ / کال'))),
+            DropdownMenuItem(value: 'gold', child: Text(tr('طلایي — ۱۰۰۰ افغانۍ / میاشت یا ۱۲۰۰۰ / کال'))),
           if (const {'government_official','government_organization','multilateral_organization','multilateral_official'}.contains(category))
-            DropdownMenuItem(value: 'gray', child: Text(tr('خړه — ۳۰۰ افغانۍ / میاشت یا ۳۶۰۰ / کال'))),
+            DropdownMenuItem(value: 'gray', child: Text(tr('خړه — ۵۰۰ افغانۍ / میاشت یا ۶۰۰۰ / کال'))),
         ],
         onChanged: busy ? null : (v) => setState(() => tier = v ?? 'blue'),
       ),
@@ -21644,9 +21661,25 @@ class _VerificationPageState extends State<VerificationPage> {
         OutlinedButton.icon(
           onPressed: busy ? null : pickIdImage,
           icon: const Icon(Icons.badge_outlined),
-          label: Text(idImage == null ? 'د هویت سند اپلوډ کړئ (حتمي)' : 'د هویت سند ټاکل شوی؛ بدلول'),
+          label: Text(idImage == null ? tr('د استازي پېژندپاڼه اپلوډ کړئ (حتمي)') : tr('د استازي پېژندپاڼه ټاکل شوې؛ بدلول')),
         ),
         if (idImage != null) SizedBox(height: 100, child: Image.memory(cachedPreviewBytes(idImage!), fit: BoxFit.contain)),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: busy ? null : pickAuthorityDocument,
+          icon: const Icon(Icons.assignment_ind_outlined),
+          label: Text(authorityDocument == null ? tr('د استازي د واک/صلاحیت سند اپلوډ کړئ (حتمي)') : tr('د صلاحیت سند ټاکل شوی؛ بدلول')),
+        ),
+        if (authorityDocument != null) SizedBox(height: 100, child: Image.memory(cachedPreviewBytes(authorityDocument!), fit: BoxFit.contain)),
+        if (_requiresRegistrationDocument) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: busy ? null : pickRegistrationDocument,
+            icon: const Icon(Icons.article_outlined),
+            label: Text(registrationDocument == null ? tr('رسمي ثبت/جواز سند اپلوډ کړئ (حتمي)') : tr('د ثبت سند ټاکل شوی؛ بدلول')),
+          ),
+          if (registrationDocument != null) SizedBox(height: 100, child: Image.memory(cachedPreviewBytes(registrationDocument!), fit: BoxFit.contain)),
+        ],
         DropdownButtonFormField<String>(
           value: period,
           decoration: InputDecoration(labelText: tr('د تادیې موده')),
@@ -21670,6 +21703,30 @@ class _VerificationPageState extends State<VerificationPage> {
               fit: BoxFit.contain,
             ),
           ),
+      ],
+      if (_requiresOrganizationDetails) ...[
+        const SizedBox(height: 10),
+        TextField(
+          controller: organizationEmail,
+          keyboardType: TextInputType.emailAddress,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(labelText: tr('د سازمان رسمي ډومېن برېښنالیک'), hintText: 'name@organization.org'),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: organizationWebsite,
+          keyboardType: TextInputType.url,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(labelText: tr('د سازمان رسمي وېبپاڼه'), hintText: 'https://organization.org'),
+        ),
+        if (tier == 'gold') ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: parentOrganizationHandle,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: tr('د اصلي سازمان کارن نوم (اختیاري؛ د فرعي برانډ لپاره)'), hintText: '@parent_handle'),
+          ),
+        ],
       ],
       const SizedBox(height: 10),
       TextField(
@@ -21719,6 +21776,9 @@ class _VerificationPageState extends State<VerificationPage> {
     name.dispose();
     links.dispose();
     details.dispose();
+    organizationEmail.dispose();
+    organizationWebsite.dispose();
+    parentOrganizationHandle.dispose();
     super.dispose();
   }
 }
@@ -22784,6 +22844,30 @@ class _AdminPageState extends State<AdminPage> {
     );
   }
 
+  Future<void> _showVerificationDocument(String id, {required String type}) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FutureBuilder<Uint8List>(
+            future: widget.api.adminVerificationDocument(id, type: type),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SizedBox(height: 180, child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)));
+              }
+              if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+                return Padding(padding: const EdgeInsets.all(18),
+                  child: Text(tr('د تایید سند ونه لوستل شو: ') + (snapshot.error?.toString() ?? '')));
+              }
+              return InteractiveViewer(child: Image.memory(snapshot.data!, fit: BoxFit.contain));
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _showPaymentReceipt(String id, {String type = 'verification'}) async {
     await showDialog<void>(
       context: context,
@@ -23483,15 +23567,7 @@ class _AdminPageState extends State<AdminPage> {
           final user = obj(item['user']);
           return ListTile(
             leading: _Avatar(api: widget.api, user: user, size: 42),
-            title: VerifiedName(
-              name: txt(user['n']),
-              verified: yes(user['v']),
-              verifiedTier: txt(user['verified_tier'], 'blue'),
-              miniBadge: txt(user['mini_badge']),
-                      miniBadgeLogo: txt(user['organization_logo']),
-              isSpokesperson: yes(user['is_spokesperson']),
-              organizationName: txt(user['organization_name']),
-            ),
+            title: VerifiedName.fromUser(user),
             subtitle: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text('@' + txt(user['h']), textDirection: TextDirection.ltr),
                   for (final label in [roleLabel(item['role']), accountStatusLabel(item['status'])])
@@ -23539,7 +23615,25 @@ class _AdminPageState extends State<AdminPage> {
                 Text(txt(item['full_name']), style: const TextStyle(fontWeight: FontWeight.bold)),
                 Text('\u2066@${txt(user['handle'])}\u2069 • ${verificationCategoryLabel(item['category'])}',
                   textDirection: TextDirection.ltr),
+                if (txt(item['organization_email']).isNotEmpty)
+                  Text(tr('د سازمان برېښنالیک: ') + txt(item['organization_email']), textDirection: TextDirection.ltr),
+                if (txt(item['website_url']).isNotEmpty)
+                  Text(tr('رسمي وېبپاڼه: ') + txt(item['website_url']), textDirection: TextDirection.ltr),
+                if (txt(item['parent_organization_handle']).isNotEmpty)
+                  Text(tr('اصلي سازمان: ') + '@' + txt(item['parent_organization_handle']), textDirection: TextDirection.ltr),
                 if (txt(item['proof_links']).isNotEmpty) Text(txt(item['proof_links'])),
+                if (isAdmin && yes(item['has_registration_document']))
+                  TextButton.icon(
+                    onPressed: () => _showVerificationDocument(txt(item['id']), type: 'registration'),
+                    icon: const Icon(Icons.article_outlined),
+                    label: Text(tr('د رسمي ثبت/جواز سند کتل')),
+                  ),
+                if (isAdmin && yes(item['has_authority_document']))
+                  TextButton.icon(
+                    onPressed: () => _showVerificationDocument(txt(item['id']), type: 'authority'),
+                    icon: const Icon(Icons.assignment_ind_outlined),
+                    label: Text(tr('د استازي د صلاحیت سند کتل')),
+                  ),
                 if (isAdmin && yes(item['has_private_id']))
                   Align(alignment: AlignmentDirectional.centerStart,
                     child: TextButton.icon(
@@ -25722,14 +25816,8 @@ class SpaceParticipantsGrid extends StatelessWidget {
               ),
           ]),
           const SizedBox(height: 5),
-          VerifiedName(
-            name: name,
-            verified: yes(user['v']),
-            verifiedTier: txt(user['verified_tier'], 'blue'),
-            miniBadge: txt(user['mini_badge']),
-            miniBadgeLogo: txt(user['organization_logo']),
-            isSpokesperson: yes(user['is_spokesperson']),
-            organizationName: txt(user['organization_name']),
+          VerifiedName.fromUser(
+            user,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 10),
           ),

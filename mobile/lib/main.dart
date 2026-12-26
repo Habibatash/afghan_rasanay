@@ -18587,8 +18587,9 @@ class _PermissionManagementCardState extends State<PermissionManagementCard>
 }
 
 class OrganizationAffiliationsPage extends StatefulWidget {
-  const OrganizationAffiliationsPage({super.key, required this.api});
+  const OrganizationAffiliationsPage({super.key, required this.api, required this.onMeChanged});
   final RasanayApi api;
+  final ValueChanged<Map<String, dynamic>?> onMeChanged;
 
   @override
   State<OrganizationAffiliationsPage> createState() => _OrganizationAffiliationsPageState();
@@ -18629,6 +18630,8 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
     setState(() { busy = true; error = null; });
     try {
       await action();
+      final latest = extractUser(await widget.api.session());
+      widget.onMeChanged(latest);
       await load();
       if (mounted) showAppSnackBar(context, tr('د سازماني تړاو بدلون ثبت شو.'));
     } catch (e) {
@@ -20071,7 +20074,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
                 if (visible('سازماني تړاو organization affiliation employees invitations team'))
                   _settingsRow('سازماني تړاو', Icons.business_outlined,
-                    () => open(OrganizationAffiliationsPage(api: widget.api))),
+                    () => open(OrganizationAffiliationsPage(api: widget.api, onMeChanged: widget.onMeChanged))),
                 if (visible('جوړوونکي عاید creator monetization dashboard tips subscriptions payout'))
                   _settingsRow('د جوړوونکي ډشبورډ', Icons.insights_outlined,
                     () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me))),

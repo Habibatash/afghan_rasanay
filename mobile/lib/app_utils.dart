@@ -2192,6 +2192,7 @@ class VerifiedName extends StatelessWidget {
     this.organizationName = '',
     this.style,
     this.overflow,
+    this.singleLine = false,
   });
   final String name;
   final bool verified;
@@ -2205,6 +2206,7 @@ class VerifiedName extends StatelessWidget {
   final String organizationName;
   final TextStyle? style;
   final TextOverflow? overflow;
+  final bool singleLine;
 
   Color get _tierColor {
     switch (verifiedTier) {
@@ -2218,12 +2220,10 @@ class VerifiedName extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 3,
-        runSpacing: 2,
-        children: [
-          Text(name, style: style, overflow: overflow),
+  Widget build(BuildContext context) {
+    final children = <Widget>[
+          Text(name, style: style, overflow: overflow,
+            maxLines: singleLine ? 1 : null, softWrap: !singleLine),
           if (verified)
             Tooltip(
               message: tr(
@@ -2326,8 +2326,21 @@ class VerifiedName extends StatelessWidget {
                 ),
               ),
             ),
-        ],
+        ];
+    if (singleLine) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [Flexible(child: children.first), ...children.skip(1)],
       );
+    }
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 3,
+      runSpacing: 2,
+      children: children,
+    );
+  }
 }
 
 int _gregorianToJdn(int year, int month, int day) {
@@ -2503,26 +2516,26 @@ String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
     if (language == 'en') return '${number(elapsed.inSeconds)}s';
     return '${number(elapsed.inSeconds)} ث';
   }
+  final isolated = (int value) => language == 'en'
+      ? number(value)
+      : '\u2066${number(value)}\u2069';
   if (elapsed.inMinutes < 60) {
     if (language == 'en') return '${number(elapsed.inMinutes)}m';
-    final unit = language == 'fa' ? 'دقیقه' : (elapsed.inMinutes == 1 ? 'دقیقه' : 'دقیقې');
-    return '${number(elapsed.inMinutes)} $unit';
+    return '${isolated(elapsed.inMinutes)} د';
   }
   if (elapsed.inHours < 24) {
     if (language == 'en') return '${number(elapsed.inHours)}h';
-    final unit = language == 'fa' ? 'ساعت' : (elapsed.inHours == 1 ? 'ساعت' : 'ساعته');
-    return '${number(elapsed.inHours)} $unit';
+    return '${isolated(elapsed.inHours)} س';
   }
   if (elapsed.inDays < 7) {
     if (language == 'en') return '${number(elapsed.inDays)}d';
     final unit = language == 'fa' ? 'روز' : (elapsed.inDays == 1 ? 'ورځ' : 'ورځې');
-    return '${number(elapsed.inDays)} $unit';
+    return '${isolated(elapsed.inDays)} $unit';
   }
   if (elapsed.inDays < 90) {
     final weeks = elapsed.inDays ~/ 7;
     if (language == 'en') return '${number(weeks)}w';
-    final isolatedCount = '\u2066${number(weeks)}\u2069';
-    return '$isolatedCount ${language == 'fa' ? 'هفته' : 'اوونۍ'}';
+    return '${isolated(weeks)} ${language == 'fa' ? 'هفته' : 'اونۍ'}';
   }
   return _shortRelativeDate(date, language);
 }

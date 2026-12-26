@@ -487,13 +487,11 @@ class _AccountInfoRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
-    this.valueColor,
   });
 
   final IconData icon;
   final String label;
   final String value;
-  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -503,10 +501,7 @@ class _AccountInfoRow extends StatelessWidget {
           title: app.Text(label),
           subtitle: app.Text(
             value,
-            style: TextStyle(
-              color: valueColor,
-              fontWeight: FontWeight.w600,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
         ),
       );

@@ -2427,7 +2427,7 @@ String _shortRelativeDate(DateTime value, String language) {
 /// Compact X-style relative time for feeds, replies, notifications and chat.
 String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
   final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
-  String stable(String value) => '\\u2066$value\\u2069';
+  String stable(String value) => '\u2066$value\u2069';
   DateTime? date;
   if (input is DateTime) {
     date = input.toLocal();

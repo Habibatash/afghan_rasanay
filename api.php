@@ -2848,8 +2848,6 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
                 AND u.deactivated_at IS NULL
                 AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                 AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
-                AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
-                AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
                 AND (u.private_account = 0 OR u.id = :v_p1 OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :v_f1 AND vf.followee_id = u.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :v_b1a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :v_b1b))
                 " . ($profileUid === null ? "AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :v_m1 AND um.muted_id = u.id)" : ":v_m1 IS NOT NULL") . "
@@ -2861,6 +2859,8 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
               JOIN users ru ON ru.id = r.user_id
               WHERE ($rFilter)
                 AND u.deactivated_at IS NULL AND ru.deactivated_at IS NULL
+                AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
+                AND NOT EXISTS(SELECT 1 FROM reports r_hide2 WHERE r_hide2.target_type = 'post' AND r_hide2.target_id = p.id AND r_hide2.status = 'open' GROUP BY r_hide2.target_id HAVING COUNT(DISTINCT r_hide2.reporter_id) >= 3)
                 AND (u.private_account = 0 OR u.id = :v_p2 OR EXISTS(SELECT 1 FROM follows vf2 WHERE vf2.follower_id = :v_f2 AND vf2.followee_id = u.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks ub2 WHERE (ub2.blocker_id = :v_b2a AND ub2.blocked_id = u.id) OR (ub2.blocker_id = u.id AND ub2.blocked_id = :v_b2b))                AND (ru.private_account = 0 OR ru.id = :v_rp2 OR EXISTS(SELECT 1 FROM follows rvf WHERE rvf.follower_id = :v_rf2 AND rvf.followee_id = ru.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks rub WHERE (rub.blocker_id = :v_rb2a AND rub.blocked_id = ru.id) OR (rub.blocker_id = ru.id AND rub.blocked_id = :v_rb2b))

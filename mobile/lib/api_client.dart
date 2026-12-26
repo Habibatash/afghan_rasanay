@@ -1375,6 +1375,16 @@ class RasanayApi {
 
   Future<void> organizationLeave() async => send('organizationLeave', {});
 
+  Future<void> organizationMemberRole({
+    required String organizationId,
+    required String userId,
+    required String role,
+  }) async => send('organizationMemberRole', {
+        'organization_id': organizationId,
+        'user_id': userId,
+        'role': role,
+      });
+
   Future<Map<String, dynamic>> creatorDashboard() async =>
       map(await get('creatorDashboard'));
 

@@ -1341,6 +1341,40 @@ class RasanayApi {
   }
 
 
+  Future<Map<String, dynamic>> organizationAffiliations() async =>
+      map(await get('organizationAffiliations'));
+
+  Future<Map<String, dynamic>> organizationInvite({
+    required String organizationId,
+    required String handle,
+    String note = '',
+  }) async => map(await send('organizationInvite', {
+        'organization_id': organizationId,
+        'handle': handle,
+        'note': note,
+      }));
+
+  Future<void> organizationInviteDecision({
+    required String id,
+    required String decision,
+  }) async => send('organizationInviteDecision', {
+        'id': id,
+        'decision': decision,
+      });
+
+  Future<void> organizationInviteCancel(String id) async =>
+      send('organizationInviteCancel', {'id': id});
+
+  Future<void> organizationAffiliateRemove({
+    required String organizationId,
+    required String userId,
+  }) async => send('organizationAffiliateRemove', {
+        'organization_id': organizationId,
+        'user_id': userId,
+      });
+
+  Future<void> organizationLeave() async => send('organizationLeave', {});
+
   Future<Map<String, dynamic>> creatorDashboard() async =>
       map(await get('creatorDashboard'));
 

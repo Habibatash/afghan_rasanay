@@ -16906,7 +16906,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   Map<String, String> _notificationDetailParts(Map<String, dynamic> n) {
     final detail = txt(n['detail']).trim();
-    final marker = RegExp(r'\\n\\n(?:د مدیر یادونه / لامل|یادداشت / دلیل مدیر|Admin note / reason):\\s*');
+    final marker = RegExp(r'\n\n(?:د مدیر یادونه / لامل|یادداشت / دلیل مدیر|Admin note / reason):\s*');
     final match = marker.firstMatch(detail);
     if (match == null) return {'message': detail, 'note': ''};
     return {'message': detail.substring(0, match.start).trim(),

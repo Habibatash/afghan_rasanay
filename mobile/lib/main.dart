@@ -18586,6 +18586,256 @@ class _PermissionManagementCardState extends State<PermissionManagementCard>
   }
 }
 
+class OrganizationAffiliationsPage extends StatefulWidget {
+  const OrganizationAffiliationsPage({super.key, required this.api});
+  final RasanayApi api;
+
+  @override
+  State<OrganizationAffiliationsPage> createState() => _OrganizationAffiliationsPageState();
+}
+
+class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsPage> {
+  final handle = TextEditingController();
+  final note = TextEditingController();
+  Map<String, dynamic> data = {};
+  bool loading = true;
+  bool busy = false;
+  String? error;
+
+  List<Map<String, dynamic>> _rows(String key) {
+    final raw = data[key];
+    if (raw is! List) return <Map<String, dynamic>>[];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Map<String, dynamic> get _current {
+    final value = data['current'];
+    return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+  }
+
+  Future<void> load() async {
+    try {
+      final value = await widget.api.organizationAffiliations();
+      if (!mounted) return;
+      setState(() { data = value; loading = false; error = null; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { loading = false; error = '$e'; });
+    }
+  }
+
+  Future<void> _perform(Future<void> Function() action) async {
+    if (busy) return;
+    setState(() { busy = true; error = null; });
+    try {
+      await action();
+      await load();
+      if (mounted) showAppSnackBar(context, tr('د سازماني تړاو بدلون ثبت شو.'));
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _sendInvite() async {
+    final current = _current;
+    final value = handle.text.trim().replaceFirst(RegExp(r'^@'), '');
+    if (value.isEmpty || current['id'] == null) return;
+    await _perform(() async {
+      await widget.api.organizationInvite(
+        organizationId: txt(current['id']),
+        handle: value,
+        note: note.text.trim(),
+      );
+      handle.clear();
+      note.clear();
+    });
+  }
+
+  Widget _sectionTitle(String title, int count) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+    child: Row(
+      children: [
+        Expanded(child: Text(tr(title), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+        Text('$count', style: TextStyle(color: Theme.of(context).hintColor)),
+      ],
+    ),
+  );
+
+  Widget _empty(String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Text(tr(text), style: TextStyle(color: Theme.of(context).hintColor)),
+  );
+
+  Widget _inviteCard(Map<String, dynamic> item) {
+    final org = item['organization'] is Map ? Map<String, dynamic>.from(item['organization']) : <String, dynamic>{};
+    final inviter = item['inviter'] is Map ? Map<String, dynamic>.from(item['inviter']) : <String, dynamic>{};
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(txt(org['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text('@${txt(inviter['handle'])} · ${txt(inviter['name'])}',
+            style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+          if (txt(item['note']).isNotEmpty) ...[
+            const SizedBox(height: 6), Text(txt(item['note'])),
+          ],
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: OutlinedButton(
+              onPressed: busy ? null : () => _perform(() => widget.api.organizationInviteDecision(id: txt(item['id']), decision: 'reject')),
+              child: Text(tr('ردول')),
+            )),
+            const SizedBox(width: 8),
+            Expanded(child: FilledButton(
+              onPressed: busy ? null : () => _perform(() => widget.api.organizationInviteDecision(id: txt(item['id']), decision: 'accept')),
+              child: Text(tr('منل')),
+            )),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Widget _memberCard(Map<String, dynamic> user, bool canManage) {
+    final role = txt(user['organization_member_role'], 'member');
+    final isOwner = role == 'owner';
+    final isSelf = txt(user['id']) == txt(data['self_id']);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      leading: CircleAvatar(
+        backgroundImage: txt(user['avatar']).isNotEmpty ? NetworkImage(txt(user['avatar'])) : null,
+        child: txt(user['avatar']).isEmpty ? Text(txt(user['n'], txt(user['name'], 'ن')).characters.first) : null,
+      ),
+      title: VerifiedName.fromUser(user, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text('@${txt(user['h'], txt(user['handle']))} · ${tr(role == 'owner' ? 'مالک' : role == 'admin' ? 'مدیر' : 'غړی')}'),
+      trailing: canManage && !isOwner && !isSelf
+          ? IconButton(
+              tooltip: tr('له سازمانه لرې کول'),
+              onPressed: busy ? null : () => _perform(() => widget.api.organizationAffiliateRemove(
+                organizationId: txt(_current['id']), userId: txt(user['id']),
+              )),
+              icon: const Icon(Icons.person_remove_alt_1_outlined),
+            )
+          : null,
+    );
+  }
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  @override
+  void dispose() { handle.dispose(); note.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _current;
+    final incoming = _rows('incoming');
+    final outgoing = _rows('outgoing');
+    final members = _rows('members');
+    final canManage = yes(current['can_manage']);
+    final canLeave = current.isNotEmpty && txt(current['role']) != 'owner';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('سازماني تړاو')),
+        actions: [IconButton(onPressed: busy ? null : load, icon: const Icon(Icons.refresh))],
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: load,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                children: [
+                  if (error != null) ...[
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                    const SizedBox(height: 8),
+                  ],
+                  if (current.isNotEmpty) Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const Icon(Icons.apartment_outlined),
+                      title: Text(txt(current['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text(tr(txt(current['role']) == 'owner' ? 'د سازمان اصلي حساب' : 'له دې سازمان سره تړلی حساب')),
+                    ),
+                  ),
+                  _sectionTitle('راتلونکې بلنې', incoming.length),
+                  if (incoming.isEmpty) _empty('اوس د سازمان بلنه نشته.'),
+                  ...incoming.map(_inviteCard),
+                  if (canManage) ...[
+                    _sectionTitle('د کارکوونکي نوې بلنه', 0),
+                    TextField(
+                      controller: handle, textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(labelText: tr('د کارن نوم'), hintText: '@username', border: const OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: note, maxLength: 240,
+                      decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'), border: const OutlineInputBorder()),
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FilledButton.icon(
+                        onPressed: busy ? null : _sendInvite,
+                        icon: const Icon(Icons.person_add_alt_1),
+                        label: Text(tr('بلنه لېږل')),
+                      ),
+                    ),
+                    _sectionTitle('اوسني غړي', members.length),
+                    if (members.isEmpty) _empty('د سازمان غړي نشته.'),
+                    ...members.map((u) => _memberCard(u, canManage)),
+                    _sectionTitle('د ځواب په تمه بلنې', outgoing.length),
+                    if (outgoing.isEmpty) _empty('اوس لېږل شوې بلنه د ځواب په تمه نشته.'),
+                    ...outgoing.map((invite) {
+                      final user = invite['user'] is Map ? Map<String, dynamic>.from(invite['user']) : <String, dynamic>{};
+                      return ListTile(
+                        title: Text('@${txt(user['handle'])}'),
+                        subtitle: Text(txt(user['name'])),
+                        trailing: IconButton(
+                          tooltip: tr('بلنه لغوه کول'),
+                          onPressed: busy ? null : () => _perform(() => widget.api.organizationInviteCancel(txt(invite['id']))),
+                          icon: const Icon(Icons.cancel_outlined),
+                        ),
+                      );
+                    }),
+                  ],
+                  if (canLeave) ...[
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : () async {
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (dialog) => AlertDialog(
+                            title: Text(tr('له سازمانه وتل')),
+                            content: Text(tr('له سازمانه به د کارکوونکي وابستګي ختمه شي. شخصي بلوټیک به نه بدلېږي.')),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(tr('لغوه'))),
+                              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(tr('وتل'))),
+                            ],
+                          ),
+                        );
+                        if (confirm == true) await _perform(widget.api.organizationLeave);
+                      },
+                      icon: const Icon(Icons.logout),
+                      label: Text(tr('له سازمانه وتل')),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Text(
+                    tr('د سازمان وابستګي د شخصي آبي، طلایي یا خړ بلوټیک څخه جلا ده.'),
+                    style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key, required this.api, required this.me, required this.onLogout,

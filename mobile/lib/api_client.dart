@@ -651,7 +651,7 @@ class RasanayApi {
         payload['video_url'] = secureUrl;
         onProgress?.call(byteLength, byteLength);
       } on DioException catch (error) {
-        final detail = _serverErrorMessage(error.response?.data) ?? '';
+        var detail = _serverErrorMessage(error.response?.data) ?? '';
         if (detail.trim().isEmpty) {
           if (error.response?.statusCode == 413) {
             detail = 'Cloudinary د فایل د اندازې حد رد کړ (HTTP 413).';

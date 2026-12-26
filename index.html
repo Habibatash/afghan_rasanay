@@ -3489,6 +3489,35 @@ async function act(el,e){
   if(a==='pwa-update'){performPwaUpdate();return}
   if(a==='go-login'){e.preventDefault();return go('login')}
   if(a==='bookmark-premium'){S.setSec='verify';S.vTier=null;return go('settings')}
+  if(a==='open-organization'){return go('organization')}
+  if(a==='organization-back'){return go('settings')}
+  if(a==='organization-send-invite'){
+   var orgHandle=$('#org-invite-handle')?$('#org-invite-handle').value.trim():'';
+   var orgNote=$('#org-invite-note')?$('#org-invite-note').value.trim():'';
+   if(!orgHandle){showToast(t('usernameRequired'));return}
+   await api.organizationInvite({organization_id:el.dataset.orgid,handle:orgHandle.replace(/^@/,''),note:orgNote});
+   showToast(t('organizationInviteSent'));return render();
+  }
+  if(a==='organization-invite-decision'){
+   await api.organizationInviteDecision({id:el.dataset.id,decision:el.dataset.choice});
+   S.me=await api.session();rememberAccount(S.me);return render();
+  }
+  if(a==='organization-invite-cancel'){
+   if(!confirm(t('cancelInviteConfirm')))return;
+   await api.organizationInviteCancel({id:el.dataset.id});return render();
+  }
+  if(a==='organization-member-remove'){
+   if(!confirm(t('removeAffiliateConfirm')))return;
+   await api.organizationAffiliateRemove({organization_id:S.organizationData.current.id,user_id:el.dataset.id});return render();
+  }
+  if(a==='organization-member-role'){
+   await api.organizationMemberRole({organization_id:S.organizationData.current.id,user_id:el.dataset.id,role:el.dataset.role});return render();
+  }
+  if(a==='organization-leave'){
+   if(!confirm(t('leaveOrganizationConfirm')))return;
+   await api.organizationLeave();S.me=await api.session();rememberAccount(S.me);return render();
+  }
+
   if(a==='v-tier'){S.vTier=el.dataset.t;await render();var pf=$('#prem-form');if(pf)pf.scrollIntoView();return}
    if(a==='set-sec'){S.vTier=null;S.setSec=el.dataset.sec;return render()}
   if(a==='settings-back'){S.setSec=/^acc\d$/.test(S.setSec)?'account':null;return render()}

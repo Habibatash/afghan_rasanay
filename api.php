@@ -621,14 +621,14 @@ function userJ($r) {
     // the same current tier and affiliate mini-badge without repeated queries.
     static $badgeMetaCache = [];
     $uidForMeta = (int)($r['id'] ?? 0);
-    $requiredMeta = ['verified_tier','verified_until','badge_expires_at','organization_id','badge_source','is_spokesperson','role','created','country','google_connected'];
+    $requiredMeta = ['verified_tier','verified_until','badge_expires_at','organization_id','badge_source','is_spokesperson','role','created','country','google_connected','automated_account','parody_account'];
     $missingMeta = false;
     foreach ($requiredMeta as $metaKey) {
         if (!array_key_exists($metaKey, $r)) { $missingMeta = true; break; }
     }
     if ($uidForMeta > 0 && $missingMeta) {
         if (!array_key_exists($uidForMeta, $badgeMetaCache)) {
-            $badgeMetaCache[$uidForMeta] = q('SELECT verified_tier,verified_until,badge_expires_at,organization_id,badge_source,is_spokesperson,role,created,country,google_connected FROM users WHERE id=? LIMIT 1', [$uidForMeta])->fetch() ?: [];
+            $badgeMetaCache[$uidForMeta] = q('SELECT verified_tier,verified_until,badge_expires_at,organization_id,badge_source,is_spokesperson,role,created,country,google_connected,automated_account,parody_account FROM users WHERE id=? LIMIT 1', [$uidForMeta])->fetch() ?: [];
         }
         $r = array_merge($badgeMetaCache[$uidForMeta], $r);
     }
@@ -682,6 +682,8 @@ function userJ($r) {
         'created' => isset($r['created']) ? (int)$r['created'] : null,
         'country' => trim((string)($r['country'] ?? '')) !== '' ? (string)$r['country'] : '',
         'private' => isset($r['private_account']) ? (int) $r['private_account'] : 0,
+        'automated_account' => (int)($r['automated_account'] ?? 0),
+        'parody_account' => (int)($r['parody_account'] ?? 0),
         'role' => $role,
         'verified_tier' => $tier,
         'verified_until' => isset($r['verified_until']) ? ($r['verified_until'] === null ? null : (int)$r['verified_until']) : null,
@@ -713,6 +715,7 @@ function notifDedupeKey($to, $type, $from, $pid = null) {
     if ($type === 'repost' && $from && $pid) return "repost:$to:$from:$pid";
     if ($type === 'follow' && $from) return "follow:$to:$from";
     if ($type === 'follow_accepted' && $from) return "follow_accepted:$to:$from";
+    if ($type === 'account_post' && $from && $pid) return "account_post:$to:$from:$pid";
     if ($type === 'welcome') return "welcome:$to";
     return null;
 }
@@ -1031,9 +1034,30 @@ function notify($to, $type, $from, $pid = null, $detail = '') {
         fcmSendToUser($to, $type, $fromId, $detail, $pid, null, $notificationId);
     }
 }
+function cleanupExpiredAccountPostNotifications(): void {
+    static $cleaned = false;
+    if ($cleaned) return;
+    $cleaned = true;
+    try { q("DELETE FROM notifications WHERE type='account_post' AND created < ?", [now()-86400000]); }
+    catch (Throwable $cleanupError) { apiLogThrowable($cleanupError, 'account-post-notification-cleanup'); }
+}
 function notifyAccountSubscribers($accountId, $event, $postId = null, $detail = '') {
     $accountId = (int)$accountId;
     if ($accountId < 1 || !in_array($event, ['post','reply','live'], true)) return;
+    if ($event === 'post') {
+        $rows = q("SELECT candidates.subscriber_id FROM (
+            SELECT follower_id AS subscriber_id FROM follows WHERE followee_id=?
+            UNION SELECT subscriber_id FROM account_notification_prefs WHERE account_id=? AND preference IN ('all_posts','posts_and_replies')
+          ) candidates JOIN users recipient ON recipient.id=candidates.subscriber_id
+          WHERE recipient.deactivated_at IS NULL AND (recipient.account_status='active' OR recipient.account_status IS NULL OR recipient.account_status='')
+          ORDER BY candidates.subscriber_id ASC", [$accountId,$accountId])->fetchAll();
+        foreach ($rows as $row) {
+            $subscriberId=(int)($row['subscriber_id'] ?? 0);
+            if ($subscriberId<1 || $subscriberId===$accountId || isBlockedPair($subscriberId,$accountId) || isMutedBy($subscriberId,$accountId)) continue;
+            notify($subscriberId,'account_post',$accountId,$postId,$detail);
+        }
+        return;
+    }
     $allowed = [
         'post' => ['all_posts','posts_and_replies'],
         'reply' => ['all_posts','posts_and_replies'],
@@ -2612,6 +2636,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
               AND (qu.private_account = 0 OR qu.id = :viewer_quote_private OR EXISTS(SELECT 1 FROM follows qf WHERE qf.follower_id = :viewer_quote_follow AND qf.followee_id = qu.id))
               AND NOT EXISTS(SELECT 1 FROM user_blocks qbl WHERE (qbl.blocker_id = :viewer_quote_block_a AND qbl.blocked_id = qu.id) OR (qbl.blocker_id = qu.id AND qbl.blocked_id = :viewer_quote_block_b))
             WHERE ($where)" . ($includeFaded ? '' : nawaFadeSql('p')) . "
+              AND COALESCE(p.sponsored_shadow,0)=0
               AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
               AND u.deactivated_at IS NULL
               AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
@@ -2884,6 +2909,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
               SELECT p.id AS post_id, p.created AS activity_t, $pinExpr1 AS pin_sort
               FROM posts p JOIN users u ON u.id = p.user_id
               WHERE ($pFilter)
+                AND COALESCE(p.sponsored_shadow,0)=0
                 AND u.deactivated_at IS NULL
                 AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                 AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
@@ -2898,6 +2924,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
               JOIN users u ON u.id = p.user_id
               JOIN users ru ON ru.id = r.user_id
               WHERE ($rFilter)
+                AND COALESCE(p.sponsored_shadow,0)=0
                 AND u.deactivated_at IS NULL AND ru.deactivated_at IS NULL
                 AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                 AND NOT EXISTS(SELECT 1 FROM reports r_hide2 WHERE r_hide2.target_type = 'post' AND r_hide2.target_id = p.id AND r_hide2.status = 'open' GROUP BY r_hide2.target_id HAVING COUNT(DISTINCT r_hide2.reporter_id) >= 3)
@@ -3133,7 +3160,7 @@ function requireSecondStep($u, $code) {
  * Every table/column used by the app is created or migrated here, safely and idempotently.
  * The version marker means the heavy work runs once per deployment; each later request costs one tiny SELECT.
  */
-const CORE_SCHEMA_VERSION = '2026-12-26.1';
+const CORE_SCHEMA_VERSION = '2026-12-26.2';
 
 function schemaReady($set = null): bool {
     static $ready = false;
@@ -3192,6 +3219,8 @@ function coreSchemaColumns(): array {
         ['users', 'location', 'VARCHAR(80) NOT NULL DEFAULT \'\''],
         ['users', 'handle_changed', 'BIGINT NOT NULL DEFAULT 0'],
         ['users', 'private_account', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'automated_account', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['users', 'parody_account', 'TINYINT(1) NOT NULL DEFAULT 0'],
         ['users', 'message_privacy', 'ENUM(\'everyone\',\'followers\',\'nobody\') NOT NULL DEFAULT \'everyone\''],
         ['users', 'hide_search', 'TINYINT(1) NOT NULL DEFAULT 0'],
         ['users', 'notif_likes', 'TINYINT(1) NOT NULL DEFAULT 1'],
@@ -3225,6 +3254,9 @@ function coreSchemaColumns(): array {
         ['users', 'reset_expires', 'BIGINT NULL'],
         ['posts', 'video_path', 'VARCHAR(512) NULL'],
         ['posts', 'video_duration', 'INT UNSIGNED NULL'],
+        ['posts', 'sponsored_shadow', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['sponsored_ads', 'video_path', 'VARCHAR(512) NULL'],
+        ['sponsored_ads', 'video_duration', 'INT UNSIGNED NULL'],
         ['reports', 'impersonated_user_id', 'INT UNSIGNED NULL'],
         ['users', 'notif_reposts', 'TINYINT(1) NOT NULL DEFAULT 1'],
         ['posts', 'views', 'INT UNSIGNED NOT NULL DEFAULT 0'],
@@ -3305,6 +3337,9 @@ function ensureCoreSchema($force = false): void {
             ['post_images', 'image_path', 'VARCHAR(512) NOT NULL'], ['stories', 'image_path', 'VARCHAR(512) NOT NULL'],
             ['sponsored_ads', 'image_path', 'VARCHAR(512) NULL'], ['comments', 'img', 'VARCHAR(512) NULL'],
         ] as $w) { safeWidenColumn($w[0], $w[1], 500, $w[2]); }
+        try {
+            q("UPDATE posts p JOIN sponsored_ads a ON a.post_id=p.id SET p.sponsored_shadow=1 WHERE COALESCE(p.sponsored_shadow,0)=0 AND p.user_id=a.user_id AND p.created=a.created AND p.text=a.text AND COALESCE(p.img,'')=COALESCE(a.image_path,'')");
+        } catch (Throwable $shadowMigrationError) { apiLogThrowable($shadowMigrationError, 'sponsored-shadow-migration'); }
         ensureCommentEngagementTables(true);
         ensureExploreAdsTable(true);
         ensureAppFontTable(true);
@@ -5779,6 +5814,7 @@ try {
         throttle('quote-post:'.$meId,30,600);
         q('INSERT INTO posts (user_id,text,img,created,quote_post_id) VALUES (?,?,NULL,?,?)',[$meId,$text,now(),$pid]);
         $newId=(int)db()->lastInsertId(); registerPostEntities($text,$meId,$newId);
+        notifyAccountSubscribers($meId, 'post', $newId, 'نوی پوسټ خپور کړ');
         if ((int)$quoted['user']['id'] !== $meId) notify((int)$quoted['user']['id'], 'quote', $meId, $newId, mb_substr($text, 0, 120, 'UTF-8'));
         out(postOne($newId));
     }
@@ -5852,7 +5888,7 @@ try {
         $parentalVisibilitySql = parentalPostVisibilitySql($meId);
         $visiblePostCount = $privateLocked ? 0 : $c(
             "SELECT COUNT(*) FROM posts p JOIN users u ON u.id=p.user_id
-             WHERE p.user_id = ? AND u.deactivated_at IS NULL
+             WHERE p.user_id = ? AND COALESCE(p.sponsored_shadow,0)=0 AND u.deactivated_at IS NULL
                AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                AND (u.private_account = 0 OR u.id = ? OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = ? AND vf.followee_id = u.id))
                AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = ?))
@@ -6151,6 +6187,8 @@ try {
     case 'notifs':
     case 'notifsPage': {
         $meId = need(true);
+        cleanupExpiredAccountPostNotifications();
+        $accountPostCutoff = now()-86400000;
         $isPage = ($route === 'notifsPage');
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'mentions' ? 'mentions' : 'all';
         $rawCur = isset($_GET['cursor']) ? trim((string)$_GET['cursor']) : ''; $cursor = $rawCur !== '' ? filter_var($rawCur, FILTER_VALIDATE_INT) : null;
@@ -6163,6 +6201,7 @@ try {
                 LEFT JOIN users u ON u.id = n.from_id
                 LEFT JOIN posts p ON p.id = n.post_id
                 WHERE n.to_id = ?
+                  AND (n.type <> \'account_post\' OR n.created >= ?)
                   AND n.type <> \'message\'
                   AND (n.post_id IS NULL OR p.id IS NOT NULL)
                   AND (n.from_id IS NULL OR (
@@ -6171,7 +6210,7 @@ try {
                     AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = n.from_id) OR (ub.blocker_id = n.from_id AND ub.blocked_id = ?))
                     AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = ? AND um.muted_id = n.from_id)
                   ))';
-        $args = [$meId, $meId, $meId, $meId];
+        $args = [$meId, $accountPostCutoff, $meId, $meId, $meId];
         if ($tab === 'mentions') $sql .= " AND n.type IN ('mention','reply','quote')";
         if ($cursor) { $sql .= ' AND n.id < ?'; $args[] = $cursor; }
         $rows = q($sql . ' ORDER BY n.id DESC LIMIT ' . ($limit + 1), $args)->fetchAll();
@@ -6291,6 +6330,8 @@ try {
 
     case 'unreadCounts': {
         $meId=need();
+        cleanupExpiredAccountPostNotifications();
+        $accountPostCutoff=now()-86400000;
         $prefs=q('SELECT notif_likes,notif_reposts,notif_replies,notif_follows,notif_mentions FROM users WHERE id=?',[$meId])->fetch()?:[];
         $dis=[];
         if(isset($prefs['notif_likes'])&&!(int)$prefs['notif_likes'])$dis[]="'like'";
@@ -6299,7 +6340,7 @@ try {
         if(isset($prefs['notif_follows'])&&!(int)$prefs['notif_follows']){$dis[]="'follow'";$dis[]="'follow_accepted'";}
         if(isset($prefs['notif_mentions'])&&!(int)$prefs['notif_mentions'])$dis[]="'mention'";
         $typeFilter="n.type NOT IN ('welcome','message')".($dis?(" AND n.type NOT IN (".implode(',',$dis).")"):'');
-        $notifs=(int)q("SELECT COUNT(*) FROM notifications n LEFT JOIN posts p ON p.id=n.post_id WHERE n.to_id=? AND n.is_read=0 AND $typeFilter AND (n.post_id IS NULL OR p.id IS NOT NULL) AND (n.from_id IS NULL OR (NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=n.from_id) OR (ub.blocker_id=n.from_id AND ub.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=n.from_id)))",[$meId,$meId,$meId,$meId])->fetchColumn();
+        $notifs=(int)q("SELECT COUNT(*) FROM notifications n LEFT JOIN posts p ON p.id=n.post_id WHERE n.to_id=? AND n.is_read=0 AND $typeFilter AND (n.type <> 'account_post' OR n.created >= ?) AND (n.post_id IS NULL OR p.id IS NOT NULL) AND (n.from_id IS NULL OR (NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=n.from_id) OR (ub.blocker_id=n.from_id AND ub.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=n.from_id)))",[$meId,$accountPostCutoff,$meId,$meId,$meId])->fetchColumn();
         // Opening the Chats tab clears the tab badge (markMessagesRead) without sending read receipts.
         $seenAt = 0;
         try { $seenAt = (int)q('SELECT messages_seen_at FROM users WHERE id=?', [$meId])->fetchColumn(); } catch (Throwable $ignored) {}
@@ -6309,6 +6350,8 @@ try {
 
     case 'notificationPoll': {
         $meId = need(true);
+        cleanupExpiredAccountPostNotifications();
+        $accountPostCutoff = now()-86400000;
         $afterNotification = filter_var($_GET['after_notification_id'] ?? 0, FILTER_VALIDATE_INT);
         $afterMessage = filter_var($_GET['after_message_id'] ?? 0, FILTER_VALIDATE_INT);
         if ($afterNotification === false || $afterMessage === false || $afterNotification < 0 || $afterMessage < 0) fail('د خبرتیا د پاڼې نښه ناسمه ده');
@@ -6320,7 +6363,7 @@ try {
         if (isset($prefs['notif_follows']) && !(int)$prefs['notif_follows']) { $disabled[] = "'follow'"; $disabled[] = "'follow_accepted'"; }
         if (isset($prefs['notif_mentions']) && !(int)$prefs['notif_mentions']) $disabled[] = "'mention'";
         $filter = $disabled ? " AND n.type NOT IN (" . implode(',', $disabled) . ")" : '';
-        $notificationRows = q("SELECT n.id,n.type,n.created,n.detail,n.post_id,u.id AS uid,u.handle,u.name,u.avatar FROM notifications n LEFT JOIN users u ON u.id=n.from_id WHERE n.to_id=? AND n.is_read=0 AND n.type NOT IN ('message','welcome') AND n.id>? $filter AND (n.from_id IS NULL OR (u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=n.from_id) OR (b.blocker_id=n.from_id AND b.blocked_id=?)))) ORDER BY n.id ASC LIMIT 30", [$meId, (int)$afterNotification, $meId, $meId])->fetchAll();
+        $notificationRows = q("SELECT n.id,n.type,n.created,n.detail,n.post_id,u.id AS uid,u.handle,u.name,u.avatar FROM notifications n LEFT JOIN users u ON u.id=n.from_id WHERE n.to_id=? AND n.is_read=0 AND n.type NOT IN ('message','welcome') AND n.id>? $filter AND (n.type <> 'account_post' OR n.created >= ?) AND (n.from_id IS NULL OR (u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=n.from_id) OR (b.blocker_id=n.from_id AND b.blocked_id=?)))) ORDER BY n.id ASC LIMIT 30", [$meId, (int)$afterNotification, $accountPostCutoff, $meId, $meId])->fetchAll();
         $messageRows = q("SELECT m.id,m.text,m.created,u.id AS uid,u.handle,u.name,u.avatar FROM messages m JOIN users u ON u.id=m.from_id JOIN users recipient ON recipient.id=m.to_id WHERE m.to_id=? AND m.id>? AND m.read_at IS NULL AND m.is_deleted=0 AND recipient.notif_messages=1 AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id)) ORDER BY m.id ASC LIMIT 30", [$meId, (int)$afterMessage])->fetchAll();
         $n=[]; foreach($notificationRows as $r) $n[]=['id'=>(string)$r['id'],'type'=>$r['type'],'detail'=>(string)($r['detail'] ?? ''),'post_id'=>$r['post_id']?(string)$r['post_id']:null,'t'=>(int)$r['created'],'user'=>['id'=>(string)$r['uid'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar']]];
         $m=[]; foreach($messageRows as $r) $m[]=['id'=>(string)$r['id'],'text'=>$r['text'],'img'=>!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null,'t'=>(int)$r['created'],'user'=>['id'=>(string)$r['uid'],'h'=>$r['handle'],'n'=>$r['name'],'avatar'=>$r['avatar']]];
@@ -7071,7 +7114,7 @@ try {
                 discoverable_by_email, discoverable_by_phone, data_sharing, personalization, read_receipts, chat_data_quality, chat_debug_logs,
                 notif_mute_unfollowed, notif_mute_not_following_back, notif_mute_new_accounts, notif_mute_default_avatar,
                 notif_mute_unconfirmed_email, notif_mute_unconfirmed_phone, content_languages,
-                notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar
+                notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar, automated_account, parody_account
                 FROM users WHERE id = ?', [$meId])->fetch();
         // Privacy preferences stored on users. The columns are added once on first use if the live database does not have them yet.
         $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country'];
@@ -7095,6 +7138,8 @@ try {
             'email' => $r['email'] ?: '', 'date_of_birth' => $r['dob'] ?: null,
             'email_set' => !empty($r['email']), 'email_verified' => (int)($r['email_verified'] ?? 0),
             'private_account' => (int) $r['private_account'],
+            'automated_account' => (int)($r['automated_account'] ?? 0),
+            'parody_account' => (int)($r['parody_account'] ?? 0),
             'message_privacy' => $r['message_privacy'],
             'hide_search' => (int) $r['hide_search'],
             'discoverable_by_email' => (int)($r['discoverable_by_email'] ?? 1),
@@ -7145,7 +7190,7 @@ try {
         $notifArr = isset($b['notifications']) && is_array($b['notifications']) ? $b['notifications'] : [];
         foreach (['likes','replies','follows','mentions','messages'] as $k) $flags[$k] = boolField($notifArr, $k);
         $flags['reposts'] = array_key_exists('reposts', $notifArr) ? boolField($notifArr, 'reposts') : 1;
-        $currentPrefs = q('SELECT discoverable_by_email,discoverable_by_phone,data_sharing,personalization,read_receipts,chat_data_quality,chat_debug_logs,notif_mute_unfollowed,notif_mute_not_following_back,notif_mute_new_accounts,notif_mute_default_avatar,notif_mute_unconfirmed_email,notif_mute_unconfirmed_phone,content_languages FROM users WHERE id=?', [$meId])->fetch() ?: [];
+        $currentPrefs = q('SELECT discoverable_by_email,discoverable_by_phone,data_sharing,personalization,read_receipts,chat_data_quality,chat_debug_logs,notif_mute_unfollowed,notif_mute_not_following_back,notif_mute_new_accounts,notif_mute_default_avatar,notif_mute_unconfirmed_email,notif_mute_unconfirmed_phone,content_languages,automated_account,parody_account FROM users WHERE id=?', [$meId])->fetch() ?: [];
         $readBool = static function(array $input, string $key, $fallback) {
             if (!array_key_exists($key, $input)) return (int)$fallback;
             return boolField($input, $key);
@@ -7156,6 +7201,8 @@ try {
         $personal = $readBool($b,'personalization',$currentPrefs['personalization'] ?? 1);
         $receipts = $readBool($b,'read_receipts',$currentPrefs['read_receipts'] ?? 1);
         $debugLogs = $readBool($b,'chat_debug_logs',$currentPrefs['chat_debug_logs'] ?? 0);
+        $automatedAccount = $readBool($b,'automated_account',$currentPrefs['automated_account'] ?? 0);
+        $parodyAccount = $readBool($b,'parody_account',$currentPrefs['parody_account'] ?? 0);
         $quality = isset($b['chat_data_quality']) && is_string($b['chat_data_quality']) ? $b['chat_data_quality'] : (string)($currentPrefs['chat_data_quality'] ?? 'auto');
         if (!in_array($quality,['auto','data_saver','high'],true)) fail('د چټ د کیفیت انتخاب ناسم دی');
         $filterInput = isset($b['notification_filters']) && is_array($b['notification_filters']) ? $b['notification_filters'] : [];
@@ -7191,10 +7238,10 @@ try {
         $locationDisplayMode = isset($b['location_display_mode']) && is_string($b['location_display_mode']) ? $b['location_display_mode'] : $privacyExtra['location_display_mode'];
         if (!in_array($locationDisplayMode, ['country', 'region'], true)) fail('د ځای ښودلو انتخاب ناسم دی');
         q('UPDATE users SET private_account=?,message_privacy=?,hide_search=?,notif_likes=?,notif_replies=?,notif_follows=?,notif_mentions=?,notif_reposts=?,notif_messages=?,theme=?,language=?,calendar=?,
-            discoverable_by_email=?,discoverable_by_phone=?,data_sharing=?,personalization=?,read_receipts=?,chat_data_quality=?,chat_debug_logs=?,
+            discoverable_by_email=?,discoverable_by_phone=?,data_sharing=?,personalization=?,read_receipts=?,chat_data_quality=?,chat_debug_logs=?,automated_account=?,parody_account=?,
             notif_mute_unfollowed=?,notif_mute_not_following_back=?,notif_mute_new_accounts=?,notif_mute_default_avatar=?,notif_mute_unconfirmed_email=?,notif_mute_unconfirmed_phone=?,content_languages=? WHERE id=?',
           [$private,$messagePrivacy,$hide,$flags['likes'],$flags['replies'],$flags['follows'],$flags['mentions'],$flags['reposts'],$flags['messages'],$theme,$language,$calendar,
-           $emailDiscovery,$phoneDiscovery,$sharing,$personal,$receipts,$quality,$debugLogs,
+           $emailDiscovery,$phoneDiscovery,$sharing,$personal,$receipts,$quality,$debugLogs,$automatedAccount,$parodyAccount,
            $filterValues['unfollowed'],$filterValues['not_following_back'],$filterValues['new_accounts'],$filterValues['default_avatar'],$filterValues['unconfirmed_email'],$filterValues['unconfirmed_phone'],$contentLanguagesJson,$meId]);
         try {
             q('UPDATE users SET sync_contacts=?, photo_tagging=?, location_display_mode=? WHERE id=?', [$syncContacts, $photoTagging, $locationDisplayMode, $meId]);

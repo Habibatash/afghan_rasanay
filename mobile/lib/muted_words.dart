@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
 import 'app_utils.dart' as app;
 import 'app_utils.dart' show Text;
+import 'x_pages.dart';
 
 /// Local, account-specific muted-word preferences.
 class MutedWordsStore {
@@ -148,6 +149,10 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(app.tr('خاموشې شوې کلمې'))),
+      floatingActionButton: XSettingsFloatingAddPill(
+        tooltip: app.tr('کلمه اضافه کړئ'),
+        onPressed: _loading || _saving ? null : _addWord,
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -175,12 +180,7 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  tooltip: app.tr('کلمه اضافه کړئ'),
-                  onPressed: _loading || _saving ? null : _addWord,
-                  icon: const Icon(Icons.add),
-                ),
+
               ],
             ),
             const SizedBox(height: 8),
@@ -201,6 +201,7 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
                         }
                         final sorted = values.toList()..sort();
                         return ListView.separated(
+                          padding: const EdgeInsets.only(bottom: 84),
                           itemCount: sorted.length,
                           separatorBuilder: (_, __) => const Divider(height: 1),
                           itemBuilder: (context, index) {

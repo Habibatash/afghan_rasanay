@@ -2452,7 +2452,7 @@ class _AppShellState extends State<AppShell> {
                       ),
                       ListTile(
                         leading: const Icon(Icons.auto_awesome_outlined),
-                        title: Text(tr('د نوا نوې ځانګړنې'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        title: Text(_nawaUi('د نوا نوې ځانګړنې', 'ویژگی‌های جدید نوا', 'New Nawa features'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                         subtitle: Text(_nawaUi('مشاعره · آفلاین کڅوړه · پوښتنې', 'مشاعره · بستهٔ آفلاین · پرسش‌ها', 'Mushaira · Offline pack · Questions')),
                         onTap: () {
                           Navigator.pop(context);
@@ -17745,7 +17745,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     final createdNum = numOf(created);
     final hasJoined = createdNum > 0 || DateTime.tryParse(txt(created)) != null;
     final joined = hasJoined
-        ? '${tr('سره یوځای شوی')} ${formatCalendarDate(createdNum > 0 ? createdNum : created)}'
+        ? _nawaUi('په ${formatCalendarDate(createdNum > 0 ? createdNum : created)} کې یوځای شوی', 'در ${formatCalendarDate(createdNum > 0 ? createdNum : created)} پیوست', 'Joined ${formatCalendarDate(createdNum > 0 ? createdNum : created)}')
         : '';
     const quick = ['سلام!', 'څنګه یاست؟', 'مننه!'];
     return Center(
@@ -18464,24 +18464,12 @@ class _SettingsPageState extends State<SettingsPage> {
     VoidCallback onTap, {
     String? subtitle,
     Color? iconColor,
-  }) => ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-        minVerticalPadding: 16,
-        leading: Icon(icon, color: iconColor ?? Theme.of(context).hintColor),
-        title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: subtitle == null
-            ? null
-            : Directionality(
-                textDirection: subtitle.startsWith('@')
-                    ? TextDirection.ltr
-                    : AppLanguage.direction,
-                child: Text(subtitle),
-              ),
-        trailing: Icon(
-          AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
-          color: Theme.of(context).hintColor,
-        ),
+  }) => XSettingsRow(
+        title: title,
+        icon: icon,
         onTap: onTap,
+        subtitle: subtitle,
+        iconColor: iconColor,
       );
 
   Widget _legalTile(String label, String path) => ListTile(
@@ -19429,23 +19417,13 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
-                  child: TextField(
+                  child: XSettingsSearchPill(
                     controller: search,
-                    
+                    hintText: tr('په امستنو کې لټون'),
                     onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: tr('په امستنو کې لټون'),
-                      prefixIcon: Icon(Icons.search_rounded, size: 20, color: Theme.of(context).hintColor),
-                      filled: true,
-                      fillColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF202327) : const Color(0xFFF1F3F4),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide(color: Theme.of(context).dividerColor)),
-                    ),
                   ),
                 ),
-                if (visible('حساب your account account information logout')) ...[
+                                if (visible('حساب your account account information logout')) ...[
                   _settingsRow(
                     'حساب',
                     Icons.person_outline_rounded,
@@ -20451,9 +20429,13 @@ class _BlockListsPageState extends State<BlockListsPage> {
           child: Text('@${txt(user['h'])}'),
         ),
       ),
-      trailing: TextButton(
-        onPressed: () async { await widget.api.relation(route, txt(user['id'])); await load(); },
-        child: Text(label),
+      trailing: XSettingsOutlinePill(
+        label: label,
+        color: route == 'unblockUser' ? Colors.red : Theme.of(context).colorScheme.primary,
+        onPressed: () async {
+          await widget.api.relation(route, txt(user['id']));
+          await load();
+        },
       ),
     );
   }

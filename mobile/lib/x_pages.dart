@@ -4,6 +4,116 @@ import 'api_client.dart';
 import 'app_utils.dart' as app;
 import 'app_utils.dart' show Text;
 
+/// Shared X-style settings controls used by the settings and privacy screens.
+class XSettingsSearchPill extends StatelessWidget {
+  const XSettingsSearchPill({super.key, required this.controller, required this.hintText, required this.onChanged});
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF202327) : const Color(0xFFF1F3F4);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(999),
+      borderSide: BorderSide.none,
+    );
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: hintText,
+        prefixIcon: Icon(Icons.search_rounded, size: 20, color: Theme.of(context).hintColor),
+        filled: true,
+        fillColor: fill,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        border: border,
+        enabledBorder: border,
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(999),
+          borderSide: BorderSide(color: Theme.of(context).dividerColor),
+        ),
+      ),
+    );
+  }
+}
+
+class XSettingsRow extends StatelessWidget {
+  const XSettingsRow({super.key, required this.title, required this.icon, required this.onTap, this.subtitle, this.iconColor});
+  final String title;
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? subtitle;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+    minVerticalPadding: 16,
+    leading: Icon(icon, color: iconColor ?? Theme.of(context).hintColor),
+    title: Text(app.tr(title), style: const TextStyle(fontWeight: FontWeight.w600)),
+    subtitle: subtitle == null ? null : Directionality(
+      textDirection: subtitle!.startsWith('@') ? TextDirection.ltr : app.AppLanguage.direction,
+      child: Text(subtitle!),
+    ),
+    trailing: Icon(
+      app.AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
+      color: Theme.of(context).hintColor,
+    ),
+    onTap: onTap,
+  );
+}
+
+class XSettingsOutlinePill extends StatelessWidget {
+  const XSettingsOutlinePill({super.key, required this.label, required this.onPressed, required this.color});
+  final String label;
+  final VoidCallback onPressed;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    onPressed: onPressed,
+    style: OutlinedButton.styleFrom(
+      foregroundColor: color,
+      side: BorderSide(color: color, width: 1.15),
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
+      minimumSize: const Size(0, 34),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+    ),
+    child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+  );
+}
+
+class XSettingsFloatingAddPill extends StatelessWidget {
+  const XSettingsFloatingAddPill({super.key, required this.onPressed, required this.tooltip});
+  final VoidCallback? onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Material(
+      color: onPressed == null ? Theme.of(context).disabledColor : Theme.of(context).colorScheme.primary,
+      elevation: onPressed == null ? 0 : 2,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        onTap: onPressed,
+        customBorder: const StadiumBorder(),
+        child: SizedBox(
+          width: 64,
+          height: 46,
+          child: Icon(Icons.add_rounded, size: 26, color: Theme.of(context).colorScheme.onPrimary),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Monochrome X-style bottom-sheet shell for settings sub-screens.
 class XSettingsBottomSheet {
   XSettingsBottomSheet._();

@@ -576,6 +576,9 @@ class RasanayApi {
         throw const ApiException('د اعلان ویډیو باید MP4، MOV، WEBM یا M4V وي.');
       }
       final byteLength = await File(videoPath).length();
+      // Video files are sent directly to the signed Cloudinary endpoint below.
+      // Never send a video file through InfinityFree PHP multipart uploads,
+      // especially above the shared-host 8 MB request limit.
       final signed = map(await get('adminExploreAdVideoUploadSign'));
       final maxBytes = signed['max_bytes'] is num
           ? (signed['max_bytes'] as num).toInt()
@@ -646,17 +649,9 @@ class RasanayApi {
           throw const ApiException('Cloudinary د اعلان خوندي ویډیو URL بېرته ورنه کړ.');
         }
         payload['video_url'] = secureUrl;
+        onProgress?.call(byteLength, byteLength);
       } on DioException catch (error) {
-        final body = decodeResponse(error.response?.data);
-        var detail = '';
-        if (body is Map) {
-          final serverError = body['error'];
-          if (serverError is Map) {
-            detail = (serverError['message'] ?? '').toString();
-          } else if (serverError != null) {
-            detail = serverError.toString();
-          }
-        }
+        final detail = _serverErrorMessage(error.response?.data) ?? '';
         if (detail.trim().isEmpty) {
           if (error.response?.statusCode == 413) {
             detail = 'Cloudinary د فایل د اندازې حد رد کړ (HTTP 413).';
@@ -1696,11 +1691,50 @@ class RasanayApi {
 
   void close() => _dio.close(force: true);
 
+  String? _serverErrorMessage(dynamic value, [int depth = 0]) {
+    if (value == null || depth > 4) return null;
+    final decoded = decodeResponse(value);
+    if (decoded is String) {
+      final message = decoded.trim();
+      if (message.isEmpty || message.startsWith('<')) return null;
+      return message;
+    }
+    if (decoded is List) {
+      for (final item in decoded) {
+        final message = _serverErrorMessage(item, depth + 1);
+        if (message != null) return message;
+      }
+      return null;
+    }
+    if (decoded is Map) {
+      final serverError = decoded['error'];
+      if (serverError is Map) {
+        for (final key in const ['message', 'detail', 'description', 'reason']) {
+          final message = _serverErrorMessage(serverError[key], depth + 1);
+          if (message != null) return message;
+        }
+      }
+      for (final key in const ['detail', 'description', 'error_description', 'message', 'reason']) {
+        final message = _serverErrorMessage(decoded[key], depth + 1);
+        if (message != null) return message;
+      }
+      if (serverError is String && serverError.trim().isNotEmpty) {
+        return serverError.trim();
+      }
+      final nested = _serverErrorMessage(serverError, depth + 1);
+      if (nested != null) return nested;
+      final errors = _serverErrorMessage(decoded['errors'], depth + 1);
+      if (errors != null) return errors;
+    }
+    return null;
+  }
+
   ApiException _error(DioException error) {
     final status = error.response?.statusCode;
     final body = decodeResponse(error.response?.data);
-    if (body is Map && body['error'] is String) {
-      return ApiException(body['error'] as String, statusCode: status);
+    final serverMessage = _serverErrorMessage(body);
+    if (serverMessage != null) {
+      return ApiException(serverMessage, statusCode: status);
     }
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||

@@ -2136,6 +2136,27 @@ function parentalFilter($items) {
     }));
 }
 
+// Apply unresolved sensitive-report visibility before LIMIT and before
+// counting profile posts, so pagination and the visible count agree.
+function parentalPostVisibilitySql($viewerId) {
+    $rules = parentalRules((int)$viewerId);
+    if (!$rules || empty($rules['filter_sensitive'])) return '';
+    return " AND NOT EXISTS(
+                SELECT 1 FROM reports pr_sensitive
+                WHERE pr_sensitive.target_type='post'
+                  AND pr_sensitive.target_id=p.id
+                  AND pr_sensitive.reason NOT IN ('spam','fake_account','other')
+                  AND pr_sensitive.status NOT IN ('rejected','dismissed')
+            )
+            AND NOT EXISTS(
+                SELECT 1 FROM reports pr_quote_sensitive
+                WHERE pr_quote_sensitive.target_type='post'
+                  AND pr_quote_sensitive.target_id=p.quote_post_id
+                  AND pr_quote_sensitive.reason NOT IN ('spam','fake_account','other')
+                  AND pr_quote_sensitive.status NOT IN ('rejected','dismissed')
+            )";
+}
+
 // A note is shown after 5+ helpful votes that are at least 70% of all its votes.
 function attachCommunityNotes($items) {
     if (!$items) return $items;
@@ -2831,6 +2852,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
     $fade = $profileUid === null ? nawaFadeSql('p') : '';
     if ($fade !== '') { $pFilter = "($pFilter)$fade"; $rFilter = "($rFilter)$fade"; }
     $pinExpr1 = $profileUid !== null ? 'p.is_pinned' : '0';
+    $parentalVisibilitySql = parentalPostVisibilitySql($meId);
     $having = '';
     if ($ct !== null && $cid !== null) {
         if ($profileUid !== null) {
@@ -2848,6 +2870,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
                 AND u.deactivated_at IS NULL
                 AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                 AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
+                " . $parentalVisibilitySql . "
                 AND (u.private_account = 0 OR u.id = :v_p1 OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :v_f1 AND vf.followee_id = u.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :v_b1a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :v_b1b))
                 " . ($profileUid === null ? "AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :v_m1 AND um.muted_id = u.id)" : ":v_m1 IS NOT NULL") . "
@@ -2861,6 +2884,7 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
                 AND u.deactivated_at IS NULL AND ru.deactivated_at IS NULL
                 AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                 AND NOT EXISTS(SELECT 1 FROM reports r_hide2 WHERE r_hide2.target_type = 'post' AND r_hide2.target_id = p.id AND r_hide2.status = 'open' GROUP BY r_hide2.target_id HAVING COUNT(DISTINCT r_hide2.reporter_id) >= 3)
+                " . $parentalVisibilitySql . "
                 AND (u.private_account = 0 OR u.id = :v_p2 OR EXISTS(SELECT 1 FROM follows vf2 WHERE vf2.follower_id = :v_f2 AND vf2.followee_id = u.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks ub2 WHERE (ub2.blocker_id = :v_b2a AND ub2.blocked_id = u.id) OR (ub2.blocker_id = u.id AND ub2.blocked_id = :v_b2b))                AND (ru.private_account = 0 OR ru.id = :v_rp2 OR EXISTS(SELECT 1 FROM follows rvf WHERE rvf.follower_id = :v_rf2 AND rvf.followee_id = ru.id))
                 AND NOT EXISTS(SELECT 1 FROM user_blocks rub WHERE (rub.blocker_id = :v_rb2a AND rub.blocked_id = ru.id) OR (rub.blocker_id = ru.id AND rub.blocked_id = :v_rb2b))
@@ -5811,13 +5835,14 @@ try {
             ]);
         }
         $c = function ($sql, $params = null) use ($id) { return (int) q($sql, $params === null ? [$id] : $params)->fetchColumn(); };
+        $parentalVisibilitySql = parentalPostVisibilitySql($meId);
         $visiblePostCount = $privateLocked ? 0 : $c(
             "SELECT COUNT(*) FROM posts p JOIN users u ON u.id=p.user_id
              WHERE p.user_id = ? AND u.deactivated_at IS NULL
                AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
                AND (u.private_account = 0 OR u.id = ? OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = ? AND vf.followee_id = u.id))
                AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = ?))
-               AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)",
+               AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)" . $parentalVisibilitySql,
             [$id, $meId, $meId, $meId, $meId]
         );
         $postsPage = $privateLocked

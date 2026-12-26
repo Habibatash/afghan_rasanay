@@ -4743,23 +4743,52 @@ try {
             });
         }
         if (($cursor === null || $cursor === '') && empty($_GET['topic'])) {
-            $ads = q("SELECT a.*,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account,u.role,u.terms_version FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='active' AND a.starts_at<=? AND a.ends_at>=? AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') ORDER BY a.id ASC LIMIT 20",[now(),now()])->fetchAll();
-            // Rotate between all active ads: the choice changes every 5 minutes and differs from user to user.
-            if (count($ads) > 1) $ads = [$ads[((int)$meId + intdiv(time(), 300)) % count($ads)]];
+            $adNow = now();
+            $ads = q(
+                "SELECT a.*,u.id AS uid FROM sponsored_ads a
+                 JOIN users u ON u.id=a.user_id
+                 WHERE a.status='active' AND a.starts_at>0 AND a.starts_at<=? AND a.ends_at>?
+                   AND u.deactivated_at IS NULL
+                   AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='')
+                   AND COALESCE(u.private_account,0)=0
+                   AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
+                   AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id)
+                 ORDER BY a.updated DESC,a.id DESC LIMIT 20",
+                [$adNow,$adNow,$meId,$meId,$meId]
+            )->fetchAll();
+            if (count($ads)>1) $ads=[$ads[((int)$meId+intdiv($adNow,300000))%count($ads)]];
             foreach ($ads as $ad) {
-                db()->beginTransaction();
-                $pid = (int) q('SELECT post_id FROM sponsored_ads WHERE id=? FOR UPDATE', [$ad['id']])->fetchColumn();
-                if (!$pid) {
-                    q('INSERT INTO posts (user_id,text,img,created) VALUES (?,?,?,?)', [$ad['uid'], (string) $ad['text'], $ad['image_path'] ?: null, $ad['created']]);
-                    $pid = (int) db()->lastInsertId();
-                    q('UPDATE sponsored_ads SET post_id=? WHERE id=?', [$pid, $ad['id']]);
+                $pid=(int)($ad['post_id'] ?? 0);
+                $real=null;
+                if ($pid>0) {
+                    $isShadow=(bool)q('SELECT sponsored_shadow FROM posts WHERE id=? LIMIT 1',[$pid])->fetchColumn();
+                    if (!$isShadow) $real=postOne($pid);
                 }
-                db()->commit();
-                $real = postOne($pid);
-                if (!$real) continue;
-                $real['sponsored'] = true; $real['link_url'] = $ad['link_url'];
-                $page['items'] = array_values(array_filter($page['items'], function ($x) use ($pid) { return (int) $x['id'] !== $pid; }));
-                array_splice($page['items'], min(2, count($page['items'])), 0, [$real]);
+                if (!$real) {
+                    $adUser=getUser((int)$ad['uid']);
+                    if (!$adUser || !empty($adUser['private'])) continue;
+                    $imageUrl=!empty($ad['image_path'])?optimizeMediaUrl((string)$ad['image_path']):null;
+                    $videoUrl=!empty($ad['video_path'])?mediaPublicVideoUrl((string)$ad['video_path']):null;
+                    $real=[
+                        'id'=>'ad-'.(string)$ad['id'],
+                        'text'=>(string)($ad['text'] ?? ''),
+                        'img'=>$imageUrl,'images'=>$imageUrl?[$imageUrl]:[],
+                        'video'=>$videoUrl,'video_path'=>$videoUrl,
+                        'video_duration'=>isset($ad['video_duration'])?(int)$ad['video_duration']:null,
+                        'user'=>$adUser,'created'=>(int)$ad['created'],'t'=>(int)$ad['created'],
+                        'activity_at'=>(int)$ad['created'],'likes'=>0,'cm'=>0,'rts'=>0,'views'=>0,
+                        'liked'=>false,'rted'=>false,'bm'=>false,
+                    ];
+                }
+                $real['sponsored']=true;
+                $real['link_url']=(string)($ad['link_url'] ?? '');
+                $real['sponsor_id']=(string)$ad['id'];
+                $real['sponsored_until']=(int)$ad['ends_at'];
+                $page['items']=array_values(array_filter($page['items'],function($x) use($pid,$ad) {
+                    return (string)($x['sponsor_id'] ?? '') !== (string)$ad['id']
+                        && ($pid<1 || (string)($x['id'] ?? '') !== (string)$pid);
+                }));
+                array_splice($page['items'],min(2,count($page['items'])),0,[$real]);
             }
         }
         out($page);
@@ -8213,8 +8242,9 @@ try {
 
     case 'sponsoredAds': {
         $meId=need();
-        $rows=q('SELECT id,text,image_path,link_url,status,amount_afn,starts_at,ends_at,staff_note,created FROM sponsored_ads WHERE user_id=? ORDER BY created DESC LIMIT 30',[$meId])->fetchAll();
-        $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'text'=>$r['text'],'img'=>$r['image_path'],'link_url'=>$r['link_url'],'status'=>$r['status'],'amount_afn'=>(int)$r['amount_afn'],'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
+        $adNow=now();
+        $rows=q("SELECT id,text,image_path,video_path,video_duration,link_url,status,amount_afn,starts_at,ends_at,staff_note,created,CASE WHEN status IN ('active','paused') AND ends_at>0 AND ends_at<=? THEN 'expired' ELSE status END AS display_status FROM sponsored_ads WHERE user_id=? ORDER BY created DESC LIMIT 30",[$adNow,$meId])->fetchAll();
+        $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'text'=>$r['text'],'img'=>$r['image_path'],'video'=>!empty($r['video_path'])?mediaPublicVideoUrl($r['video_path']):null,'video_duration'=>(int)($r['video_duration'] ?? 0),'link_url'=>$r['link_url'],'status'=>$r['display_status'],'amount_afn'=>(int)$r['amount_afn'],'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
         out($result);
     }
 
@@ -8222,17 +8252,21 @@ try {
         $meId = need(); $b = body(); throttle('boost-post:' . $meId, 4, 86400);
         $pid = filter_var($b['pid'] ?? null, FILTER_VALIDATE_INT);
         if (!$pid) fail('پوسټ ونه موندل شو',404);
-        $post = q('SELECT id,user_id,text,img,created FROM posts WHERE id=? LIMIT 1',[$pid])->fetch();
+        $post = q('SELECT id,user_id,text,img,video_path,video_duration,created FROM posts WHERE id=? LIMIT 1',[$pid])->fetch();
         if (!$post) fail('پوسټ ونه موندل شو',404);
         if ((int)$post['user_id'] !== $meId) fail('یوازې خپل پوسټ سپانسر کولای شئ',403);
+        $ownerState=q('SELECT private_account,account_status,deactivated_at FROM users WHERE id=?',[$meId])->fetch();
+        if (!$ownerState || !empty($ownerState['private_account']) || !empty($ownerState['deactivated_at']) || ($ownerState['account_status'] ?? 'active') !== 'active') fail('شخصي یا محدود حسابونه پوسټ نه شي سپانسر کولای',403);
         if (s($b['target_region'] ?? 'افغانستان') !== 'افغانستان' || s($b['period'] ?? 'month') !== 'month') fail('د سپانسر پلان یا سیمه ناسم انتخاب شوې ده');
         if (empty($b['payment_receipt'])) fail('د ۵۰۰ افغانیو بانکي رسید اړین دی');
         $receipt = privateImage($b['payment_receipt'],'receipt_');
         $image = !empty($post['img']) ? (string)$post['img'] : null;
+        $videoPath = !empty($post['video_path']) ? (string)$post['video_path'] : null;
+        $videoDuration = isset($post['video_duration']) ? (int)$post['video_duration'] : null;
         $text = (string)$post['text'];
         if (len($text) > 1000) $text = function_exists('mb_substr') ? mb_substr($text,0,1000,'UTF-8') : substr($text,0,1000);
         try {
-            q("INSERT INTO sponsored_ads (user_id,post_id,target_region,billing_period,text,image_path,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,'month',?,?, '',?,500,'pending',NULL,NULL,'',?,?)", [$meId,$pid,'افغانستان',$text,$image,$receipt,now(),now()]);
+            q("INSERT INTO sponsored_ads (user_id,post_id,target_region,billing_period,text,image_path,video_path,video_duration,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,'month',?,?,?,?, '',?,500,'pending',NULL,NULL,'',?,?)", [$meId,$pid,'افغانستان',$text,$image,$videoPath,$videoDuration,$receipt,now(),now()]);
         } catch (Throwable $e) { deletePrivateImage($receipt); throw $e; }
         $id = (int)db()->lastInsertId();
         audit($meId,'post_boost_submitted','sponsored_ad',$id,'د پوسټ #'.$pid.' سپانسر؛ افغانستان؛ ۵۰۰ افغانۍ / ۳۰ ورځې');
@@ -8256,8 +8290,12 @@ try {
 
     case 'adminSponsoredAds': {
         needStaff(['admin']);
-        $rows=q('SELECT a.*,u.name AS username,u.handle,u.avatar FROM sponsored_ads a JOIN users u ON u.id=a.user_id' . nawaArchiveSql('a', "(a.status IN ('rejected','completed') OR (a.status <> 'pending' AND a.ends_at > 0 AND a.ends_at < " . now() . "))", 'updated') . ' ORDER BY FIELD(a.status,\'pending\',\'active\',\'paused\',\'rejected\'),a.created DESC LIMIT 100')->fetchAll();
-        $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'post_id'=>isset($r['post_id'])&&$r['post_id']?(string)$r['post_id']:null,'target_region'=>$r['target_region'] ?? 'افغانستان','user'=>['n'=>$r['username'],'h'=>$r['handle'],'avatar'=>$r['avatar']],'text'=>$r['text'],'img'=>$r['image_path'],'link_url'=>$r['link_url'],'status'=>$r['status'],'amount_afn'=>(int)$r['amount_afn'],'has_payment_receipt'=>!empty($r['payment_receipt']),'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created']];
+        $adNow=now();
+        $rows=q('SELECT a.*,u.name AS username,u.handle,u.avatar FROM sponsored_ads a JOIN users u ON u.id=a.user_id' . nawaArchiveSql('a', "(a.status IN ('rejected','completed') OR (a.status <> 'pending' AND a.ends_at > 0 AND a.ends_at < " . $adNow . "))", 'updated') . ' ORDER BY FIELD(a.status,\'pending\',\'active\',\'paused\',\'rejected\'),a.created DESC LIMIT 100')->fetchAll();
+        $result=[]; foreach($rows as $r) {
+            $displayStatus=in_array($r['status'],['active','paused'],true) && (int)($r['ends_at'] ?? 0)>0 && (int)$r['ends_at']<=$adNow?'expired':$r['status'];
+            $result[]=['id'=>(string)$r['id'],'post_id'=>isset($r['post_id'])&&$r['post_id']?(string)$r['post_id']:null,'target_region'=>$r['target_region'] ?? 'افغانستان','user'=>['n'=>$r['username'],'h'=>$r['handle'],'avatar'=>$r['avatar']],'text'=>$r['text'],'img'=>$r['image_path'],'video'=>!empty($r['video_path'])?mediaPublicVideoUrl($r['video_path']):null,'video_duration'=>(int)($r['video_duration'] ?? 0),'link_url'=>$r['link_url'],'status'=>$displayStatus,'amount_afn'=>(int)$r['amount_afn'],'has_payment_receipt'=>!empty($r['payment_receipt']),'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created'];
+        }
         out($result);
     }
 

@@ -889,7 +889,7 @@ function rememberAccount(handle,user){
  try{
   var key=handle.toLowerCase(),a=savedAccountHandles().filter(function(x){return x.toLowerCase()!==key});a.unshift(handle);localStorage.setItem('ar_saved_accounts',JSON.stringify(a.slice(0,5)));
   if(user&&typeof user==='object'){
-   var info=savedAccountInfo();info[key]={h:handle,n:user.n||user.name||handle,avatar:user.avatar||'',v:user.v||user.verified||false,verified_tier:user.verified_tier||'none',mini_badge:user.mini_badge||'',organization_logo:user.organization_logo||'',organization_name:user.organization_name||'',organization_account:user.organization_account||false,can_long_post:user.can_long_post||false,can_upload_long_video:user.can_upload_long_video||false,can_download_video:user.can_download_video||false,is_spokesperson:user.is_spokesperson||false,role:user.role||''};
+   var info=savedAccountInfo();info[key]={h:handle,n:user.n||user.name||handle,avatar:user.avatar||'',v:user.v||user.verified||false,verified_tier:user.verified_tier||'none',mini_badge:user.mini_badge||'',organization_logo:user.organization_logo||'',organization_name:user.organization_name||'',organization_account:user.organization_account||false,organization_role:user.organization_role||'',can_manage_organization:user.can_manage_organization||false,can_long_post:user.can_long_post||false,can_upload_long_video:user.can_upload_long_video||false,can_download_video:user.can_download_video||false,is_spokesperson:user.is_spokesperson||false,role:user.role||''};
    localStorage.setItem('ar_saved_account_info',JSON.stringify(info));
   }
  }catch(e){}
@@ -1158,7 +1158,14 @@ var api={
  adminDeletionAction:function(data){return call("adminDeletionAction",null,data)},
  adminReportAction:function(data){return call("adminReportAction",null,data)},
  adminUserAction:function(data){return call("adminUserAction",null,data)},
- adminVerificationAction:function(data){return call("adminVerificationAction",null,data)}
+ adminVerificationAction:function(data){return call("adminVerificationAction",null,data)},
+  organizationAffiliations:function(){return call("organizationAffiliations")},
+  organizationInvite:function(data){return call("organizationInvite",null,data)},
+  organizationInviteDecision:function(data){return call("organizationInviteDecision",null,data)},
+  organizationInviteCancel:function(data){return call("organizationInviteCancel",null,data)},
+  organizationAffiliateRemove:function(data){return call("organizationAffiliateRemove",null,data)},
+  organizationMemberRole:function(data){return call("organizationMemberRole",null,data)},
+  organizationLeave:function(){return call("organizationLeave",null,{})}
 };
 
 /* ---------- UI state and helpers ---------- */
@@ -1175,7 +1182,7 @@ var S={
 };
 var NAWA_PWA_BOOT=window.NAWA_PWA_BOOT||{};
 if(NAWA_PWA_BOOT&&NAWA_PWA_BOOT.user){S.me=NAWA_PWA_BOOT.user;S.settings=NAWA_PWA_BOOT.settings||null;S.settingsUser=S.me.id;S.snap=NAWA_PWA_BOOT.snap||{};S.shown=null}
-var VIEWS=["home","post","explore","reels","notifications","messages","bookmarks","lists","listTimeline","listMembers","communities","community","profile","nawa","settings","creator","admin","login","network","story"];
+var VIEWS=["home","post","explore","reels","notifications","messages","bookmarks","lists","listTimeline","listMembers","communities","community","profile","nawa","settings","organization","creator","admin","login","network","story"];
 var NAV_SIDE=[["home",t("navHome"),"home"],["explore",t("navExplore"),"search"],["reels",t("videos"),"video"],["notifications",t("navNotifs"),"bell"],["messages",t("navMessages"),"mail"],["bookmarks",t("navBookmarks"),"bm"],["lists",t("lists"),"list"],["communities",t("communities"),"users"],["nawa",t("nawaFeatures"),"sparkles"],["profile",t("navProfile"),"user"]];
 var NAV_MOB=[["home",t("navHome"),"home"],["explore",t("navExplore"),"search"],["reels",t("videoShort"),"video"],["notifications",t("navNotifs"),"bell"],["messages",t("navMessages"),"mail"]];
 var main=$("#main");
@@ -1858,7 +1865,7 @@ function notifRowH(x){
   moderation:'ستاسې د حساب په اړه د ادارې خبرتیا',
   verification:'د تایید غوښتنه مو وارزول شوه',
   mention:'تاسې یې په منځپانګه کې یاد کړئ',
-  account_post:'✦ نوی پوسټ خپور کړ'
+  account_post:'✦ نوی پوسټ خپور کړ',organization:t('organizationNotificationLabel')
  };
  var actors=x.actors&&x.actors.length?x.actors:(x.user?[x.user]:[]);
  var avsHtml=actors.length?'<div class="notif-avs">'+actors.slice(0,3).map(function(u){return av(u)}).join('')+'</div>':'<div class="av c1">ر</div>';
@@ -2613,7 +2620,7 @@ function pwaHomeSnapKey(){return S.me?[S.me.id,'home','','',S.tab||'fy','',''].j
 function savePwaBootstrap(){
  if(!S.me||!S.me.id)return;
  try{
-  var fields=['id','h','n','bio','c','v','avatar','cover','website','location','created','country','private','role','verified_tier','verified_until','badge_expires_at','is_spokesperson','organization_id','organization_name','organization_logo','organization_account','mini_badge','can_long_post','can_upload_long_video','can_download_video','_restricted','_moderation_reason','_status_until','termsAccepted'],user={};
+  var fields=['id','h','n','bio','c','v','avatar','cover','website','location','created','country','private','role','verified_tier','verified_until','badge_expires_at','is_spokesperson','organization_id','organization_name','organization_logo','organization_account','organization_role','can_manage_organization','mini_badge','can_long_post','can_upload_long_video','can_download_video','_restricted','_moderation_reason','_status_until','termsAccepted'],user={};
   fields.forEach(function(k){if(Object.prototype.hasOwnProperty.call(S.me,k))user[k]=S.me[k]});
   var snap={},allKeys=Object.keys(S.snap||{}),homeKey=pwaHomeSnapKey(),keys=(homeKey&&S.snap[homeKey]?[homeKey]:[]).concat(allKeys.filter(function(k){return k!==homeKey}).slice(-4)),total=0;
   keys.forEach(function(k){var html=S.snap[k];if(typeof html==='string'&&html.length<150000&&total+html.length<380000){snap[k]=html;total+=html.length}});

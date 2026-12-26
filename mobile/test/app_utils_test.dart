@@ -81,11 +81,11 @@ void main() {
     expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ ورځې');
     expect(
       formatCompactRelativeTime(ago(const Duration(days: 7)), now: now),
-      '\u2066۱\u2069 اوونۍ',
+      '\u2066۱\u2069 اونۍ',
     );
     expect(
       formatCompactRelativeTime(ago(const Duration(days: 70)), now: now),
-      '\u2066۱۰\u2069 اوونۍ',
+      '\u2066۱۰\u2069 اونۍ',
     );
 
     AppLanguage.set('fa');

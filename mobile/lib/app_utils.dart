@@ -2427,7 +2427,6 @@ String _shortRelativeDate(DateTime value, String language) {
 /// Compact X-style relative time for feeds, replies, notifications and chat.
 String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
   final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
-  String stable(String value) => '\u2066$value\u2069';
   DateTime? date;
   if (input is DateTime) {
     date = input.toLocal();
@@ -2457,32 +2456,30 @@ String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
   }
   final number = (int value) => localizeDigits('$value', language);
   if (elapsed.inSeconds < 60) {
-    if (language == 'en') return stable('${number(elapsed.inSeconds)}s');
-    if (language == 'fa') return stable('${number(elapsed.inSeconds)} ثانیه');
-    return stable('${number(elapsed.inSeconds)} ث');
+    if (language == 'en') return '${number(elapsed.inSeconds)}s';
+    return '${number(elapsed.inSeconds)} ث';
   }
   if (elapsed.inMinutes < 60) {
-    if (language == 'en') return stable('${number(elapsed.inMinutes)}m');
-    if (language == 'fa') return stable('${number(elapsed.inMinutes)} دقیقه');
-    return stable('${number(elapsed.inMinutes)} د');
+    if (language == 'en') return '${number(elapsed.inMinutes)}m';
+    return '${number(elapsed.inMinutes)} د';
   }
   if (elapsed.inHours < 24) {
-    if (language == 'en') return stable('${number(elapsed.inHours)}h');
-    if (language == 'fa') return stable('${number(elapsed.inHours)} ساعت');
-    return stable('${number(elapsed.inHours)} س');
+    if (language == 'en') return '${number(elapsed.inHours)}h';
+    return '${number(elapsed.inHours)} س';
   }
   if (elapsed.inDays < 7) {
-    if (language == 'en') return stable('${number(elapsed.inDays)}d');
-    if (language == 'fa') return stable('${number(elapsed.inDays)} روز');
-    return stable('${number(elapsed.inDays)} و');
+    if (language == 'en') return '${number(elapsed.inDays)}d';
+    final unit = language == 'fa' ? 'ر' : 'و';
+    return '${number(elapsed.inDays)} $unit';
   }
   if (elapsed.inDays < 30) {
     final weeks = elapsed.inDays ~/ 7;
-    if (language == 'en') return stable('${number(weeks)}w');
-    return stable('${number(weeks)} ${language == 'fa' ? 'هفته' : 'اونۍ'}');
+    if (language == 'en') return '${number(weeks)}w';
+    return '${number(weeks)} هفته';
   }
-  return stable(_shortRelativeDate(date, language));
+  return _shortRelativeDate(date, language);
 }
+
 OverlayEntry? _appToast;
 
 /// Light, non-blocking notice at the top of the screen.

@@ -306,7 +306,11 @@ String shortCount(dynamic value) {
   return localizeDigits('$n');
 }
 
-String relativeTime(dynamic value) => formatCompactRelativeTime(value);
+String relativeTime(dynamic value) {
+  final formatted = formatCompactRelativeTime(value);
+  if (formatted.isEmpty || AppLanguage.current == 'en') return formatted;
+  return '\u2066$formatted\u2069';
+}
 
 String reportReasonLabel(dynamic value) {
   const labels = <String, String>{

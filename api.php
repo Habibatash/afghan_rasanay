@@ -4780,8 +4780,46 @@ try {
                         'liked'=>false,'rted'=>false,'bm'=>false,
                     ];
                 }
+                // Fill missing fields from the approved ad record if the linked
+                // source post is incomplete or predates the sponsored-ad payload.
+                $sponsorImageUrl=!empty($ad['image_path'])?optimizeMediaUrl((string)$ad['image_path']):null;
+                $sponsorVideoUrl=!empty($ad['video_path'])?mediaPublicVideoUrl((string)$ad['video_path']):null;
+                if (trim((string)($real['text'] ?? '')) === '') {
+                    $real['text']=(string)($ad['text'] ?? '');
+                }
+                if (!isset($real['images']) || !is_array($real['images'])) $real['images']=[];
+                $hasSourceImage=!empty($real['img']) || count($real['images'])>0;
+                if (!$hasSourceImage && $sponsorImageUrl) {
+                    $real['img']=$sponsorImageUrl;
+                    $real['images']=[$sponsorImageUrl];
+                } elseif (empty($real['images']) && !empty($real['img'])) {
+                    $real['images']=[$real['img']];
+                }
+                if (empty($real['video']) && !empty($real['video_path'])) {
+                    $real['video']=$real['video_path'];
+                }
+                if (empty($real['video']) && $sponsorVideoUrl) {
+                    $real['video']=$sponsorVideoUrl;
+                }
+                if (empty($real['video_path']) && !empty($real['video'])) {
+                    $real['video_path']=$real['video'];
+                }
+                if (empty($real['video_duration']) && !empty($ad['video_duration'])) {
+                    $real['video_duration']=(int)$ad['video_duration'];
+                }
+                $adLink=trim((string)($ad['link_url'] ?? ''));
+                if ($adLink !== '') $real['link_url']=$adLink;
+                elseif (!isset($real['link_url'])) $real['link_url']='';
+
+                $hasText=trim(strip_tags((string)($real['text'] ?? ''))) !== '';
+                $hasImage=!empty($real['img']) ||
+                    (is_array($real['images'] ?? null) && count($real['images'])>0);
+                $hasVideo=!empty($real['video']) || !empty($real['video_path']);
+                $hasLink=trim((string)($real['link_url'] ?? '')) !== '';
+                $hasPoll=is_array($real['poll'] ?? null) && !empty($real['poll']);
+                if (!$hasText && !$hasImage && !$hasVideo && !$hasLink && !$hasPoll) continue;
+
                 $real['sponsored']=true;
-                $real['link_url']=(string)($ad['link_url'] ?? '');
                 $real['sponsor_id']=(string)$ad['id'];
                 $real['sponsored_until']=(int)$ad['ends_at'];
                 $page['items']=array_values(array_filter($page['items'],function($x) use($pid,$ad) {

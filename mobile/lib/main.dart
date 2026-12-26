@@ -559,8 +559,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   ThemeMode themeMode = ThemeMode.system;
   bool forceUpdateLocked = false;
   bool checkingUpdate = false;
-  bool updateGatePending = true;
   Map<String, dynamic> updateInfo = {};
+  DateTime? _lastForcedUpdateCheckAt;
+  static const Duration _forcedUpdateCheckThrottle = Duration(minutes: 5);
   String? startupError;
 
   static const MethodChannel _deepLinkChannel = MethodChannel('afghan_rasanay/deep_links');
@@ -609,7 +610,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && api != null) {
-      checkForcedUpdate(api!);
+      unawaited(checkForcedUpdate(api!));
     }
   }
 
@@ -854,27 +855,41 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> checkForcedUpdate(RasanayApi client) async {
+  Future<void> checkForcedUpdate(
+    RasanayApi client, {
+    bool force = false,
+  }) async {
     if (checkingUpdate) return;
+    final now = DateTime.now();
+    final lastCheck = _lastForcedUpdateCheckAt;
+    if (!force &&
+        lastCheck != null &&
+        now.difference(lastCheck) < _forcedUpdateCheckThrottle) {
+      return;
+    }
     checkingUpdate = true;
-    if (mounted) setState(() {});
+    _lastForcedUpdateCheckAt = now;
     try {
       final package = await PackageInfo.fromPlatform();
       final build = int.tryParse(package.buildNumber) ?? 0;
-      final remote = await client.appUpdateInfo().timeout(const Duration(seconds: 8));
+      final remote = await client
+          .appUpdateInfo()
+          .timeout(const Duration(seconds: 8));
       final minimum = numOf(remote['min_version_code']);
-      final required = yes(remote['force_update']) && minimum > 0 && build < minimum;
+      final required =
+          yes(remote['force_update']) && minimum > 0 && build < minimum;
       if (!mounted) return;
-      setState(() {
-        updateInfo = remote;
-        forceUpdateLocked = required;
-      });
+      // Only rebuild when the response confirms or lifts an actual update wall.
+      if (required || forceUpdateLocked) {
+        setState(() {
+          updateInfo = remote;
+          forceUpdateLocked = required;
+        });
+      }
     } catch (_) {
-      // If the update endpoint cannot be reached, do not trap users without a decision.
+      // An unavailable endpoint must never block startup or normal app use.
     } finally {
       checkingUpdate = false;
-      updateGatePending = false;
-      if (mounted) setState(() {});
     }
   }
 
@@ -892,21 +907,22 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         if (mounted) {
           setState(() {
             startupError = '$error';
-            updateGatePending = false;
           });
         }
         return;
       }
     }
     final activeClient = client;
-    await checkForcedUpdate(activeClient);
-    if (!mounted || forceUpdateLocked) return;
+    if (!mounted) return;
     if (api != activeClient) {
       setState(() {
         api = activeClient;
         startupError = null;
       });
     }
+    // Render login/Home immediately; show an update wall only after a positive
+    // forced-minimum response arrives from the background request.
+    unawaited(checkForcedUpdate(activeClient, force: true));
     unawaited(_refreshSession(activeClient));
   }
 
@@ -1278,9 +1294,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
           ),
         );
       },
-      home: (checkingUpdate || updateGatePending)
-          ? const _UpdateCheckingPage()
-          : forceUpdateLocked
+      home: forceUpdateLocked
               ? ForceUpdatePage(
                   message: txt(updateInfo['update_message'], 'د نوا نوې نسخه نصب کړئ.'),
                   version: txt(updateInfo['latest_version_name']),
@@ -1581,31 +1595,6 @@ class ForceUpdatePage extends StatelessWidget {
       ),
     );
   }
-}
-
-class _UpdateCheckingPage extends StatelessWidget {
-  const _UpdateCheckingPage();
-
-  @override
-  Widget build(BuildContext context) => PopScope<void>(
-    canPop: false,
-    child: Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset('assets/icon.png', width: 72, height: 72),
-              const SizedBox(height: 20),
-              const CircularProgressIndicator(),
-              const SizedBox(height: 14),
-              Text(tr('د اپ د تازه کولو حالت کتل کېږي...')),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class StartupError extends StatelessWidget {
@@ -2631,16 +2620,6 @@ class _AppShellState extends State<AppShell> {
                 ),
           ]))),
         ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: MediaQuery.paddingOf(context).top,
-              child: ClipRect(child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                child: ColoredBox(color: Theme.of(context).colorScheme.surface.withOpacity(.78)),
-              )),
-            ),
           ]),
         floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
             ? ValueListenableBuilder<bool>(
@@ -4251,6 +4230,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   VideoPlayerController? controller;
   bool failed = false, visible = false, userPaused = false, manualPlay = false, _initStarted = false;
   bool muted = false;
+  bool _automaticRetryUsed = false;
+  bool _retrying = false;
   bool _playRequested = false;
   bool _pendingPlay = false;
   // ignore: unused_field
@@ -4543,6 +4524,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         if (mounted) setState(() => failed = true);
         return;
       }
+      _retrying = false;
       widget.onControllerChanged?.call(player);
       if (_pendingPlay) {
         _pendingPlay = false;
@@ -4561,7 +4543,20 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       }
       _pendingPlay = false;
       _playRequested = false;
-      if (mounted && version == loadVersion) setState(() => failed = true);
+      if (mounted && version == loadVersion) {
+        if (!_automaticRetryUsed) {
+          _automaticRetryUsed = true;
+          _retrying = true;
+          failed = false;
+          Future<void>.delayed(const Duration(milliseconds: 700), () {
+            if (!mounted || version != loadVersion || controller != null) return;
+            unawaited(_initialize());
+          });
+        } else {
+          _retrying = false;
+          setState(() => failed = true);
+        }
+      }
     } finally {
       if (mounted) {
         _initializing = false;
@@ -4580,7 +4575,14 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       _playRequested = false;
       _pendingPlay = false;
       _initializing = false;
-      controller = null; failed = false; userPaused = false; manualPlay = false; _initStarted = false; _lastKnownDuration = Duration.zero;
+      controller = null;
+      failed = false;
+      userPaused = false;
+      manualPlay = false;
+      _initStarted = false;
+      _automaticRetryUsed = false;
+      _retrying = false;
+      _lastKnownDuration = Duration.zero;
       muted = widget.mutedByDefault;
       if (old != null) {
         widget.onControllerChanged?.call(null);
@@ -4681,7 +4683,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                       color: Colors.black54,
                       shape: BoxShape.circle,
                     ),
-                    child: _pendingPlay
+                    child: (_pendingPlay || _retrying)
                         ? const SizedBox(
                             width: 20,
                             height: 20,
@@ -4834,6 +4836,19 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               )
             : AspectRatio(aspectRatio:ratio,child:Stack(alignment:Alignment.center,children:[
                 Positioned.fill(child:video),
+                if (player.value.isBuffering || _playRequested)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: VideoPosterBox(
+                        url: widget.url,
+                        posterUrl: (widget.posterUrl?.trim().isNotEmpty ?? false)
+                            ? (widget.api?.imageUrl(widget.posterUrl!.trim()) ??
+                                widget.posterUrl!.trim())
+                            : null,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
                 if (_playRequested)
                   const IgnorePointer(
                     child: SizedBox(
@@ -7879,15 +7894,43 @@ class _PostCardState extends State<PostCard> {
       return const SizedBox.shrink();
     }
     if (txt(post['id']).startsWith('ad-')) {
-      final imagePath = txt(post['img']);
-      final sponsorImages = RasanayApi.list(post['images'])
-          .map((value) => txt(value))
-          .where((value) => value.isNotEmpty)
-          .take(4)
-          .toList();
-      if (sponsorImages.isEmpty && imagePath.isNotEmpty) sponsorImages.add(imagePath);
-      final videoPath = txt(post['video'], txt(post['video_path']));
-      final link = txt(post['link_url']);
+      final sponsorText = <dynamic>[
+        post['text'],
+        post['body'],
+        post['content'],
+        post['caption'],
+      ].map((value) => txt(value).trim()).firstWhere(
+            (value) => value.isNotEmpty,
+            orElse: () => '',
+          );
+      final sponsorImages = <String>[
+        ...RasanayApi.list(post['images']).map((value) => txt(value).trim()),
+        txt(post['img']).trim(),
+        txt(post['image_path']).trim(),
+        txt(post['image']).trim(),
+      ].where((value) => value.isNotEmpty).toSet().take(4).toList();
+      final videoPath = <dynamic>[
+        post['video'],
+        post['video_path'],
+        post['video_url'],
+      ].map((value) => txt(value).trim()).firstWhere(
+            (value) => value.isNotEmpty,
+            orElse: () => '',
+          );
+      final link = <dynamic>[
+        post['link_url'],
+        post['url'],
+      ].map((value) => txt(value).trim()).firstWhere(
+            (value) => value.isNotEmpty,
+            orElse: () => '',
+          );
+      if (sponsorText.isEmpty &&
+          sponsorImages.isEmpty &&
+          videoPath.isEmpty &&
+          link.isEmpty &&
+          post['poll'] is! Map) {
+        return const SizedBox.shrink();
+      }
       final normalizedLink = link.isEmpty || link.startsWith('https://') || link.startsWith('http://')
           ? link : 'https://$link';
       final sponsorUri = Uri.tryParse(normalizedLink);
@@ -8008,8 +8051,7 @@ class _PostCardState extends State<PostCard> {
               ),
             ]),
             const SizedBox(height: 9),
-            if (txt(post['text']).isNotEmpty)
-              _buildPostText(txt(post['text'])),
+            if (sponsorText.isNotEmpty) _buildPostText(sponsorText),
             _linkPreviewCard(),
             if (videoPath.isNotEmpty)
               Padding(
@@ -13808,6 +13850,7 @@ class _ExplorePageState extends State<ExplorePage> {
     final linkUrl = txt(ad['link_url']);
     final hasVid = vid.isNotEmpty;
     final hasImg = img.isNotEmpty;
+    final isAdmin = txt(widget.me?['role']).toLowerCase() == 'admin';
 
     return GestureDetector(
       onTap: () async {
@@ -13829,8 +13872,11 @@ class _ExplorePageState extends State<ExplorePage> {
               AspectRatio(
                 aspectRatio: 16 / 9,
                 child: VideoPostPlayer(
+                  api: widget.api,
                   url: widget.api.imageUrl(vid),
+                  posterUrl: hasImg ? img : null,
                   postId: 'explore-ad-${txt(ad['id'])}',
+                  autoStart: true,
                   autoplayRegardlessOfNetwork: true,
                   mutedByDefault: true,
                   preferSourceVideoUrl: true,
@@ -13889,7 +13935,7 @@ class _ExplorePageState extends State<ExplorePage> {
                       style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
                     ),
                   ),
-                  if (txt(widget.me?['role']) == 'admin')
+                  if (isAdmin)
                     IconButton(
                       tooltip: tr('اعلان پټول'),
                       icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
@@ -18981,114 +19027,181 @@ class _SettingsPageState extends State<SettingsPage> {
       );
 
   Future<void> _openPrivacy() => openSection(
-        'محرمیت او خوندیتوب',
-        (refresh) => [
-          SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-            title: Text(tr('شخصي حساب')),
-            subtitle: Text(tr('یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.')),
-            value: yes(settings['private_account']),
-            onChanged: (value) {
-              setValue('private_account', value);
-              refresh(() {});
-            },
-          ),
-          SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-            title: Text(tr('په لټون کې مې مه ښکاره کوه')),
-            value: yes(settings['hide_search']),
-            onChanged: (value) {
-              setValue('hide_search', value);
-              refresh(() {});
-            },
-          ),
-          ...[
-            ['discoverable_by_email', 'د ایمیل له لارې موندل کېدل'],
-            ['discoverable_by_phone', 'د ټیلیفون له لارې موندل کېدل'],
-            ['sync_contacts', 'د اړیکو د کتابچې همغږي کول'],
-            ['data_sharing', 'د معلوماتو شریکول'],
-            ['personalization', 'شخصي اعلانونه او وړاندیزونه'],
-            ['protect_videos', 'د ویډیوګانو ساتنه (د ډاونلوډ مخنیوی)'],
-            ['sensitive_media_post', 'پوسټ شوې رسنۍ د حساسې منځپانګې په توګه نښه کول'],
-            ['show_sensitive_media', 'حساسه میډیا ښودل'],
-            ['show_local_content', 'د کاوش / سیمه‌ییزې منځپانګې ښودل'],
-          ].map((entry) => SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-            title: Text(tr(entry[1])),
-            value: yes(settings[entry[0]]),
-            onChanged: (value) {
-              setValue(entry[0], value);
-              refresh(() {});
-            },
-          )),
-          DropdownButtonFormField<String>(
-            value: txt(settings['message_privacy'], 'everyone'),
-            decoration: InputDecoration(labelText: tr('څوک پیغام رالېږلی شي؟')),
-            items: [
-              DropdownMenuItem(value: 'everyone', child: Text(tr('هر څوک'))),
-              DropdownMenuItem(value: 'followers', child: Text(tr('یوازې تعقیبوونکي'))),
-              DropdownMenuItem(value: 'nobody', child: Text(tr('هیڅوک'))),
-            ],
-            onChanged: (value) {
-              setValue('message_privacy', value ?? 'everyone');
-              refresh(() {});
-            },
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: txt(settings['photo_tagging'], 'everyone'),
-            decoration: InputDecoration(labelText: tr('په انځورونو کې نښه کول (Tagging)')),
-            items: [
-              DropdownMenuItem(value: 'everyone', child: Text(tr('هر څوک'))),
-              DropdownMenuItem(value: 'following', child: Text(tr('یوازې تعقیبوونکي'))),
-              DropdownMenuItem(value: 'off', child: Text(tr('بند'))),
-            ],
-            onChanged: (value) {
-              setValue('photo_tagging', value ?? 'everyone');
-              refresh(() {});
-            },
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: txt(settings['location_display_mode'], 'country'),
-            decoration: InputDecoration(labelText: tr('په حساب کې د ځای ښودل')),
-            items: [
-              DropdownMenuItem(value: 'country', child: Text(tr('هېواد'))),
-              DropdownMenuItem(value: 'region', child: Text(tr('سیمه / قاره'))),
-            ],
-            onChanged: (value) {
-              setValue('location_display_mode', value ?? 'country');
-              refresh(() {});
-            },
-          ),
-          const Divider(height: 18),
-          _settingsRow(
-            'د تعقیب غوښتنې',
-            Icons.person_add_alt_1_outlined,
-            () => open(FollowRequestsPage(api: widget.api)),
-          ),
-          _settingsRow(
-            'خاموش شوي او بند شوي حسابونه',
-            Icons.block_outlined,
-            () => openSheet(BlockListsPage(api: widget.api)),
-          ),
-          _settingsRow(
-            'خاموشې شوې کلمې',
-            Icons.volume_off_outlined,
-            () => openSheet(MutedWordsPage(api: widget.api)),
-          ),
-          _settingsRow(
-            'ستاسو د حساب په اړه',
-            Icons.info_outline,
-            () => openSheet(AboutAccountPage(
-              user: widget.me,
-              calendar: AppCalendar.current,
+        'محرمیت',
+        (refresh) {
+          Widget groupHeading(String label) => Padding(
+                padding: const EdgeInsets.fromLTRB(4, 16, 4, 7),
+                child: Text(
+                  tr(label),
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              );
+          Widget switchTile(SwitchListTile tile) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest
+                        .withOpacity(.22),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: tile,
+                ),
+              );
+          return [
+            groupHeading('حساب او موندل کېدل'),
+            switchTile(SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              title: Text(tr('شخصي حساب')),
+              subtitle: Text(tr('یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.')),
+              value: yes(settings['private_account']),
+              onChanged: (value) {
+                setValue('private_account', value);
+                refresh(() {});
+              },
             )),
-          ),
-          const Divider(height: 18),
-          _legalTile('د محرمیت تګلاره', 'privacy.html'),
-          _legalTile('د کارولو شرایط', 'terms.html'),
-        ],
+            switchTile(SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              title: Text(tr('په لټون کې مې مه ښکاره کوه')),
+              value: yes(settings['hide_search']),
+              onChanged: (value) {
+                setValue('hide_search', value);
+                refresh(() {});
+              },
+            )),
+            switchTile(SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              title: Text(tr('د ایمیل له لارې موندل کېدل')),
+              value: yes(settings['discoverable_by_email']),
+              onChanged: (value) {
+                setValue('discoverable_by_email', value);
+                refresh(() {});
+              },
+            )),
+            if (yes(settings['phone_set']))
+              switchTile(SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                title: Text(tr('د ټیلیفون له لارې موندل کېدل')),
+                value: yes(settings['discoverable_by_phone']),
+                onChanged: (value) {
+                  setValue('discoverable_by_phone', value);
+                  refresh(() {});
+                },
+              )),
+            groupHeading('د معلوماتو او منځپانګې کنټرول'),
+            switchTile(SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              title: Text(tr('د اړیکو د کتابچې همغږي کول')),
+              value: yes(settings['sync_contacts']),
+              onChanged: (value) {
+                setValue('sync_contacts', value);
+                refresh(() {});
+              },
+            )),
+            switchTile(SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              title: Text(tr('د معلوماتو شریکول')),
+              value: yes(settings['data_sharing']),
+              onChanged: (value) {
+                setValue('data_sharing', value);
+                refresh(() {});
+              },
+            )),
+            switchTile(SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              title: Text(tr('شخصي اعلانونه او وړاندیزونه')),
+              value: yes(settings['personalization']),
+              onChanged: (value) {
+                setValue('personalization', value);
+                refresh(() {});
+              },
+            )),
+            groupHeading('اړیکې او د حساب ښودل'),
+            DropdownButtonFormField<String>(
+              value: txt(settings['message_privacy'], 'everyone'),
+              decoration: InputDecoration(labelText: tr('څوک پیغام رالېږلی شي؟')),
+              items: [
+                DropdownMenuItem(value: 'everyone', child: Text(tr('هر څوک'))),
+                DropdownMenuItem(value: 'followers', child: Text(tr('یوازې تعقیبوونکي'))),
+                DropdownMenuItem(value: 'nobody', child: Text(tr('هیڅوک'))),
+              ],
+              onChanged: (value) {
+                setValue('message_privacy', value ?? 'everyone');
+                refresh(() {});
+              },
+            ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              value: txt(settings['photo_tagging'], 'everyone'),
+              decoration: InputDecoration(labelText: tr('په انځورونو کې نښه کول (Tagging)')),
+              items: [
+                DropdownMenuItem(value: 'everyone', child: Text(tr('هر څوک'))),
+                DropdownMenuItem(value: 'following', child: Text(tr('یوازې تعقیبوونکي'))),
+                DropdownMenuItem(value: 'off', child: Text(tr('بند'))),
+              ],
+              onChanged: (value) {
+                setValue('photo_tagging', value ?? 'everyone');
+                refresh(() {});
+              },
+            ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              value: txt(settings['location_display_mode'], 'country'),
+              decoration: InputDecoration(labelText: tr('په حساب کې د ځای ښودل')),
+              items: [
+                DropdownMenuItem(value: 'country', child: Text(tr('هېواد'))),
+                DropdownMenuItem(value: 'region', child: Text(tr('سیمه / قاره'))),
+              ],
+              onChanged: (value) {
+                setValue('location_display_mode', value ?? 'country');
+                refresh(() {});
+              },
+            ),
+            const Divider(height: 26),
+            _settingsRow(
+              'د تعقیب غوښتنې',
+              Icons.person_add_alt_1_outlined,
+              () => open(FollowRequestsPage(api: widget.api)),
+            ),
+            _settingsRow(
+              'خاموش شوي او بند شوي حسابونه',
+              Icons.block_outlined,
+              () => openSheet(BlockListsPage(api: widget.api)),
+            ),
+            _settingsRow(
+              'خاموشې شوې کلمې',
+              Icons.volume_off_outlined,
+              () => openSheet(MutedWordsPage(api: widget.api)),
+            ),
+            _settingsRow(
+              'ستاسو د حساب په اړه',
+              Icons.info_outline,
+              () => openSheet(AboutAccountPage(
+                user: widget.me,
+                calendar: AppCalendar.current,
+              )),
+            ),
+            const Divider(height: 22),
+            _legalTile('د محرمیت تګلاره', 'privacy.html'),
+            _legalTile('د کارولو شرایط', 'terms.html'),
+            Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: save,
+                  icon: const Icon(Icons.save_outlined),
+                  label: Text(tr('خوندي کول')),
+                ),
+              ),
+            ),
+          ];
+        },
+        saveable: false,
         asSheet: true,
       );
 
@@ -20199,9 +20312,12 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       ),
       const SizedBox(height: 12),
       TextField(controller: name, decoration: InputDecoration(labelText: tr('بشپړ نوم'))),
+      const SizedBox(height: 14),
       TextField(controller: handle, textDirection: AppLanguage.direction, decoration: InputDecoration(labelText: tr('کارن نوم'))),
+      const SizedBox(height: 14),
       TextField(controller: email, textDirection: AppLanguage.direction, keyboardType: TextInputType.emailAddress,
-        decoration: InputDecoration(labelText: tr('نوی برېښنالیک'), helperText: tr('اوسنی برېښنالیک د امنیت لپاره نه ښودل کېږي.'))),
+        decoration: InputDecoration(labelText: tr('نوی برېښنالیک'), helperText: tr('اوسنی برېښنالیک پورته ښودل شوی؛ د بدلولو لپاره نوی برېښنالیک ولیکئ.'))),
+      const SizedBox(height: 14),
       TextField(controller: currentPassword, obscureText: true, textDirection: AppLanguage.direction,
         decoration: InputDecoration(labelText: tr('اوسنی پټنوم'), helperText: tr('یوازې د برېښنالیک بدلولو یا لرې کولو لپاره اړین دی.'))),
       SwitchListTile(value: clearEmail, onChanged: (v) => setState(() => clearEmail = v), title: const Text('برېښنالیک له حسابه لرې کول')),

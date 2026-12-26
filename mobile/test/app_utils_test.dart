@@ -70,7 +70,8 @@ void main() {
     expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '3h');
     expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '2d');
     expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '1w');
-    expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), 'Nov 11');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '5w');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 70)), now: now), '10w');
 
     AppLanguage.set('ps');
     expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '۲۰ ث');
@@ -78,8 +79,14 @@ void main() {
     expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ ساعته');
     expect(formatCompactRelativeTime(ago(const Duration(days: 1)), now: now), '۱ ورځ');
     expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ ورځې');
-    expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '۱ اوونۍ');
-    expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '۱۱ نوامبر');
+    expect(
+      formatCompactRelativeTime(ago(const Duration(days: 7)), now: now),
+      '\u2066۱\u2069 اوونۍ',
+    );
+    expect(
+      formatCompactRelativeTime(ago(const Duration(days: 70)), now: now),
+      '\u2066۱۰\u2069 اوونۍ',
+    );
 
     AppLanguage.set('fa');
     expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '۲۰ ث');
@@ -87,8 +94,14 @@ void main() {
     expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ ساعت');
     expect(formatCompactRelativeTime(ago(const Duration(days: 1)), now: now), '۱ روز');
     expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ روز');
-    expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '۱ هفته');
-    expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '۱۱ نوامبر');
+    expect(
+      formatCompactRelativeTime(ago(const Duration(days: 7)), now: now),
+      '\u2066۱\u2069 هفته',
+    );
+    expect(
+      formatCompactRelativeTime(ago(const Duration(days: 70)), now: now),
+      '\u2066۱۰\u2069 هفته',
+    );
   });
   test('notification opt-in prompt strings are localized exactly in Pashto and English', () {
     const prompts = {

@@ -474,6 +474,10 @@ const Map<String, Map<String, String>> _translations = {
   'تیاره': {'fa': 'تاریک', 'en': 'Dark'},
   'د اپ بڼه': {'fa': 'ظاهر برنامه', 'en': 'App appearance'},
   'محرمیت او خوندیتوب': {'fa': 'حریم خصوصی و امنیت', 'en': 'Privacy and safety'},
+  'حساب او موندل کېدل': {'fa': 'حساب و قابلیت پیدا شدن', 'en': 'Account and discoverability'},
+  'د معلوماتو او منځپانګې کنټرول': {'fa': 'کنترل داده‌ها و محتوا', 'en': 'Data and content controls'},
+  'اړیکې او د حساب ښودل': {'fa': 'ارتباطات و نمایش حساب', 'en': 'Communication and account visibility'},
+  'د اړیکو د کتابچې همغږي کول': {'fa': 'همگام‌سازی دفترچه مخاطبان', 'en': 'Sync contacts'},
   'شخصي حساب': {'fa': 'حساب خصوصی', 'en': 'Private account'},
   'یوازې منل شوي تعقیبوونکي دې پوسټونه وویني.': {'fa': 'فقط دنبال‌کنندگان پذیرفته‌شده پست‌ها را ببینند.', 'en': 'Only approved followers can see posts.'},
   'په لټون کې مې مه ښکاره کوه': {'fa': 'در جستجو نمایش داده نشوم', 'en': 'Hide me from search'},
@@ -2514,10 +2518,11 @@ String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
     final unit = language == 'fa' ? 'روز' : (elapsed.inDays == 1 ? 'ورځ' : 'ورځې');
     return '${number(elapsed.inDays)} $unit';
   }
-  if (elapsed.inDays < 30) {
+  if (elapsed.inDays < 90) {
     final weeks = elapsed.inDays ~/ 7;
     if (language == 'en') return '${number(weeks)}w';
-    return '${number(weeks)} ${language == 'fa' ? 'هفته' : 'اوونۍ'}';
+    final isolatedCount = '\u2066${number(weeks)}\u2069';
+    return '$isolatedCount ${language == 'fa' ? 'هفته' : 'اوونۍ'}';
   }
   return _shortRelativeDate(date, language);
 }
@@ -2868,7 +2873,7 @@ String? videoPosterSource(Map<String, dynamic> post) {
   return null;
 }
 
-class VideoPosterBox extends StatelessWidget {
+class VideoPosterBox extends StatefulWidget {
   const VideoPosterBox({
     super.key, required this.url, this.posterUrl, required this.child,
   });
@@ -2877,21 +2882,59 @@ class VideoPosterBox extends StatelessWidget {
   final Widget child;
 
   @override
+  State<VideoPosterBox> createState() => _VideoPosterBoxState();
+}
+
+class _VideoPosterBoxState extends State<VideoPosterBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shimmer = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1350),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _shimmer.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final explicitPoster = posterUrl?.trim();
+    final explicitPoster = widget.posterUrl?.trim();
     final poster = (explicitPoster?.isNotEmpty ?? false)
         ? explicitPoster
-        : cloudinaryPoster(url);
+        : cloudinaryPoster(widget.url);
+    final colors = Theme.of(context).colorScheme;
     return ColoredBox(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      color: colors.surfaceContainerHighest,
       child: Stack(fit: StackFit.expand, children: [
+        AnimatedBuilder(
+          animation: _shimmer,
+          builder: (context, _) {
+            final offset = (_shimmer.value * 2.6) - 1.3;
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment(-1.5 + offset, -0.15),
+                  end: Alignment(1.5 + offset, 0.15),
+                  colors: [
+                    colors.surfaceContainerHighest,
+                    colors.surfaceContainerHigh,
+                    colors.surfaceContainerHighest,
+                  ],
+                  stops: const [0.25, 0.5, 0.75],
+                ),
+              ),
+            );
+          },
+        ),
         if (poster != null && poster.isNotEmpty)
           Image(
             image: diskCachedImageProvider(poster),
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const SizedBox.shrink(),
           ),
-        child,
+        widget.child,
       ]),
     );
   }

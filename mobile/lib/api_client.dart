@@ -37,7 +37,7 @@ class RasanayApi {
   static const String userAgent =
       'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
   static const String forcedUpdateFallbackUrl =
-      'https://github.com/Habibatash/nawa-releases/releases/latest';
+      'https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk';
   static void Function(Map<String, dynamic> update)? onForcedUpdateRequired;
 
   static Map<String, String> appClientHeaders(String buildNumber) => {

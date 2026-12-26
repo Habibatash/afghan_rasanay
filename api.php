@@ -8332,6 +8332,10 @@ try {
         $payerColumn=$type==='tip'?'supporter_id':'subscriber_id';
         $row=q("SELECT creator_id,$payerColumn AS payer_id,status FROM $table WHERE id=?",[$id])->fetch();
         if (!$row || $row['status']!=='pending') fail('دا تادیه نور د ارزونې په حالت کې نه ده',409);
+        if ($decision==='approve') {
+            requireAdultMonetization((int)$row['creator_id']);
+            requireAdultMonetization((int)$row['payer_id']);
+        }
         $status=$decision==='approve'?'approved':'rejected';
         $starts=$decision==='approve' && $type==='subscription' ? now() : null;
         $ends=$decision==='approve' && $type==='subscription'
@@ -8358,6 +8362,7 @@ try {
         if (!$id || !in_array($action,['approve','reject','paid'],true) || len($note)>500) fail('د ایستلو د غوښتنې د ارزونې معلومات ناسم دي');
         $row=q('SELECT creator_id,status FROM creator_payout_requests WHERE id=?',[$id])->fetch();
         if (!$row) fail('د پیسو ایستلو غوښتنه ونه موندل شوه',404);
+        if (in_array($action,['approve','paid'],true)) requireAdultMonetization((int)$row['creator_id']);
         if ($action==='paid') {
             if ($row['status']!=='approved') fail('یوازې تایید شوې غوښتنه د ورکړل شوې په توګه نښه کېدای شي',409);
             q("UPDATE creator_payout_requests SET status='paid',paid_at=?,reviewed=?,reviewed_by=?,staff_note=? WHERE id=? AND status='approved'",

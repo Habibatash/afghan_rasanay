@@ -8015,95 +8015,34 @@ class _PostCardState extends State<PostCard> {
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
+            Text('سپانسر', style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 3),
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               _Avatar(api: widget.api, user: user, size: 40),
               const SizedBox(width: 9),
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => widget.onProfile(txt(user['h'])),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Row(children: [
-                    Flexible(
-                      flex: 3,
-                      child: Text(
-                        txt(user['n'], tr('اعلان ورکوونکی')),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    if (yes(user['v']))
-                      Icon(
-                        Icons.verified_rounded, size: 15,
-                        color: txt(user['verified_tier']) == 'gold'
-                            ? const Color(0xFFD4AF37)
-                            : txt(user['verified_tier']) == 'gray'
-                                ? const Color(0xFF536471) : verifiedBlue,
-                      ),
-                    if (txt(user['mini_badge']) == 'staff')
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: Image.asset('assets/icon.png', width: 13, height: 13, fit: BoxFit.cover),
-                      )
-                    else if (txt(user['mini_badge']) == 'organization')
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: txt(user['organization_logo']).isEmpty
-                            ? const Icon(Icons.apartment_outlined, size: 13, color: Color(0xFFD4AF37))
-                            : DiskCachedImage(
-                                txt(user['organization_logo']), width: 13, height: 13, fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(Icons.apartment_outlined, size: 13, color: Color(0xFFD4AF37)),
-                              ),
-                      ),
-                    if (yes(user['is_spokesperson']))
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF536471).withOpacity(.12),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text('ویاند', style: TextStyle(fontSize: 9, color: Color(0xFF536471))),
-                      ),
-                    const SizedBox(width: 6),
-                    const SizedBox(width: 4),
-                    Text(
-                      '· ${relativeTime(post['activity_at'] ?? post['t'])}',
-                      maxLines: 1,
-                      softWrap: false,
-                      textDirection: TextDirection.ltr,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF71767B),
-                      ),
-                    ),
-                  ]),
-                    Text(
-                        '@${txt(user['h'])}',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.ltr,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                  ]),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).hintColor.withOpacity(.10),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text('سپانسر',
-                  style: TextStyle(color: Theme.of(context).hintColor, fontWeight: FontWeight.w700, fontSize: 11)),
-              ),
-              IconButton(
-                tooltip: tr('نور انتخابونه'),
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                onPressed: _showPostOptions,
-                icon: const Icon(Icons.more_horiz_rounded, size: 20),
-              ),
+              Expanded(child: GestureDetector(
+                onTap: () => widget.onProfile(txt(user['h'])),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  final name = txt(user['n'], tr('اعلان ورکوونکی'));
+                  final handle = txt(user['h']);
+                  final showHandle = handle.isNotEmpty && constraints.maxWidth >= 190 && name.runes.length <= 26;
+                  return Row(children: [
+                    Flexible(flex: 5, child: VerifiedName.fromUser(user, singleLine: true,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
+                    if (showHandle) Flexible(flex: 2, child: Text('@$handle', maxLines: 1,
+                      softWrap: false, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Color(0xFF71767B)))),
+                    const SizedBox(width: 3),
+                    Text('· ${formatCompactRelativeTime(post['activity_at'] ?? post['t'])}',
+                      maxLines: 1, softWrap: false, textDirection: TextDirection.ltr,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Color(0xFF71767B))),
+                  ]);
+                }),
+              )),
+              IconButton(tooltip: tr('نور انتخابونه'), visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                onPressed: _showPostOptions, icon: const Icon(Icons.more_vert, size: 20)),
             ]),
             const SizedBox(height: 9),
             if (sponsorText.isNotEmpty) _buildPostText(sponsorText),
@@ -8237,57 +8176,34 @@ class _PostCardState extends State<PostCard> {
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor)),
             ),
           Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            GestureDetector(
-              onTap: () => widget.onProfile(txt(user['h'])),
-              child: _Avatar(api: widget.api, user: user, size: 40),
-            ),
+            GestureDetector(onTap: () => widget.onProfile(txt(user['h'])),
+              child: _Avatar(api: widget.api, user: user, size: 40)),
             const SizedBox(width: 8),
-            Expanded(
-              child: GestureDetector(
-                onTap: () => widget.onProfile(txt(user['h'])),
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: VerifiedName.fromUser(
-                        user,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        '@${txt(user['h'])}',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.ltr,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: const Color(0xFF71767B),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      '· ${relativeTime(post['activity_at'] ?? post['t'])}',
-                      maxLines: 1,
-                      softWrap: false,
-                      textDirection: TextDirection.ltr,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF71767B),
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: tr('نور انتخابونه'),
-              onPressed: _showPostOptions,
-              icon: const Icon(Icons.more_horiz_rounded),
-            ),
+            Expanded(child: GestureDetector(
+              onTap: () => widget.onProfile(txt(user['h'])),
+              child: LayoutBuilder(builder: (context, constraints) {
+                final name = txt(user['n']);
+                final handle = txt(user['h']);
+                final showHandle = handle.isNotEmpty && constraints.maxWidth >= 190 && name.runes.length <= 26;
+                return Row(children: [
+                  Flexible(flex: 5, child: VerifiedName.fromUser(user, singleLine: true,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+                  if (showHandle) Flexible(flex: 2, child: Text('@$handle', maxLines: 1,
+                    softWrap: false, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFF71767B), fontWeight: FontWeight.w600))),
+                  const SizedBox(width: 3),
+                  Text('· ${formatCompactRelativeTime(post['activity_at'] ?? post['t'])}',
+                    maxLines: 1, softWrap: false, textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFF71767B), fontWeight: FontWeight.w400)),
+                ]);
+              }),
+            )),
+            IconButton(tooltip: tr('نور انتخابونه'), visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              onPressed: _showPostOptions, icon: const Icon(Icons.more_vert, size: 20)),
           ]),
           const SizedBox(height: 8),
           if (txt(post['text']).isNotEmpty)
@@ -16868,7 +16784,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       final fetchedValues = _freshSparkleNotifications(RasanayApi.list(data['items']));
       const priorityTypes = <String>{
         'follow', 'follow_accepted', 'mention', 'reply', 'quote',
-        'verification', 'moderation', 'account_post',
+        'verification', 'moderation', 'account_post', 'sponsored', 'creator_payment', 'deletion_request',
       };
       final values = tab == 'important'
           ? fetchedValues.where((value) => priorityTypes.contains(txt(obj(value)['type']))).toList()
@@ -16936,8 +16852,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       txt(actor['full_name']).trim(),
     ].firstWhere((value) => value.isNotEmpty, orElse: () => '');
     final type = txt(n['type']).toLowerCase();
-    final isSystemNotification =
-        const {'moderation', 'verification', 'welcome'}.contains(type);
+    final isSystemNotification = _isAdminSystemNotification(type);
     final actorLabel = actorName.isNotEmpty
         ? actorName
         : isSystemNotification
@@ -16953,8 +16868,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   String _notificationVerb(Map<String, dynamic> n) {
     final type = txt(n['type']).toLowerCase();
     final detail = txt(n['detail']).trim();
-    if (detail.isNotEmpty &&
-        const {'moderation', 'verification', 'welcome'}.contains(type)) {
+    if (detail.isNotEmpty && _isAdminSystemNotification(type)) {
       return detail;
     }
     const verbs = {
@@ -16972,6 +16886,100 @@ class _NotificationsPageState extends State<NotificationsPage> {
       'account_post': '✦ نوی پوسټ خپور کړ',
     };
     return tr(verbs[type] ?? detail);
+  }
+
+  bool _isAdminSystemNotification(String type) =>
+      const {'moderation','verification','welcome','sponsored','creator_payment','deletion_request'}
+          .contains(type) || type.startsWith('admin_');
+
+  String _notificationTitle(Map<String, dynamic> n) {
+    switch (txt(n['type']).toLowerCase()) {
+      case 'moderation': return _nawaUi('د حساب په اړه اداري خبرتیا', 'اعلان مدیریتی درباره حساب', 'Account moderation notice');
+      case 'verification': return _nawaUi('د حساب د تایید خبرتیا', 'اعلان تأیید حساب', 'Account verification notice');
+      case 'sponsored': return _nawaUi('د سپانسر شوي اعلان خبرتیا', 'اعلان تبلیغ حمایت‌شده', 'Sponsored post notice');
+      case 'creator_payment': return _nawaUi('د جوړوونکي د تادیې خبرتیا', 'اعلان پرداخت تولیدکننده', 'Creator payment notice');
+      case 'deletion_request': return _nawaUi('د حساب د حذف غوښتنه', 'درخواست حذف حساب', 'Account deletion request');
+      case 'welcome': return _nawaUi('نوا ته ښه راغلاست', 'به نوا خوش آمدید', 'Welcome to Nawa');
+      default: return _notificationVerb(n);
+    }
+  }
+
+  Map<String, String> _notificationDetailParts(Map<String, dynamic> n) {
+    final detail = txt(n['detail']).trim();
+    final marker = RegExp(r'\\n\\n(?:د مدیر یادونه / لامل|یادداشت / دلیل مدیر|Admin note / reason):\\s*');
+    final match = marker.firstMatch(detail);
+    if (match == null) return {'message': detail, 'note': ''};
+    return {'message': detail.substring(0, match.start).trim(),
+      'note': detail.substring(match.end).trim()};
+  }
+
+  Future<void> _showNotificationDetails(Map<String, dynamic> n) async {
+    final parts = _notificationDetailParts(n);
+    final message = parts['message'] ?? '';
+    final note = parts['note'] ?? '';
+    final post = obj(n['post']);
+    final actor = obj(n['user']);
+    final rawStamp = numOf(n['t']).toInt();
+    final stamp = rawStamp > 0 ? (rawStamp < 1000000000000 ? rawStamp * 1000 : rawStamp) : 0;
+    final date = stamp > 0 ? DateTime.fromMillisecondsSinceEpoch(stamp).toLocal() : null;
+    final timeLabel = date == null ? tr('وخت معلوم نه دی')
+        : '${formatCalendarDate(date, includeYear: true)} · ${localizeDigits('${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}')}';
+    final postId = txt(n['post_id']).trim();
+    final status = txt(n['status']).trim();
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * .82),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 22),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(_notificationTitle(n), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Text(message.isNotEmpty ? message : _notificationVerb(n),
+                style: const TextStyle(fontSize: 15, height: 1.55)),
+              if (note.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(_nawaUi('د مدیر یادونه / لامل', 'یادداشت / دلیل مدیر', 'Admin note / reason'),
+                  style: TextStyle(fontWeight: FontWeight.w700, color: Theme.of(sheetContext).colorScheme.primary)),
+                const SizedBox(height: 5),
+                Container(width: double.infinity, padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(sheetContext).colorScheme.surfaceContainerHighest.withOpacity(.55),
+                    borderRadius: BorderRadius.circular(12)),
+                  child: Text(note, style: const TextStyle(fontSize: 14, height: 1.5))),
+              ],
+              if (status.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(_nawaUi('اړوند حالت: ', 'وضعیت مرتبط: ', 'Related status: ') + status,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              ],
+              if (actor.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(_nawaUi('اړوند حساب: ', 'حساب مرتبط: ', 'Related account: ') + txt(actor['n'], txt(actor['h']))),
+              ],
+              if (post.isNotEmpty && txt(post['text']).trim().isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(_nawaUi('اړوند پوسټ', 'پست مرتبط', 'Related post'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 5),
+                Text(txt(post['text']), style: const TextStyle(height: 1.45)),
+              ],
+              const SizedBox(height: 14),
+              Text(_nawaUi('وخت: ', 'زمان: ', 'Timestamp: ') + timeLabel,
+                style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(color: Theme.of(sheetContext).hintColor)),
+              if (postId.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                SizedBox(width: double.infinity, child: FilledButton.icon(
+                  onPressed: () { Navigator.pop(sheetContext); widget.onOpenPost(postId); },
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: Text(_nawaUi('اړوند پوسټ پرانیزئ', 'باز کردن پست مرتبط', 'Open related post')))),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -17169,8 +17177,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               final notificationDetail = txt(n['detail']).trim();
                               final systemDetailIsMainMessage =
                                   notificationDetail.isNotEmpty &&
-                                  const {'moderation', 'verification', 'welcome'}
-                                      .contains(nType);
+                                  _isAdminSystemNotification(nType);
                               final IconData typeIcon;
                               final Color typeColor;
                               if (nType == 'like') {
@@ -17195,10 +17202,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               final displayActors = actors.isNotEmpty ? actors : (u.isNotEmpty ? [u] : <Map<String, dynamic>>[]);
                               return InkWell(
                                 onTap: () {
-                                  if (txt(n['post_id']).isNotEmpty) {
+                                  if (_isAdminSystemNotification(nType)) {
+                                    unawaited(_showNotificationDetails(n));
+                                  } else if (txt(n['post_id']).isNotEmpty) {
                                     widget.onOpenPost(txt(n['post_id']));
                                   } else if (txt(u['h']).isNotEmpty) {
                                     widget.onProfile(txt(u['h']));
+                                  } else {
+                                    unawaited(_showNotificationDetails(n));
                                   }
                                 },
                                 child: Container(
@@ -23314,13 +23325,15 @@ class _AdminPageState extends State<AdminPage> {
                 Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                 if (txt(item['staff_note']).isNotEmpty) Text(tr('یادونه: ') + txt(item['staff_note'])),
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    FilledButton(onPressed: () => _sponsoredAction(item, 'approve'), child: const Text('تادیه تایید او فعالول')),
-                    const SizedBox(height: 6),
-                    Row(children: [
-                      Expanded(child: OutlinedButton(onPressed: () => _sponsoredAction(item, 'pause'), child: Text(tr('درول')))),
-                      const SizedBox(width: 10),
-                      Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: Colors.red), onPressed: () => _sponsoredAction(item, 'reject'), child: const Text('ردول'))),
-                    ]),
+                    if (!widget.api.adminArchived) ...[
+                      FilledButton(onPressed: () => _sponsoredAction(item, 'approve'), child: const Text('تادیه تایید او فعالول')),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        Expanded(child: OutlinedButton(onPressed: () => _sponsoredAction(item, 'pause'), child: Text(tr('درول')))),
+                        const SizedBox(width: 10),
+                        Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: Colors.red), onPressed: () => _sponsoredAction(item, 'reject'), child: const Text('ردول'))),
+                      ]),
+                    ],
                   ]),
               ]),
             ),

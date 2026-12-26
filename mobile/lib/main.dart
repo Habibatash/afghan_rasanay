@@ -278,6 +278,10 @@ String verificationCategoryLabel(dynamic value) {
     'organization': 'سازمان',
     'public_figure': 'عامه څېره',
     'creator': 'منځپانګه جوړوونکی',
+    'government_official': 'دولتي چارواکی',
+    'government_organization': 'دولتي اداره',
+    'multilateral_organization': 'څو اړخیزه اداره',
+    'multilateral_official': 'د څو اړخیزې ادارې چارواکی',
   };
   final key = txt(value).toLowerCase();
   return tr(labels[key] ?? 'نور');
@@ -5390,7 +5394,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
 
   Future<void> _downloadShareVideo() async {
     final myTier = txt(widget.me?['verified_tier'], 'none').toLowerCase();
-    if (myTier != 'gold' && myTier != 'gray') {
+    if (myTier != 'gold' && myTier != 'gray' && !yes(widget.me?['can_download_video'])) {
       if (mounted) showAppSnackBar(context, 'د ویډیو ډاونلوډ یوازې د طلايي او خړ بلوټیک لرونکو لپاره دی.');
       return;
     }
@@ -8968,7 +8972,9 @@ class _Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = api.imageUrl(txt(user['avatar']));
-    if (txt(user['verified_tier']) == 'gold' && url.isNotEmpty) {
+    final organizationAvatar = yes(user['organization_account']) &&
+        (txt(user['verified_tier']) == 'gold' || txt(user['verified_tier']) == 'gray');
+    if (organizationAvatar && url.isNotEmpty) {
       return ClipRRect(borderRadius: BorderRadius.circular(8), child: DiskCachedImage(url, width: size, height: size, fit: BoxFit.cover));
     }
     return CircleAvatar(
@@ -18166,7 +18172,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     await Navigator.push(context, MaterialPageRoute(
       builder: (_) => VerificationPage(
         api: widget.api,
-        initialTier: 'gold',
+        initialTier: 'blue',
         initialCategory: 'journalist',
       ),
     ));
@@ -21208,6 +21214,15 @@ class _VerificationPageState extends State<VerificationPage> {
   }
 
   Future<void> submit() async {
+    const grayCategories = {'government_official','government_organization','multilateral_organization','multilateral_official'};
+    if (tier == 'gold' && category != 'organization') {
+      showAppSnackBar(context, tr('طلایي نښه یوازې د سازمان اصلي حساب ته ده'));
+      return;
+    }
+    if (tier == 'gray' && !grayCategories.contains(category)) {
+      showAppSnackBar(context, tr('خړه نښه د دولتي او څو اړخیزو ادارو لپاره ده'));
+      return;
+    }
     if (tier != 'blue' && (idImage == null || idImage!.isEmpty)) {
       showAppSnackBar(context, 'د Gold/Gray نښې لپاره د هویت سند هم اپلوډ کړئ.');
       return;
@@ -21240,7 +21255,7 @@ class _VerificationPageState extends State<VerificationPage> {
     }
   }
 
-  Widget _plan(String id, String name, String price, String note) => Card(
+  Widget _plan(String id, String name, String price, String note, String description) => Card(
     elevation: 0,
     margin: const EdgeInsets.only(bottom: 12),
     shape: RoundedRectangleBorder(
@@ -21250,12 +21265,12 @@ class _VerificationPageState extends State<VerificationPage> {
     child: ListTile(
       contentPadding: const EdgeInsets.all(16),
       title: Text('${tr(name)}\n${tr(price)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-      subtitle: Text('${tr(note)}\n✓ ${tr(id == 'gold' ? 'طلایي نښه او مربع انځور' : id == 'gray' ? 'خړه دولتي نښه او ګرد انځور' : 'آبي نښه او ګرد انځور')}\n✓ ${tr('په ځوابونو کې لومړیتوب')}\n✓ ${tr('تر ۲۵۰۰۰ تورو اوږد پوسټ')}'),
+      subtitle: Text('${tr(note)}\n\n${tr(description)}\n\n${tr('د هویت او وابستګۍ نښې جلا دي')}'),
       trailing: Icon(Icons.verified, color: id == 'gold' ? const Color(0xFFE0A100) : id == 'gray' ? const Color(0xFF71767B) : const Color(0xFF1D9BF0)),
       onTap: busy ? null : () => setState(() {
         tier = id;
         if (id == 'gray') category = 'government_official';
-        if (id == 'gold' && category != 'organization') category = 'journalist';
+        if (id == 'gold') category = 'organization';
       }),
     ),
   );
@@ -21266,9 +21281,12 @@ class _VerificationPageState extends State<VerificationPage> {
       const Text('خپل پلان وټاکئ',
         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       const SizedBox(height: 9),
-      _plan('blue', 'آبي نښه', 'وړیا', 'د ادارې له تایید وروسته'),
-      _plan('gold', 'طلایي نښه', '۵۰۰ افغانۍ / میاشت', '۶۰۰۰ افغانۍ / کال · رسنۍ او خبریالان'),
-      _plan('gray', 'خړه نښه', '۳۰۰ افغانۍ / میاشت', '۳۶۰۰ افغانۍ / کال · دولتي چارواکي'),
+      Text(tr('د نوا آبي نښه اوس وړیا ده او د ادارې له ارزونې وروسته ورکول کېږي؛ د X آبي نښه د فعال ګډون له شرایطو سره تړلې ده.'),
+        style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+      const SizedBox(height: 12),
+      _plan('blue', 'آبي نښه', 'وړیا', 'د ادارې له تایید وروسته', 'د آبي نښې پېژندنه'),
+      _plan('gold', 'طلایي نښه', '۵۰۰ افغانۍ / میاشت', '۶۰۰۰ افغانۍ / کال', 'د طلایي نښې پېژندنه'),
+      _plan('gray', 'خړه نښه', '۳۰۰ افغانۍ / میاشت', '۳۶۰۰ افغانۍ / کال', 'د خړې نښې پېژندنه'),
       if (status != null)
         Container(
           padding: const EdgeInsets.all(12),
@@ -21304,22 +21322,22 @@ class _VerificationPageState extends State<VerificationPage> {
       const SizedBox(height: 10),
       DropdownButtonFormField<String>(
         value: category,
-        items: const [
-          DropdownMenuItem(value: 'journalist', child: Text('خبریال / رسنۍ')),
-          DropdownMenuItem(value: 'organization', child: Text('سازمان / شرکت')),
-          DropdownMenuItem(value: 'public_figure', child: Text('عامه څېره')),
-          DropdownMenuItem(value: 'creator', child: Text('منځپانګه جوړوونکی')),
-          DropdownMenuItem(value: 'government_official', child: Text('دولتي چارواکی')),
+        items: [
+          DropdownMenuItem(value: 'journalist', child: Text(tr('خبریال / رسنۍ'))),
+          DropdownMenuItem(value: 'organization', child: Text(tr('سازمان / شرکت'))),
+          DropdownMenuItem(value: 'public_figure', child: Text(tr('عامه څېره'))),
+          DropdownMenuItem(value: 'creator', child: Text(tr('منځپانګه جوړوونکی'))),
+          DropdownMenuItem(value: 'government_official', child: Text(tr('دولتي چارواکی'))),
+          DropdownMenuItem(value: 'government_organization', child: Text(tr('دولتي اداره'))),
+          DropdownMenuItem(value: 'multilateral_organization', child: Text(tr('څو اړخیزه اداره'))),
+          DropdownMenuItem(value: 'multilateral_official', child: Text(tr('د څو اړخیزې ادارې چارواکی'))),
         ],
         onChanged: (v) {
           setState(() {
             category = v ?? 'journalist';
-            if (tier == 'gray' && category != 'government_official') tier = 'blue';
-            if (tier == 'gold' &&
-                !const {'journalist', 'organization'}.contains(category)) {
-              tier = 'blue';
-            }
-            if (category == 'government_official' && tier == 'gold') tier = 'blue';
+            const grayCategories = {'government_official','government_organization','multilateral_organization','multilateral_official'};
+            if (tier == 'gray' && !grayCategories.contains(category)) tier = 'blue';
+            if (tier == 'gold' && category != 'organization') tier = 'blue';
           });
         },
       ),
@@ -21333,9 +21351,9 @@ class _VerificationPageState extends State<VerificationPage> {
         decoration: InputDecoration(labelText: tr('د تایید نښه او بیه')),
         items: [
           DropdownMenuItem(value: 'blue', child: Text(tr('آبي — وړیا (د ادارې تایید)'))),
-          if (category == 'journalist' || category == 'organization')
+          if (category == 'organization')
             DropdownMenuItem(value: 'gold', child: Text(tr('طلایي — ۵۰۰ افغانۍ / میاشت یا ۶۰۰۰ / کال'))),
-          if (category == 'government_official')
+          if (const {'government_official','government_organization','multilateral_organization','multilateral_official'}.contains(category))
             DropdownMenuItem(value: 'gray', child: Text(tr('خړه — ۳۰۰ افغانۍ / میاشت یا ۳۶۰۰ / کال'))),
         ],
         onChanged: busy ? null : (v) => setState(() => tier = v ?? 'blue'),

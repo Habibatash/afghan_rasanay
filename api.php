@@ -661,16 +661,23 @@ function userJ($r) {
     clearLegacyStaffBadge($r);
     expirePaidBadgeRow($r);
     $termsVersion = isset($r['terms_version']) ? (string)$r['terms_version'] : '';
+    ensureOrganizationAffiliationTables(false);
     $tier = activeTier($r['verified_tier'] ?? ((int)($r['verified'] ?? 0) ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
     static $organizationMetaCache = [];
     $org = null;
     $orgId = (int)($r['organization_id'] ?? 0);
+    $orgMemberRole=''; $orgMemberStatus='';
     if ($orgId > 0) {
         if (!array_key_exists($orgId, $organizationMetaCache)) {
             $organizationMetaCache[$orgId] = q("SELECT owner_user_id,name,logo_path,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
         }
         $org = $organizationMetaCache[$orgId];
-        if ($org && ($org['status'] !== 'approved' || !in_array(activeTier($org['verified_tier'], $org['verified_until']), ['gold','gray'], true))) $org = null;
+        if ($org) {
+            $membership=q('SELECT member_role,status FROM organization_members WHERE organization_id=? AND user_id=? LIMIT 1',[$orgId,$uidForMeta])->fetch();
+            $orgMemberRole=(string)($membership['member_role']??''); $orgMemberStatus=(string)($membership['status']??'');
+            if ((int)($org['owner_user_id']??0)===$uidForMeta) { $orgMemberRole='owner'; $orgMemberStatus='active'; }
+            if ($orgMemberStatus!=='active' || $org['status']!=='approved' || !in_array(activeTier($org['verified_tier'],$org['verified_until']),['gold','gray'],true)) $org=null;
+        }
     }
     $role = isset($r['role']) ? $r['role'] : 'user';
     $official = in_array(strtolower((string)($r['handle'] ?? '')), ['afghan_rasanay', 'afghanrasanay', 'nawa'], true);
@@ -710,6 +717,8 @@ function userJ($r) {
         'organization_name' => $org ? (string)$org['name'] : '',
         'organization_logo' => $orgLogo,
         'organization_account' => $organizationAccount ? 1 : 0,
+        'organization_role' => $org!==null?$orgMemberRole:'',
+        'can_manage_organization' => $org!==null&&in_array($orgMemberRole,['owner','admin'],true)?1:0,
         'mini_badge' => $miniBadge,
         'can_long_post' => $staff || $tier !== 'none',
         'can_upload_long_video' => $staff || $tier !== 'none',
@@ -1017,6 +1026,12 @@ function nawaText($userId, $key) {
         'creator_subscription_rejected' => ['ستاسې د جوړوونکي ګډون تادیه رد شوه.', 'پرداخت اشتراک سازنده شما رد شد.', 'Your creator subscription payment was rejected.'],
         'sponsored_pause' => ['ستاسې سپانسر شوی اعلان د مدیر له خوا ودرول شو.', 'تبلیغ حمایت‌شدهٔ شما توسط مدیر متوقف شد.', 'An administrator paused your sponsored post.'],
         'sponsored_expired' => ['ستاسو د سپانسر شوي اعلان د تادیې موده پای ته ورسېده.', 'مدت پرداخت تبلیغ حمایت‌شدهٔ شما به پایان رسید.', 'The paid period for your sponsored post has expired.'],
+        'organization_invite' => ['تاسې ته د یوې تایید شوې ادارې د کارکوونکي بلنه راغلې ده.', 'برای پیوستن به‌عنوان عضو یک سازمان تأییدشده دعوت شده‌اید.', 'You have been invited to join a verified organization.'],
+        'organization_invite_accepted' => ['ستاسې د سازمان بلنه ومنل شوه.', 'دعوت سازمان شما پذیرفته شد.', 'Your organization invitation was accepted.'],
+        'organization_invite_rejected' => ['ستاسې د سازمان بلنه رد شوه.', 'دعوت سازمان شما رد شد.', 'Your organization invitation was declined.'],
+        'organization_invite_cancelled' => ['د سازمان بلنه بېرته واخیستل شوه.', 'دعوت سازمان لغو شد.', 'The organization invitation was cancelled.'],
+        'organization_affiliate_removed' => ['ستاسې سازماني وابستګي لرې شوه.', 'وابستگی سازمانی شما برداشته شد.', 'Your organization affiliation was removed.'],
+        'organization_affiliate_left' => ['یو غړي له سازمانه خپله وابستګي پرېښوده.', 'یکی از اعضا وابستگی خود را ترک کرد.', 'An affiliate left the organization.'],
     ];
     $lang = 'ps';
     try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}
@@ -3276,6 +3291,102 @@ function safeCreateTable($createSql): bool {
     return false;
 }
 /** Widens a VARCHAR column that is too short for Cloudinary/Google URLs. Never throws. */
+
+function ensureOrganizationAffiliationTables($strict=false): bool {
+    static $state=null;
+    if($state===true)return true;
+    try{
+        safeCreateTable("CREATE TABLE IF NOT EXISTS organizations (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            owner_user_id INT UNSIGNED NOT NULL,
+            name VARCHAR(120) NOT NULL,
+            logo_path VARCHAR(512) NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'pending',
+            verified_tier VARCHAR(16) NOT NULL DEFAULT 'none',
+            verified_until BIGINT NULL,
+            created BIGINT NOT NULL DEFAULT 0,
+            updated BIGINT NOT NULL DEFAULT 0,
+            KEY idx_org_owner(owner_user_id),
+            KEY idx_org_status_tier(status,verified_tier,verified_until)
+        )");
+        foreach([
+          ['owner_user_id','INT UNSIGNED NOT NULL DEFAULT 0'],['name',"VARCHAR(120) NOT NULL DEFAULT ''"],
+          ['logo_path','VARCHAR(512) NULL'],['status',"VARCHAR(16) NOT NULL DEFAULT 'pending'"],
+          ['verified_tier',"VARCHAR(16) NOT NULL DEFAULT 'none'"],['verified_until','BIGINT NULL'],
+          ['created','BIGINT NOT NULL DEFAULT 0'],['updated','BIGINT NOT NULL DEFAULT 0']
+        ] as $x)safeAddColumn('organizations',$x[0],$x[1]);
+        safeCreateTable("CREATE TABLE IF NOT EXISTS organization_members (
+            organization_id INT UNSIGNED NOT NULL,user_id INT UNSIGNED NOT NULL,
+            created BIGINT NOT NULL DEFAULT 0,status VARCHAR(16) NOT NULL DEFAULT 'active',
+            member_role VARCHAR(16) NOT NULL DEFAULT 'member',invited_by INT UNSIGNED NULL,
+            accepted_at BIGINT NULL,updated BIGINT NOT NULL DEFAULT 0,
+            PRIMARY KEY(organization_id,user_id),KEY idx_org_members_user(user_id,status),
+            KEY idx_org_members_role(organization_id,status,member_role)
+        )");
+        foreach([
+          ['created','BIGINT NOT NULL DEFAULT 0'],['status',"VARCHAR(16) NOT NULL DEFAULT 'active'"],
+          ['member_role',"VARCHAR(16) NOT NULL DEFAULT 'member'"],['invited_by','INT UNSIGNED NULL'],
+          ['accepted_at','BIGINT NULL'],['updated','BIGINT NOT NULL DEFAULT 0']
+        ] as $x)safeAddColumn('organization_members',$x[0],$x[1]);
+        safeCreateTable("CREATE TABLE IF NOT EXISTS organization_affiliation_invites (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            organization_id INT UNSIGNED NOT NULL,inviter_id INT UNSIGNED NOT NULL,invited_user_id INT UNSIGNED NOT NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'pending',note VARCHAR(240) NOT NULL DEFAULT '',
+            created BIGINT NOT NULL,updated BIGINT NOT NULL DEFAULT 0,decided_at BIGINT NULL,decided_by INT UNSIGNED NULL,
+            KEY idx_org_invite_inbox(invited_user_id,status,created),
+            KEY idx_org_invite_outbox(organization_id,status,created),
+            KEY idx_org_invite_duplicate(organization_id,invited_user_id,status)
+        )");
+        foreach([
+          ['status',"VARCHAR(16) NOT NULL DEFAULT 'pending'"],['note',"VARCHAR(240) NOT NULL DEFAULT ''"],
+          ['updated','BIGINT NOT NULL DEFAULT 0'],['decided_at','BIGINT NULL'],['decided_by','INT UNSIGNED NULL']
+        ] as $x)safeAddColumn('organization_affiliation_invites',$x[0],$x[1]);
+        if(!schemaTableExists('organizations')||!schemaTableExists('organization_members')||!schemaTableExists('organization_affiliation_invites'))throw new RuntimeException('organization schema unavailable');
+        q("INSERT IGNORE INTO organization_members(organization_id,user_id,created,status,member_role,accepted_at,updated)
+           SELECT o.id,u.id,COALESCE(u.created,?),'active',CASE WHEN o.owner_user_id=u.id THEN 'owner' ELSE 'member' END,COALESCE(u.created,?),?
+           FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.organization_id IS NOT NULL AND u.organization_id>0",[now(),now(),now()]);
+        q("UPDATE organization_members m JOIN organizations o ON o.id=m.organization_id AND o.owner_user_id=m.user_id
+           SET m.status='active',m.member_role='owner',m.accepted_at=COALESCE(m.accepted_at,IF(m.created>0,m.created,?)),m.updated=?
+           WHERE m.status IN ('active','pending')",[now(),now()]);
+        $state=true;return true;
+    }catch(Throwable $e){
+        $state=false;error_log('[afghan-rasanay] Organization affiliation schema initialization failed.');
+        if($strict)fail('د سازمانونو د وابستګۍ سیستم اوس چمتو نه دی.',503);
+        return false;
+    }
+}
+function activeOrganizationRow($organizationId){
+    $r=q('SELECT id,owner_user_id,name,logo_path,status,verified_tier,verified_until FROM organizations WHERE id=? LIMIT 1',[(int)$organizationId])->fetch();
+    if(!$r||($r['status']??'')!=='approved'||!in_array(activeTier($r['verified_tier']??'none',$r['verified_until']??null),['gold','gray'],true))return null;
+    return $r;
+}
+function requireOrganizationManager($uid,$orgId){
+    $org=activeOrganizationRow($orgId);if(!$org)fail('تایید شوی او فعال سازمان ونه موندل شو',404);
+    $m=q('SELECT member_role,status FROM organization_members WHERE organization_id=? AND user_id=? LIMIT 1',[(int)$orgId,(int)$uid])->fetch();
+    if((int)$org['owner_user_id']!==(int)$uid&&!($m&&$m['status']==='active'&&in_array($m['member_role'],['owner','admin'],true)))fail('یوازې د سازمان مالک یا مجاز مدیر د غړو مدیریت کولای شي.',403);
+    return $org;
+}
+function createOrganizationAffiliationInvite($orgId,$targetId,$inviterId,$note=''){
+    ensureOrganizationAffiliationTables(true);$org=activeOrganizationRow($orgId);if(!$org)fail('تایید شوی او فعال سازمان ونه موندل شو',404);
+    $target=q("SELECT id,handle,name,organization_id,account_status,deactivated_at FROM users WHERE id=? LIMIT 1",[(int)$targetId])->fetch();
+    if(!$target||!empty($target['deactivated_at'])&&!empty($target['deactivated_at'])||!in_array(($target['account_status']??'active'),['active',''],true))fail('د بلنې لپاره فعال حساب ونه موندل شو',404);
+    if((int)$target['id']===(int)$org['owner_user_id'])fail('د سازمان مالک ته د کارکوونکي بلنه نه لېږل کېږي');
+    $linked=(int)($target['organization_id']??0);if($linked>0&&$linked!==(int)$orgId)fail('دا حساب لا له بل سازمان سره تړلی دی؛ لومړی دې خپل اوسنی تړاو جلا کړي.',409);
+    if(q("SELECT status FROM organization_members WHERE organization_id=? AND user_id=? LIMIT 1",[(int)$orgId,(int)$targetId])->fetchColumn()==='active')fail('دا حساب له همدې سازمان سره لا له مخکې تړلی دی.',409);
+    if(q("SELECT id FROM organization_affiliation_invites WHERE organization_id=? AND invited_user_id=? AND status='pending' AND created>=? LIMIT 1",[(int)$orgId,(int)$targetId,now()-1209600000])->fetchColumn())fail('د دې حساب بلنه لا د ځواب په تمه ده.',409);
+    $note=trim((string)$note);if(len($note)>240)fail('د بلنې یادونه تر ۲۴۰ تورو اوږده نه شي کېدای.');
+    $stamp=now();
+    q("UPDATE organization_affiliation_invites SET status='expired',updated=?,decided_at=?,decided_by=? WHERE organization_id=? AND invited_user_id=? AND status='pending' AND created<?",[$stamp,$stamp,(int)$inviterId,(int)$orgId,(int)$targetId,$stamp-1209600000]);
+    q("INSERT INTO organization_affiliation_invites(organization_id,inviter_id,invited_user_id,status,note,created,updated) VALUES(?,?,?,'pending',?,?,?)",[(int)$orgId,(int)$inviterId,(int)$targetId,$note,$stamp,$stamp]);
+    $id=(int)db()->lastInsertId();nawaTell((int)$targetId,'organization_invite',(string)$org['name'],'organization');
+    return ['id'=>(string)$id,'status'=>'pending','organization'=>['id'=>(string)$org['id'],'name'=>(string)$org['name']]];
+}
+function requireAdultMonetization($uid){
+    $age=parentalAge((int)$uid);
+    if($age===null||$age<18)fail('د جوړوونکو د مالي ملاتړ، ګډون او پیسو ایستلو خدمتونه یوازې د ۱۸ کلونو او پورته عمر لرونکو لپاره دي.',403);
+    return $age;
+}
+
 function safeWidenColumn($table, $column, $minLength, $definition): bool {
     if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column)) return false;
     try {
@@ -3636,7 +3747,7 @@ function nawaPocketPosts($userId,$ids,$source) {
 /* ---------- HTTP guards ---------- */
 $route = isset($_GET['r']) ? (string) $_GET['r'] : '';
 $nawaLang = (string)($_SERVER['HTTP_X_NAWA_LANG'] ?? '');
-if (in_array($nawaLang, ['ps','fa','en'], true) && me() && ($_SESSION['nawa_lang'] ?? '') !== $nawaLang) {
+if (in_array($nawaLang, ['ps','fa','en','ar','ur'], true) && me() && ($_SESSION['nawa_lang'] ?? '') !== $nawaLang) {
     try {
         q('INSERT INTO nawa_user_lang (user_id,lang) VALUES (?,?) ON DUPLICATE KEY UPDATE lang=VALUES(lang)', [me(), $nawaLang]);
         $_SESSION['nawa_lang'] = $nawaLang;
@@ -3647,6 +3758,7 @@ $POSTS = ['fadeSet','exCreate','exStatus','exReport','exDelete',
     'saveSettings','updateAccount','changePassword','deleteAccount','reviewFollow',
     'revokeSession','logoutAll','blockUser','unblockUser','muteUser','unmuteUser','report',
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction',
+    'organizationInvite','organizationInviteDecision','organizationInviteCancel','organizationAffiliateRemove','organizationLeave',
     'submitAppeal','adminAppealAction','submitSponsoredAd','boostPost','adminSponsoredAction','adminSaveExploreAd','adminDeleteExploreAd',
     'markNotifsRead','createStory','deleteStory','editPost','quotePost','pinPost','deleteComment','deleteMessage','reactMessage',
     'videoUploadSign','postVideoUrl','setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash','sendDmPinResetCode','resetDmPinWithCode',
@@ -3658,6 +3770,7 @@ $POSTS = ['fadeSet','exCreate','exStatus','exReport','exDelete',
     'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','markMessagesRead'
 ];
 try { ensureCoreSchema(); } catch (Throwable $schemaGateError) { apiLogThrowable($schemaGateError, 'schema-gate'); }
+try { ensureOrganizationAffiliationTables(false); } catch (Throwable $organizationSchemaError) { apiLogThrowable($organizationSchemaError, 'organization-schema'); }
 try { ensureAdminAuditTable(); } catch (Throwable $auditSchemaError) { apiLogThrowable($auditSchemaError, 'audit-schema'); }
 try {
     $updateGate = q('SELECT force_update,min_version_code,apk_download_url FROM app_update_settings WHERE id=1')->fetch();
@@ -7712,9 +7825,105 @@ try {
         nawaStaffNotify('report'); out(['submitted'=>true]);
     }
 
+    case 'organizationAffiliations': {
+        ensureOrganizationAffiliationTables(true); $uid=need();
+        $current=q("SELECT o.id,o.owner_user_id,o.name,o.logo_path,o.status,o.verified_tier,o.verified_until,m.member_role,m.status AS member_status FROM organizations o LEFT JOIN organization_members m ON m.organization_id=o.id AND m.user_id=? WHERE o.owner_user_id=? OR (m.user_id=? AND m.status='active') ORDER BY (o.owner_user_id=?) DESC,o.id DESC LIMIT 1",[$uid,$uid,$uid,$uid])->fetch();
+        if($current&&($current['status']!=='approved'||!in_array(activeTier($current['verified_tier'],$current['verified_until']),['gold','gray'],true)))$current=null;
+        $canManage=$current&&((int)$current['owner_user_id']===$uid||(($current['member_status']??'')==='active'&&in_array(($current['member_role']??''),['owner','admin'],true)));
+        $incoming=q("SELECT i.id,i.note,i.created,i.organization_id,o.name AS organization_name,o.logo_path,u.id AS inviter_id,u.name AS inviter_name,u.handle AS inviter_handle FROM organization_affiliation_invites i JOIN organizations o ON o.id=i.organization_id JOIN users u ON u.id=i.inviter_id WHERE i.invited_user_id=? AND i.status='pending' AND i.created>=? AND o.status='approved' AND o.verified_tier IN ('gold','gray') AND (o.verified_until IS NULL OR o.verified_until=0 OR o.verified_until>=?) ORDER BY i.created DESC LIMIT 30",[$uid,now()-1209600000,now()])->fetchAll();
+        $outgoing=[];$members=[];
+        if($canManage){
+            $outgoing=q("SELECT i.id,i.note,i.created,u.id AS user_id,u.name,u.handle,u.avatar FROM organization_affiliation_invites i JOIN users u ON u.id=i.invited_user_id WHERE i.organization_id=? AND i.status='pending' AND i.created>=? ORDER BY i.created DESC LIMIT 50",[(int)$current['id'],now()-1209600000])->fetchAll();
+            $members=q("SELECT m.user_id,m.member_role,m.created,m.accepted_at,u.* FROM organization_members m JOIN users u ON u.id=m.user_id WHERE m.organization_id=? AND m.status='active' ORDER BY FIELD(m.member_role,'owner','admin','member'),m.created ASC LIMIT 200",[(int)$current['id']])->fetchAll();
+            $members=array_map(static function($r){$role=$r['member_role']??'member';unset($r['member_role']);$u=userJ($r);$u['organization_member_role']=$role;return $u;},$members);
+        }
+        out(['current'=>$current?['id'=>(string)$current['id'],'owner_user_id'=>(string)$current['owner_user_id'],'name'=>$current['name'],'logo_path'=>$current['logo_path'],'role'=>(int)$current['owner_user_id']===$uid?'owner':($current['member_role']??'member'),'can_manage'=>$canManage?1:0]:null,
+             'incoming'=>array_map(static function($r){return ['id'=>(string)$r['id'],'note'=>$r['note'],'created'=>(int)$r['created'],'organization'=>['id'=>(string)$r['organization_id'],'name'=>$r['organization_name'],'logo'=>$r['logo_path']],'inviter'=>['id'=>(string)$r['inviter_id'],'name'=>$r['inviter_name'],'handle'=>$r['inviter_handle']]];},$incoming),
+             'outgoing'=>array_map(static function($r){return ['id'=>(string)$r['id'],'note'=>$r['note'],'created'=>(int)$r['created'],'user'=>['id'=>(string)$r['user_id'],'name'=>$r['name'],'handle'=>$r['handle'],'avatar'=>$r['avatar']]];},$outgoing),'members'=>$members]);
+    }
+
+    case 'organizationInvite': {
+        ensureOrganizationAffiliationTables(true);$uid=need();requireCurrentTerms($uid);$b=body();throttle('org-invite:'.$uid,30,3600);
+        $orgId=filter_var($b['organization_id']??null,FILTER_VALIDATE_INT);$handle=strtolower(trim(s($b['handle']??'')));
+        if(!$orgId||!preg_match('/^[a-z0-9_]{3,20}$/',$handle))fail('د سازمان یا کارن نوم معلومات ناسم دي.');
+        requireOrganizationManager($uid,$orgId);
+        $target=q('SELECT id FROM users WHERE handle=? AND deactivated_at IS NULL',[$handle])->fetchColumn();
+        if(!$target)fail('دا کارن ونه موندل شو.',404);
+        out(['invite'=>createOrganizationAffiliationInvite($orgId,(int)$target,$uid,s($b['note']??''))]);
+    }
+
+    case 'organizationInviteDecision': {
+        ensureOrganizationAffiliationTables(true);$uid=need();$b=body();throttle('org-invite-decision:'.$uid,30,3600);
+        $id=filter_var($b['id']??null,FILTER_VALIDATE_INT);$decision=s($b['decision']??'');
+        if(!$id||!in_array($decision,['accept','reject'],true))fail('د بلنې پرېکړه ناسمه ده.');
+        $invite=q("SELECT i.*,o.owner_user_id,o.name AS organization_name,o.status AS organization_status,o.verified_tier,o.verified_until FROM organization_affiliation_invites i JOIN organizations o ON o.id=i.organization_id WHERE i.id=? AND i.invited_user_id=? LIMIT 1",[$id,$uid])->fetch();
+        if(!$invite||$invite['status']!=='pending')fail('دا بلنه نوره فعاله نه ده.',404);
+        if((int)$invite['created']<now()-1209600000){q("UPDATE organization_affiliation_invites SET status='expired',updated=?,decided_at=?,decided_by=? WHERE id=? AND status='pending'",[now(),now(),$uid,$id]);fail('د دې بلنې موده پای ته رسېدلې ده.',410);}
+        if($invite['organization_status']!=='approved'||!in_array(activeTier($invite['verified_tier'],$invite['verified_until']),['gold','gray'],true))fail('د سازمان تایید نور فعال نه دی.',409);
+        if($decision==='accept'){
+            $currentOrg=(int)q('SELECT organization_id FROM users WHERE id=? LIMIT 1',[$uid])->fetchColumn();
+            if($currentOrg>0&&$currentOrg!==(int)$invite['organization_id'])fail('تاسې لا له بل سازمان سره تړلي یاست؛ لومړی خپل اوسنی تړاو جلا کړئ.',409);
+            db()->beginTransaction();
+            try{
+                q("INSERT INTO organization_members(organization_id,user_id,created,status,member_role,invited_by,accepted_at,updated) VALUES(?,?,?,'active','member',?,?,?) ON DUPLICATE KEY UPDATE status='active',member_role=IF(member_role='owner','owner','member'),invited_by=VALUES(invited_by),accepted_at=VALUES(accepted_at),updated=VALUES(updated)",[(int)$invite['organization_id'],$uid,now(),(int)$invite['inviter_id'],now(),now()]);
+                q('UPDATE users SET organization_id=? WHERE id=?',[(int)$invite['organization_id'],$uid]);
+                q("UPDATE organization_affiliation_invites SET status='accepted',updated=?,decided_at=?,decided_by=? WHERE id=? AND status='pending'",[now(),now(),$uid,$id]);
+                db()->commit();
+            }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+            nawaTell((int)$invite['inviter_id'],'organization_invite_accepted',(string)$invite['organization_name'],'organization');
+            out(['saved'=>true,'status'=>'accepted']);
+        }
+        q("UPDATE organization_affiliation_invites SET status='rejected',updated=?,decided_at=?,decided_by=? WHERE id=? AND status='pending'",[now(),now(),$uid,$id]);
+        nawaTell((int)$invite['inviter_id'],'organization_invite_rejected',(string)$invite['organization_name'],'organization');
+        out(['saved'=>true,'status'=>'rejected']);
+    }
+
+    case 'organizationInviteCancel': {
+        ensureOrganizationAffiliationTables(true);$uid=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);
+        if(!$id)fail('د بلنې پېژندشمېره ناسمه ده.');
+        $invite=q("SELECT i.id,i.organization_id,i.invited_user_id,o.name FROM organization_affiliation_invites i JOIN organizations o ON o.id=i.organization_id WHERE i.id=? AND i.status='pending' LIMIT 1",[$id])->fetch();
+        if(!$invite)fail('فعاله بلنه ونه موندل شوه.',404);
+        requireOrganizationManager($uid,(int)$invite['organization_id']);
+        q("UPDATE organization_affiliation_invites SET status='cancelled',updated=?,decided_at=?,decided_by=? WHERE id=? AND status='pending'",[now(),now(),$uid,$id]);
+        nawaTell((int)$invite['invited_user_id'],'organization_invite_cancelled',(string)$invite['name'],'organization');
+        audit($uid,'organization_invite_cancelled','organization_invite',(string)$id,'سازماني بلنه بېرته واخیستل شوه.');
+        out(['saved'=>true,'status'=>'cancelled']);
+    }
+
+    case 'organizationAffiliateRemove': {
+        ensureOrganizationAffiliationTables(true);$uid=need();$b=body();
+        $orgId=filter_var($b['organization_id']??null,FILTER_VALIDATE_INT);$target=filter_var($b['user_id']??null,FILTER_VALIDATE_INT);
+        if(!$orgId||!$target||$target===$uid)fail('د سازمان د غړي معلومات ناسم دي.');
+        $org=requireOrganizationManager($uid,$orgId);
+        $member=q('SELECT member_role,status FROM organization_members WHERE organization_id=? AND user_id=? LIMIT 1',[$orgId,$target])->fetch();
+        if(!$member||$member['status']!=='active')fail('فعال غړی ونه موندل شو.',404);
+        if(($member['member_role']??'')==='owner')fail('د سازمان مالک نه شئ لرې کولای.');
+        if(($member['member_role']??'')==='admin'&&(int)$org['owner_user_id']!==$uid)fail('یوازې د سازمان مالک بل اداري غړی لرې کولای شي.',403);
+        db()->beginTransaction();
+        try{
+            q("UPDATE organization_members SET status='removed',updated=? WHERE organization_id=? AND user_id=? AND status='active'",[now(),$orgId,$target]);
+            q('UPDATE users SET organization_id=NULL WHERE id=? AND organization_id=?',[$target,$orgId]);db()->commit();
+        }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+        nawaTell($target,'organization_affiliate_removed',(string)$org['name'],'organization');
+        audit($uid,'organization_affiliate_removed','organization',(string)$orgId,'د سازمان یو غړی لرې شو.');out(['saved'=>true]);
+    }
+
+    case 'organizationLeave': {
+        ensureOrganizationAffiliationTables(true);$uid=need();
+        $member=q("SELECT m.organization_id,m.member_role,o.name,o.owner_user_id FROM organization_members m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=? AND m.status='active' LIMIT 1",[$uid])->fetch();
+        if(!$member)fail('تاسې له کوم فعال سازمان سره نه یاست تړلي.',404);
+        if(($member['member_role']??'')==='owner'||(int)$member['owner_user_id']===$uid)fail('د سازمان مالک نه شي کولای یوازې له سازمانه ووځي؛ لومړی باید مالکیت انتقال کړي.',409);
+        db()->beginTransaction();
+        try{
+            q("UPDATE organization_members SET status='left',updated=? WHERE organization_id=? AND user_id=? AND status='active'",[now(),(int)$member['organization_id'],$uid]);
+            q('UPDATE users SET organization_id=NULL WHERE id=? AND organization_id=?',[$uid,(int)$member['organization_id']]);db()->commit();
+        }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+        nawaTell((int)$member['owner_user_id'],'organization_affiliate_left',(string)$member['name'],'organization');out(['saved'=>true]);
+    }
+
     case 'creatorDashboard': {
         ensureCreatorMonetizationTables(true);
-        $uid=need(); $since=now()-(30*86400000);
+        $uid=need(); requireAdultMonetization($uid); $since=now()-(30*86400000);
         $followers=(int)q('SELECT COUNT(*) FROM follows WHERE followee_id=?',[$uid])->fetchColumn();
         $metrics=q("SELECT COUNT(*) AS posts_total,
                     SUM(CASE WHEN created>=? THEN 1 ELSE 0 END) AS posts_30d,
@@ -7761,7 +7970,7 @@ try {
 
     case 'creatorTip': {
         ensureCreatorMonetizationTables(true);
-        $uid=need(); requireCurrentTerms($uid); $b=body();
+        $uid=need(); requireCurrentTerms($uid); requireAdultMonetization($uid); $b=body();
         throttle('creator-tip:'.$uid,8,86400);
         $creator=filter_var($b['creator_id'] ?? null,FILTER_VALIDATE_INT);
         $amount=filter_var($b['amount_afn'] ?? null,FILTER_VALIDATE_INT);
@@ -7769,6 +7978,7 @@ try {
         if (!$creator || $creator===$uid || !$amount || $amount<50 || $amount>50000 || len($note)>240) fail('د ملاتړ معلومات ناسم دي');
         $target=q("SELECT id FROM users WHERE id=? AND deactivated_at IS NULL AND (account_status='active' OR account_status IS NULL OR account_status='')",[$creator])->fetchColumn();
         if (!$target) fail('دا جوړوونکی حساب ونه موندل شو',404);
+        requireAdultMonetization((int)$target);
         if (empty($b['payment_receipt'])) fail('د ملاتړ د بانکي رسيد انځور اړین دی');
         $receipt=privateImage($b['payment_receipt'],'receipt_');
         try {
@@ -7783,7 +7993,7 @@ try {
 
     case 'creatorSubscribe': {
         ensureCreatorMonetizationTables(true);
-        $uid=need(); requireCurrentTerms($uid); $b=body();
+        $uid=need(); requireCurrentTerms($uid); requireAdultMonetization($uid); $b=body();
         throttle('creator-subscribe:'.$uid,5,86400);
         $creator=filter_var($b['creator_id'] ?? null,FILTER_VALIDATE_INT);
         $amount=filter_var($b['amount_afn'] ?? null,FILTER_VALIDATE_INT);
@@ -7806,7 +8016,7 @@ try {
 
     case 'creatorPayoutRequest': {
         ensureCreatorMonetizationTables(true);
-        $uid=need(); requireCurrentTerms($uid); $b=body();
+        $uid=need(); requireCurrentTerms($uid); requireAdultMonetization($uid); $b=body();
         throttle('creator-payout:'.$uid,3,86400);
         $amount=filter_var($b['amount_afn'] ?? null,FILTER_VALIDATE_INT);
         $method=s($b['method'] ?? '');
@@ -8314,15 +8524,14 @@ try {
             q('UPDATE users SET is_spokesperson=? WHERE id=?',[$action==='spokesperson_on'?1:0,$id]);
             $reason=$action==='spokesperson_on'?'د ویاند نښه ورکړل شوه':'د ویاند نښه لرې شوه';
         } elseif ($action==='org_link') {
+            ensureOrganizationAffiliationTables(true);
             $orgId=filter_var($b['organization_id'] ?? null,FILTER_VALIDATE_INT);
-            if (!$orgId || !q("SELECT id FROM organizations WHERE id=? AND status='approved' AND verified_tier IN ('gold','gray') AND (verified_until IS NULL OR verified_until=0 OR verified_until>=?)",[$orgId,now()])->fetchColumn()) fail('تایید شوی او فعال سازمان ونه موندل شو');
-            q('DELETE FROM organization_members WHERE user_id=? AND organization_id<>?',[$id,$orgId]);
-            // Affiliation never changes the member's personal checkmark or badge source.
-            q('UPDATE users SET organization_id=? WHERE id=?',[$orgId,$id]);
-            q('INSERT IGNORE INTO organization_members (organization_id,user_id,created) VALUES (?,?,?)',[$orgId,$id,now()]);
-            $reason='کارن له تایید شوي سازمان سره ونښلول شو';
+            if (!$orgId) fail('د سازمان پېژندشمېره ناسمه ده.');
+            createOrganizationAffiliationInvite($orgId,(int)$id,(int)$staff['id'],$reason);
+            $reason='د سازمان د کارکوونکي بلنه ولېږل شوه؛ د حساب مالک باید ومني.';
         } elseif ($action==='org_unlink') {
-            q('DELETE FROM organization_members WHERE user_id=?',[$id]);
+            ensureOrganizationAffiliationTables(true);
+            q("UPDATE organization_members SET status='removed',updated=? WHERE user_id=? AND status='active'",[now(),$id]);
             q('UPDATE users SET organization_id=NULL WHERE id=?',[$id]);
             $reason='د سازمان اړیکه لرې شوه';
         } else fail('دا اقدام نه پېژندل کېږي');
@@ -8400,6 +8609,7 @@ try {
             $expiry = null;
             if ($tier !== 'blue') $expiry = now() + (($r['billing_period'] ?? 'month') === 'year' ? 365 : 30) * 86400000;
             q('UPDATE users SET verified=1,verified_tier=?,verified_until=?,badge_expires_at=?,badge_source=? WHERE id=?',[$tier,$expiry,$expiry,$tier==='blue'?'admin':'paid',(int)$r['user_id']]);
+            ensureOrganizationAffiliationTables(true);
             $isGoldOrganization = $tier === 'gold' && ($r['category'] ?? '') === 'organization';
             $isGrayOrganization = $tier === 'gray' && in_array(($r['category'] ?? ''), ['government_organization','multilateral_organization'], true);
             if ($isGoldOrganization || $isGrayOrganization) {
@@ -8413,7 +8623,7 @@ try {
                     q('UPDATE organizations SET status=\'approved\',logo_path=COALESCE(?,logo_path),verified_tier=?,verified_until=?,updated=? WHERE id=?',[$submittedLogo,$tier,$expiry,now(),(int)$org]);
                 }
                 q("UPDATE users SET organization_id=?,badge_source=CASE WHEN badge_source='paid' THEN 'paid' ELSE 'organization' END WHERE id=?",[(int)$org,(int)$r['user_id']]);
-                q('INSERT IGNORE INTO organization_members (organization_id,user_id,created) VALUES (?,?,?)',[(int)$org,(int)$r['user_id'],now()]);
+                q("INSERT INTO organization_members (organization_id,user_id,created,status,member_role,accepted_at,updated) VALUES (?,?,?,'active','owner',?,?) ON DUPLICATE KEY UPDATE status='active',member_role='owner',accepted_at=VALUES(accepted_at),updated=VALUES(updated)",[(int)$org,(int)$r['user_id'],now(),now(),now()]);
             }
         } else {
             q('UPDATE users SET verified=0,verified_tier=\'none\',verified_until=NULL,badge_expires_at=NULL,badge_source=\'none\' WHERE id=? AND badge_source=\'paid\'',[(int)$r['user_id']]);

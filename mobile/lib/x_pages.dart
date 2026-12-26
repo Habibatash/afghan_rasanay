@@ -538,14 +538,8 @@ class AboutAccountPage extends StatelessWidget {
           const Center(child: Icon(Icons.info_outline_rounded, size: 38)),
           const SizedBox(height: 12),
           Center(
-            child: app.VerifiedName(
-              name: (user['n'] ?? '').toString(),
-              verified: verified,
-              verifiedTier: (user['verified_tier'] ?? 'blue').toString(),
-              miniBadge: (user['mini_badge'] ?? '').toString(),
-              miniBadgeLogo: (user['organization_logo'] ?? '').toString(),
-              isSpokesperson: user['is_spokesperson'] == true || user['is_spokesperson'] == 1 || user['is_spokesperson'] == '1',
-              organizationName: (user['organization_name'] ?? '').toString(),
+            child: app.VerifiedName.fromUser(
+              user,
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),

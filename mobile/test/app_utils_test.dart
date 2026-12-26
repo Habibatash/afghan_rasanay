@@ -60,7 +60,7 @@ void main() {
     expect(localizeToastText('View post'), 'View post');
   });
 
-  test('relative timestamps use compact locale-specific X formats', () {
+  test('relative timestamps use locale-specific day units and compact sub-day formats', () {
     final now = DateTime(2026, 12, 21, 12);
     DateTime ago(Duration duration) => now.subtract(duration);
 
@@ -76,7 +76,7 @@ void main() {
     expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '۲۰ ث');
     expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '۵ د');
     expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ س');
-    expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ و');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ ورځې');
     expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '۱ هفته');
     expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '۱۱ نوامبر');
 
@@ -84,7 +84,7 @@ void main() {
     expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '۲۰ ث');
     expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '۵ د');
     expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ س');
-    expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ ر');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ روز');
     expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '۱ هفته');
     expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '۱۱ نوامبر');
   });

@@ -3364,6 +3364,8 @@ function ensureOrganizationAffiliationTables($strict=false): bool {
           ['parent_organization_id','INT UNSIGNED NULL'],['parent_organization_handle','VARCHAR(32) NULL'],
           ['registration_document','VARCHAR(100) NULL'],['authority_document','VARCHAR(100) NULL']
         ] as $x)safeAddColumn('verification_requests',$x[0],$x[1]);
+        // Backfill verified-since only from a real approved verification timestamp.
+        q("UPDATE users u JOIN (SELECT user_id,MAX(updated) AS approved_at FROM verification_requests WHERE status='approved' AND updated>0 GROUP BY user_id) vr ON vr.user_id=u.id SET u.verified_at=vr.approved_at WHERE u.verified=1 AND (u.verified_at IS NULL OR u.verified_at=0)");
         safeCreateTable("CREATE TABLE IF NOT EXISTS organization_members (
             organization_id INT UNSIGNED NOT NULL,user_id INT UNSIGNED NOT NULL,
             created BIGINT NOT NULL DEFAULT 0,status VARCHAR(16) NOT NULL DEFAULT 'active',
@@ -8635,11 +8637,11 @@ try {
             q("UPDATE users SET account_status='banned',status_until=NULL,moderation_reason=? WHERE id=?",[$reason,$id]); q('DELETE FROM user_sessions WHERE user_id=?',[$id]);
         } elseif ($action==='unban') q("UPDATE users SET account_status='active',status_until=NULL,moderation_reason='' WHERE id=?",[$id]);
         elseif ($action==='verify') {
-            q("UPDATE users SET verified=1,verified_tier=CASE WHEN verified_tier IN ('gold','gray') THEN verified_tier ELSE 'blue' END,badge_source=CASE WHEN badge_source IN ('staff','paid') THEN badge_source ELSE 'admin' END WHERE id=?",[$id]);
+            q("UPDATE users SET verified=1,verified_tier=CASE WHEN verified_tier IN ('gold','gray') THEN verified_tier ELSE 'blue' END,badge_source=CASE WHEN badge_source IN ('staff','paid') THEN badge_source ELSE 'admin' END,verified_at=COALESCE(verified_at,?) WHERE id=?",[now(),$id]);
             nawaTell((int)$id,'verification_granted','', 'verification');
         }
         elseif ($action==='unverify') {
-            q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_source='none' WHERE id=? AND badge_source NOT IN ('staff','paid')",[$id]);
+            q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none',verified_at=NULL,id_verified=0 WHERE id=? AND badge_source NOT IN ('staff','paid')",[$id]);
             nawaTell((int)$id,'verification_removed','', 'verification');
         }
         elseif ($action==='role') {
@@ -8655,7 +8657,7 @@ try {
             if (!in_array($tier,['none','blue','gold','gray'],true) || $days===false || $days<0 || $days>3650) fail('د تایید کچه یا موده ناسمه ده');
             if (in_array($tier,['gold','gray'],true)) fail('د Gold/Gray نښه یوازې د رسید لرونکې تایید غوښتنې له اداري ارزونې وروسته فعالېږي');
             $until=$days>0 ? now()+$days*86400000 : null;
-            q('UPDATE users SET verified=?,verified_tier=?,verified_until=?,badge_source=? WHERE id=?',[$tier==='none'?0:1,$tier,$until,$tier==='none'?'none':'admin',$id]);
+            q('UPDATE users SET verified=?,verified_tier=?,verified_until=?,badge_source=?,verified_at=CASE WHEN ?=1 THEN COALESCE(verified_at,?) ELSE NULL END WHERE id=?',[$tier==='none'?0:1,$tier,$until,$tier==='none'?'none':'admin',$tier==='blue'?1:0,now(),$id]);
             $reason='د تایید کچه: '.$tier;
         } elseif ($action==='spokesperson_on' || $action==='spokesperson_off') {
             q('UPDATE users SET is_spokesperson=? WHERE id=?',[$action==='spokesperson_on'?1:0,$id]);

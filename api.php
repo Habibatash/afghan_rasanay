@@ -3356,6 +3356,7 @@ function ensureOrganizationAffiliationTables($strict=false): bool {
           ['organization_email','VARCHAR(254) NULL'],['website_url','VARCHAR(200) NULL'],
           ['created','BIGINT NOT NULL DEFAULT 0'],['updated','BIGINT NOT NULL DEFAULT 0']
         ] as $x)safeAddColumn('organizations',$x[0],$x[1]);
+        $verifiedAtColumnExists=schemaColumnExists('users','verified_at');
         foreach([
           ['verified_at','BIGINT NULL'],['id_verified',"TINYINT(1) NOT NULL DEFAULT 0"]
         ] as $x)safeAddColumn('users',$x[0],$x[1]);
@@ -3364,8 +3365,11 @@ function ensureOrganizationAffiliationTables($strict=false): bool {
           ['parent_organization_id','INT UNSIGNED NULL'],['parent_organization_handle','VARCHAR(32) NULL'],
           ['registration_document','VARCHAR(100) NULL'],['authority_document','VARCHAR(100) NULL']
         ] as $x)safeAddColumn('verification_requests',$x[0],$x[1]);
-        // Backfill verified-since only from a real approved verification timestamp.
-        q("UPDATE users u JOIN (SELECT user_id,MAX(updated) AS approved_at FROM verification_requests WHERE status='approved' AND updated>0 GROUP BY user_id) vr ON vr.user_id=u.id SET u.verified_at=vr.approved_at WHERE u.verified=1 AND (u.verified_at IS NULL OR u.verified_at=0)");
+        // Backfill verified-since only once, when the column is first introduced,
+        // using a real approved verification request timestamp rather than account creation.
+        if (!$verifiedAtColumnExists) {
+            q("UPDATE users u JOIN (SELECT user_id,MAX(updated) AS approved_at FROM verification_requests WHERE status='approved' AND updated>0 GROUP BY user_id) vr ON vr.user_id=u.id SET u.verified_at=vr.approved_at WHERE u.verified=1 AND (u.verified_at IS NULL OR u.verified_at=0)");
+        }
         safeCreateTable("CREATE TABLE IF NOT EXISTS organization_members (
             organization_id INT UNSIGNED NOT NULL,user_id INT UNSIGNED NOT NULL,
             created BIGINT NOT NULL DEFAULT 0,status VARCHAR(16) NOT NULL DEFAULT 'active',

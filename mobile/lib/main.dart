@@ -18705,6 +18705,7 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
     final role = txt(user['organization_member_role'], 'member');
     final isOwner = role == 'owner';
     final isSelf = txt(user['id']) == txt(data['self_id']);
+    final isOrgOwner = txt(_current['role']) == 'owner';
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       leading: CircleAvatar(
@@ -18714,13 +18715,25 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
       title: VerifiedName.fromUser(user, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text('@${txt(user['h'], txt(user['handle']))} · ${tr(role == 'owner' ? 'مالک' : role == 'admin' ? 'مدیر' : 'غړی')}'),
       trailing: canManage && !isOwner && !isSelf
-          ? IconButton(
-              tooltip: tr('له سازمانه لرې کول'),
-              onPressed: busy ? null : () => _perform(() => widget.api.organizationAffiliateRemove(
-                organizationId: txt(_current['id']), userId: txt(user['id']),
-              )),
-              icon: const Icon(Icons.person_remove_alt_1_outlined),
-            )
+          ? Wrap(mainAxisSize: MainAxisSize.min, spacing: 0, children: [
+              if (isOrgOwner)
+                IconButton(
+                  tooltip: tr(role == 'admin' ? 'له مدیرۍ عادي غړي ته راکمول' : 'سازماني مدیر ټاکل'),
+                  onPressed: busy ? null : () => _perform(() => widget.api.organizationMemberRole(
+                    organizationId: txt(_current['id']),
+                    userId: txt(user['id']),
+                    role: role == 'admin' ? 'member' : 'admin',
+                  )),
+                  icon: Icon(role == 'admin' ? Icons.manage_accounts_outlined : Icons.admin_panel_settings_outlined),
+                ),
+              IconButton(
+                tooltip: tr('له سازمانه لرې کول'),
+                onPressed: busy ? null : () => _perform(() => widget.api.organizationAffiliateRemove(
+                  organizationId: txt(_current['id']), userId: txt(user['id']),
+                )),
+                icon: const Icon(Icons.person_remove_alt_1_outlined),
+              ),
+            ])
           : null,
     );
   }

@@ -1953,6 +1953,7 @@ var q=(S.setQ||'').trim().toLowerCase();
        return '<button type="button" class="set-item" data-act="set-sec" data-sec="'+it[0]+'">'+ic(it[1])+'<span class="set-item-body"><b>'+it[2]+'</b></span>'+(it[4]?'<bdi class="set-end">'+esc(it[4])+'</bdi>':'')+'<span class="set-end">‹</span></button>';
 }).join('')||'<div class="empty">هېڅ امستنه ونه موندل شوه.</div>';
   return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button>امستنې')+
+   '<button class="set-item" style="margin:10px 16px;width:calc(100% - 32px)" data-act="open-organization">'+ic('building')+'<span class="set-item-body"><b>'+esc(t('organizationAffiliationTitle'))+'</b></span><span class="set-end">‹</span></button>'+
    '<button class="set-item" style="margin:10px 16px;width:calc(100% - 32px)" data-act="creator-dashboard">'+ic('star')+'<span class="set-item-body"><b>د جوړوونکي ډشبورډ</b></span><span class="set-end">‹</span></button>'+
    '<label class="fld" style="margin:10px 16px"><svg class="i" aria-hidden="true"><use href="#search"></use></svg><input id="settings-q" value="'+esc(S.setQ||'')+'" placeholder="په امستنو کې لټون" aria-label="په امستنو کې لټون"></label>'+
    '<div class="set-list">'+rows+'</div>';

@@ -18715,7 +18715,7 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
       title: VerifiedName.fromUser(user, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text('@${txt(user['h'], txt(user['handle']))} · ${tr(role == 'owner' ? 'مالک' : role == 'admin' ? 'مدیر' : 'غړی')}'),
       trailing: canManage && !isOwner && !isSelf
-          ? Wrap(mainAxisSize: MainAxisSize.min, spacing: 0, children: [
+          ? Row(mainAxisSize: MainAxisSize.min, children: [
               if (isOrgOwner)
                 IconButton(
                   tooltip: tr(role == 'admin' ? 'له مدیرۍ عادي غړي ته راکمول' : 'سازماني مدیر ټاکل'),

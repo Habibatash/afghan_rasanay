@@ -19934,12 +19934,12 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (widget.emailVerified)
-                    const Icon(Icons.verified, size: 16, color: verifiedBlue),
+                    Icon(Icons.verified, size: 16, color: Theme.of(context).colorScheme.onSurface),
                   const SizedBox(width: 4),
                   Text(
                     widget.emailVerified ? 'تایید شوی' : 'لا تایید شوی نه دی',
                     style: TextStyle(
-                      color: widget.emailVerified ? verifiedBlue : Theme.of(context).hintColor,
+                      color: widget.emailVerified ? Theme.of(context).colorScheme.onSurface : Theme.of(context).hintColor,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

@@ -26,8 +26,16 @@ class XSettingsBottomSheet {
       colorScheme: base.colorScheme.copyWith(
         primary: foreground,
         onPrimary: surface,
+        primaryContainer: divider,
+        onPrimaryContainer: foreground,
         secondary: foreground,
         onSecondary: surface,
+        secondaryContainer: divider,
+        onSecondaryContainer: foreground,
+        tertiary: foreground,
+        onTertiary: surface,
+        tertiaryContainer: divider,
+        onTertiaryContainer: foreground,
         surface: surface,
         onSurface: foreground,
         outline: divider,
@@ -42,6 +50,30 @@ class XSettingsBottomSheet {
         scrolledUnderElevation: 0,
       ),
       iconTheme: base.iconTheme.copyWith(color: foreground),
+      listTileTheme: base.listTileTheme.copyWith(iconColor: foreground, textColor: foreground),
+      chipTheme: base.chipTheme.copyWith(
+        backgroundColor: divider,
+        selectedColor: divider,
+        disabledColor: divider,
+        labelStyle: base.textTheme.labelLarge?.copyWith(color: foreground),
+        side: BorderSide(color: divider),
+      ),
+      bottomSheetTheme: base.bottomSheetTheme.copyWith(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: divider,
+      ),
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: divider),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: foreground),
+        ),
+        floatingLabelStyle: TextStyle(color: foreground),
+      ),
       cardTheme: base.cardTheme.copyWith(
         color: surface,
         elevation: 0,

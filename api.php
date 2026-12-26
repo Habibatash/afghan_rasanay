@@ -4844,6 +4844,7 @@ try {
                 "SELECT a.*,u.id AS uid FROM sponsored_ads a
                  JOIN users u ON u.id=a.user_id
                  WHERE a.status='active' AND a.starts_at>0 AND a.starts_at<=? AND a.ends_at>?
+                   AND (a.post_id IS NULL OR EXISTS(SELECT 1 FROM posts sponsor_source WHERE sponsor_source.id=a.post_id AND sponsor_source.user_id=a.user_id))
                    AND u.deactivated_at IS NULL
                    AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='')
                    AND COALESCE(u.private_account,0)=0

@@ -320,9 +320,13 @@ function body() {
 function s($v) { return is_string($v) ? trim($v) : ''; }
 function clearLegacyStaffBadge(&$r) {
     // Older role assignment granted Gold automatically; staff affiliation is not a checkmark.
+    static $cleared = [];
     $uid = (int)($r['id'] ?? 0);
     if ($uid < 1 || (string)($r['badge_source'] ?? 'none') !== 'staff') return;
-    q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source='staff'", [$uid]);
+    if (!isset($cleared[$uid])) {
+        q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source='staff'", [$uid]);
+        $cleared[$uid] = true;
+    }
     $r['verified'] = 0;
     $r['verified_tier'] = 'none';
     $r['verified_until'] = null;
@@ -7853,7 +7857,6 @@ try {
         if (!$current) fail('حساب ونه موندل شو',404);
         clearLegacyStaffBadge($current);
         $currentTier = activeTier($current['verified_tier'] ?? ((int)$current['verified'] ? 'blue' : 'none'), $current['badge_expires_at'] ?? $current['verified_until'] ?? null);
-        if (in_array(strtolower((string)$current['handle']), ['afghan_rasanay','afghanrasanay','nawa'], true)) fail('د نوا اصلي رسمي حساب د تایید ځانګړې اداري ارزونه غواړي.',409);
         if ($tier === 'blue' && $currentTier !== 'none') fail('ستاسې حساب لا دمخه تایید شوی دی',409);
         if ($tier !== 'blue' && in_array($currentTier,['gold','gray'],true)) fail('ستاسې تادیه شوې نښه لا فعاله ده؛ د پای نېټې وروسته د نوي کولو غوښتنه وکړئ',409);
         $grayCategories = ['government_official','government_organization','multilateral_organization','multilateral_official'];

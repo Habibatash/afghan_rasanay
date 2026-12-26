@@ -1660,7 +1660,7 @@ class StartupError extends StatelessWidget {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.cloud_off_outlined, color: Colors.white70, size: 48),
         const SizedBox(height: 14),
-        const Text('Nawa', style: TextStyle(color: Colors.white, fontSize: 24)),
+        const Text('نوا', style: TextStyle(color: Colors.white, fontSize: 24)),
         const SizedBox(height: 8),
         Text(message, textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70)),
@@ -17032,9 +17032,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
               ),
               const SizedBox(width: 4),
               IconButton(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(12),
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 44, height: 40),
+                constraints: const BoxConstraints.tightFor(width: 48, height: 48),
                 tooltip: tr('ټولې لوستل شوې نښه کول'),
                 onPressed: markAllRead,
                 icon: const Icon(Icons.done_all_rounded),

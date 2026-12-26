@@ -1312,10 +1312,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
               ? ForceUpdatePage(
                   message: txt(updateInfo['update_message'], 'د نوا نوې نسخه نصب کړئ.'),
                   version: txt(updateInfo['latest_version_name']),
-                  downloadUrl: txt(
-                    updateInfo['apk_download_url'],
-                    RasanayApi.forcedUpdateFallbackUrl,
-                  ),
+                  downloadUrl: txt(updateInfo['apk_download_url']).trim().isNotEmpty
+                      ? txt(updateInfo['apk_download_url']).trim()
+                      : RasanayApi.forcedUpdateFallbackUrl,
                 )
               : api == null
                   ? StartupError(message: startupError ?? 'له سرور سره اړیکه نشته.', onRetry: start)
@@ -1615,6 +1614,40 @@ class ForceUpdatePage extends StatelessWidget {
   }
 }
 
+bool _isForcedUpdateErrorMessage(String message) =>
+    message.contains('APP_UPDATE_REQUIRED') ||
+    RegExp(r'\b426\b').hasMatch(message);
+
+String _forcedUpdateUrlFromErrorMessage(String message) {
+  final match = RegExp(
+    r'''apk_download_url["']?\s*:\s*["']?(https://[^"'\s,}]+)''',
+  ).firstMatch(message);
+  final value = match?.group(1)?.trim() ?? '';
+  final uri = Uri.tryParse(value);
+  if (uri != null && uri.scheme.toLowerCase() == 'https' && uri.hasAuthority) {
+    return uri.toString();
+  }
+  return RasanayApi.forcedUpdateFallbackUrl;
+}
+
+class _ForcedUpdateDownloadButton extends StatelessWidget {
+  const _ForcedUpdateDownloadButton({required this.message});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = Uri.parse(_forcedUpdateUrlFromErrorMessage(message));
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: () => launchUrl(uri, mode: LaunchMode.externalApplication),
+        icon: const Icon(Icons.download_rounded),
+        label: const Text('نوی اپلیکیشن ډاونلوډ کړئ'),
+      ),
+    );
+  }
+}
+
 class StartupError extends StatelessWidget {
   const StartupError({super.key, required this.message, required this.onRetry});
   final String message;
@@ -1632,6 +1665,10 @@ class StartupError extends StatelessWidget {
         Text(message, textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70)),
         const SizedBox(height: 16),
+        if (_isForcedUpdateErrorMessage(message)) ...[
+          _ForcedUpdateDownloadButton(message: message),
+          const SizedBox(height: 10),
+        ],
         FilledButton(onPressed: onRetry, child: const Text('بیا هڅه وکړئ')),
       ]),
     )),
@@ -16893,14 +16930,33 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   String _notificationActorLabel(Map<String, dynamic> n) {
     final actor = _notificationActor(n);
+    final actorName = <String>[
+      txt(actor['n']).trim(),
+      txt(actor['name']).trim(),
+      txt(actor['full_name']).trim(),
+    ].firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    final type = txt(n['type']).toLowerCase();
+    final isSystemNotification =
+        const {'moderation', 'verification', 'welcome'}.contains(type);
+    final actorLabel = actorName.isNotEmpty
+        ? actorName
+        : isSystemNotification
+            ? 'نوا'
+            : tr('یو کارن');
     final count = numOf(n['actor_count']);
     final moreText = count > 1
         ? ' ${tr('او')} ${localizeDigits('${count - 1}')} ${tr('نور')}'
         : '';
-    return '${txt(actor['n'], tr('یو کارن'))}$moreText';
+    return '$actorLabel$moreText';
   }
 
   String _notificationVerb(Map<String, dynamic> n) {
+    final type = txt(n['type']).toLowerCase();
+    final detail = txt(n['detail']).trim();
+    if (detail.isNotEmpty &&
+        const {'moderation', 'verification', 'welcome'}.contains(type)) {
+      return detail;
+    }
     const verbs = {
       'like': 'ستاسې پوسټ یې خوښ کړ',
       'repost': 'ستاسې پوسټ یې بیا خپور کړ',
@@ -16915,7 +16971,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       'moderation': 'د حساب په اړه مهمه خبرتیا',
       'account_post': '✦ نوی پوسټ خپور کړ',
     };
-    return tr(verbs[txt(n['type'])] ?? txt(n['detail']));
+    return tr(verbs[type] ?? detail);
   }
 
   @override
@@ -16930,48 +16986,60 @@ class _NotificationsPageState extends State<NotificationsPage> {
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(12, 9, 12, 4),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const ClampingScrollPhysics(),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _FeedTab(
-                  label: 'ټول',
-                  active: tab == 'all',
-                  onTap: () {
-                    if (tab == 'all') return;
-                    setState(() => tab = 'all');
-                    load(refresh: true);
-                  },
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 4),
+                  child: _FeedTab(
+                    label: 'ټول',
+                    active: tab == 'all',
+                    onTap: () {
+                      if (tab == 'all') return;
+                      setState(() => tab = 'all');
+                      load(refresh: true);
+                    },
+                  ),
                 ),
-                _FeedTab(
-                  label: 'لومړیتوب',
-                  active: tab == 'important',
-                  onTap: () {
-                    if (tab == 'important') return;
-                    setState(() => tab = 'important');
-                    load(refresh: true);
-                  },
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: _FeedTab(
+                    label: 'لومړیتوب',
+                    active: tab == 'important',
+                    onTap: () {
+                      if (tab == 'important') return;
+                      setState(() => tab = 'important');
+                      load(refresh: true);
+                    },
+                  ),
                 ),
-                _FeedTab(
-                  label: 'یادونې',
-                  active: tab == 'mentions',
-                  onTap: () {
-                    if (tab == 'mentions') return;
-                    setState(() => tab = 'mentions');
-                    load(refresh: true);
-                  },
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 4, end: 4),
+                  child: _FeedTab(
+                    label: 'یادونې',
+                    active: tab == 'mentions',
+                    onTap: () {
+                      if (tab == 'mentions') return;
+                      setState(() => tab = 'mentions');
+                      load(refresh: true);
+                    },
+                  ),
                 ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-                  tooltip: tr('ټولې لوستل شوې نښه کول'),
-                  onPressed: markAllRead,
-                  icon: const Icon(Icons.done_all_rounded),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                padding: const EdgeInsets.all(8),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 44, height: 40),
+                tooltip: tr('ټولې لوستل شوې نښه کول'),
+                onPressed: markAllRead,
+                icon: const Icon(Icons.done_all_rounded),
+              ),
+            ],
           ),
         ),
         if (refreshing) const LinearProgressIndicator(minHeight: 2),
@@ -17098,6 +17166,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               final nType = txt(n['type']);
                               final isUnread = !yes(n['read']);
                               final postImg = txt(post['img']);
+                              final notificationDetail = txt(n['detail']).trim();
+                              final systemDetailIsMainMessage =
+                                  notificationDetail.isNotEmpty &&
+                                  const {'moderation', 'verification', 'welcome'}
+                                      .contains(nType);
                               final IconData typeIcon;
                               final Color typeColor;
                               if (nType == 'like') {
@@ -17199,6 +17272,20 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                                   ),
                                               ],
                                             ),
+                                            if (notificationDetail.isNotEmpty &&
+                                                !systemDetailIsMainMessage) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                notificationDetail,
+                                                maxLines: 4,
+                                                softWrap: true,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 13.5,
+                                                  color: Color(0xFF8B98A5),
+                                                ),
+                                              ),
+                                            ],
                                             if (post.isNotEmpty && txt(post['text']).isNotEmpty) ...[
                                               const SizedBox(height: 4),
                                               Text(
@@ -23382,6 +23469,10 @@ class _ErrorPanel extends StatelessWidget {
         const SizedBox(height: 10),
         Text(localizeErrorMessage(message), textAlign: TextAlign.center),
         const SizedBox(height: 12),
+        if (_isForcedUpdateErrorMessage(message)) ...[
+          _ForcedUpdateDownloadButton(message: message),
+          const SizedBox(height: 10),
+        ],
         FilledButton.tonal(onPressed: retry, child: const Text('بیا هڅه وکړئ')),
       ]),
     ),

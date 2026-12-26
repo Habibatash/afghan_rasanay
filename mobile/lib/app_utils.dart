@@ -2166,6 +2166,9 @@ class VerifiedName extends StatelessWidget {
         miniBadge: (user['mini_badge'] ?? user['miniBadge'] ?? '').toString(),
         miniBadgeLogo: (user['organization_logo'] ?? user['miniBadgeLogo'] ?? '').toString(),
         isSpokesperson: _verifiedBool(user['is_spokesperson'] ?? user['isSpokesperson']),
+        automatedAccount: _verifiedBool(user['automated_account'] ?? user['automatedAccount']),
+        parodyAccount: _verifiedBool(user['parody_account'] ?? user['parodyAccount']),
+        privateAccount: _verifiedBool(user['private'] ?? user['private_account'] ?? user['privateAccount']),
         organizationName: (user['organization_name'] ?? user['organizationName'] ?? '').toString(),
         style: style,
         overflow: overflow,
@@ -2179,6 +2182,9 @@ class VerifiedName extends StatelessWidget {
     this.miniBadge = '',
     this.miniBadgeLogo = '',
     this.isSpokesperson = false,
+    this.automatedAccount = false,
+    this.parodyAccount = false,
+    this.privateAccount = false,
     this.organizationName = '',
     this.style,
     this.overflow,
@@ -2189,6 +2195,9 @@ class VerifiedName extends StatelessWidget {
   final String miniBadge;
   final String miniBadgeLogo;
   final bool isSpokesperson;
+  final bool automatedAccount;
+  final bool parodyAccount;
+  final bool privateAccount;
   final String organizationName;
   final TextStyle? style;
   final TextOverflow? overflow;
@@ -2264,6 +2273,37 @@ class VerifiedName extends StatelessWidget {
                           ),
                         ),
                 ),
+              ),
+            ),
+          if (privateAccount)
+            Tooltip(
+              message: tr('شخصي حساب'),
+              child: const Icon(Icons.lock_outline_rounded, size: 15, color: Color(0xFF71767B)),
+            ),
+          if (automatedAccount)
+            Tooltip(
+              message: 'Automation account',
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0xFF1D9BF0).withOpacity(.10), borderRadius: BorderRadius.circular(5)),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.smart_toy_outlined, size: 11, color: Color(0xFF1D9BF0)),
+                  SizedBox(width: 3),
+                  Text('Automation', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF1D9BF0))),
+                ]),
+              ),
+            ),
+          if (parodyAccount)
+            Tooltip(
+              message: 'Parody or fan account',
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0xFF8A63D2).withOpacity(.10), borderRadius: BorderRadius.circular(5)),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.theater_comedy_outlined, size: 11, color: Color(0xFF8A63D2)),
+                  SizedBox(width: 3),
+                  Text('Parody / Fan', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF8A63D2))),
+                ]),
               ),
             ),
           if (isSpokesperson)
@@ -2461,15 +2501,17 @@ String formatCompactRelativeTime(dynamic input, {DateTime? now}) {
   }
   if (elapsed.inMinutes < 60) {
     if (language == 'en') return '${number(elapsed.inMinutes)}m';
-    return '${number(elapsed.inMinutes)} د';
+    final unit = language == 'fa' ? 'دقیقه' : (elapsed.inMinutes == 1 ? 'دقیقه' : 'دقیقې');
+    return '${number(elapsed.inMinutes)} $unit';
   }
   if (elapsed.inHours < 24) {
     if (language == 'en') return '${number(elapsed.inHours)}h';
-    return '${number(elapsed.inHours)} س';
+    final unit = language == 'fa' ? 'ساعت' : (elapsed.inHours == 1 ? 'ساعت' : 'ساعته');
+    return '${number(elapsed.inHours)} $unit';
   }
   if (elapsed.inDays < 7) {
     if (language == 'en') return '${number(elapsed.inDays)}d';
-    final unit = language == 'fa' ? 'روز' : 'ورځې';
+    final unit = language == 'fa' ? 'روز' : (elapsed.inDays == 1 ? 'ورځ' : 'ورځې');
     return '${number(elapsed.inDays)} $unit';
   }
   if (elapsed.inDays < 30) {

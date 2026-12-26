@@ -315,11 +315,7 @@ String shortCount(dynamic value) {
   return localizeDigits('$n');
 }
 
-String relativeTime(dynamic value) {
-  final formatted = formatCompactRelativeTime(value);
-  if (formatted.isEmpty || AppLanguage.current == 'en') return formatted;
-  return '\u2066$formatted\u2069';
-}
+String relativeTime(dynamic value) => formatCompactRelativeTime(value);
 
 String reportReasonLabel(dynamic value) {
   const labels = <String, String>{
@@ -7877,6 +7873,11 @@ class _PostCardState extends State<PostCard> {
   @override
   Widget build(BuildContext context) {
     final user = obj(post['user']);
+    final sponsorUntil = numOf(post['sponsored_until']).toInt();
+    if (yes(post['sponsored']) && sponsorUntil > 0 &&
+        DateTime.now().millisecondsSinceEpoch >= sponsorUntil) {
+      return const SizedBox.shrink();
+    }
     if (txt(post['id']).startsWith('ad-')) {
       final imagePath = txt(post['img']);
       final sponsorImages = RasanayApi.list(post['images'])
@@ -8150,52 +8151,12 @@ class _PostCardState extends State<PostCard> {
                 child: Row(
                   children: [
                     Flexible(
-                      child: Text(
-                        txt(user['n']),
-                        maxLines: 1,
-                        softWrap: false,
+                      child: VerifiedName.fromUser(
+                        user,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    if (yes(user['v']))
-                      Icon(
-                        Icons.verified_rounded,
-                        size: 16,
-                        color: txt(user['verified_tier']) == 'gold'
-                            ? const Color(0xFFD4AF37)
-                            : txt(user['verified_tier']) == 'gray'
-                                ? const Color(0xFF536471)
-                                : verifiedBlue,
-                      ),
-                    if (txt(user['mini_badge']) == 'staff') ...[
-                      const SizedBox(width: 4),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: Image.asset('assets/icon.png',
-                          width: 14, height: 14, fit: BoxFit.cover),
-                      ),
-                    ] else if (txt(user['mini_badge']) == 'organization') ...[
-                      const SizedBox(width: 4),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: txt(user['organization_logo']).isEmpty
-                            ? Container(
-                                width: 14, height: 14,
-                                color: const Color(0xFFD4AF37).withOpacity(.18),
-                                child: const Icon(Icons.apartment_outlined,
-                                  size: 11, color: Color(0xFFD4AF37)),
-                              )
-                            : DiskCachedImage(
-                                txt(user['organization_logo']),
-                                width: 14, height: 14, fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(
-                                  Icons.apartment_outlined, size: 13,
-                                  color: Color(0xFFD4AF37)),
-                              ),
-                      ),
-                    ],
                     const SizedBox(width: 5),
                     Flexible(
                       child: Text(
@@ -15833,8 +15794,31 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             )
           else if (locked)
-            const SliverToBoxAdapter(
-              child: _EmptyPanel('دا شخصي حساب دی. د پوسټونو لیدلو لپاره د تعقیب غوښتنه واستوئ.'),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(22, 38, 22, 38),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.lock_outline_rounded, size: 38, color: Color(0xFF71767B)),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'دا شخصي حساب دی. پوسټونه، ځوابونه، رسنۍ او خوښونې یوازې له منل شوې تعقیب وروسته ښکاري.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: requested ? null : follow,
+                      icon: Icon(requested ? Icons.schedule_rounded : Icons.person_add_alt_1_rounded),
+                      label: Text(requested ? 'غوښتنه لېږل شوې' : (AppLanguage.current == 'en' ? 'Request to follow' : 'د تعقیب غوښتنه')),
+                    ),
+                    if (requested) ...[
+                      const SizedBox(height: 8),
+                      Text('د حساب مالک باید غوښتنه ومني.', style: TextStyle(color: Theme.of(context).hintColor)),
+                    ],
+                  ],
+                ),
+              ),
             )
           else ...[
             SliverPersistentHeader(
@@ -16731,12 +16715,25 @@ class _NotificationsPageState extends State<NotificationsPage> {
   String? error;
   String tab = 'all';
 
+  List<dynamic> _freshSparkleNotifications(Iterable<dynamic> values) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    return values.where((value) {
+      final item = obj(value);
+      if (txt(item['type']) != 'account_post') return true;
+      final stamp = numOf(item['t']).toInt();
+      if (stamp <= 0) return false;
+      final createdMs = stamp < 1000000000000 ? stamp * 1000 : stamp;
+      final age = nowMs - createdMs;
+      return age >= -300000 && age < const Duration(hours: 24).inMilliseconds;
+    }).toList();
+  }
+
   @override
   void initState() {
     super.initState();
     _epoch = widget.api.swrEpoch;
     final c = widget.api.swr['notifications'];
-    if (c != null) { items = c; loading = false; }
+    if (c != null) { items = _freshSparkleNotifications(RasanayApi.list(c)); loading = false; }
 
     if (widget.isActive) load(refresh: true);
   }
@@ -16767,10 +16764,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
         cursor: refresh ? null : cursor,
         tab: tab == 'mentions' ? 'mentions' : 'all',
       );
-      final fetchedValues = RasanayApi.list(data['items']);
+      final fetchedValues = _freshSparkleNotifications(RasanayApi.list(data['items']));
       const priorityTypes = <String>{
         'follow', 'follow_accepted', 'mention', 'reply', 'quote',
-        'verification', 'moderation',
+        'verification', 'moderation', 'account_post',
       };
       final values = tab == 'important'
           ? fetchedValues.where((value) => priorityTypes.contains(txt(obj(value)['type']))).toList()
@@ -16782,8 +16779,16 @@ class _NotificationsPageState extends State<NotificationsPage> {
       }).toList();
       if (!mounted) return;
       setState(() {
-        if (refresh || cursor == null) items = readValues;
-        else items.addAll(readValues);
+        if (refresh || cursor == null) {
+          items = _freshSparkleNotifications(readValues);
+        } else {
+          final merged = [...items, ...readValues];
+          final seenIds = <String>{};
+          items = _freshSparkleNotifications(merged).where((value) {
+            final id = txt(obj(value)['id']);
+            return id.isEmpty || seenIds.add(id);
+          }).toList();
+        }
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);
         loading = false;
@@ -16844,13 +16849,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
       'welcome': 'نوا ته ښه راغلاست',
       'verification': 'د حساب د تایید په اړه پرېکړه وشوه',
       'moderation': 'د حساب په اړه مهمه خبرتیا',
+      'account_post': '✦ نوی پوسټ خپور کړ',
     };
     return tr(verbs[txt(n['type'])] ?? txt(n['detail']));
   }
 
   @override
   void dispose() {
-    if (_epoch == widget.api.swrEpoch) { if (tab != 'important' && items.isNotEmpty) widget.api.swr['notifications'] = items; }
+    if (_epoch == widget.api.swrEpoch) { if (tab != 'important' && items.isNotEmpty) widget.api.swr['notifications'] = _freshSparkleNotifications(items); }
     super.dispose();
   }
 
@@ -16860,41 +16866,48 @@ class _NotificationsPageState extends State<NotificationsPage> {
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(12, 9, 12, 4),
-          child: Row(
-            children: [
-              Expanded(child: _FeedTab(
-                label: 'ټول',
-                active: tab == 'all',
-                onTap: () {
-                  if (tab == 'all') return;
-                  setState(() => tab = 'all');
-                  load(refresh: true);
-                },
-              )),
-              Expanded(child: _FeedTab(
-                label: 'لومړیتوب',
-                active: tab == 'important',
-                onTap: () {
-                  if (tab == 'important') return;
-                  setState(() => tab = 'important');
-                  load(refresh: true);
-                },
-              )),
-              Expanded(child: _FeedTab(
-                label: 'یادونې',
-                active: tab == 'mentions',
-                onTap: () {
-                  if (tab == 'mentions') return;
-                  setState(() => tab = 'mentions');
-                  load(refresh: true);
-                },
-              )),
-              IconButton(
-                tooltip: tr('ټولې لوستل شوې نښه کول'),
-                onPressed: markAllRead,
-                icon: const Icon(Icons.done_all_rounded),
-              ),
-            ],
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const ClampingScrollPhysics(),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _FeedTab(
+                  label: 'ټول',
+                  active: tab == 'all',
+                  onTap: () {
+                    if (tab == 'all') return;
+                    setState(() => tab = 'all');
+                    load(refresh: true);
+                  },
+                ),
+                _FeedTab(
+                  label: 'لومړیتوب',
+                  active: tab == 'important',
+                  onTap: () {
+                    if (tab == 'important') return;
+                    setState(() => tab = 'important');
+                    load(refresh: true);
+                  },
+                ),
+                _FeedTab(
+                  label: 'یادونې',
+                  active: tab == 'mentions',
+                  onTap: () {
+                    if (tab == 'mentions') return;
+                    setState(() => tab = 'mentions');
+                    load(refresh: true);
+                  },
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  tooltip: tr('ټولې لوستل شوې نښه کول'),
+                  onPressed: markAllRead,
+                  icon: const Icon(Icons.done_all_rounded),
+                ),
+              ],
+            ),
           ),
         ),
         if (refreshing) const LinearProgressIndicator(minHeight: 2),
@@ -16978,9 +16991,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
                                                     ),
                                                   ),
-                                                  Text(
-                                                    ' · ${relativeTime(n['t'])}',
-                                                    style: const TextStyle(fontSize: 13, color: Color(0xFF71767B)),
+                                                  Directionality(
+                                                    textDirection: AppLanguage.direction,
+                                                    child: Text(
+                                                      relativeTime(n['t']),
+                                                      style: const TextStyle(fontSize: 13, color: Color(0xFF71767B)),
+                                                    ),
                                                   ),
                                                 ],
                                               ),
@@ -17029,6 +17045,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               } else if (nType == 'follow' || nType == 'follow_accepted') {
                                 typeIcon = Icons.person_rounded;
                                 typeColor = brand;
+                              } else if (nType == 'account_post') {
+                                typeIcon = Icons.auto_awesome_rounded;
+                                typeColor = const Color(0xFFD4AF37);
                               } else if (nType == 'mention') {
                                 typeIcon = Icons.alternate_email_rounded;
                                 typeColor = brand;
@@ -17097,9 +17116,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                                   overflow: TextOverflow.ellipsis,
                                                   style: const TextStyle(fontSize: 13.5),
                                                 ),
-                                                Text(
-                                                  '· ${relativeTime(n['t'])}',
-                                                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF71767B)),
+                                                Directionality(
+                                                  textDirection: AppLanguage.direction,
+                                                  child: Text(
+                                                    relativeTime(n['t']),
+                                                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF71767B)),
+                                                  ),
                                                 ),
                                                 if (isUnread)
                                                   Container(
@@ -20350,17 +20372,41 @@ class FollowRequestsPage extends StatefulWidget {
 }
 class _FollowRequestsPageState extends State<FollowRequestsPage> {
   List<dynamic> requests = [];
+  final Set<String> _busy = <String>{};
   bool loading = true;
+  String? error;
+
   @override
   void initState() { super.initState(); load(); }
+
   Future<void> load() async {
+    if (mounted) setState(() { loading = requests.isEmpty; error = null; });
     try {
       final values = await widget.api.followRequests();
       if (mounted) setState(() => requests = values);
+    } catch (e) {
+      if (mounted) setState(() => error = '$e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
   }
+
+  Future<void> _review(String userId, bool approve) async {
+    if (userId.isEmpty || !_busy.add(userId)) return;
+    setState(() {});
+    try {
+      await widget.api.reviewFollow(userId, approve);
+      if (!mounted) return;
+      showAppSnackBar(context, approve ? 'د تعقیب غوښتنه ومنل شوه.' : 'د تعقیب غوښتنه رد شوه.');
+      await load();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      _busy.remove(userId);
+      if (mounted) setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: _xTimelineBackground(context),
@@ -20368,39 +20414,76 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
       backgroundColor: _xTimelineBackground(context),
       surfaceTintColor: Colors.transparent,
       title: const Text('د تعقیب غوښتنې'),
+      actions: [
+        IconButton(tooltip: tr('تازه کول'), onPressed: load, icon: const Icon(Icons.refresh_rounded)),
+      ],
     ),
-    body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
-        : requests.isEmpty ? const _EmptyPanel('اوس د تعقیب غوښتنه نشته.')
-        : ListView.builder(
-            itemCount: requests.length,
-            itemBuilder: (context, i) {
-              final row = obj(requests[i]);
-              final user = obj(row['user']);
-              return ListTile(
-                leading: _Avatar(api: widget.api, user: user),
-                title: VerifiedName.fromUser(user, overflow: TextOverflow.ellipsis),
-                subtitle: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text('@${txt(user['h'])}'),
+    body: loading
+        ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
+        : error != null && requests.isEmpty
+            ? _ErrorPanel(message: error!, retry: load)
+            : requests.isEmpty
+                ? const _EmptyPanel('اوس د تعقیب غوښتنه نشته.')
+                : RefreshIndicator(
+                    onRefresh: load,
+                    child: ListView.separated(
+                      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 24),
+                      itemCount: requests.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, i) {
+                        final row = obj(requests[i]);
+                        final user = obj(row['user']);
+                        final userId = txt(user['id']);
+                        final busy = _busy.contains(userId);
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).cardColor,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(color: Theme.of(context).dividerColor.withOpacity(.7)),
+                          ),
+                          padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
+                          child: Row(
+                            children: [
+                              _Avatar(api: widget.api, user: user, size: 44),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    VerifiedName.fromUser(user, overflow: TextOverflow.ellipsis),
+                                    const SizedBox(height: 3),
+                                    Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: Text('@${txt(user['h'])}', style: TextStyle(color: Theme.of(context).hintColor)),
+                                    ),
+                                    if (numOf(row['t']) > 0)
+                                      Text(relativeTime(row['t']), style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FilledButton.tonal(
+                                    onPressed: busy ? null : () => _review(userId, true),
+                                    child: busy
+                                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                        : const Text('منل'),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  OutlinedButton(
+                                    onPressed: busy ? null : () => _review(userId, false),
+                                    child: const Text('ردول'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
-                trailing: Wrap(children: [
-                  IconButton(
-                    tooltip: tr('منل'),
-                    onPressed: () async { await widget.api.reviewFollow(txt(user['id']), true); await load(); },
-                    icon: const Icon(Icons.check, color: brand),
-                  ),
-                  IconButton(
-                    tooltip: tr('ردول'),
-                    onPressed: () async { await widget.api.reviewFollow(txt(user['id']), false); await load(); },
-                    icon: const Icon(Icons.close, color: Colors.red),
-                  ),
-                ]),
-              );
-            },
-          ),
   );
 }
 

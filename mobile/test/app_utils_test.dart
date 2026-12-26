@@ -74,16 +74,18 @@ void main() {
 
     AppLanguage.set('ps');
     expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '۲۰ ث');
-    expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '۵ د');
-    expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ س');
+    expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '۵ دقیقې');
+    expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ ساعته');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 1)), now: now), '۱ ورځ');
     expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ ورځې');
     expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '۱ اوونۍ');
     expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '۱۱ نوامبر');
 
     AppLanguage.set('fa');
     expect(formatCompactRelativeTime(ago(const Duration(seconds: 20)), now: now), '۲۰ ث');
-    expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '۵ د');
-    expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ س');
+    expect(formatCompactRelativeTime(ago(const Duration(minutes: 5)), now: now), '۵ دقیقه');
+    expect(formatCompactRelativeTime(ago(const Duration(hours: 3)), now: now), '۳ ساعت');
+    expect(formatCompactRelativeTime(ago(const Duration(days: 1)), now: now), '۱ روز');
     expect(formatCompactRelativeTime(ago(const Duration(days: 2)), now: now), '۲ روز');
     expect(formatCompactRelativeTime(ago(const Duration(days: 7)), now: now), '۱ هفته');
     expect(formatCompactRelativeTime(ago(const Duration(days: 40)), now: now), '۱۱ نوامبر');

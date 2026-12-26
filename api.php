@@ -1031,6 +1031,7 @@ function nawaText($userId, $key) {
         'organization_invite_cancelled' => ['د سازمان بلنه بېرته واخیستل شوه.', 'دعوت سازمان لغو شد.', 'The organization invitation was cancelled.', 'أُلغيت دعوة المؤسسة.', 'ادارے کی دعوت منسوخ کر دی گئی۔'],
         'organization_affiliate_removed' => ['ستاسې سازماني وابستګي لرې شوه.', 'وابستگی سازمانی شما برداشته شد.', 'Your organization affiliation was removed.', 'تمت إزالة انتسابك إلى المؤسسة.', 'آپ کی ادارے سے وابستگی ختم کر دی گئی۔'],
         'organization_affiliate_left' => ['یو غړي له سازمانه خپله وابستګي پرېښوده.', 'یکی از اعضا وابستگی خود را ترک کرد.', 'An affiliate left the organization.', 'غادر أحد الأعضاء المؤسسة.', 'ایک رکن ادارے سے وابستگی ختم کر کے چلا گیا۔'],
+        'organization_role_changed' => ['ستاسې د سازماني غړیتوب دنده بدله شوه.', 'نقش عضویت سازمانی شما تغییر کرد.', 'Your organization membership role changed.', 'تم تغيير دور عضويتك في المؤسسة.', 'ادارے میں آپ کی رکنیت کا کردار تبدیل ہو گیا۔'],
     ];
     $lang = 'ps';
     try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}
@@ -3758,7 +3759,7 @@ $POSTS = ['fadeSet','exCreate','exStatus','exReport','exDelete',
     'saveSettings','updateAccount','changePassword','deleteAccount','reviewFollow',
     'revokeSession','logoutAll','blockUser','unblockUser','muteUser','unmuteUser','report',
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction',
-    'organizationInvite','organizationInviteDecision','organizationInviteCancel','organizationAffiliateRemove','organizationLeave',
+    'organizationInvite','organizationInviteDecision','organizationInviteCancel','organizationAffiliateRemove','organizationMemberRole','organizationLeave',
     'submitAppeal','adminAppealAction','submitSponsoredAd','boostPost','adminSponsoredAction','adminSaveExploreAd','adminDeleteExploreAd',
     'markNotifsRead','createStory','deleteStory','editPost','quotePost','pinPost','deleteComment','deleteMessage','reactMessage',
     'videoUploadSign','postVideoUrl','setAccountNotificationPref','schedulePost','deleteScheduledPost','uploadDmAudio','setDmPinHash','sendDmPinResetCode','resetDmPinWithCode',
@@ -7906,6 +7907,23 @@ try {
         }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
         nawaTell($target,'organization_affiliate_removed',(string)$org['name'],'organization');
         audit($uid,'organization_affiliate_removed','organization',(string)$orgId,'د سازمان یو غړی لرې شو.');out(['saved'=>true]);
+    }
+
+    case 'organizationMemberRole': {
+        ensureOrganizationAffiliationTables(true);$uid=need();$b=body();
+        $orgId=filter_var($b['organization_id']??null,FILTER_VALIDATE_INT);
+        $target=filter_var($b['user_id']??null,FILTER_VALIDATE_INT);
+        $role=s($b['role']??'');
+        if(!$orgId||!$target||!in_array($role,['admin','member'],true))fail('د سازماني رول معلومات ناسم دي.');
+        $org=requireOrganizationManager($uid,$orgId);
+        if((int)$org['owner_user_id']!==$uid)fail('یوازې د سازمان مالک د نورو مدیرانو دنده بدلولای شي.',403);
+        $member=q('SELECT member_role,status FROM organization_members WHERE organization_id=? AND user_id=? LIMIT 1',[$orgId,$target])->fetch();
+        if(!$member||$member['status']!=='active')fail('فعال غړی ونه موندل شو.',404);
+        if(($member['member_role']??'')==='owner')fail('د سازمان د مالک رول له دې لارې نه بدلېږي.',409);
+        q('UPDATE organization_members SET member_role=?,updated=? WHERE organization_id=? AND user_id=? AND status=\'active\'',[$role,now(),$orgId,$target]);
+        nawaTell($target,'organization_role_changed',(string)$org['name']. ' · '.$role,'organization');
+        audit($uid,'organization_member_role','organization',(string)$orgId,'د غړي رول: '.$role);
+        out(['saved'=>true,'role'=>$role]);
     }
 
     case 'organizationLeave': {

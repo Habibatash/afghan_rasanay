@@ -5,6 +5,13 @@ import 'package:afghan_rasanay_app/api_client.dart';
 import 'package:afghan_rasanay_app/main.dart';
 
 void main() {
+  test('forced update fallback opens the direct Nawa APK asset', () {
+    expect(
+      RasanayApi.forcedUpdateFallbackUrl,
+      'https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk',
+    );
+  });
+
   test('Android API identity is attached consistently to Dio requests', () {
     expect(
       RasanayApi.appClientHeaders('227'),

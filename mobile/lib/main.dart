@@ -5395,7 +5395,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   Future<void> _downloadShareVideo() async {
     final myTier = txt(widget.me?['verified_tier'], 'none').toLowerCase();
     if (myTier != 'gold' && myTier != 'gray' && !yes(widget.me?['can_download_video'])) {
-      if (mounted) showAppSnackBar(context, 'د ویډیو ډاونلوډ یوازې د طلايي او خړ بلوټیک لرونکو لپاره دی.');
+      if (mounted) showAppSnackBar(context, tr('د ویډیو ډاونلوډ اجازه د حساب د ځانګړتیاوو له مخې ورکول کېږي.'));
       return;
     }
     final client = HttpClient()
@@ -21282,6 +21282,9 @@ class _VerificationPageState extends State<VerificationPage> {
         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       const SizedBox(height: 9),
       Text(tr('د نوا آبي نښه اوس وړیا ده او د ادارې له ارزونې وروسته ورکول کېږي؛ د X آبي نښه د فعال ګډون له شرایطو سره تړلې ده.'),
+        style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+      const SizedBox(height: 6),
+      Text(tr('د Gold/Gray تادیه د رسید له لارې یو ځل تاییدېږي؛ اتومات تمدید نشته او د مودې په پای کې نوی لاسي رسید اړین دی.'),
         style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
       const SizedBox(height: 12),
       _plan('blue', 'آبي نښه', 'وړیا', 'د ادارې له تایید وروسته', 'د آبي نښې پېژندنه'),

@@ -29,6 +29,7 @@ jobs:
           node --check nawa-enhancements.js
           node --check scripts/web-pwa-layout-smoke.mjs
           php -l api.php
+          php scripts/feed-schema-compat-smoke.php
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save playwright

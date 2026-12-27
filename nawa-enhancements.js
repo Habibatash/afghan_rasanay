@@ -7,6 +7,10 @@
  */
 (function () {
   'use strict';
+  function mediaUrl(url, width) {
+    var raw = String(url || '').trim();
+    return window.nawaMediaUrl ? window.nawaMediaUrl(raw, width || 1080) : raw;
+  }
 
   var QUEUE_KEY = 'nawa.offline.queue.v1';
   var UPDATE_CHECK_KEY = 'nawa.update.check.v1';
@@ -396,20 +400,20 @@
     var tier = String(author.verified_tier || 'none').toLowerCase();
     var row = el(card, 'a', '', null); row.className = 'nawa-author-header';
     row.href = '/' + encodeURIComponent(author.h || author.handle || '');
-    var avatar = document.createElement('img'); avatar.loading = 'lazy'; avatar.alt = '';
-    avatar.src = author.avatar || 'assets/nawa_logo.png';
+    var avatar = document.createElement('img'); avatar.loading = 'lazy'; avatar.decoding = 'async'; avatar.alt = '';
+    avatar.src = mediaUrl(author.avatar || 'assets/nawa_logo.png', 200);
     avatar.className = 'nawa-author-avatar ' + (tier === 'gold' || tier === 'gray' ? 'square' : 'round');
     row.appendChild(avatar);
     var name = document.createElement('b'); name.textContent = author.n || author.name || 'Nawa user'; row.appendChild(name);
     if (tier !== 'none') { var check = document.createElement('span'); check.textContent = ' ✓'; check.setAttribute('aria-label', tier + ' verified'); row.appendChild(check); }
     var handle = document.createElement('small'); handle.textContent = '@' + (author.h || author.handle || ''); row.appendChild(handle);
     var mini = author.organization_logo || author.organization_parent_logo || (author.mini_badge === 'staff' ? 'assets/nawa_logo.png' : '');
-    if (mini) { var logo = document.createElement('img'); logo.loading = 'lazy'; logo.alt = L('تړلې نښه', 'نشان وابستگی', 'Affiliation'); logo.src = mini; logo.className = 'nawa-author-mini-logo'; row.appendChild(logo); }
+    if (mini) { var logo = document.createElement('img'); logo.loading = 'lazy'; logo.decoding = 'async'; logo.alt = L('تړلې نښه', 'نشان وابستگی', 'Affiliation'); logo.src = mediaUrl(mini, 200); logo.className = 'nawa-author-mini-logo'; row.appendChild(logo); }
     return row;
   }
   function previewImage(url) {
     var dlg = document.createElement('dialog'); dlg.className = 'nawa-image-preview';
-    var img = document.createElement('img'); img.src = url; img.alt = L('د کارت انځور', 'تصویر کارت', 'Card image');
+    var img = document.createElement('img'); img.loading = 'lazy'; img.decoding = 'async'; img.src = mediaUrl(url, 1080); img.alt = L('د کارت انځور', 'تصویر کارت', 'Card image');
     var close = el(dlg, 'button', L('بندول', 'بستن', 'Close'), function () { dlg.close(); dlg.remove(); });
     dlg.appendChild(img); document.body.appendChild(dlg);
     if (dlg.showModal) dlg.showModal(); else window.open(url, '_blank', 'noopener');
@@ -449,7 +453,7 @@
         authorHeader(card, c.author);
         el(card, 'b', c.title); el(card, 'p', c.body);
         el(card, 'small', name(TYPES, c.type) + ' · ' + place(c.place) + ' · ' + (c.status_label === 'expired' ? L('پای ته رسېدلی', 'منقضی', 'Expired') : c.status_label === 'completed' ? L('بشپړ شوی', 'تکمیل شده', 'Completed') : L('فعال', 'فعال', 'Active')) + ' · ' + (c.created ? new Date(Number(c.created)).toLocaleString() : ''));
-        (c.images || []).forEach(function (url) { var image = document.createElement('img'); image.src = url; image.loading = 'lazy'; image.alt = c.title; image.className = 'nawa-exchange-photo'; image.addEventListener('click', function () { previewImage(url); }); card.appendChild(image); });
+        (c.images || []).forEach(function (url) { var image = document.createElement('img'); image.src = mediaUrl(url, 1080); image.loading = 'lazy'; image.decoding = 'async'; image.alt = c.title; image.className = 'nawa-exchange-photo'; image.addEventListener('click', function () { previewImage(url); }); card.appendChild(image); });
         var action = document.createElement('a'); action.className = 'btn nawa-exchange-contact';
         if (c.contact_visible && c.contact_method === 'phone') { action.href = 'tel:' + encodeURIComponent(c.contact_value); action.textContent = L('اړیکه ونیسئ', 'تماس بگیرید', 'Contact'); }
         else if (c.contact_visible && c.contact_method === 'whatsapp') { action.href = 'https://wa.me/' + String(c.contact_value).replace(/[^0-9]/g, ''); action.target = '_blank'; action.rel = 'noopener noreferrer'; action.textContent = 'WhatsApp'; }

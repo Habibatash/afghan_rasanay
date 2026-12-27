@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
 import 'api_client.dart';
+import 'disk_image_cache.dart';
 
 class PollWidget extends StatefulWidget {
   const PollWidget({
@@ -66,10 +67,28 @@ class _PollWidgetState extends State<PollWidget> {
       return;
     }
     if (busy || poll['closed'] == true || poll['voted_option_id'] != null) return;
-    final before = poll;
+    final before = Map<String, dynamic>.from(poll);
+    final optimistic = Map<String, dynamic>.from(poll);
+    final options = RasanayApi.list(optimistic['options'])
+        .map((value) => Map<String, dynamic>.from(RasanayApi.map(value)))
+        .toList();
+    final selected = options.indexWhere(
+      (value) => RasanayApi.str(value['id']) == optionId,
+    );
+    if (selected < 0) return;
+    final total = RasanayApi.integer(optimistic['total_votes']) + 1;
+    options[selected]['votes'] = RasanayApi.integer(options[selected]['votes']) + 1;
+    for (final option in options) {
+      option['percent'] = total > 0
+          ? (100 * RasanayApi.integer(option['votes']) / total).round()
+          : 0;
+    }
+    optimistic['options'] = options;
+    optimistic['total_votes'] = total;
+    optimistic['voted_option_id'] = optionId;
     setState(() {
       busy = true;
-      poll = <String, dynamic>{...poll, 'voted_option_id': optionId};
+      poll = optimistic;
     });
     try {
       final result = await widget.api.votePoll(widget.postId, optionId);
@@ -113,8 +132,8 @@ class _PollWidgetState extends State<PollWidget> {
           if (RasanayApi.str(poll['image']).isNotEmpty) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(11),
-              child: Image.network(
-                widget.api.imageUrl(RasanayApi.str(poll['image'])),
+              child: DiskCachedImage(
+                widget.api.imageUrl(RasanayApi.str(poll['image']), maxWidth: 1080),
                 width: double.infinity,
                 height: 180,
                 fit: BoxFit.cover,

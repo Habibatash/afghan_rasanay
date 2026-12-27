@@ -46,14 +46,27 @@ jobs:
           cp -a assets backend .well-known uploads "$OUT/"
           cp -a terms.html privacy.html cookies.html help.html community-rules.html account-deletion.html "$OUT/"
           test -f "$OUT/uploads/.htaccess"
-          if find "$OUT" -type f \( -name 'config.php' -o -path '*/private_uploads/*' \) -print -quit | grep -q .; then
-            echo "Forbidden config.php/private_uploads found in htdocs package." >&2
+          if find "$OUT" \( -type d -name 'private_uploads' -o -type f \( -name 'config.php' -o -name '*.jks' -o -name '*.keystore' -o -name 'google-services.json' -o -iname '*service-account*.json' \) \) -print -quit | grep -q .; then
+            echo "Protected configuration, Firebase config, private uploads, or signing material found." >&2
             exit 1
           fi
+          python3 - "$OUT/.well-known/assetlinks.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          expected = "60:05:47:AE:DF:52:AC:53:A4:F5:28:B6:E4:AA:3D:1C:1F:B7:73:EE:7B:09:28:6C:1C:7A:50:9D:CD:38:2E:4C"
+          data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if not any(
+              item.get("target", {}).get("package_name") == "com.afghanrasanay.app"
+              and expected in item.get("target", {}).get("sha256_cert_fingerprints", [])
+              for item in data if isinstance(item, dict)
+          ):
+              raise SystemExit("Digital Asset Links fingerprint/package verification failed.")
+          print("Verified the production Android app fingerprint in assetlinks.json.")
+          PY
           (cd "$OUT" && zip -qr "$RUNNER_TEMP/htdocs-upload.zip" .)
           unzip -t "$RUNNER_TEMP/htdocs-upload.zip"
-          if unzip -Z1 "$RUNNER_TEMP/htdocs-upload.zip" | grep -E '(^|/)(config\.php|private_uploads)(/|$)'; then
-            echo "Forbidden path present in ZIP." >&2
+          if unzip -Z1 "$RUNNER_TEMP/htdocs-upload.zip" | grep -E '(^htdocs/|(^|/)(config\.php|private_uploads|google-services\.json)(/|$)|\.(jks|keystore)$|(^|/)[^/]*service-account[^/]*\.json$)'; then
+            echo "Forbidden wrapper or protected path present in ZIP." >&2
             exit 1
           fi
           echo "Flat htdocs ZIP created."

@@ -2565,7 +2565,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         try {
             ensureBatchBSchema();
             if (schemaTableExists('muted_words') && schemaColumnExists('muted_words','user_id') && schemaColumnExists('muted_words','word')) {
-                $sql=str_replace(" ORDER BY $order LIMIT "," AND NOT EXISTS(SELECT 1 FROM muted_words mw WHERE mw.user_id=:viewer_muted_words AND LOCATE(mw.word,LOWER(COALESCE(p.text,'')))>0) ORDER BY $order LIMIT ",$sql);
+                $sql=str_replace(" ORDER BY $order LIMIT "," AND NOT EXISTS(SELECT 1 FROM muted_words mw WHERE mw.user_id=:viewer_muted_words AND LOCATE(mw.word COLLATE utf8mb4_unicode_ci,LOWER(COALESCE(p.text,'')) COLLATE utf8mb4_unicode_ci)>0) ORDER BY $order LIMIT ",$sql);
                 $args['viewer_muted_words']=$meId;
             }
         } catch(Throwable $e) { error_log('[afghan-rasanay] Muted-word filter skipped.'); }

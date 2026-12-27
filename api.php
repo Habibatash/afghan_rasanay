@@ -3493,6 +3493,12 @@ function ensureOrganizationAffiliationTables($strict=false): bool {
         safeAddColumn('organization_affiliation_history','source_key','VARCHAR(120) NULL');
         try { q('CREATE UNIQUE INDEX uq_org_history_source ON organization_affiliation_history(source_key)'); } catch (Throwable $e) { /* the idempotent table definition may already provide it */ }
         if(!schemaTableExists('organizations')||!schemaTableExists('organization_members')||!schemaTableExists('organization_affiliation_invites')||!schemaTableExists('organization_affiliation_history'))throw new RuntimeException('organization schema unavailable');
+        foreach([
+            ['id_verification_opt_in',"TINYINT(1) NOT NULL DEFAULT 0"],
+            ['verification_review_status',"VARCHAR(24) NOT NULL DEFAULT 'approved'"],
+            ['verification_review_requested_at','BIGINT NULL'],
+            ['verification_review_reason',"VARCHAR(120) NOT NULL DEFAULT ''"],
+        ] as $x) safeAddColumn('users',$x[0],$x[1]);
         q("INSERT IGNORE INTO organization_members(organization_id,user_id,created,status,member_role,accepted_at,updated)
            SELECT o.id,u.id,COALESCE(u.created,?),'active',CASE WHEN o.owner_user_id=u.id THEN 'owner' ELSE 'member' END,COALESCE(u.created,?),?
            FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.organization_id IS NOT NULL AND u.organization_id>0",[now(),now(),now()]);

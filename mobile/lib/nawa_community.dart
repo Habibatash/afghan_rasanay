@@ -20,11 +20,7 @@ Map<String, String> _types() => {
       'announce': _l('اعلان', 'اعلان', 'Announcement'),
     };
 
-Map<String, String> _states() => {
-      'open': _l('پرانیستی', 'باز', 'Open'),
-      'matched': _l('وصل شوی', 'وصل‌شده', 'Matched'),
-      'resolved': _l('حل شوی', 'حل‌شده', 'Resolved'),
-    };
+
 
 void _fail(BuildContext context, Object error) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -215,13 +211,56 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
               child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 NawaAuthorHeader(author: c['author'] is Map ? Map<String, dynamic>.from(c['author'] as Map) : null, timestamp: int.tryParse('${c['created'] ?? 0}'), subtitle: _place('${c['place']}')),
                 Text('${c['title']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-                Text('${c['body']}', textDirection: TextDirection.auto),
+                Text('${c['body']}', textDirection: AppLanguage.direction),
                 Wrap(spacing: 6, children: [
                   Chip(label: Text(_types()[c['type']] ?? '${c['type']}')),
                   Chip(label: Text(c['status_label'] == 'expired' ? _l('پای ته رسېدلی', 'منقضی', 'Expired') : c['status_label'] == 'completed' ? _l('بشپړ شوی', 'تکمیل شده', 'Completed') : _l('فعال', 'فعال', 'Active'))),
                 ]),
                 if (c['images'] is List && (c['images'] as List).isNotEmpty)
-                  Wrap(spacing: 8, runSpacing: 8, children: [for (final url in (c['images'] as List).take(3)) InkWell(onTap: () => showDialog<void>(context: context, builder: (dc) => Dialog(child: InteractiveViewer(child: Image.network('$url', fit: BoxFit.contain)))), child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network('$url', width: 108, height: 108, fit: BoxFit.cover, loadingBuilder: (ctx, child, progress) => progress == null ? child : Container(width: 108, height: 108, color: Theme.of(context).colorScheme.surfaceContainerHighest, child: const Center(child: CircularProgressIndicator(strokeWidth: 2)))))]),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final url in (c['images'] as List).take(3))
+                        InkWell(
+                          onTap: () => showDialog<void>(
+                            context: context,
+                            builder: (dc) => Dialog(
+                              child: InteractiveViewer(
+                                child: Image.network(
+                                  '$url',
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.network(
+                              '$url',
+                              width: 108,
+                              height: 108,
+                              fit: BoxFit.cover,
+                              loadingBuilder: (ctx, child, progress) =>
+                                  progress == null
+                                      ? child
+                                      : Container(
+                                          width: 108,
+                                          height: 108,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                          child: const Center(
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                        ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 const SizedBox(height: 8),
                 FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _blue), onPressed: () async {
                   final method = '${c['contact_method'] ?? 'dm'}'; final value = '${c['contact_value'] ?? ''}';

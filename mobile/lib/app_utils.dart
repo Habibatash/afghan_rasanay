@@ -259,11 +259,7 @@ const Map<String, Map<String, String>> _translations = {
   'روښانتیا': {'en': 'Brightness'},
   'تضاد': {'en': 'Contrast'},
   'هیڅ شی مه له لاسه ورکوئ': {'en': 'Don\'t miss anything'},
-  'د دې حساب په اړه': {'en': 'About this account'},
   'د یوځای کېدو نېټه': {'en': 'Joined', 'fa': 'تاریخ پیوستن', 'ar': 'تاريخ الانضمام', 'ur': 'شمولیت کی تاریخ'},
-  'د حساب موقعیت / هېواد': {'en': 'Account location / country'},
-  'د نښې د پای نېټه': {'en': 'Badge expiry date'},
-  'آبي، طلایي یا خړه نښه وغواړئ': {'en': 'Request a blue, gold, or gray badge'},
   'له جوړوونکي ملاتړ کول': {'en': 'Support the creator'},
   'نورې خبرتیاوې ولټوئ': {'en': 'Find more notifications'},
   'ستاسې د کیلي نښه': {'en': 'Your key fingerprint'},
@@ -671,7 +667,6 @@ const Map<String, Map<String, String>> _translations = {
   'تایید / اشتراک': {'fa': 'تایید / اشتراک', 'en': 'Verification / Subscription'},
   'تایید / پریمیم': {'fa': 'تایید / پرمیوم', 'en': 'Verification / Premium'},
   'تایید شئ': {'fa': 'تایید شوید', 'en': 'Get verified'},
-  'تایید ترلاسه کړئ': {'fa': 'دریافت تایید', 'en': 'Get verified'},
   'آفلاین ویډیوګانې': {'fa': 'ویدیوهای آفلاین', 'en': 'Offline videos'},
   'آفلاین ته اضافه کول': {'fa': 'افزودن به حالت آفلاین', 'en': 'Save for offline'},
   'آفلاین ویډیوګانو ته اضافه کول': {'fa': 'افزودن به ویدیوهای آفلاین', 'en': 'Add to offline videos'},
@@ -846,18 +841,6 @@ const Map<String, Map<String, String>> _translations = {
   '۱ ورځ': {'fa': '۱ روز', 'en': '1 day'},
   '۳ ورځې': {'fa': '۳ روز', 'en': '3 days'},
   '۷ ورځې': {'fa': '۷ روز', 'en': '7 days'},
-  'رسمي سازماني حساب': {
-    'en': 'Official organization account',
-    'fa': 'حساب رسمی سازمان',
-    'ar': 'حساب مؤسسة رسمي',
-    'ur': 'سرکاری ادارے کا اکاؤنٹ',
-  },
-  'رسمي دولتي یا څو اړخیز حساب': {
-    'en': 'Official government or multilateral account',
-    'fa': 'حساب رسمی دولتی یا چندجانبه',
-    'ar': 'حساب حكومي أو متعدد الأطراف رسمي',
-    'ur': 'سرکاری حکومتی یا کثیرالجہتی اکاؤنٹ',
-  },
   'د هویت اسناد تایید شوي': {
     'en': 'Identity documents verified',
     'fa': 'مدارک هویتی تأیید شده‌اند',
@@ -881,12 +864,6 @@ const Map<String, Map<String, String>> _translations = {
     'fa': 'تأیید شده از',
     'ar': 'موثّق منذ',
     'ur': 'تصدیق شدہ از',
-  },
-  'د هویت تایید شوی': {
-    'en': 'ID verified',
-    'fa': 'هویت تأیید شده',
-    'ar': 'تم التحقق من الهوية',
-    'ur': 'شناخت کی تصدیق شدہ',
   },
   'د سازمان کارکوونکی': {
     'en': 'Organization affiliate',
@@ -1016,7 +993,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   "نښې / برچسبونه": {"en": "Labels"},
   "رایه": {"en": "vote"},
   "مالک": {'fa': 'مالک', 'en': 'Owner', 'ar': 'المالك', 'ur': 'مالک'},
-  "مدیر": {'fa': 'مدیر', 'en': 'Admin', 'ar': 'المسؤول', 'ur': 'منتظم'},
+  "مدیر": {'fa': 'مسئول', 'en': 'Admin', 'ar': 'المسؤول', 'ur': 'منتظم'},
   "غړی": {'fa': 'عضو', 'en': 'Member', 'ar': 'عضو', 'ur': 'رکن'},
   "ځواب خپور شو": {"en": "Reply posted"},
   "اقتباس خپور شو": {"en": "Quote posted"},
@@ -1030,9 +1007,6 @@ const Map<String, Map<String, String>> _extraTranslations = {
   "پېژندپاڼه غوره شوه:": {"en": "ID selected:"},
   "ستاسې حساب محدود شوی دی؛ اوس پوسټ نه شئ خپرولی.": {"en": "Your account is restricted; you cannot publish posts right now."},
   "ویډیو د ۲:۲۰ او ۵۰ MB معیار ته چمتو کېږي...": {"en": "Preparing video to meet the 2:20 and 50 MB limits."},
-  "طلایي": {"en": "Gold"},
-  "خړه": {"en": "Gray"},
-  "آبي": {"en": "Blue"},
   "د پیغامونو، خوښونو، تبصرو او تعقیب خبرتیاوې": {"en": "Notifications for messages, likes, comments, and follows."},
   "حساس پوسټونه پټ کړه": {"en": "Hide sensitive posts"},
   "پیغام یوازې له والدینو سره": {"en": "Only allow messaging with parents"},
@@ -1355,8 +1329,6 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'غوښتنه: ': {'fa': 'درخواست: ', 'en': 'Request: '},
 
 
-  'نه': {'fa': 'نه', 'en': 'No'},
-
   'اعلان ورکوونکی': {'fa': 'تبلیغ‌دهنده', 'en': 'Advertiser'},
 
 
@@ -1633,7 +1605,6 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'تأیید': {'fa': 'تأیید', 'en': 'Confirm'},
   'دوه‌پړاویز امنیت (ایمیل)': {'fa': 'امنیت دومرحله‌ای (ایمیل)', 'en': 'Two-factor authentication (Email)'},
   'دوه پړاویز امنیت (ایمیل)': {'fa': 'امنیت دومرحله‌ای (ایمیل)', 'en': 'Two-factor authentication (Email)'},
-  'د عاید شرایط لا نه دي پوره': {'fa': 'شرایط درآمد هنوز تکمیل نشده است', 'en': 'Eligibility requirements not met yet'},
   'اړین: ۵۰۰ تعقیبوونکي، ۵ پوسټونه او ۱۰۰۰۰ لیدنې په ۳۰ ورځو کې.': {'fa': 'مورد نیاز: ۵۰۰ دنبال‌کننده، ۵ پست و ۱۰۰۰۰ بازدید در ۳۰ روز.', 'en': 'Required: 500 followers, 5 posts, and 10,000 views in 30 days.'},
   'پوسټونه (۳۰ ورځې)': {'fa': 'پست‌ها (۳۰ روز)', 'en': 'Posts (30 days)'},
   'لیدنې (۳۰ ورځې)': {'fa': 'بازدیدها (۳۰ روز)', 'en': 'Views (30 days)'},
@@ -1772,8 +1743,6 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'له سازمانه لرې شو': {'fa': 'از سازمان حذف شد', 'en': 'Removed from organization', 'ar': 'تمت إزالته من المؤسسة', 'ur': 'ادارے سے ہٹا دیا گیا'},
   'له سازمانه ووت': {'fa': 'سازمان را ترک کرد', 'en': 'Left the organization', 'ar': 'غادر المؤسسة', 'ur': 'ادارہ چھوڑ دیا'},
   'د سازمان رول بدل شو': {'fa': 'نقش سازمانی تغییر کرد', 'en': 'Organization role changed', 'ar': 'تم تغيير الدور المؤسسي', 'ur': 'ادارے کا کردار تبدیل ہوا'},
-  'غړی': {'fa': 'عضو', 'en': 'Member', 'ar': 'عضو', 'ur': 'رکن'},
-  'مدیر': {'fa': 'مدیر', 'en': 'Admin', 'ar': 'مسؤول', 'ur': 'منتظم'},
   'د ترسره کوونکي': {'fa': 'انجام‌دهنده:', 'en': 'Actor:', 'ar': 'المنفذ:', 'ur': 'عمل کرنے والا:'},
 
   'دولتي اداره': {'fa': 'نهاد دولتی', 'en': 'Government entity', 'ar': 'جهة حكومية', 'ur': 'سرکاری ادارہ'},
@@ -1975,7 +1944,6 @@ const Map<String, Map<String, String>> _arUrTranslations = {
   'ویډیو اخیستل': {'ar': 'تسجيل فيديو', 'ur': 'ویڈیو ریکارڈ کریں'},
   'پوسټ کول (Quote Video)': {'ar': 'اقتباس الفيديو', 'ur': 'ویڈیو کوٹ کریں'},
   'نقل قول': {'ar': 'اقتباس', 'ur': 'کوٹ'},
-  'سمول': {'ar': 'تعديل', 'ur': 'ترمیم'},
   'سمون': {'ar': 'تعديل', 'ur': 'ترمیم'},
   'شېر': {'ar': 'مشاركة', 'ur': 'شیئر'},
   'شېر کول': {'ar': 'مشاركة', 'ur': 'شیئر کریں'},

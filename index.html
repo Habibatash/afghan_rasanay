@@ -27,22 +27,29 @@
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
- --bg:#FFFFFF;--surface:#FFFFFF;--card:#F7F9F9;--line:#EFF3F4;--text:#0F1419;--muted:#536471;
- --brand:#0088FF;--brand-ink:#FFFFFF;--accent:#E0A100;--hover:rgba(15,20,25,.04);--like:#F91880;
- --verified:#1D9BF0;--blur-bg:rgba(255,255,255,.85);--shadow:0 4px 16px rgba(15,20,25,.12);
+ --bg:#FFFFFF;--surface:#FFFFFF;--card:#F7F9F9;--line:#D7DEE3;--text:#101820;--muted:#536471;
+ --brand:#005A9C;--brand-ink:#FFFFFF;--accent:#805700;--hover:rgba(15,20,25,.045);--like:#C90058;
+ --verified:#006BB6;--blur-bg:rgba(255,255,255,.9);--shadow:0 4px 16px rgba(15,20,25,.12);
+ --skeleton-base:#E5EBF0;--skeleton-glow:#F7F9FB;
  color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
- --bg:#000000;--surface:#000000;--card:#16181C;--line:#2F3336;--text:#E7E9EA;--muted:#71767B;
- --brand:#0088FF;--brand-ink:#FFFFFF;--accent:#F0B429;--hover:rgba(231,233,234,.06);--like:#F91880;
- --verified:#1D9BF0;--blur-bg:rgba(0,0,0,.8);--shadow:0 4px 20px rgba(255,255,255,.12);
- color-scheme:dark
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="dim"]):not([data-theme="lights-out"]){
+ --bg:#15202B;--surface:#15202B;--card:#192734;--line:#384957;--text:#F4F7FA;--muted:#B1BEC9;
+ --brand:#75C9FF;--brand-ink:#001827;--accent:#FFD36A;--hover:rgba(244,247,250,.07);--like:#FF6CA8;
+ --verified:#75C9FF;--blur-bg:rgba(21,32,43,.9);--shadow:0 4px 20px rgba(0,0,0,.25);
+ --skeleton-base:#263746;--skeleton-glow:#394E60;color-scheme:dark
 }}
-:root[data-theme="dark"]{
- --bg:#000000;--surface:#000000;--card:#16181C;--line:#2F3336;--text:#E7E9EA;--muted:#71767B;
- --brand:#0088FF;--brand-ink:#FFFFFF;--accent:#F0B429;--hover:rgba(231,233,234,.06);--like:#F91880;
- --verified:#1D9BF0;--blur-bg:rgba(0,0,0,.8);--shadow:0 4px 20px rgba(255,255,255,.12);
- color-scheme:dark
+:root[data-theme="dim"]{
+ --bg:#15202B;--surface:#15202B;--card:#192734;--line:#384957;--text:#F4F7FA;--muted:#B1BEC9;
+ --brand:#75C9FF;--brand-ink:#001827;--accent:#FFD36A;--hover:rgba(244,247,250,.07);--like:#FF6CA8;
+ --verified:#75C9FF;--blur-bg:rgba(21,32,43,.9);--shadow:0 4px 20px rgba(0,0,0,.25);
+ --skeleton-base:#263746;--skeleton-glow:#394E60;color-scheme:dark
+}
+:root[data-theme="lights-out"],:root[data-theme="dark"]{
+ --bg:#000000;--surface:#000000;--card:#000000;--line:#343A40;--text:#F4F7FA;--muted:#B4BEC7;
+ --brand:#75C9FF;--brand-ink:#001827;--accent:#FFD36A;--hover:rgba(244,247,250,.07);--like:#FF6CA8;
+ --verified:#75C9FF;--blur-bg:rgba(0,0,0,.9);--shadow:0 4px 20px rgba(0,0,0,.5);
+ --skeleton-base:#171B1F;--skeleton-glow:#2B3238;color-scheme:dark
 }
 html{scroll-padding-top:env(safe-area-inset-top,0px);scroll-behavior:smooth;-webkit-overflow-scrolling:touch}
 *{box-sizing:border-box;margin:0}
@@ -155,9 +162,9 @@ textarea::placeholder,input::placeholder{color:var(--muted)}
 .link-preview-copy{min-width:0;display:flex;flex:1;flex-direction:column;justify-content:center;gap:8px;padding:10px 12px}
 .link-preview-copy strong{font-size:14px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .link-preview-domain{align-self:flex-start;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px;direction:ltr}
-.acts{display:flex;align-items:center;justify-content:space-between;color:#71767B;font-size:13px;margin-top:6px;max-width:460px}
+.acts{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:6px;max-width:460px}
 .acts-end{display:flex;align-items:center;gap:2px}
-.acts button{display:inline-flex;align-items:center;gap:5px;padding:6px 8px;min-height:34px;border-radius:999px;color:#71767B;font-size:13px;transition:background-color .15s,color .15s}
+.acts button{display:inline-flex;align-items:center;gap:5px;padding:6px 8px;min-height:34px;border-radius:999px;color:var(--muted);font-size:13px;transition:background-color .15s,color .15s}
 .acts button svg.i{width:18px;height:18px}
 .acts button:hover{background:rgba(0,136,255,.1);color:var(--brand)}
 .acts button.like:hover,.like.on{color:var(--like)!important}
@@ -454,11 +461,12 @@ video.post-video{background:var(--card)}
 .prof-icon-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:5px}.prof-icon-tabs button:not(.on) .tab-lbl{display:none}.prof-icon-tabs svg{width:17px;height:17px}
 .bar{background:rgba(255,255,255,.78)!important;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:.5px solid var(--line)!important}
 .toast{width:min(268px,calc(100vw - 32px))!important;border-radius:22px!important}
-:root[data-theme="dark"] .bar{background:rgba(0,0,0,.72)!important}
+:root[data-theme="lights-out"] .bar,:root[data-theme="dark"] .bar{background:rgba(0,0,0,.9)!important}
+:root[data-theme="dim"] .bar{background:rgba(21,32,43,.88)!important}
 :root[data-theme="light"] .toast{background:rgba(247,249,249,.78)!important;border-color:rgba(15,20,25,.14)!important}
 :root[data-theme="light"] .toast :is(.toast-message,button){color:#0f1419!important}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .bar{background:rgba(0,0,0,.72)!important}}
-@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .toast{background:rgba(247,249,249,.78)!important;border-color:rgba(15,20,25,.14)!important}:root:not([data-theme="dark"]) .toast :is(.toast-message,button){color:#0f1419!important}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="dim"]):not([data-theme="lights-out"]) .bar{background:rgba(21,32,43,.88)!important}}
+@media (prefers-color-scheme:light){:root:not([data-theme="lights-out"]):not([data-theme="dark"]) .toast{background:rgba(247,249,249,.92)!important;border-color:rgba(15,20,25,.14)!important}:root:not([data-theme="lights-out"]):not([data-theme="dark"]) .toast :is(.toast-message,button){color:#101820!important}}
 .nawa-tabs{display:flex!important;overflow-x:auto;gap:8px;padding:8px 12px;scrollbar-width:none}
 .nawa-tabs button{flex:0 0 auto!important;white-space:nowrap;border-radius:999px!important;padding:8px 16px!important}
 .nawa-tabs button.on{background:#0088ff!important;color:#fff!important}
@@ -545,6 +553,50 @@ button,a,[role="button"]{touch-action:manipulation}
 }
 @media(max-width:380px){.acts button,.acts .views-stat{font-size:11px}.acts button svg.i,.acts .views-stat svg.i{width:15px;height:15px}}
 @supports not (overflow:clip){html,body{overflow-x:hidden}}
+
+/* Batch C: accessible controls, contextual shimmer, and Community Notes */
+button,a,input,select,textarea,[role="button"]{touch-action:manipulation}
+button,a,[role="button"]{-webkit-tap-highlight-color:transparent}
+button:active,a:active,[role="button"]:active{transform:scale(.985);filter:brightness(.96);transition:transform .08s ease,filter .08s ease}
+.nawa-skeleton-stack{display:grid;gap:0}
+.nawa-skeleton-card{display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.nawa-skeleton-body{flex:1;min-width:0;display:grid;gap:10px;align-content:start}
+.nawa-skeleton-head{display:flex;gap:9px;align-items:center}
+.nawa-skeleton{position:relative;overflow:hidden;background:var(--skeleton-base);border-radius:8px;flex:none}
+.nawa-skeleton::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(100deg,transparent 18%,var(--skeleton-glow) 50%,transparent 82%);animation:nawa-skeleton-shimmer 1.35s ease-in-out infinite}
+@keyframes nawa-skeleton-shimmer{100%{transform:translateX(100%)}}
+.nawa-skeleton-avatar{width:42px;height:42px;border-radius:50%}
+.nawa-skeleton-title{height:12px;width:38%;max-width:150px}
+.nawa-skeleton-handle{height:9px;width:23%;max-width:90px}
+.nawa-skeleton-line{height:10px;width:100%;border-radius:6px}
+.nawa-skeleton-line.short{width:64%}
+.nawa-skeleton-line.medium{width:82%}
+.nawa-skeleton-media{width:100%;aspect-ratio:16/9;border-radius:13px;margin-top:2px}
+.nawa-skeleton-actions{display:flex;justify-content:space-between;gap:12px;margin-top:3px}
+.nawa-skeleton-action{height:10px;width:38px;border-radius:99px}
+.nawa-skeleton-profile{padding:18px 16px;border-bottom:1px solid var(--line);display:grid;gap:12px}
+.nawa-skeleton-profile .nawa-skeleton-avatar{width:76px;height:76px}
+.nawa-skeleton-row{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.nawa-skeleton-row .nawa-skeleton-avatar{width:38px;height:38px}
+@media(prefers-reduced-motion:reduce){.nawa-skeleton::after{animation:none;transform:none;opacity:.18}button:active,a:active,[role="button"]:active{transform:none;filter:none}}
+.nawa-note-trigger{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:var(--surface);font-weight:700;font-size:12px}
+.nawa-community-note{margin:9px 0;padding:12px;border:1px solid var(--line);border-inline-start:3px solid var(--brand);border-radius:12px;background:var(--card);color:var(--text)}
+.nawa-community-note-title{font-size:12px;font-weight:800;color:var(--brand);margin-bottom:5px}
+.nawa-community-note-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6}
+.nawa-notes-dialog{width:min(520px,calc(100vw - 24px));max-height:min(82dvh,760px);margin:auto;border:1px solid var(--line);border-radius:18px;padding:0;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.nawa-notes-dialog::backdrop{background:rgba(0,0,0,.62);backdrop-filter:blur(3px)}
+.nawa-notes-inner{padding:16px;display:grid;gap:12px}
+.nawa-notes-intro{padding:10px 12px;background:var(--card);border-radius:12px;color:var(--muted);font-size:13px}
+.nawa-note-item{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card)}
+.nawa-note-item p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.nawa-note-votes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.nawa-note-votes button{border:1px solid var(--line);border-radius:999px;padding:6px 11px;min-height:34px;color:var(--text)}
+.nawa-notes-dialog textarea{width:100%;resize:vertical;min-height:100px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;padding:10px}
+.nawa-notes-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.nawa-notes-error{color:#B42318;font-size:13px}
+:root[data-theme="dim"] .nawa-notes-error,:root[data-theme="lights-out"] .nawa-notes-error{color:#FF9C94}
+:root[data-theme="dim"] .toast{background:rgba(21,32,43,.94)!important;border-color:rgba(177,190,201,.22)!important}:root[data-theme="dim"] .toast :is(.toast-message,button){color:#F4F7FA!important}
+
 </style>
 
 <style id="nawa-responsive-hardening">
@@ -671,9 +723,19 @@ main,#main,.app,.profile-head,.profile-head *{min-width:0;max-width:100%}
  var settings=boot.settings||prefs||{},theme=settings.theme||'auto',language=settings.language||'ps',root=document.documentElement;
  if(language==='prs')language='fa';
  if(['ps','fa','en'].indexOf(language)<0)language='ps';
- if(theme==='dark'||theme==='light')root.setAttribute('data-theme',theme);else root.removeAttribute('data-theme');
+ var bootVariant=settings.theme_variant||'';
+ try{if(!validThemeVariant(bootVariant))bootVariant=localStorage.getItem('nawa.theme.variant.v1')||''}catch(e){}
+ if(!validThemeVariant(bootVariant)){
+  bootVariant=theme==='light'?'light':(theme==='dark'?'lights_out':'auto');
+ }
+ if(bootVariant==='auto')root.removeAttribute('data-theme');
+ else root.setAttribute('data-theme',bootVariant==='lights_out'?'lights-out':bootVariant);
+ var bootDark=bootVariant!=='light'&&(bootVariant!=='auto'||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches));
+ var bootColor=bootVariant==='lights_out'?'#000000':bootVariant==='dim'?'#15202B':bootVariant==='light'?'#FFFFFF':(bootDark?'#15202B':'#FFFFFF');
+ var bootLightMeta=document.getElementById('theme-color-light'),bootDarkMeta=document.getElementById('theme-color-dark');
+ if(bootLightMeta)bootLightMeta.content=bootColor;if(bootDarkMeta)bootDarkMeta.content=bootColor;
+ document.querySelectorAll('meta[name="theme-color"]').forEach(function(meta){if(!meta.media)meta.content=bootColor});
  root.lang=language;root.dir=language==='en'?'ltr':'rtl';
- document.querySelectorAll('meta[name="theme-color"]').forEach(function(meta){if(!meta.media)meta.content=theme==='dark'?'#000000':'#FFFFFF'});
  if(boot.user){
   document.body.dataset.auth='0';document.body.dataset.view='home';
   var main=document.getElementById('main'),html=boot.homeHtml||'';
@@ -1406,7 +1468,38 @@ function applyWebLocalPrefs(prefs){prefs=prefs||readWebLocalPrefs();var root=doc
 function webDataSaverEnabled(){var p=readWebLocalPrefs(),c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;return !!(p.dataSaver||p.mediaQuality==='data_saver'||(c&&(c.saveData||/2g|3g/i.test(c.effectiveType||''))))}
 function videoPreload(){return webDataSaverEnabled()?'none':'metadata'}
 async function clearPwaUserCache(){try{if(window.caches&&caches.delete)await caches.delete('afghan-rasanay-public-images-v1');if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.controller.postMessage({type:'CLEAR_PUBLIC_IMAGE_CACHE'});return true}catch(e){throw new Error('د عامه انځورونو موقتي cache پاک نه شو.')}}
-function setPwaTheme(theme){var dark=theme==='dark'||(theme==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var lightMeta=$("#theme-color-light"),darkMeta=$("#theme-color-dark");if(lightMeta)lightMeta.content=theme==='dark'?'#000000':'#FFFFFF';if(darkMeta)darkMeta.content=theme==='light'?'#FFFFFF':'#000000';document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){if(!m.media)m.content=dark?'#000000':'#FFFFFF'})}
+function themeLabel(key){
+ var words={
+  auto:{ps:'د وسیلې له مخې',fa:'بر اساس دستگاه',en:'System default',ar:'حسب الجهاز',ur:'سسٹم کے مطابق'},
+  light:{ps:'روښانه',fa:'روشن',en:'Light',ar:'فاتح',ur:'لائٹ'},
+  dim:{ps:'خړ تیاره (Dim)',fa:'تیره ملایم (Dim)',en:'Dim',ar:'داكن خافت',ur:'مدھم'},
+  lights_out:{ps:'بشپړ تور (OLED)',fa:'سیاه کامل (OLED)',en:'Lights Out (OLED)',ar:'أسود كامل (OLED)',ur:'مکمل سیاہ (OLED)'}
+ };
+ var lang=activeI18nLanguage();return (words[key]&&words[key][lang])||(words[key]&&words[key].en)||key;
+}
+function validThemeVariant(value){return ['auto','light','dim','lights_out'].indexOf(String(value||''))>-1}
+function apiThemeForVariant(value){return value==='light'?'light':value==='auto'?'auto':'dark'}
+function resolveThemeVariant(serverTheme,explicit){
+ var value=explicit||'';
+ if(!validThemeVariant(value)){try{value=localStorage.getItem('nawa.theme.variant.v1')||''}catch(e){}}
+ if(validThemeVariant(value))return value;
+ return serverTheme==='light'?'light':serverTheme==='dark'?'lights_out':'auto';
+}
+function applyThemeVariant(value,persist){
+ var variant=validThemeVariant(value)?value:'auto',root=document.documentElement;
+ if(variant==='auto')root.removeAttribute('data-theme');
+ else root.setAttribute('data-theme',variant==='lights_out'?'lights-out':variant);
+ if(persist){try{localStorage.setItem('nawa.theme.variant.v1',variant)}catch(e){}}
+ setPwaTheme(variant);return variant;
+}
+function setPwaTheme(theme){
+ var variant=validThemeVariant(theme)?theme:'auto';
+ var dark=variant!=='light'&&(variant!=='auto'||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches));
+ var color=variant==='lights_out'?'#000000':variant==='dim'?'#15202B':variant==='light'?'#FFFFFF':(dark?'#15202B':'#FFFFFF');
+ var lightMeta=$("#theme-color-light"),darkMeta=$("#theme-color-dark");
+ if(lightMeta)lightMeta.content=color;if(darkMeta)darkMeta.content=color;
+ document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){if(!m.media)m.content=color});
+}
 function initPwa(){
  if(isPwaStandalone())hidePwaInstall();else showPwaInstall();
  window.addEventListener('beforeinstallprompt',function(event){event.preventDefault();deferredInstallPrompt=event;showPwaInstall()});
@@ -1556,34 +1649,56 @@ function postLinkPreviewHtml(text){
  loadPostLinkPreview(url);
  return '<div class="link-preview-pending" data-preview-url="'+esc(url)+'"></div>';
 }
+function communityNoteLabel(key){
+ var words={
+  title:{ps:'د ټولنې یادونې',fa:'یادداشت‌های جامعه',en:'Community Notes',ar:'ملاحظات المجتمع',ur:'کمیونٹی نوٹس'},
+  readers:{ps:'لوستونکو اضافي معلومات ورزیات کړي',fa:'خوانندگان اطلاعات تکمیلی افزوده‌اند',en:'Readers added context',ar:'أضاف القراء سياقاً إضافياً',ur:'قارئین نے اضافی سیاق و سباق شامل کیا'},
+  intro:{ps:'د پوسټ د لا ښه پوهېدو لپاره سرچینه او روښانه شواهد ورسره ولیکئ.',fa:'برای روشن‌تر شدن زمینهٔ پست، منبع و شواهد روشن را همراه یادداشت بنویسید.',en:'Add a clear source and evidence that help readers understand the post.',ar:'أضف مصدراً واضحاً ودليلاً يساعد القراء على فهم المنشور.',ur:'پوسٹ کو بہتر سمجھنے کے لیے واضح ماخذ اور شواہد شامل کریں۔'},
+  empty:{ps:'تر اوسه یادونه نشته.',fa:'هنوز یادداشتی ثبت نشده است.',en:'No notes yet.',ar:'لا توجد ملاحظات بعد.',ur:'ابھی کوئی نوٹ موجود نہیں۔'},
+  helpful:{ps:'ګټور',fa:'مفید',en:'Helpful',ar:'مفيد',ur:'مفید'},
+  notHelpful:{ps:'غیرګټور',fa:'غیرمفید',en:'Not helpful',ar:'غير مفيد',ur:'غیر مفید'},
+  placeholder:{ps:'یادونه ولیکئ او سرچینه هم ورسره ورکړئ…',fa:'یادداشت را همراه با منبع بنویسید…',en:'Write a note and include its source…',ar:'اكتب ملاحظة وأرفق مصدراً…',ur:'نوٹ لکھیں اور اس کا ماخذ بھی شامل کریں…'},
+  send:{ps:'یادونه ولېږئ',fa:'ارسال یادداشت',en:'Submit note',ar:'إرسال الملاحظة',ur:'نوٹ جمع کریں'},
+  close:{ps:'بندول',fa:'بستن',en:'Close',ar:'إغلاق',ur:'بند کریں'},
+  minLength:{ps:'یادونه باید لږ تر لږه ۱۰ توري ولري.',fa:'یادداشت باید دست‌کم ۱۰ نویسه داشته باشد.',en:'A note must be at least 10 characters.',ar:'يجب ألا تقل الملاحظة عن 10 أحرف.',ur:'نوٹ کم از کم 10 حروف کا ہونا چاہیے۔'}
+ };
+ var lang=activeI18nLanguage();return (words[key]&&words[key][lang])||(words[key]&&words[key].en)||key;
+}
 function noteCardHtml(p){
- var card=p.communityNote?'<div style="border:1px solid rgba(128,128,128,.4);border-radius:12px;padding:10px;margin:8px 0"><b>👥 لوستونکو اضافي معلومات ورزیات کړي</b><div style="white-space:pre-wrap">'+esc(p.communityNote)+'</div></div>':'';
- return card+'<button type="button" data-cn="'+esc(p.id)+'" style="background:none;border:0;padding:4px 0;color:inherit;opacity:.7;cursor:pointer">د ټولنې یادونې</button>';
+ var card=p.communityNote?'<section class="nawa-community-note"><div class="nawa-community-note-title">👥 '+esc(communityNoteLabel('readers'))+'</div><div class="nawa-community-note-text">'+esc(p.communityNote)+'</div></section>':'';
+ return card+(S.me?'<button type="button" class="nawa-note-trigger" data-cn="'+esc(p.id)+'">👥 '+esc(communityNoteLabel('title'))+'</button>':'');
 }
 async function openNotes(pid){
- var r=await call('notes',{post_id:pid});
- var old=document.getElementById('cnBox'); if(old)old.remove();
- var box=document.createElement('dialog'); box.id='cnBox'; box.dir='rtl';
- box.style.cssText='width:min(480px,92vw);border-radius:14px;border:1px solid #888;padding:14px';
- box.innerHTML='<h3>د ټولنې یادونې</h3>'+(r.notes.map(function(n){
-   var v=function(val,label){return '<button type="button" data-v="'+val+'" data-n="'+esc(n.id)+'">'+label+(n.vote!==null&&Number(n.vote)===val?' ✓':'')+'</button> '};
-   return '<div style="margin:10px 0"><p style="white-space:pre-wrap">'+esc(n.text)+'</p>'+(Number(n.mine)||!r.canWrite?'':v(1,'ګټور')+v(0,'غیرګټور'))+'</div>';
- }).join('')||'<p>تر اوسه یادونه نشته.</p>')+
- (r.canWrite&&!r.notes.some(function(n){return Number(n.mine)})?'<textarea maxlength="1000" rows="4" style="width:100%" placeholder="د ټولنې یادونه ولیکئ (سرچینه هم ورکړئ)"></textarea><button type="button" data-send>ولېږئ</button>':'')+
- '<p role="alert"></p><button type="button" data-x>تړل</button>';
+ var r=await call('notes',{post_id:pid}),old=document.getElementById('cnBox');if(old)old.remove();
+ var box=document.createElement('dialog');box.id='cnBox';box.className='nawa-notes-dialog';box.dir=document.documentElement.dir||'rtl';
+ var existing=Array.isArray(r.notes)?r.notes:[];
+ var hasWritten=existing.some(function(n){return Number(n.mine)===1});
+ var entries=existing.map(function(n){
+  var voted=n.vote!==null&&n.vote!==undefined;
+  var vote=function(val,key){return '<button type="button" data-v="'+val+'" data-n="'+esc(n.id)+'">'+esc(communityNoteLabel(key))+(voted&&Number(n.vote)===val?' ✓':'')+'</button>'};
+  return '<article class="nawa-note-item"><p>'+esc(n.text||'')+'</p>'+(Number(n.mine)||!r.canWrite?'':'<div class="nawa-note-votes">'+vote(1,'helpful')+vote(0,'notHelpful')+'</div>')+'</article>';
+ }).join('');
+ box.innerHTML='<div class="nawa-notes-inner"><header><h3>'+esc(communityNoteLabel('title'))+'</h3><p class="nawa-notes-intro">'+esc(communityNoteLabel('intro'))+'</p></header><div class="nawa-notes-list">'+(entries||'<p class="hint">'+esc(communityNoteLabel('empty'))+'</p>')+'</div>'+(r.canWrite&&!hasWritten?'<form data-note-form><textarea maxlength="1000" minlength="10" required placeholder="'+esc(communityNoteLabel('placeholder'))+'"></textarea><div class="nawa-notes-actions"><button type="submit" class="btn">'+esc(communityNoteLabel('send'))+'</button></div></form>':'')+'<p class="nawa-notes-error" role="alert" aria-live="polite"></p><div class="nawa-notes-actions"><button type="button" class="fol" data-x>'+esc(communityNoteLabel('close'))+'</button></div></div>';
  box.addEventListener('click',async function(e){
-  var b=e.target.closest('button'); if(!b)return;
-  if(b.hasAttribute('data-x')){box.remove();return}
+  var b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-x')){box.close();box.remove();return}
+  if(!b.hasAttribute('data-v'))return;
   b.disabled=true;
-  try{
-   if(b.hasAttribute('data-send'))await call('noteCreate',null,{post_id:pid,text:box.querySelector('textarea').value});
-   else await call('noteVote',null,{note_id:b.dataset.n,helpful:Number(b.dataset.v)});
-   await openNotes(pid);
-  }catch(err){box.querySelector('[role=alert]').textContent=err.message;b.disabled=false}
+  try{await call('noteVote',null,{note_id:b.dataset.n,helpful:Number(b.dataset.v)});await openNotes(pid)}
+  catch(err){box.querySelector('[role=alert]').textContent=err.message;b.disabled=false}
  });
- document.body.appendChild(box); box.showModal();
+ box.addEventListener('submit',async function(e){
+  if(!e.target.matches('[data-note-form]'))return;
+  e.preventDefault();
+  var textarea=e.target.querySelector('textarea'),text=textarea.value.trim(),error=box.querySelector('[role=alert]'),button=e.target.querySelector('button[type=submit]');
+  if(text.length<10){error.textContent=communityNoteLabel('minLength');return}
+  button.disabled=true;
+  try{await call('noteCreate',null,{post_id:pid,text:text});await openNotes(pid)}
+  catch(err){error.textContent=err.message;button.disabled=false}
+ });
+ document.body.appendChild(box);if(box.showModal)box.showModal();
 }
-document.addEventListener('click',function(e){var b=e.target.closest('[data-cn]');if(!b)return;e.preventDefault();e.stopPropagation();openNotes(b.dataset.cn).catch(function(err){b.textContent=err.message})},true);
+document.addEventListener('click',function(e){var b=e.target.closest('[data-cn]');if(!b)return;e.preventDefault();e.stopPropagation();openNotes(b.dataset.cn).catch(function(err){showToast(err.message)})},true);
 function pkEnc(b){return btoa(String.fromCharCode.apply(null,new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function pkDec(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),function(c){return c.charCodeAt(0)})}
 async function passkeyLogin(){
@@ -2068,19 +2183,20 @@ function syncNavLabels(){
 function applySettings(cfg){
  if(!cfg)return;
  var root=document.documentElement;
- if(cfg.theme==="auto")root.removeAttribute("data-theme");else root.dataset.theme=cfg.theme;
+ var variant=resolveThemeVariant(cfg.theme||'auto',cfg.theme_variant);
+ applyThemeVariant(variant,false);
  var lang=cfg.language||"ps";if(lang==="prs")lang="fa";
  lang=['ps','fa','en'].indexOf(lang)>-1?lang:'ps';
  root.lang=lang;root.dir=lang==='en'?'ltr':'rtl';
- syncNavLabels();setPwaTheme(cfg.theme||"auto");
- try{localStorage.setItem("nawa.pwa.preferences.v2",JSON.stringify({theme:cfg.theme||"auto",language:lang}))}catch(e){}
+ syncNavLabels();setPwaTheme(variant);
+ try{localStorage.setItem("nawa.pwa.preferences.v2",JSON.stringify({theme:variant,language:lang}))}catch(e){}
  applyUiTranslations(document.body);
  if(window.dispatchEvent&&window.CustomEvent)window.dispatchEvent(new CustomEvent('nawa:languagechange',{detail:{language:lang,direction:root.dir}}));
 }
 function chkVal(el){return el?(el.type==='checkbox'?!!el.checked:el.value==='1'):false}
 function settingsPayload(f){var current=S.settings||{},nf=current.notification_filters||{};return {
  private_account:chkVal(f.private_account),hide_search:chkVal(f.hide_search),
- message_privacy:f.message_privacy?f.message_privacy.value:(current.message_privacy||'everyone'),theme:f.theme?f.theme.value:(current.theme||'auto'),language:f.language?f.language.value:(current.language||'ps'),
+ message_privacy:f.message_privacy?f.message_privacy.value:(current.message_privacy||'everyone'),theme:apiThemeForVariant(f.theme?f.theme.value:resolveThemeVariant(current.theme||'auto',current.theme_variant)),language:f.language?f.language.value:(current.language||'ps'),
  content_languages:(f.querySelectorAll?Array.prototype.slice.call(f.querySelectorAll('input[name=\"content_languages\"]:checked')).map(function(x){return x.value}):[]).length?Array.prototype.slice.call(f.querySelectorAll('input[name=\"content_languages\"]:checked')).map(function(x){return x.value}):(current.content_languages||['ps']),
  sync_contacts:f.sync_contacts?chkVal(f.sync_contacts):!!current.sync_contacts,
  photo_tagging:f.photo_tagging?f.photo_tagging.value:(current.photo_tagging||'everyone'),
@@ -2241,7 +2357,7 @@ var q=(S.setQ||'').trim().toLowerCase();
  }else if(sec==='verify'){
   body=premiumHtml(me,verification);titleMap.verify='پریمیم';
  }else if(sec==='appearance'){
-  body='<section class="set-card"><h2>بڼه او ژبه</h2><form data-form="appearance"><div class="set-grid"><div class="set-field"><label for="theme-select">رنګ</label><select id="theme-select" class="set-select" name="theme">'+switchOptions(cfg.theme,[['auto','د وسیلې له مخې'],['light','روښانه'],['dark','تیاره']])+'</select></div><div class="set-field"><label for="language-select">ژبه</label><select id="language-select" class="set-select" name="language">'+switchOptions(cfg.language,[['ps','پښتو'],['fa','دري'],['en','English'],['ar','العربية'],['ur','اردو']])+'</select></div></div><div class="set-field"><label>د منځپانګې ژبې</label><div class="set-check-grid">'+contentLanguageHtml+'</div><small class="hint">دا ټاکنه د فیډ د منځپانګې ژبې محدودوي؛ د اپ د ژباړې ژبه نه بدلوي.</small></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="settings"></div></form></section>';
+  body='<section class="set-card"><h2>بڼه او ژبه</h2><form data-form="appearance"><div class="set-grid"><div class="set-field"><label for="theme-select">رنګ</label><select id="theme-select" class="set-select" name="theme">'+switchOptions(resolveThemeVariant(cfg.theme||'auto',cfg.theme_variant),[['auto',themeLabel('auto')],['light',themeLabel('light')],['dim',themeLabel('dim')],['lights_out',themeLabel('lights_out')]])+'</select></div><div class="set-field"><label for="language-select">ژبه</label><select id="language-select" class="set-select" name="language">'+switchOptions(cfg.language,[['ps','پښتو'],['fa','دري'],['en','English'],['ar','العربية'],['ur','اردو']])+'</select></div></div><div class="set-field"><label>د منځپانګې ژبې</label><div class="set-check-grid">'+contentLanguageHtml+'</div><small class="hint">دا ټاکنه د فیډ د منځپانګې ژبې محدودوي؛ د اپ د ژباړې ژبه نه بدلوي.</small></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="settings"></div></form></section>';
  }else if(sec==='accessibility'){
   var localA11y=readWebLocalPrefs();
   body='<section class="set-card"><h2>د لوستلو اسانتیا</h2><p>د متن اندازه د ټولې پاڼې لپاره بدلېږي؛ دا امستنې یوازې په همدې براوزر کې خوندي کېږي.</p><form data-form="local-accessibility"><div class="set-field"><label for="font-scale">د متن او پاڼې اندازه</label><select id="font-scale" class="set-select" name="font_scale">'+switchOptions(String(localA11y.fontScale),[['0.9','۹۰٪'],['1','۱۰۰٪'],['1.1','۱۱۰٪'],['1.2','۱۲۰٪'],['1.3','۱۳۰٪']])+'</select></div><label class="set-check"><input type="checkbox" name="reduce_motion" '+(localA11y.reduceMotion?'checked':'')+'> حرکتونه او انیمېشنونه کم کړئ (Reduce motion)</label><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="local-accessibility"></div></form></section>';
@@ -2252,7 +2368,7 @@ var q=(S.setQ||'').trim().toLowerCase();
   body='<section class="set-card"><h2>قانوني اسناد او مرسته</h2><nav class="legal-links"><a href="help.html" target="_blank" rel="noopener">مرکز مرسته</a><a href="privacy.html" target="_blank" rel="noopener">د محرمیت تګلاره</a><a href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a><a href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a><a href="account-deletion.html" target="_blank" rel="noopener">له وېبپاڼې د حساب حذف غوښتنه</a></nav></section>';
  }else if(sec==='general'){
   body='<section class="set-card"><h2>د تایید نښان</h2>'+verifyHtml+'</section>'+ 
-    '<section class="set-card"><h2>بڼه او ژبه</h2><form data-form="appearance"><div class="set-grid"><div class="set-field"><label for="theme-select">رنګ</label><select id="theme-select" class="set-select" name="theme">'+switchOptions(cfg.theme,[['auto','د وسیلې له مخې'],['light','روښانه'],['dark','تیاره']])+'</select></div><div class="set-field"><label for="language-select">ژبه</label><select id="language-select" class="set-select" name="language">'+switchOptions(cfg.language,[['ps','پښتو'],['fa','دري'],['en','English'],['ar','العربية'],['ur','اردو']])+'</select></div></div><div class="set-field"><label>د منځپانګې ژبې</label><div class="set-check-grid">'+contentLanguageHtml+'</div><small class="hint">دا ټاکنه د فیډ د منځپانګې ژبې محدودوي؛ د اپ د ژباړې ژبه نه بدلوي.</small></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="settings"></div></form></section><section class="set-card"><h2>قانوني اسناد او مرسته</h2><nav class="legal-links"><a href="help.html" target="_blank" rel="noopener">مرکز مرسته</a><a href="privacy.html" target="_blank" rel="noopener">د محرمیت تګلاره</a><a href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a><a href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a><a href="account-deletion.html" target="_blank" rel="noopener">له وېبپاڼې د حساب حذف غوښتنه</a></nav></section>';
+    '<section class="set-card"><h2>بڼه او ژبه</h2><form data-form="appearance"><div class="set-grid"><div class="set-field"><label for="theme-select">رنګ</label><select id="theme-select" class="set-select" name="theme">'+switchOptions(resolveThemeVariant(cfg.theme||'auto',cfg.theme_variant),[['auto',themeLabel('auto')],['light',themeLabel('light')],['dim',themeLabel('dim')],['lights_out',themeLabel('lights_out')]])+'</select></div><div class="set-field"><label for="language-select">ژبه</label><select id="language-select" class="set-select" name="language">'+switchOptions(cfg.language,[['ps','پښتو'],['fa','دري'],['en','English'],['ar','العربية'],['ur','اردو']])+'</select></div></div><div class="set-field"><label>د منځپانګې ژبې</label><div class="set-check-grid">'+contentLanguageHtml+'</div><small class="hint">دا ټاکنه د فیډ د منځپانګې ژبې محدودوي؛ د اپ د ژباړې ژبه نه بدلوي.</small></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button></div><div class="err" role="alert" data-error="settings"></div></form></section><section class="set-card"><h2>قانوني اسناد او مرسته</h2><nav class="legal-links"><a href="help.html" target="_blank" rel="noopener">مرکز مرسته</a><a href="privacy.html" target="_blank" rel="noopener">د محرمیت تګلاره</a><a href="terms.html" target="_blank" rel="noopener">د کارولو شرایط</a><a href="community-rules.html" target="_blank" rel="noopener">د ټولنې اصول</a><a href="account-deletion.html" target="_blank" rel="noopener">له وېبپاڼې د حساب حذف غوښتنه</a></nav></section>';
  }
  return hdr('<button class="back-btn" data-act="settings-back" aria-label="شاته">→</button>'+esc(titleMap[sec]||'امستنې'))+'<div class="settings-wrap">'+body+'</div>';
 }
@@ -3051,10 +3167,17 @@ function verifySessionInBackground(){
   if(!previous||previous!==next){S.view='home';route()}else savePwaBootstrap();
  }).catch(function(error){if(error&&error.status===401){var h=S.me&&S.me.h;if(h)forgetWebSession(h);S.me=null;S.settings=null;S.settingsUser=null;S.snap={};S.shown=null;S.view='login';try{localStorage.removeItem('nawa.pwa.bootstrap.v2')}catch(e){}document.body.dataset.auth='1';route()}});
 }
+function webSkeletonMarkup(view){
+ var card=function(media){return '<article class="nawa-skeleton-card" aria-hidden="true"><div class="nawa-skeleton nawa-skeleton-avatar"></div><div class="nawa-skeleton-body"><div class="nawa-skeleton-head"><span class="nawa-skeleton nawa-skeleton-title"></span><span class="nawa-skeleton nawa-skeleton-handle"></span></div><span class="nawa-skeleton nawa-skeleton-line"></span><span class="nawa-skeleton nawa-skeleton-line medium"></span>'+(media?'<span class="nawa-skeleton nawa-skeleton-media"></span>':'')+'<div class="nawa-skeleton-actions"><span class="nawa-skeleton nawa-skeleton-action"></span><span class="nawa-skeleton nawa-skeleton-action"></span><span class="nawa-skeleton nawa-skeleton-action"></span><span class="nawa-skeleton nawa-skeleton-action"></span></div></div></article>'};
+ if(view==='profile')return '<div class="nawa-skeleton-profile" aria-hidden="true"><span class="nawa-skeleton nawa-skeleton-media" style="aspect-ratio:16/5"></span><span class="nawa-skeleton nawa-skeleton-avatar"></span><span class="nawa-skeleton nawa-skeleton-title"></span><span class="nawa-skeleton nawa-skeleton-line medium"></span></div><div class="nawa-skeleton-stack">'+card(false)+card(true)+'</div>';
+ if(view==='notifications'||view==='messages'||view==='network')return '<div class="nawa-skeleton-stack" aria-hidden="true">'+[0,1,2,3,4].map(function(){return '<div class="nawa-skeleton-row"><span class="nawa-skeleton nawa-skeleton-avatar"></span><div class="nawa-skeleton-body"><span class="nawa-skeleton nawa-skeleton-line medium"></span><span class="nawa-skeleton nawa-skeleton-line short"></span></div></div>'}).join('')+'</div>';
+ return '<div class="nawa-skeleton-stack" aria-hidden="true">'+card(false)+card(true)+card(false)+'</div>';
+}
+
 async function render(){
   var seq=S.seq=(S.seq||0)+1,early=snapKey();S.snap=S.snap||{};
   if(early&&early!==S.shown&&S.snap[early]){main.innerHTML=S.snap[early];S.shown=early}
-  else if(early&&early!==S.shown){var pp=S.postsById||{},ph='';if(S.view==='post'&&pp[S.pid])ph=postH(pp[S.pid]);else if(S.view==='profile'){var u=Object.keys(pp).map(function(k){return pp[k].user}).find(function(x){return x&&x.h===S.prof});if(u)ph='<div class="empty">'+av(u)+'<h2>'+esc(u.n)+ver(u)+'</h2></div>'}if(ph){main.innerHTML=ph;S.shown=null}}
+  else if(early&&early!==S.shown){var pp=S.postsById||{},ph='';if(S.view==='post'&&pp[S.pid])ph=postH(pp[S.pid]);else if(S.view==='profile'){var u=Object.keys(pp).map(function(k){return pp[k].user}).find(function(x){return x&&x.h===S.prof});if(u)ph='<div class="empty">'+av(u)+'<h2>'+esc(u.n)+ver(u)+'</h2></div>'}if(ph){main.innerHTML=ph;S.shown=null}else{main.innerHTML=webSkeletonMarkup(S.view);S.shown=null}}
  closePop();closeDrawer();
  var me=S.me||null;if(me&&me.h)rememberAccount(me.h,me);
  var guestAllowed=(!me && S.view==='post' && S.pid);
@@ -3232,7 +3355,13 @@ function startChatPolling(){
  }
 }
 function showImage(src){var old=$('#image-lightbox');if(old)old.remove();var box=document.createElement('div');box.id='image-lightbox';box.className='lightbox';box.innerHTML='<button class="lightbox-close" aria-label="بندول">×</button><img loading="lazy" src="'+esc(src)+'" alt="لوی انځور">';box.addEventListener('click',function(){box.remove()});document.body.appendChild(box)}
-async function saveThemeToggle(){var cfg=S.settings||await api.settings();cfg.theme=cfg.theme==='dark'?'light':'dark';await api.saveSettings({private_account:!!cfg.private_account,hide_search:!!cfg.hide_search,message_privacy:cfg.message_privacy,theme:cfg.theme,language:cfg.language,notifications:cfg.notifications});S.settings=cfg;applySettings(cfg)}
+async function saveThemeToggle(){
+ var cfg=S.settings||await api.settings(),current=resolveThemeVariant(cfg.theme||'auto',cfg.theme_variant);
+ var next=current==='light'?'dim':'light';
+ cfg.theme=apiThemeForVariant(next);cfg.theme_variant=next;
+ await api.saveSettings({private_account:!!cfg.private_account,hide_search:!!cfg.hide_search,message_privacy:cfg.message_privacy,theme:cfg.theme,language:cfg.language,notifications:cfg.notifications});
+ applyThemeVariant(next,true);S.settings=cfg;applySettings(cfg)
+}
 async function processImage(file,kind){
  if(!file||!/^image\//.test(file.type))throw new Error('یوازې د انځور فایل وټاکئ');
  if(file.size>12*1024*1024)throw new Error('انځور باید تر ۱۲ مېګابایټ کوچنی وي');
@@ -4441,7 +4570,18 @@ document.addEventListener('submit',async function(e){
   return;
  }
  if(form.dataset.form==='appearance'){
-  var errAp=form.querySelector('[data-error="settings"]');try{var cfg=S.settings||await api.settings();cfg.theme=f.theme.value;cfg.language=f.language.value;var chosenLanguages=Array.prototype.slice.call(form.querySelectorAll('input[name=\"content_languages\"]:checked')).map(function(x){return x.value});if(!chosenLanguages.length)chosenLanguages=['ps'];await api.saveSettings({private_account:!!cfg.private_account,hide_search:!!cfg.hide_search,message_privacy:cfg.message_privacy,theme:cfg.theme,language:cfg.language,content_languages:chosenLanguages,notifications:cfg.notifications});S.settings=await api.settings();S.settingsUser=S.me.id;applySettings(S.settings);await render();showToast('بڼه، ژبه او د منځپانګې ژبې ثبت شوې.')}catch(x){errAp.textContent=x.message}return;
+  var errAp=form.querySelector('[data-error="settings"]');
+  try{
+   var cfg=S.settings||await api.settings(),variant=f.theme.value;
+   cfg.theme=apiThemeForVariant(variant);cfg.language=f.language.value;
+   var chosenLanguages=Array.prototype.slice.call(form.querySelectorAll('input[name="content_languages"]:checked')).map(function(x){return x.value});
+   if(!chosenLanguages.length)chosenLanguages=['ps'];
+   await api.saveSettings({private_account:!!cfg.private_account,hide_search:!!cfg.hide_search,message_privacy:cfg.message_privacy,theme:cfg.theme,language:cfg.language,content_languages:chosenLanguages,notifications:cfg.notifications});
+   applyThemeVariant(variant,true);
+   S.settings=await api.settings();S.settings.theme_variant=variant;S.settingsUser=S.me.id;
+   applySettings(S.settings);await render();showToast('بڼه، ژبه او د منځپانګې ژبې ثبت شوې.');
+  }catch(x){errAp.textContent=x.message}
+  return;
  }
  if(form.dataset.form==='password'){
   var err3=form.querySelector('[data-error="password"]');try{await api.changePassword(f.current_password.value,f.new_password.value);form.reset();err3.textContent='پټنوم بدل شو؛ نورې ناستې وتلې شوې.'}catch(x){err3.textContent=x.message}return;
@@ -4833,5 +4973,65 @@ enhance();
 </script>
 <script>(function(){if(window.__nawaAdminPreviewBound)return;window.__nawaAdminPreviewBound=true;document.addEventListener('click',function(ev){var tile=ev.target.closest&&ev.target.closest('a[data-admin-preview]');if(!tile)return;ev.preventDefault();var d=document.getElementById('nawa-admin-document-preview');if(!d){d=document.createElement('dialog');d.id='nawa-admin-document-preview';d.style.cssText='width:min(96vw,1100px);height:94vh;max-width:96vw;max-height:94vh;border:1px solid #888;border-radius:14px;padding:10px;background:Canvas;color:CanvasText';var close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Close preview');close.style.cssText='position:absolute;top:8px;right:12px;z-index:2;font-size:28px';close.addEventListener('click',function(){d.close()});var frame=document.createElement('iframe');frame.title='Submitted document preview';frame.style.cssText='width:100%;height:100%;border:0';frame.referrerPolicy='no-referrer';d.append(close,frame);document.body.appendChild(d)}d.querySelector('iframe').src=tile.href;if(!d.open)d.showModal()})})();</script>
 <script>(function(){if(window.__nawaAdminPreviewBound)return;window.__nawaAdminPreviewBound=true;document.addEventListener('click',function(ev){var tile=ev.target.closest&&ev.target.closest('a[data-admin-preview]');if(!tile)return;ev.preventDefault();var d=document.getElementById('nawa-admin-document-preview');if(!d){d=document.createElement('dialog');d.id='nawa-admin-document-preview';d.style.cssText='width:min(96vw,1100px);height:94vh;max-width:96vw;max-height:94vh;border:1px solid #888;border-radius:14px;padding:10px;background:Canvas;color:CanvasText';var close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Close preview');close.style.cssText='position:absolute;top:8px;right:12px;z-index:2;font-size:28px';close.addEventListener('click',function(){d.close()});var frame=document.createElement('iframe');frame.title='Submitted document preview';frame.style.cssText='width:100%;height:100%;border:0';frame.referrerPolicy='no-referrer';d.append(close,frame);document.body.appendChild(d)}d.querySelector('iframe').src=tile.href;if(!d.open)d.showModal()})})();</script>
+<script>
+(function(){
+ 'use strict';
+ var guarded=new Set(['like','rt','rt-menu','bm','follow','boost-post','admin-verification','admin-sponsored']);
+ var lastTap=new Map();
+ document.addEventListener('click',function(event){
+  var control=event.target&&event.target.closest?event.target.closest('[data-act]'):null;
+  if(!control)return;
+  var action=control.getAttribute('data-act')||'';
+  if(!guarded.has(action))return;
+  var post=control.closest('.post[data-id]');
+  var id=control.dataset.id||control.dataset.targetId||(post&&post.dataset.id)||control.id||'';
+  var key=action+':'+id+':'+(control.dataset.action||control.dataset.mode||'');
+  var now=window.performance&&performance.now?performance.now():Date.now();
+  var previous=lastTap.get(key)||-1000;
+  if(now-previous<350){
+   event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+   return;
+  }
+  lastTap.set(key,now);
+  if(lastTap.size>200){lastTap.forEach(function(stamp,k){if(now-stamp>2000)lastTap.delete(k)})}
+ },true);
+
+ var watched=new WeakSet();
+ var observer=('IntersectionObserver' in window)?new IntersectionObserver(function(entries){
+  entries.forEach(function(entry){
+   if(entry.intersectionRatio<.25){
+    var video=entry.target;
+    if(!video.paused){try{video.pause()}catch(_){}}
+   }
+  });
+ },{threshold:[0,.25,1]}):null;
+ function watchVideo(video){
+  if(!video||watched.has(video))return;
+  watched.add(video);
+  if(observer)observer.observe(video);
+ }
+ function scan(root){
+  if(!root)return;
+  if(root.matches&&root.matches('video'))watchVideo(root);
+  if(root.querySelectorAll)root.querySelectorAll('video').forEach(watchVideo);
+ }
+ document.addEventListener('play',function(event){
+  var current=event.target;
+  if(!current||!current.matches||!current.matches('video'))return;
+  scan(current);
+  document.querySelectorAll('video').forEach(function(video){
+   if(video!==current&&!video.paused){try{video.pause()}catch(_){}}
+  });
+ },true);
+ function pauseAllVideos(){document.querySelectorAll('video').forEach(function(video){if(!video.paused){try{video.pause()}catch(_){}}})}
+ document.addEventListener('visibilitychange',function(){if(document.hidden)pauseAllVideos()});
+ window.addEventListener('pagehide',pauseAllVideos);
+ if('MutationObserver' in window){
+  var mutations=new MutationObserver(function(records){records.forEach(function(record){record.addedNodes.forEach(scan)})});
+  mutations.observe(document.body,{childList:true,subtree:true});
+ }
+ scan(document);
+})();
+</script>
 </body>
 </html>

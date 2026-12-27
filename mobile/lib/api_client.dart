@@ -33,6 +33,41 @@ String nawaProfileShareUrl(Object? handle) {
   ).toString();
 }
 
+class _GuardedActionRequest {
+  _GuardedActionRequest(this.at, this.future);
+  final int at;
+  final Future<dynamic> future;
+}
+final Map<String, _GuardedActionRequest> _guardedActionRequests = <String, _GuardedActionRequest>{};
+
+String? _guardedActionKey(String route, dynamic body) {
+  final data = body is Map ? Map<String, dynamic>.from(body) : <String, dynamic>{};
+  String value(List<String> keys) {
+    for (final key in keys) {
+      final item = data[key];
+      if (item != null && '$item'.isNotEmpty) return '$item';
+    }
+    return '';
+  }
+  String? action;
+  switch (route) {
+    case 'react':
+      final kind = value(['kind']);
+      if (kind == 'like' || kind == 'rt' || kind == 'bm') action = kind;
+      break;
+    case 'follow': action = 'follow'; break;
+    case 'boostPost': action = 'boost-post'; break;
+    case 'adminVerificationAction': action = 'admin-verification'; break;
+    case 'adminSponsoredAction': action = 'admin-sponsored'; break;
+    default:
+      if (route.toLowerCase().contains('bookmark')) action = 'bm';
+  }
+  if (action == null) return null;
+  final id = value(['pid', 'post_id', 'id', 'request_id']);
+  final actionValue = value(['action', 'mode']);
+  return '$action:$id:$actionValue';
+}
+
 class RasanayApi {
   static const String userAgent =
       'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
@@ -194,7 +229,20 @@ class RasanayApi {
   Future<Map<String, dynamic>> _post(String route, [Map<String, dynamic>? body]) async =>
       map(await send(route, body));
 
-  Future<dynamic> send(String route, [dynamic body]) async {
+  Future<dynamic> send(String route, [dynamic body]) {
+    final key = _guardedActionKey(route, body);
+    if (key == null) return _sendUnGuarded(route, body);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final previous = _guardedActionRequests[key];
+    if (previous != null && now - previous.at < 350) return previous.future;
+    final future = _sendUnGuarded(route, body);
+    final entry = _GuardedActionRequest(now, future);
+    _guardedActionRequests[key] = entry;
+    _guardedActionRequests.removeWhere((_, request) => now - request.at > 5000);
+    return future;
+  }
+
+  Future<dynamic> _sendUnGuarded(String route, [dynamic body]) async {
     if (RegExp('login|logout|switch|account|signup|block|mute', caseSensitive: false)
         .hasMatch(route)) {
       clearSwr();

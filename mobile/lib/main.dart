@@ -1,4 +1,5 @@
 import 'community_notes.dart';
+import 'skeletons.dart';
 import 'parental.dart';
 import 'muted_words.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -54,7 +55,7 @@ import 'chat_experience.dart';
 import 'nawa_innovations.dart';
 import 'package:cross_file/cross_file.dart';
 
-const brand = Color(0xFF0088FF);
+const brand = Color(0xFF005A9C);
 
 // Keep per-account HTTP clients, cookie jars, and SWR snapshots warm on switches.
 final Map<String, RasanayApi> _nawaAccountApiCache = <String, RasanayApi>{};
@@ -197,8 +198,13 @@ TextTheme _buildDynamicTextTheme(String family, Brightness brightness) {
 // ignore: constant_identifier_names
 const int MAX_VIDEO_SECONDS = 180;
 const int VERIFIED_MAX_VIDEO_SECONDS = 600;
-const verifiedBlue = Color(0xFF1D9BF0);
+const verifiedBlue = Color(0xFF006BB6);
 const darkBg = Color(0xFF000000);
+const dimBg = Color(0xFF15202B);
+bool _isThemeVariant(String value) => const {'auto', 'light', 'dim', 'lights_out'}.contains(value);
+String _themeVariantFromServer(String value) => value == 'light' ? 'light' : value == 'dark' ? 'lights_out' : 'auto';
+String _serverThemeForVariant(String value) => value == 'light' ? 'light' : value == 'auto' ? 'auto' : 'dark';
+ThemeMode _themeModeForVariant(String value) => value == 'light' ? ThemeMode.light : value == 'auto' ? ThemeMode.system : ThemeMode.dark;
 
 Map<String, dynamic> obj(dynamic v) => RasanayApi.map(v);
 String txt(dynamic v, [String fallback = '']) => RasanayApi.str(v, fallback);
@@ -432,6 +438,7 @@ Future<void> main() async {
   RasanayApi? initialApi;
   Map<String, dynamic>? initialUser;
   ThemeMode initialThemeMode = ThemeMode.system;
+  var initialThemeVariant = 'auto';
   var initialLanguage = 'ps';
   var initialCalendar = 'gregorian';
 
@@ -450,11 +457,10 @@ Future<void> main() async {
   if (preferences != null) {
     final rawTheme = preferences.getString('nawa_theme_mode_$accountScope') ??
         preferences.getString('nawa_theme_mode') ?? 'system';
-    initialThemeMode = rawTheme == 'dark'
-        ? ThemeMode.dark
-        : rawTheme == 'light'
-            ? ThemeMode.light
-            : ThemeMode.system;
+    final storedVariant = preferences.getString('nawa_theme_variant_$accountScope') ??
+        preferences.getString('nawa_theme_variant') ?? '';
+    initialThemeVariant = _isThemeVariant(storedVariant) ? storedVariant : _themeVariantFromServer(rawTheme);
+    initialThemeMode = _themeModeForVariant(initialThemeVariant);
     initialLanguage = preferences.getString('nawa_language_$accountScope') ?? 'ps';
     initialCalendar = preferences.getString('nawa_calendar_$accountScope') ?? 'gregorian';
   }
@@ -482,6 +488,7 @@ Future<void> main() async {
     initialApi: initialApi,
     initialUser: initialUser,
     initialThemeMode: initialThemeMode,
+    initialThemeVariant: initialThemeVariant,
     initialLanguage: initialLanguage,
     initialCalendar: initialCalendar,
   ));
@@ -544,12 +551,14 @@ class RasanayApp extends StatefulWidget {
     this.initialApi,
     this.initialUser,
     this.initialThemeMode = ThemeMode.system,
+    this.initialThemeVariant = 'auto',
     this.initialLanguage = 'ps',
     this.initialCalendar = 'gregorian',
   });
   final RasanayApi? initialApi;
   final Map<String, dynamic>? initialUser;
   final ThemeMode initialThemeMode;
+  final String initialThemeVariant;
   final String initialLanguage;
   final String initialCalendar;
   @override
@@ -561,6 +570,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   Map<String, dynamic>? me;
   String language = 'ps';
   ThemeMode themeMode = ThemeMode.system;
+  String themeVariant = 'auto';
   bool forceUpdateLocked = false;
   bool checkingUpdate = false;
   Map<String, dynamic> updateInfo = {};
@@ -578,7 +588,8 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     api = widget.initialApi;
     me = widget.initialUser;
     language = widget.initialLanguage;
-    themeMode = widget.initialThemeMode;
+    themeVariant = _isThemeVariant(widget.initialThemeVariant) ? widget.initialThemeVariant : 'auto';
+    themeMode = _themeModeForVariant(themeVariant);
     AppLanguage.set(language);
     AppCalendar.set(widget.initialCalendar);
     WidgetsBinding.instance.addObserver(this);
@@ -1180,30 +1191,36 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   void applySettings(Map<String, dynamic> settings) {
     final lang = txt(settings['language'], language);
     final calendar = txt(settings['calendar'], AppCalendar.current);
-    final t = txt(settings['theme'], 'auto');
+    final serverTheme = txt(settings['theme'], 'auto');
+    final savedVariant = txt(settings['theme_variant']);
+    final variant = _isThemeVariant(savedVariant)
+        ? savedVariant
+        : serverTheme == 'light'
+            ? 'light'
+            : serverTheme == 'dark'
+                ? (themeVariant == 'dim' || themeVariant == 'lights_out' ? themeVariant : 'lights_out')
+                : 'auto';
     AppLanguage.set(lang);
     AppCalendar.set(calendar);
     if (!mounted) return;
     setState(() {
       language = lang;
-      themeMode = t == 'dark'
-          ? ThemeMode.dark
-          : t == 'light'
-              ? ThemeMode.light
-              : ThemeMode.system;
+      themeVariant = variant;
+      themeMode = _themeModeForVariant(variant);
     });
-    unawaited(_cacheAccountSettings(lang, calendar, t));
+    unawaited(_cacheAccountSettings(lang, calendar, _serverThemeForVariant(variant), variant));
   }
 
-  Future<void> _cacheAccountSettings(String lang, String calendar, String theme) async {
+  Future<void> _cacheAccountSettings(String lang, String calendar, String theme, String variant) async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      final scope = (api?.accountKey ?? 'default')
-          .toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+      final scope = (api?.accountKey ?? 'default').toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
       await Future.wait([
         preferences.setString('nawa_language_$scope', lang),
         preferences.setString('nawa_calendar_$scope', calendar),
         preferences.setString('nawa_theme_mode_$scope', theme),
+        preferences.setString('nawa_theme_variant_$scope', variant),
+        preferences.setString('nawa_theme_variant', variant),
       ]);
     } catch (_) {}
   }
@@ -1236,36 +1253,55 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       valueListenable: AppFontController.fonts,
       builder: (context, _, __) {
     final activeFont = AppFontController.currentFont(language);
+    const lightPrimary = Color(0xFF005A9C);
+    final lightScheme = ColorScheme.fromSeed(seedColor: lightPrimary).copyWith(
+      primary: lightPrimary, onPrimary: Colors.white,
+      secondary: lightPrimary, onSecondary: Colors.white,
+      surface: Colors.white, onSurface: const Color(0xFF101820),
+      outline: const Color(0xFF536471),
+    );
     final light = ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: brand),
+      colorScheme: lightScheme,
       scaffoldBackgroundColor: Colors.white,
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.white,
-        foregroundColor: Color(0xFF17211D),
+        foregroundColor: Color(0xFF101820),
         elevation: 0,
       ),
-      navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
-      dividerColor: const Color(0xFFEFF3F4),
-      cardColor: const Color(0xFFFFFFFF),
+      navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) =>
+        IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? lightPrimary : const Color(0xFF536471)))),
+      dividerColor: const Color(0xFFD7DEE3),
+      cardColor: Colors.white,
       pageTransitionsTheme: snappyTransitions,
       textTheme: _buildDynamicTextTheme(activeFont, Brightness.light),
     );
+    final darkSurface = themeVariant == 'lights_out' ? Colors.black : dimBg;
+    final darkCard = themeVariant == 'lights_out' ? Colors.black : const Color(0xFF192734);
+    const darkPrimary = Color(0xFF75C9FF);
+    final darkScheme = ColorScheme.fromSeed(
+      seedColor: darkPrimary,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: darkPrimary, onPrimary: const Color(0xFF001827),
+      secondary: darkPrimary, onSecondary: const Color(0xFF001827),
+      surface: darkSurface, onSurface: const Color(0xFFF4F7FA),
+      surfaceContainerHighest: darkCard,
+      outline: const Color(0xFFB1BEC9),
+    );
     final dark = ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: brand,
-        brightness: Brightness.dark,
-      ),
-      scaffoldBackgroundColor: darkBg,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: darkBg,
-        foregroundColor: Colors.white,
+      colorScheme: darkScheme,
+      scaffoldBackgroundColor: darkSurface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: darkSurface,
+        foregroundColor: const Color(0xFFF4F7FA),
         elevation: 0,
       ),
-      navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) => IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? const Color(0xFF1D9BF0) : const Color(0xFF71767B)))),
-      dividerColor: const Color(0xFF2F3336),
-      cardColor: const Color(0xFF000000),
+      navigationBarTheme: NavigationBarThemeData(iconTheme: MaterialStateProperty.resolveWith((st) =>
+        IconThemeData(size: 26, color: st.contains(MaterialState.selected) ? darkPrimary : const Color(0xFFB1BEC9)))),
+      dividerColor: themeVariant == 'lights_out' ? const Color(0xFF343A40) : const Color(0xFF384957),
+      cardColor: darkCard,
       pageTransitionsTheme: snappyTransitions,
       textTheme: _buildDynamicTextTheme(activeFont, Brightness.dark),
     );
@@ -1658,13 +1694,13 @@ class StartupError extends StatelessWidget {
   final Future<void> Function() onRetry;
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: darkBg,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     body: Center(child: Padding(
       padding: const EdgeInsets.all(24),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.cloud_off_outlined, color: Colors.white70, size: 48),
+        Icon(Icons.cloud_off_outlined, color: Theme.of(context).colorScheme.onSurface.withOpacity(.78), size: 48),
         const SizedBox(height: 14),
-        const Text('نوا', style: TextStyle(color: Colors.white, fontSize: 24)),
+        Text('نوا', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 24)),
         const SizedBox(height: 8),
         Text(message, textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70)),
@@ -1860,12 +1896,11 @@ class _AppShellState extends State<AppShell> {
   // ignore: unused_element
   Future<void> _toggleDrawerTheme() async {
     if (_drawerThemeBusy) return;
-    String selected = Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light';
-    try {
-      final settings = await widget.api.settings();
-      selected = txt(settings['theme'], 'auto');
-    } catch (_) {}
-    if (!mounted) return;
+    final themePreferences = await SharedPreferences.getInstance();
+    final themeScope = widget.api.accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+    var selected = themePreferences.getString('nawa_theme_variant_$themeScope') ??
+        (Theme.of(context).brightness == Brightness.dark ? 'dim' : 'light');
+    if (!_isThemeVariant(selected)) selected = 'auto';
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -1875,43 +1910,30 @@ class _AppShellState extends State<AppShell> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text('د بڼې ټاکل', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              ),
+              Align(alignment: AlignmentDirectional.centerStart,
+                child: Text(tr('د بڼې ټاکل'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
               const SizedBox(height: 10),
-              RadioListTile<String>(
-                value: 'light',
-                groupValue: selected,
-                onChanged: (value) => updateSheet(() => selected = value!),
-                title: const Text('روښانه'),
-                secondary: const Icon(Icons.light_mode_outlined),
-                contentPadding: EdgeInsets.zero,
-              ),
-              RadioListTile<String>(
-                value: 'dark',
-                groupValue: selected,
-                onChanged: (value) => updateSheet(() => selected = value!),
-                title: const Text('تور'),
-                secondary: const Icon(Icons.dark_mode_outlined),
-                contentPadding: EdgeInsets.zero,
-              ),
-              RadioListTile<String>(
-                value: 'auto',
-                groupValue: selected,
-                onChanged: (value) => updateSheet(() => selected = value!),
-                title: const Text('د موبایل تنظیمات'),
-                secondary: const Icon(Icons.settings_brightness_outlined),
-                contentPadding: EdgeInsets.zero,
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(sheetContext, selected),
-                  child: const Text('ساتل'),
+              for (final option in const <MapEntry<String, String>>[
+                MapEntry('light', 'Light'),
+                MapEntry('dim', 'Dim'),
+                MapEntry('lights_out', 'Lights Out'),
+                MapEntry('auto', 'Auto (system)'),
+              ])
+                RadioListTile<String>(
+                  value: option.key,
+                  groupValue: selected,
+                  onChanged: (value) => updateSheet(() => selected = value!),
+                  title: Text(tr(option.value)),
+                  secondary: Icon(option.key == 'light' ? Icons.light_mode_outlined :
+                    option.key == 'dim' ? Icons.dark_mode_outlined :
+                    option.key == 'lights_out' ? Icons.nightlight_round : Icons.settings_brightness_outlined),
+                  contentPadding: EdgeInsets.zero,
                 ),
-              ),
+              const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: FilledButton(
+                onPressed: () => Navigator.pop(sheetContext, selected),
+                child: Text(tr('ساتل')),
+              )),
             ]),
           ),
         ),
@@ -1921,9 +1943,8 @@ class _AppShellState extends State<AppShell> {
     setState(() => _drawerThemeBusy = true);
     try {
       final settings = await widget.api.settings();
-      final next = Map<String, dynamic>.from(settings)..['theme'] = choice;
-      await widget.api.saveSettings(next);
-      if (mounted) widget.onSettingsChanged(next);
+      await widget.api.saveSettings({...settings, 'theme': _serverThemeForVariant(choice)});
+      if (mounted) widget.onSettingsChanged({...settings, 'theme': _serverThemeForVariant(choice), 'theme_variant': choice});
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
     } finally {
@@ -1933,13 +1954,15 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _quickToggleDrawerTheme() async {
     if (_drawerThemeBusy) return;
-    final nextTheme = Theme.of(context).brightness == Brightness.dark ? 'light' : 'dark';
+    final themePreferences = await SharedPreferences.getInstance();
+    final themeScope = widget.api.accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+    final currentVariant = themePreferences.getString('nawa_theme_variant_$themeScope') ?? 'auto';
+    final nextTheme = currentVariant == 'light' || currentVariant == 'auto' ? 'dim' : 'light';
     setState(() => _drawerThemeBusy = true);
     try {
       final settings = await widget.api.settings();
-      final next = Map<String, dynamic>.from(settings)..['theme'] = nextTheme;
-      await widget.api.saveSettings(next);
-      if (mounted) widget.onSettingsChanged(next);
+      await widget.api.saveSettings({...settings, 'theme': _serverThemeForVariant(nextTheme)});
+      if (mounted) widget.onSettingsChanged({...settings, 'theme': _serverThemeForVariant(nextTheme), 'theme_variant': nextTheme});
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
     } finally {
@@ -3925,7 +3948,7 @@ class _ReelsPageState extends State<ReelsPage> {
   @override
   Widget build(BuildContext context) {
     if (loading && items.isEmpty) {
-      return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2));
+      return const NawaReelsSkeleton();
     }
     if (items.isEmpty && error != null) {
       return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -4244,6 +4267,20 @@ void _showBookmarkToast(
   );
 }
 
+class VideoPlaybackCoordinator {
+  VideoPlaybackCoordinator._();
+  static VideoPlayerController? _active;
+  static void activate(VideoPlayerController player) {
+    if (identical(_active, player)) return;
+    final previous = _active;
+    _active = player;
+    if (previous != null && previous.value.isPlaying) unawaited(previous.pause());
+  }
+  static void deactivate(VideoPlayerController player) {
+    if (identical(_active, player)) _active = null;
+  }
+}
+
 class VideoPostPlayer extends StatefulWidget {
   const VideoPostPlayer({
     super.key, this.api, this.url, this.posterUrl, this.filePath, this.postId = '',
@@ -4306,8 +4343,11 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     final value = player.value;
     final wasRequested = _playRequested;
     if (value.isPlaying) {
+      VideoPlaybackCoordinator.activate(player);
       _playRequested = false;
       _pendingPlay = false;
+    } else {
+      VideoPlaybackCoordinator.deactivate(player);
     }
     final changed = _lastPlaying != value.isPlaying ||
         _lastBuffering != value.isBuffering ||
@@ -4321,6 +4361,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     if (player.value.isPlaying || _playRequested) return;
     _pendingPlay = false;
     _playRequested = true;
+    VideoPlaybackCoordinator.activate(player);
     if (mounted) setState(() {});
     unawaited(player.play().catchError((_) {
       if (mounted) {
@@ -4335,6 +4376,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   void _requestPause(VideoPlayerController player) {
     _pendingPlay = false;
     _playRequested = false;
+    VideoPlaybackCoordinator.deactivate(player);
     unawaited(player.pause());
     if (mounted) setState(() {});
   }
@@ -4393,13 +4435,13 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   }
 
   void _visibilityChanged(VisibilityInfo info) {
-    final next = info.visibleFraction >= (widget.fullScreen ? .65 : .35);
+    final next = info.visibleFraction >= .25;
     if (visible == next) return;
     visible = next;
     if (!visible) {
       manualPlay = false;
       final player = controller;
-      if (player?.value.isPlaying == true) _requestPause(player!);
+      if (player != null && (player.value.isPlaying || _playRequested)) _requestPause(player);
     } else {
       // Prepare only the video actually entering the viewport. This warms the
       // decoder before a manual tap but never overrides autoplay/data-saver policy.
@@ -4659,7 +4701,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       final player = controller;
-      if (player?.value.isPlaying == true) unawaited(player!.pause());
+      if (player != null && (player.value.isPlaying || _playRequested)) _requestPause(player);
     } else {
       _syncPlayback();
     }
@@ -4678,6 +4720,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     final old = controller;
     controller = null;
     if (old != null) {
+      VideoPlaybackCoordinator.deactivate(old);
       widget.onControllerChanged?.call(null);
       old.dispose();
     }
@@ -6941,7 +6984,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: loading
-                    ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
+                    ? const NawaFeedSkeleton()
                     : error != null && !_offline
                         ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
                         : _selectedNawaTopic != 'all' && items.isEmpty
@@ -15627,7 +15670,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (loading) {
       return Scaffold(
         backgroundColor: _xTimelineBackground(context),
-        body: const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
+        body: const NawaProfileSkeleton(),
       );
     }
     final user = obj(data?['user']);
@@ -19459,7 +19502,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> load() async {
     try {
-      final value = await widget.api.settings();
+      final value = Map<String, dynamic>.from(await widget.api.settings());
+      final scope = widget.api.accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+      final prefs = await SharedPreferences.getInstance();
+      final storedVariant = prefs.getString('nawa_theme_variant_$scope') ?? prefs.getString('nawa_theme_variant') ?? '';
+      value['theme_variant'] = _isThemeVariant(storedVariant) ? storedVariant : _themeVariantFromServer(txt(value['theme'], 'auto'));
       final cellularAutoplay = await VideoAutoplayPreference.read();
       VideoAutoplayPolicy.cellularAllowed.value = cellularAutoplay;
       AppLanguage.set(txt(value['language'], 'ps'));
@@ -19492,12 +19539,18 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       settings['language'] = AppLanguage.current;
       settings['calendar'] = AppCalendar.current;
-      await widget.api.saveSettings(settings);
+      final variant = _isThemeVariant(txt(settings['theme_variant'])) ? txt(settings['theme_variant']) : _themeVariantFromServer(txt(settings['theme'], 'auto'));
+      final payload = Map<String, dynamic>.from(settings)..['theme'] = _serverThemeForVariant(variant);
+      payload.remove('theme_variant');
+      await widget.api.saveSettings(payload);
+      final prefs = await SharedPreferences.getInstance();
+      final scope = widget.api.accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+      await Future.wait([prefs.setString('nawa_theme_variant_$scope', variant), prefs.setString('nawa_theme_variant', variant)]);
       await VideoAutoplayPreference.write(
         VideoAutoplayPolicy.cellularAllowed.value,
       );
       AppLanguage.selectedBeforeLogin = false;
-      widget.onSettingsChanged(settings);
+      widget.onSettingsChanged({...settings, 'theme': _serverThemeForVariant(variant), 'theme_variant': variant});
       if (mounted) showAppSnackBar(context, 'امستنې خوندي شوې.');
     } catch (e) {
       if (mounted) {
@@ -20308,17 +20361,15 @@ class _SettingsPageState extends State<SettingsPage> {
             () => open(const AccessibilitySettingsPage()),
           ),
           DropdownButtonFormField<String>(
-            value: txt(settings['theme'], 'auto'),
-            decoration: InputDecoration(labelText: tr('د اپ بڼه')),
+            value: txt(settings['theme_variant'], _themeVariantFromServer(txt(settings['theme'], 'auto'))),
+            decoration: InputDecoration(labelText: tr('Theme')),
             items: [
-              DropdownMenuItem(value: 'auto', child: Text(tr('د موبایل له مخې'))),
-              DropdownMenuItem(value: 'light', child: Text(tr('روښانه'))),
-              DropdownMenuItem(value: 'dark', child: Text(tr('تیاره'))),
+              DropdownMenuItem(value: 'light', child: Text(tr('Light'))),
+              DropdownMenuItem(value: 'dim', child: Text(tr('Dim'))),
+              DropdownMenuItem(value: 'lights_out', child: Text(tr('Lights Out'))),
+              DropdownMenuItem(value: 'auto', child: Text(tr('Auto (system)'))),
             ],
-            onChanged: (value) {
-              setValue('theme', value ?? 'auto');
-              refresh(() {});
-            },
+            onChanged: (value) { setValue('theme_variant', value ?? 'auto'); refresh(() {}); },
           ),
           const SizedBox(height: 18),
           DropdownButtonFormField<String>(

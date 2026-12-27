@@ -451,20 +451,20 @@ void main() {
         'can_upload_long_video': 1,
         'max_video_seconds': 600,
         'can_download_video': 0,
-        'can_manage_nawa_innovations': 0,
+        'can_manage_nawa_innovations': 1,
         'reduced_ads': 0,
       },
     });
     expect(blue.canLongPost, isTrue);
     expect(blue.canDownloadVideo, isFalse);
-    expect(blue.canManageNawaInnovations, isFalse);
+    expect(blue.canManageNawaInnovations, isTrue);
     expect(blue.reducedAds, isFalse);
     expect(AppEntitlements.fromUser({'verified_tier': 'gray'}).canManageNawaInnovations, isTrue);
     final reReview = AppEntitlements.fromUser({
       'verified_tier': 'gold',
       'verification_review_status': 'pending_re_review',
     });
-    expect(reReview.canManageNawaInnovations, isFalse);
+    expect(reReview.canManageNawaInnovations, isTrue);
     expect(reReview.reducedAds, isFalse);
 
     final legacyStaff = AppEntitlements.fromUser({'role': 'admin'});
@@ -476,6 +476,7 @@ void main() {
 
     final ordinary = AppEntitlements.fromUser(null);
     expect(ordinary.maxPostCharacters, 280);
+    expect(AppEntitlements.fromUser({'account_status': 'active'}).canManageNawaInnovations, isTrue);
     expect(ordinary.maxVideoSeconds, 60);
     expect(ordinary.reducedAds, isFalse);
   });

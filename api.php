@@ -67,7 +67,10 @@ if ($requestOrigin !== '') {
     $originParts = parse_url($requestOrigin);
     if (is_array($originParts)
         && strtolower((string)($originParts['scheme'] ?? '')) === 'https'
-        && !isset($originParts['user'], $originParts['pass'], $originParts['query'], $originParts['fragment'])
+        && !isset($originParts['user'])
+        && !isset($originParts['pass'])
+        && !isset($originParts['query'])
+        && !isset($originParts['fragment'])
         && in_array((int)($originParts['port'] ?? 443), [443], true)
         && ($originParts['path'] ?? '') === '') {
         $normalizedOrigin = 'https://' . strtolower((string)($originParts['host'] ?? ''));

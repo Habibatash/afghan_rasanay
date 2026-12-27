@@ -957,7 +957,7 @@ function nawaText($userId, $key) {
         'organization_affiliate_removed' => ['ستاسې سازماني وابستګي لرې شوه.', 'وابستگی سازمانی شما برداشته شد.', 'Your organization affiliation was removed.', 'تمت إزالة انتسابك إلى المؤسسة.', 'آپ کی ادارے سے وابستگی ختم کر دی گئی۔'],
         'organization_affiliate_left' => ['یو غړي له سازمانه خپله وابستګي پرېښوده.', 'یکی از اعضا وابستگی خود را ترک کرد.', 'An affiliate left the organization.', 'غادر أحد الأعضاء المؤسسة.', 'ایک رکن ادارے سے وابستگی ختم کر کے چلا گیا۔'],
         'organization_role_changed' => ['ستاسې د سازماني غړیتوب دنده بدله شوه.', 'نقش عضویت سازمانی شما تغییر کرد.', 'Your organization membership role changed.', 'تم تغيير دور عضويتك في المؤسسة.', 'ادارے میں آپ کی رکنیت کا کردار تبدیل ہو گیا۔'],
-        'nawa_innovations_write_required' => ['د نوا د ځانګړنو د جوړولو او مدیریت لپاره فعال طلایي، خړ یا د نوا کارکوونکي حساب ته اړتیا ده.', 'برای ایجاد و مدیریت ویژگی‌های نوا، حساب فعال طلایی، خاکستری یا کارمند نوا لازم است.', 'Nawa Innovations are available to all active accounts.', 'يتطلب إنشاء ميزات نوا وإدارتها حسابًا نشطًا ذهبيًا أو رماديًا أو حسابًا لموظفي نوا.', 'نوا کی خصوصیات بنانے اور ان کا انتظام کرنے کے لیے فعال گولڈ، گرے یا نوا اسٹاف اکاؤنٹ ضروری ہے۔'],
+        'nawa_innovations_write_required' => ['د نوا ځانګړنې د ټولو فعالو حسابونو لپاره دي.', 'ویژگی‌های نوا برای همه حساب‌های فعال در دسترس است.', 'Nawa Innovations are available to all active accounts.', 'ميزات نوا متاحة لجميع الحسابات النشطة.', 'نوا کی خصوصیات تمام فعال اکاؤنٹس کے لیے دستیاب ہیں۔'],
     ];
     $lang = 'ps';
     try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}

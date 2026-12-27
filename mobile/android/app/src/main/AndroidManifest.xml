@@ -48,6 +48,10 @@
       <action android:name="android.intent.action.VIEW"/>
       <category android:name="android.intent.category.DEFAULT"/>
       <category android:name="android.intent.category.BROWSABLE"/>
+      <data android:scheme="https" android:host="nawaaf.com"/>
+      <data android:scheme="http" android:host="nawaaf.com"/>
+      <data android:scheme="https" android:host="www.nawaaf.com"/>
+      <data android:scheme="http" android:host="www.nawaaf.com"/>
       <data android:scheme="https" android:host="afghanrasanay.kesug.com"/>
       <data android:scheme="http" android:host="afghanrasanay.kesug.com"/>
   </intent-filter>

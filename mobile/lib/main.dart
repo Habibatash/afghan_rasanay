@@ -810,7 +810,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     final uri = Uri.tryParse(rawUrl.trim());
     if (uri == null) return;
     final host = uri.host.toLowerCase();
-    if (uri.scheme != 'nawa' && host != 'afghanrasanay.kesug.com' && host != 'www.afghanrasanay.kesug.com') {
+    if (uri.scheme != 'nawa' && !const <String>{'nawaaf.com', 'www.nawaaf.com', 'afghanrasanay.kesug.com', 'www.afghanrasanay.kesug.com'}.contains(host)) {
       return;
     }
     final segments = uri.pathSegments.where((s) => s.trim().isNotEmpty).toList();
@@ -2628,7 +2628,7 @@ class _AppShellState extends State<AppShell> {
                         title: const Text('د مرستې مرکز', style: TextStyle(fontWeight: FontWeight.w600)),
                         onTap: () async {
                           Navigator.pop(context);
-                          await launchUrl(Uri.parse('https://afghanrasanay.kesug.com/community-rules.html?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
+                          await launchUrl(Uri.parse('https://nawaaf.com/community-rules.html?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
                             mode: LaunchMode.externalApplication);
                         },
                       ),
@@ -3304,7 +3304,7 @@ class _AuthPageState extends State<AuthPage> {
       '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   Future<void> _openLegal(String path) async {
-    final url = Uri.parse('https://afghanrasanay.kesug.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}');
+    final url = Uri.parse('https://nawaaf.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}');
     if (!await openWebLink(url) && mounted) {
       showAppSnackBar(context, _nawaAuthText('دا لینک نه پرانیستل کېږي.', 'این پیوند باز نمی‌شود.', 'This link could not be opened.'));
     }
@@ -19652,7 +19652,7 @@ class _SettingsPageState extends State<SettingsPage> {
           color: Theme.of(context).hintColor,
         ),
         onTap: () => launchUrl(
-          Uri.parse('https://afghanrasanay.kesug.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
+          Uri.parse('https://nawaaf.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
           mode: LaunchMode.externalApplication,
         ),
       );

@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Crawlers receive server-rendered Open Graph metadata; normal browsers are
  * redirected to the app's established post/profile routes.
  */
-const NAWA_SHARE_BASE = 'https://afghanrasanay.kesug.com';
+const NAWA_SHARE_BASE = 'https://nawaaf.com';
 const NAWA_SHARE_LOGO = NAWA_SHARE_BASE . '/assets/icon-512.png';
 
 function nawaShareEscape(string $value): string {

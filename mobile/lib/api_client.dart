@@ -13,13 +13,13 @@ import 'disk_image_cache.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'https://afghanrasanay.kesug.com/api.php',
+  defaultValue: 'https://nawaaf.com/api.php',
 );
 
 /// Canonical links for server-rendered social previews. Human browsers are
 /// redirected by share.php; WhatsApp, Facebook and Telegram read its OG tags.
 String nawaPostShareUrl(Object? postId) => Uri.https(
-  'afghanrasanay.kesug.com',
+  'nawaaf.com',
   'share.php',
   {'type': 'post', 'id': (postId ?? '').toString().trim()},
 ).toString();
@@ -27,7 +27,7 @@ String nawaPostShareUrl(Object? postId) => Uri.https(
 String nawaProfileShareUrl(Object? handle) {
   final clean = (handle ?? '').toString().trim().replaceFirst(RegExp(r'^@+'), '');
   return Uri.https(
-    'afghanrasanay.kesug.com',
+    'nawaaf.com',
     'share.php',
     {'type': 'profile', 'handle': clean},
   ).toString();
@@ -72,7 +72,7 @@ class RasanayApi {
   static const String userAgent =
       'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
   static const String forcedUpdateFallbackUrl =
-      'https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk';
+      'https://nawaaf.com/apk';
   static void Function(Map<String, dynamic> update)? onForcedUpdateRequired;
 
   static Map<String, String> appClientHeaders(String buildNumber) => {

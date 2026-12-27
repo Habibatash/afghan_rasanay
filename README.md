@@ -5,7 +5,7 @@
 ## د اپ پېژندنه
 - نوم: افغان رسنۍ
 - Android package / iOS bundle ID: `com.afghanrasanay.app`
-- Backend API: `https://afghanrasanay.kesug.com/api.php`
+- Backend API: `https://nawaaf.com/api.php`
 - د Flutter سرچینه او پښتو لارښود: د `mobile/` فولډر کې
 
 ## د Android ازموینه

@@ -102,8 +102,9 @@ The current Privacy Policy states that personal information is not sold. Re-chec
 
 ## Public policy and support links
 
-- **Privacy Policy:** https://afghanrasanay.kesug.com/privacy.html
-- **Terms of Use:** https://afghanrasanay.kesug.com/terms.html
-- **Account Deletion:** https://afghanrasanay.kesug.com/account-deletion.html
-- **Community Rules:** https://afghanrasanay.kesug.com/community-rules.html
-- **Help Center:** https://afghanrasanay.kesug.com/help.html
+- **Privacy Policy:** https://nawaaf.com/privacy.html
+- **Terms of Use:** https://nawaaf.com/terms.html
+- **Account Deletion:** https://nawaaf.com/account-deletion.html
+- **Community Rules:** https://nawaaf.com/community-rules.html
+- **Help Center:** https://nawaaf.com/help.html
+- **Support email:** support@nawaaf.com

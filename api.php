@@ -348,7 +348,7 @@ function passkeyOrigins() {
 }
 function appBaseUrl() {
     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = isset($_SERVER['HTTP_HOST']) ? preg_replace('/[^a-zA-Z0-9.:-]/', '', $_SERVER['HTTP_HOST']) : 'afghanrasanay.kesug.com';
+    $host = isset($_SERVER['HTTP_HOST']) ? preg_replace('/[^a-zA-Z0-9.:-]/', '', $_SERVER['HTTP_HOST']) : 'nawaaf.com';
     $dir = isset($_SERVER['SCRIPT_NAME']) ? rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') : '';
     return $scheme . '://' . $host . ($dir === '.' ? '' : $dir);
 }
@@ -457,7 +457,7 @@ function sendMailCode($toEmail, $subject, $bodyText) {
         // valid, unique Message-ID and explicit Date keeps headers stable.
         $fromDomain = substr(strrchr($from, '@') ?: '', 1);
         if (!preg_match('/^[A-Za-z0-9.-]+$/D', $fromDomain)) {
-            $fromDomain = 'afghanrasanay.kesug.com';
+            $fromDomain = 'nawaaf.com';
         }
         $mail->MessageDate = date('D, d M Y H:i:s O');
         $mail->MessageID = '<nawa.' . bin2hex(random_bytes(16)) . '@' . strtolower($fromDomain) . '>';
@@ -3925,9 +3925,10 @@ try {
         $clientType = strtolower(trim((string)($_SERVER['HTTP_X_NAWA_CLIENT'] ?? '')));
         $originHost = strtolower((string)(parse_url((string)($_SERVER['HTTP_ORIGIN'] ?? ''), PHP_URL_HOST) ?? ''));
         $refererHost = strtolower((string)(parse_url((string)($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_HOST) ?? ''));
+        $nawaWebHosts = ['nawaaf.com', 'www.nawaaf.com', 'afghanrasanay.kesug.com', 'www.afghanrasanay.kesug.com'];
         $isNawaWebRequest = $clientType === 'web'
-            || $originHost === 'afghanrasanay.kesug.com'
-            || $refererHost === 'afghanrasanay.kesug.com';
+            || in_array($originHost, $nawaWebHosts, true)
+            || in_array($refererHost, $nawaWebHosts, true);
         $updateManagementRoutes = [
             'appUpdateInfo',
             'app_update_status',
@@ -3944,10 +3945,10 @@ try {
                 if ($downloadUrl === '' ||
                     !filter_var($downloadUrl, FILTER_VALIDATE_URL) ||
                     strtolower((string)parse_url($downloadUrl, PHP_URL_SCHEME)) !== 'https') {
-                    $downloadUrl = 'https://afghanrasanay.kesug.com/apk';
+                    $downloadUrl = 'https://nawaaf.com/apk';
                 }
                 out([
-                    'error' => 'د نوا نوې نسخه اړینه ده. مهرباني وکړئ نوی اپ له https://afghanrasanay.kesug.com/apk څخه ډاونلوډ کړئ.',
+                    'error' => 'د نوا نوې نسخه اړینه ده. مهرباني وکړئ نوی اپ له https://nawaaf.com/apk څخه ډاونلوډ کړئ.',
                     'code' => 'APP_UPDATE_REQUIRED',
                     'apk_download_url' => $downloadUrl,
                 ], 426);
@@ -4431,7 +4432,7 @@ try {
         if (!$row) $row = ['force_update'=>0,'min_version_code'=>1,'latest_version_name'=>'1.0.0','update_message'=>'د نوا نوې نسخه چمتو ده.','apk_download_url'=>''];
         $apkDownloadUrl = trim((string)($row['apk_download_url'] ?? ''));
         if ($apkDownloadUrl === '') {
-            $apkDownloadUrl = 'https://afghanrasanay.kesug.com/apk';
+            $apkDownloadUrl = 'https://nawaaf.com/apk';
         }
         out([
             'force_update' => (int)$row['force_update'] === 1,

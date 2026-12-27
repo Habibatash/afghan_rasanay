@@ -5,6 +5,29 @@ import 'package:afghan_rasanay_app/api_client.dart';
 import 'package:afghan_rasanay_app/main.dart';
 
 void main() {
+  test('Cloudinary media is optimized with bounded widths while other hosts stay unchanged', () {
+    expect(
+      optimizeNawaCloudinaryUrl('https://res.cloudinary.com/demo/image/upload/sample.jpg'),
+      'https://res.cloudinary.com/demo/image/upload/c_limit,w_1080,q_auto:eco,f_auto/sample.jpg',
+    );
+    expect(
+      optimizeNawaCloudinaryUrl(
+        'https://res.cloudinary.com/demo/image/upload/w_2048,q_auto/sample.jpg',
+        maxWidth: 200,
+      ),
+      'https://res.cloudinary.com/demo/image/upload/w_200,q_auto,f_auto/sample.jpg',
+    );
+    expect(
+      optimizeNawaCloudinaryUrl(
+        'https://res.cloudinary.com/demo/video/upload/sample.mp4',
+        maxWidth: 1080,
+      ),
+      'https://res.cloudinary.com/demo/video/upload/c_limit,w_720,q_auto:eco,f_auto/sample.mp4',
+    );
+    const external = 'https://images.example.test/photo.jpg';
+    expect(optimizeNawaCloudinaryUrl(external, maxWidth: 200), external);
+  });
+
   test('default API base URL uses the Nawa domain', () {
     expect(apiBaseUrl, 'https://nawaaf.com/api.php');
   });

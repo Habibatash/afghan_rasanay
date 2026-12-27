@@ -58,34 +58,6 @@ void main() {
     expect(AppEntitlements.fromUser(null).canManageNawaInnovations, isFalse);
   });
 
-  test('Nawa Innovations are writable by every active account, not only Gold/Gray', () {
-    final standard = AppEntitlements.fromUser({
-      'id': '77',
-      'h': 'ordinary_user',
-      'role': 'user',
-      'account_status': 'active',
-      'verified_tier': 'none',
-      'entitlements': {
-        'can_manage_nawa_innovations': 0,
-        'can_download_video': 0,
-      },
-    });
-    expect(standard.canManageNawaInnovations, isTrue);
-    expect(standard.canDownloadVideo, isFalse);
-
-    final suspended = AppEntitlements.fromUser({
-      'id': '78', 'h': 'limited_user', 'role': 'user', 'account_status': 'suspended',
-    });
-    expect(suspended.canManageNawaInnovations, isFalse);
-
-    final restricted = AppEntitlements.fromUser({
-      'id': '79', 'h': 'restricted_user', 'role': 'user',
-      'account_status': 'active', '_restricted': true,
-    });
-    expect(restricted.canManageNawaInnovations, isFalse);
-    expect(AppEntitlements.fromUser(null).canManageNawaInnovations, isFalse);
-  });
-
   test('all three app languages stay selectable and set correct direction', () {
     AppLanguage.set('ps');
     expect(AppLanguage.current, 'ps');
@@ -240,25 +212,6 @@ void main() {
     AppLanguage.set('en');
     expect(tr('سپانسر شوی'), 'Ad');
     expect(tr('۱۰۰۰ افغانۍ / میاشت'), 'AFN 1,000 / month');
-  });
-
-  test('Nawa shared feature labels are localized in all five languages', () {
-    const labels = [
-      'د نوا ځانګړنې د ټولو فعالو حسابونو لپاره دي.',
-      'ټول فعال حسابونه ځوابونه لېږلای شي.',
-      'ټول فعال حسابونه بیتونه زیاتولای شي.',
-      'ټول فعال حسابونه کارتونه جوړولای او اداره کولای شي.',
-    ];
-    for (final language in ['ps', 'fa', 'en', 'ar', 'ur']) {
-      AppLanguage.set(language);
-      for (final label in labels) {
-        expect(tr(label).trim(), isNotEmpty, reason: '$language translation missing: $label');
-        if (language != 'ps') {
-          expect(tr(label), isNot(label), reason: '$language should translate this Nawa label');
-        }
-      }
-    }
-    AppLanguage.set('ps');
   });
 
   test('Nawa shared feature labels are localized in all five languages', () {

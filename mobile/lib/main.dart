@@ -43,6 +43,7 @@ import 'dm_e2ee.dart';
 import 'poll_widget.dart';
 import 'call.dart';
 import 'app_utils.dart';
+import 'deep_link_parser.dart';
 import 'account_store.dart';
 import 'offline_cache.dart';
 import 'firebase_push_service.dart';
@@ -581,6 +582,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   static const MethodChannel _deepLinkChannel = MethodChannel('afghan_rasanay/deep_links');
   Map<String, String>? _pendingPushOpen;
   String? _pendingDeepLink;
+  bool _deepLinkSessionReady = false;
 
   @override
   void initState() {
@@ -763,7 +765,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
 
   void _drainPendingDeepLink() {
     final pending = _pendingDeepLink;
-    if (pending == null || api == null) return;
+    if (pending == null || api == null || me == null || !_deepLinkSessionReady) return;
     _pendingDeepLink = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _handleIncomingDeepLink(pending);
@@ -801,89 +803,59 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   }
 
   void _handleIncomingDeepLink(String rawUrl) {
+    final destination = parseNawaIncomingDestination(rawUrl);
+    if (destination == null) return;
+
     final client = api;
     final navigator = RasanayNavigator.navigatorKey.currentState;
-    if (client == null || navigator == null) {
+    // App Links can arrive while the process is cold, while the saved session
+    // is being restored, or while the user is completing login. Keep the
+    // destination until both the authenticated session and root navigator are
+    // ready; do not replace/reset the Home route.
+    if (client == null || me == null || !_deepLinkSessionReady || navigator == null) {
       _pendingDeepLink = rawUrl;
       return;
     }
-    final uri = Uri.tryParse(rawUrl.trim());
-    if (uri == null) return;
-    final host = uri.host.toLowerCase();
-    if (uri.scheme != 'nawa' && !const <String>{'nawaaf.com', 'www.nawaaf.com', 'afghanrasanay.kesug.com', 'www.afghanrasanay.kesug.com'}.contains(host)) {
-      return;
-    }
-    final segments = uri.pathSegments.where((s) => s.trim().isNotEmpty).toList();
-    String postId = txt(uri.queryParameters['p'], txt(uri.queryParameters['post'])).trim();
-    if (postId.isEmpty && uri.fragment.startsWith('post-')) {
-      postId = uri.fragment.substring(5).trim();
-    }
-    if (postId.isEmpty && segments.length >= 3 && segments[1] == 'status') {
-      postId = segments[2].trim();
-    } else if (postId.isEmpty && segments.length >= 2 && (segments[0] == 'post' || segments[0] == 'p')) {
-      postId = segments[1].trim();
-    } else if (postId.isEmpty && uri.scheme == 'nawa' && (host == 'post' || host == 'p') && segments.isNotEmpty) {
-      postId = segments[0].trim();
-    }
-    if (postId.isNotEmpty) {
-      _openPostFromPush(postId);
-      return;
-    }
 
-    String liveId = txt(uri.queryParameters['live'], txt(uri.queryParameters['space'])).trim();
-    if (liveId.isEmpty && segments.length >= 2 && (segments[0] == 'live' || segments[0] == 'space')) {
-      liveId = segments[1].trim();
-    } else if (liveId.isEmpty && uri.scheme == 'nawa' && (host == 'live' || host == 'space') && segments.isNotEmpty) {
-      liveId = segments[0].trim();
-    }
-    if (liveId.isNotEmpty) {
-      final currentUser = me;
-      if (currentUser != null) {
+    switch (destination.kind) {
+      case NawaIncomingLinkKind.post:
+        _openPostFromPush(destination.value);
+        return;
+      case NawaIncomingLinkKind.profile:
+        _openProfileFromPush(destination.value);
+        return;
+      case NawaIncomingLinkKind.live:
+        final currentUser = me;
+        if (currentUser == null) {
+          _pendingDeepLink = rawUrl;
+          return;
+        }
         navigator.push(MaterialPageRoute(
-          builder: (_) => LiveSessionPage(api: client, sessionId: liveId, me: currentUser),
-        ));
-      } else {
-        unawaited(openLogin());
-      }
-      return;
-    }
-
-    String handle = txt(uri.queryParameters['u'], txt(uri.queryParameters['user'], txt(uri.queryParameters['handle']))).trim();
-    if (handle.isEmpty && segments.isNotEmpty && segments[0].startsWith('@')) {
-      handle = segments[0].substring(1).trim();
-    } else if (handle.isEmpty && segments.length >= 2 && (segments[0] == 'u' || segments[0] == 'user' || segments[0] == 'profile')) {
-      handle = segments[1].trim();
-    } else if (handle.isEmpty && uri.scheme == 'nawa' && host.startsWith('@')) {
-      handle = host.substring(1).trim();
-    } else if (handle.isEmpty && uri.scheme == 'nawa' && (host == 'u' || host == 'user' || host == 'profile') && segments.isNotEmpty) {
-      handle = segments[0].trim();
-    }
-    if (handle.isNotEmpty) {
-      _openProfileFromPush(handle);
-      return;
-    }
-
-    String query = txt(uri.queryParameters['q']).trim();
-    if (query.isEmpty && segments.length >= 2 && segments[0] == 'hashtag') {
-      query = '#${segments[1].trim()}';
-    }
-    if (query.isNotEmpty) {
-      navigator.push(MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(query)),
-          body: ExplorePage(
+          builder: (_) => LiveSessionPage(
             api: client,
-            me: me,
-            onLogin: openLogin,
-            onProfile: _openProfileFromPush,
-            onOpenPost: _openPostFromPush,
-            initialQuery: query,
+            sessionId: destination.value,
+            me: currentUser,
           ),
-        ),
-      ));
+        ));
+        return;
+      case NawaIncomingLinkKind.search:
+        final query = destination.value;
+        navigator.push(MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: Text(query)),
+            body: ExplorePage(
+              api: client,
+              me: me,
+              onLogin: openLogin,
+              onProfile: _openProfileFromPush,
+              onOpenPost: _openPostFromPush,
+              initialQuery: query,
+            ),
+          ),
+        ));
+        return;
     }
   }
-
   Future<void> checkForcedUpdate(
     RasanayApi client, {
     bool force = false,
@@ -996,6 +968,11 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       }
     } catch (_) {
       // Network failures keep the cached session available offline.
+    } finally {
+      // A failed network check may still leave a valid cached session. A
+      // 401 clears me above, so queued App Links remain pending until login.
+      _deepLinkSessionReady = true;
+      _drainPendingDeepLink();
     }
   }
 
@@ -1062,6 +1039,8 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     if (!identical(api, result.api)) api?.close();
     if (!mounted) return;
     setState(() { api = result.api; me = result.user; startupError = null; });
+    _deepLinkSessionReady = true;
+    _drainPendingDeepLink();
     if (id.isNotEmpty) {
       await FirebasePushService.bindAccount(result.api, id);
       _drainPendingPushOpen();

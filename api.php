@@ -957,7 +957,7 @@ function nawaText($userId, $key) {
         'organization_affiliate_removed' => ['ستاسې سازماني وابستګي لرې شوه.', 'وابستگی سازمانی شما برداشته شد.', 'Your organization affiliation was removed.', 'تمت إزالة انتسابك إلى المؤسسة.', 'آپ کی ادارے سے وابستگی ختم کر دی گئی۔'],
         'organization_affiliate_left' => ['یو غړي له سازمانه خپله وابستګي پرېښوده.', 'یکی از اعضا وابستگی خود را ترک کرد.', 'An affiliate left the organization.', 'غادر أحد الأعضاء المؤسسة.', 'ایک رکن ادارے سے وابستگی ختم کر کے چلا گیا۔'],
         'organization_role_changed' => ['ستاسې د سازماني غړیتوب دنده بدله شوه.', 'نقش عضویت سازمانی شما تغییر کرد.', 'Your organization membership role changed.', 'تم تغيير دور عضويتك في المؤسسة.', 'ادارے میں آپ کی رکنیت کا کردار تبدیل ہو گیا۔'],
-        'nawa_innovations_write_required' => ['د نوا ځانګړنې د ټولو فعالو حسابونو لپاره دي.', 'ویژگی‌های نوا برای همه حساب‌های فعال در دسترس است.', 'Nawa Innovations are available to all active accounts.', 'ميزات نوا متاحة لجميع الحسابات النشطة.', 'نوا کی خصوصیات تمام فعال اکاؤنٹس کے لیے دستیاب ہیں۔'],
+        'nawa_innovations_write_required' => ['د نوا ځانګړنې د ټولو فعالو حسابونو لپاره دي؛ د جوړولو او مدیریت لپاره فعال حساب ته ننوځئ.', 'ویژگی‌های نوا برای همه حساب‌های فعال است؛ برای ساخت و مدیریت با حساب فعال وارد شوید.', 'Nawa features are available to all active accounts. Sign in with an active account to create and manage content.', 'ميزات نوا متاحة لجميع الحسابات النشطة؛ سجّل الدخول بحساب نشط لإنشاء المحتوى وإدارته.', 'نوا کی خصوصیات تمام فعال اکاؤنٹس کے لیے ہیں؛ مواد بنانے اور منظم کرنے کے لیے فعال اکاؤنٹ سے سائن اِن کریں۔'],
     ];
     $lang = 'ps';
     try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}
@@ -1533,7 +1533,7 @@ function requireNawaInnovationWriteAccess(int $userId): void {
     $user = q('SELECT role,handle,verified_tier,verified_until,badge_expires_at,verification_review_status,account_status,deactivated_at FROM users WHERE id=? LIMIT 1', [$userId])->fetch();
     if (!$user || !canManageNawaInnovationsFromUser($user)) {
         $message = nawaText($userId, 'nawa_innovations_write_required');
-        if ($message === '') $message = 'Creating and managing Nawa Innovations requires an active Gold, Gray, or Nawa Staff account.';
+        if ($message === '') $message = 'An active account is required to create and manage Nawa features.';
         fail($message, 403);
     }
 }
@@ -2398,13 +2398,15 @@ function nawaPlaces() {
 
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false, $includeFaded = false) {
     $meId = me();
-    ensurePostVideoDurationColumn(true);
+    $hasVideoDurationColumn = ensurePostVideoDurationColumn(false);
+    $videoDurationField = $hasVideoDurationColumn ? 'p.video_duration' : 'NULL';
+    $quoteVideoDurationField = $hasVideoDurationColumn ? 'q.video_duration' : 'NULL';
     $viewsField = ensurePostViewsColumn(false) ? 'p.views' : '0';
     $order = $pinnedFirst ? 'p.is_pinned DESC, p.created DESC, p.id DESC' : 'p.created DESC, p.id DESC';
-    $sql = "SELECT p.id, p.text, p.img, p.video_path, p.video_duration,
+    $sql = "SELECT p.id, p.text, p.img, p.video_path, $videoDurationField AS video_duration,
                    p.reply_policy, p.location_name, p.tagged_user_ids, p.content_disclosure, p.alt_text,
                    p.created, p.edited, p.is_pinned, p.quote_post_id, $viewsField AS views,
-                   q.text AS quote_text, q.img AS quote_img, q.video_path AS quote_video_path, q.video_duration AS quote_video_duration, q.created AS quote_created,
+                   q.text AS quote_text, q.img AS quote_img, q.video_path AS quote_video_path, $quoteVideoDurationField AS quote_video_duration, q.created AS quote_created,
                    qu.id AS quote_author, qu.handle AS quote_handle, qu.name AS quote_name, qu.bio AS quote_bio,
                    qu.verified AS quote_verified, qu.avatar AS quote_avatar, qu.cover AS quote_cover,
                    qu.website AS quote_website, qu.location AS quote_location, qu.private_account AS quote_private,
@@ -5105,7 +5107,6 @@ try {
     }
 
     case 'feed': {
-        publishDueScheduledPosts();
         $meId = me();
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
@@ -5122,7 +5123,6 @@ try {
     }
 
     case 'feedPage': {
-        publishDueScheduledPosts();
         expireSponsoredAds();
         $meId = me();
         $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;

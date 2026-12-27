@@ -1,6 +1,6 @@
 'use strict';
 const CACHE_PREFIX='nawa-shell-';
-const CACHE_NAME=CACHE_PREFIX+'v20261226-7-private-badges-sparkles-sponsored';
+const CACHE_NAME=CACHE_PREFIX+'v20261228-1-safe-public-media-cache';
 const PUBLIC_IMAGE_CACHE='afghan-rasanay-public-images-v1';
 const CORE_ASSETS=['/','/index.html','/nawa-enhancements.js','/offline.html','/help.html','/privacy.html','/terms.html','/cookies.html','/community-rules.html','/account-deletion.html','/manifest.webmanifest','/favicon.ico','/assets/apple-touch-icon.png','/assets/icon-192.png','/assets/icon-512.png','/assets/nawa_logo.png'];
 const MAX_CACHED_ASSETS=100;
@@ -58,19 +58,33 @@ function assetResponse(request){
 async function publicImageResponse(request){
  const cache=await caches.open(PUBLIC_IMAGE_CACHE);
  try{
-  const response=await fetch(request),control=(response.headers.get('cache-control')||'').toLowerCase();
-  if((response.ok||response.type==='opaque')&&!control.includes('no-store')){
+  const response=await fetch(request);
+  const control=(response.headers.get('cache-control')||'').toLowerCase();
+  const cacheable=response.ok&&(response.type==='basic'||response.type==='cors')&&
+   /(?:^|,)\s*public(?:\s|,|$)/i.test(control)&&
+   !/(?:^|,)\s*(?:private|no-store|no-cache)\b/i.test(control)&&
+   /(?:^|,)\s*max-age=\d+/i.test(control);
+  if(cacheable){
    await cache.put(request,response.clone());
-   const keys=await cache.keys();if(keys.length>100)await Promise.all(keys.slice(0,keys.length-100).map(key=>cache.delete(key)));
+   const keys=await cache.keys();
+   if(keys.length>100)await Promise.all(keys.slice(0,keys.length-100).map(key=>cache.delete(key)));
   }
   return response;
- }catch(_){return (await cache.match(request))||new Response('',{status:504,statusText:'Image unavailable offline'})}
+ }catch(_){
+  const cached=await cache.match(request);
+  return cached||new Response('',{status:504,statusText:'Image unavailable offline'});
+ }
 }
-function isPublicImageRequest(url){return url.protocol==='https:'&&url.hostname==='res.cloudinary.com'&&url.pathname.indexOf('/image/upload/')>-1&&url.pathname.length<4096}
+function isPublicImageRequest(url){
+ return url.protocol==='https:'&&url.hostname==='res.cloudinary.com'&&
+  url.pathname.indexOf('/image/upload/')>-1&&url.pathname.length<4096;
+}
 self.addEventListener('fetch',event=>{
  const request=event.request;if(request.method!=='GET')return;
  const url=new URL(request.url);
- if(isPublicImageRequest(url)){event.respondWith(publicImageResponse(request));return}
+ // Opaque no-CORS responses cannot be inspected for private/no-store headers:
+ // let the browser fetch those directly instead of persisting them offline.
+ if(isPublicImageRequest(url)&&request.mode==='cors'){event.respondWith(publicImageResponse(request));return}
  if(url.origin!==self.location.origin||isPrivateOrApiRequest(url))return;
  if(request.mode==='navigate'){const nav=navigationResponse(request);event.respondWith(nav.response);event.waitUntil(nav.update.then(()=>undefined));return}
  if(isCacheableStaticAsset(url)){const asset=assetResponse(request);event.respondWith(asset.response);event.waitUntil(asset.update.then(()=>undefined))}

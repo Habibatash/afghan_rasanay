@@ -352,24 +352,52 @@ function appBaseUrl() {
     $dir = isset($_SERVER['SCRIPT_NAME']) ? rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') : '';
     return $scheme . '://' . $host . ($dir === '.' ? '' : $dir);
 }
-function optimizeMediaUrl($url, $maxWidth = 720) {
+function optimizeMediaUrl($url, $maxWidth = 1080) {
     $url = trim((string)$url);
-    if ($url === '') return '';
-    if (preg_match('#^(https://res\.cloudinary\.com/[^/]+/(image|video)/upload/)(?!.*?(?:q_auto|f_auto))(.+)$#i', $url, $m)) {
-        $kind = strtolower($m[2]);
-        $transform = 'q_auto:eco,f_auto/';
-        $firstSegment = explode('/', $m[3], 2)[0];
-        if (!preg_match('/(^|,)(w|c|h)_/', $firstSegment)) {
-            if ($kind === 'image' && (int)$maxWidth > 0) {
-                $transform = 'c_limit,w_' . (int)$maxWidth . ',q_auto:eco,f_auto/';
-            } elseif ($kind === 'video') {
-                $videoW = ((int)$maxWidth > 0 && (int)$maxWidth <= 720) ? (int)$maxWidth : 720;
-                $transform = 'c_limit,w_' . $videoW . ',q_auto:eco,f_auto/';
+    if ($url === '' || !preg_match('#^(https://res\.cloudinary\.com/[^/]+/(image|video)/upload/)(.*)$#i', $url, $m)) return $url;
+
+    $kind = strtolower($m[2]);
+    $width = (int)$maxWidth;
+    if ($width < 1) $width = $kind === 'video' ? 720 : 1080;
+    $width = min($width, $kind === 'video' ? 720 : 1600);
+
+    $tail = (string)$m[3];
+    $segments = explode('/', $tail);
+    $isTransformSegment = static function($segment): bool {
+        return (bool)preg_match('/^(?:c_|w_|h_|q_|f_|dpr_|g_|ar_|b_|e_|fl_|vc_|ac_|du_|br_|sp_|fps_|so_|eo_|af_|cs_|dn_|l_|t_|r_|a_|z_)/i', (string)$segment);
+    };
+    $transformCount = 0;
+    while (isset($segments[$transformCount]) && $isTransformSegment($segments[$transformCount])) $transformCount++;
+
+    if ($transformCount === 0) {
+        array_unshift($segments, 'c_limit,w_' . $width . ',q_auto:eco,f_auto');
+    } else {
+        $tokens = explode(',', $segments[0]);
+        $hasQuality = false;
+        $hasFormat = false;
+        $widthIndex = null;
+        foreach ($tokens as $index => $token) {
+            if (preg_match('/^q_/i', $token)) $hasQuality = true;
+            if (preg_match('/^f_auto$/i', $token)) $hasFormat = true;
+            if (preg_match('/^w_(\d+)$/i', $token, $wm) && $widthIndex === null) {
+                $widthIndex = $index;
+                if ((int)$wm[1] > $width) $tokens[$index] = 'w_' . $width;
             }
         }
-        return $m[1] . $transform . $m[3];
+        if ($widthIndex === null) {
+            $hasCrop = false;
+            for ($i = 0; $i < $transformCount; $i++) {
+                foreach (explode(',', $segments[$i]) as $token) {
+                    if (preg_match('/^c_/i', $token)) $hasCrop = true;
+                }
+            }
+            $tokens[] = (!$hasCrop ? 'c_limit,' : '') . 'w_' . $width;
+        }
+        if (!$hasQuality) $tokens[] = 'q_auto:eco';
+        if (!$hasFormat) $tokens[] = 'f_auto';
+        $segments[0] = implode(',', $tokens);
     }
-    return $url;
+    return $m[1] . implode('/', $segments);
 }
 function mediaPublicUrl($path) {
     $path = trim((string)$path);
@@ -578,13 +606,13 @@ function userJ($r) {
     if ($org !== null && !empty($org['logo_path'])) {
         $logoPath = (string)$org['logo_path'];
         $orgLogo = preg_match('#^https?://#i', $logoPath)
-            ? optimizeMediaUrl($logoPath, 160)
+            ? optimizeMediaUrl($logoPath, 200)
             : appBaseUrl() . '/' . ltrim($logoPath, '/');
     }
     if ($orgParent !== null && !empty($orgParent['logo_path'])) {
         $parentLogoPath=(string)$orgParent['logo_path'];
         $orgParentLogo=preg_match('#^https?://#i',$parentLogoPath)
-            ? optimizeMediaUrl($parentLogoPath,160)
+            ? optimizeMediaUrl($parentLogoPath,200)
             : appBaseUrl().'/'.ltrim($parentLogoPath,'/');
     }
     $publicOrganizationAffiliates=[];
@@ -604,7 +632,7 @@ function userJ($r) {
         'bio' => isset($r['bio']) ? $r['bio'] : '',
         'c' => 'c' . (1 + ((int) $r['id']) % 5),
         'v' => $displayTier !== 'none' ? 1 : 0,
-        'avatar' => !empty($r['avatar']) ? optimizeMediaUrl($r['avatar'], 160) : null,
+        'avatar' => !empty($r['avatar']) ? optimizeMediaUrl($r['avatar'], 200) : null,
         'cover' => !empty($r['cover']) ? optimizeMediaUrl($r['cover'], 1080) : null,
         'website' => isset($r['website']) ? $r['website'] : '',
         'location' => isset($r['location']) ? $r['location'] : '',
@@ -8245,8 +8273,8 @@ try {
             'id'=>(string)$row['id'],'event_type'=>(string)$row['event_type'],'created'=>(int)$row['created'],
             'invite_id'=>$row['invite_id']!==null?(string)$row['invite_id']:null,
             'previous_role'=>$row['previous_role'],'new_role'=>$row['new_role'],'details'=>(string)$row['details'],
-            'member'=>['id'=>(string)$row['member_user_id'],'name'=>(string)($row['member_name']??''),'handle'=>(string)($row['member_handle']??''),'avatar'=>!empty($row['member_avatar'])?optimizeMediaUrl($row['member_avatar'],160):null],
-            'actor'=>$row['actor_user_id']!==null?['id'=>(string)$row['actor_user_id'],'name'=>(string)($row['actor_name']??''),'handle'=>(string)($row['actor_handle']??''),'avatar'=>!empty($row['actor_avatar'])?optimizeMediaUrl($row['actor_avatar'],160):null]:null
+            'member'=>['id'=>(string)$row['member_user_id'],'name'=>(string)($row['member_name']??''),'handle'=>(string)($row['member_handle']??''),'avatar'=>!empty($row['member_avatar'])?optimizeMediaUrl($row['member_avatar'],200):null],
+            'actor'=>$row['actor_user_id']!==null?['id'=>(string)$row['actor_user_id'],'name'=>(string)($row['actor_name']??''),'handle'=>(string)($row['actor_handle']??''),'avatar'=>!empty($row['actor_avatar'])?optimizeMediaUrl($row['actor_avatar'],200):null]:null
         ];
         out(['organization_id'=>(string)$orgId,'can_view_all'=>($isManager||$isNawaAdmin)?1:0,'events'=>$events]);
     }

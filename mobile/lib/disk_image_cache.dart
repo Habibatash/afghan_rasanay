@@ -20,6 +20,7 @@ class _DiskImageCacheStore {
 
   static final Map<String, Future<Uint8List?>> _inflight = {};
   static Directory? _cacheDir;
+  static bool _pruning = false;
 
   static Future<Directory> _dir() async {
     if (_cacheDir != null) return _cacheDir!;
@@ -35,12 +36,49 @@ class _DiskImageCacheStore {
     try {
       await temp.writeAsBytes(bytes, flush: true);
       await temp.rename(file.path);
+      unawaited(_pruneIfNeeded());
     } finally {
       try {
         if (await temp.exists()) await temp.delete();
       } on FileSystemException catch (error) {
         if (error.osError?.errorCode != 2) rethrow;
       }
+    }
+  }
+
+  static Future<void> _pruneIfNeeded() async {
+    if (_pruning) return;
+    _pruning = true;
+    try {
+      final dir = await _dir();
+      final files = <File>[];
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is File && entity.path.endsWith('.bin')) files.add(entity);
+      }
+      if (files.length <= 260) return;
+      final entries = <({File file, DateTime modified, int bytes})>[];
+      var total = 0;
+      for (final file in files) {
+        try {
+          final stat = await file.stat();
+          entries.add((file: file, modified: stat.modified, bytes: stat.size));
+          total += stat.size;
+        } catch (_) {}
+      }
+      entries.sort((a, b) => a.modified.compareTo(b.modified));
+      var remaining = entries.length;
+      for (final entry in entries) {
+        if (remaining <= 220 && total <= 160 * 1024 * 1024) break;
+        try {
+          await entry.file.delete();
+          total -= entry.bytes;
+          remaining--;
+        } catch (_) {}
+      }
+    } catch (_) {
+      // Cache housekeeping must never block image display.
+    } finally {
+      _pruning = false;
     }
   }
 
@@ -195,13 +233,30 @@ class DiskCachedImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final logicalWidth = width ?? MediaQuery.sizeOf(context).width;
+    final decodeWidth = (logicalWidth * dpr).round().clamp(192, 1600);
     return Image(
       image: DiskCachedNetworkImageProvider(url, headers: headers),
       width: width,
       height: height,
+      cacheWidth: decodeWidth,
       fit: fit,
       errorBuilder: errorBuilder,
       loadingBuilder: loadingBuilder,
+      frameBuilder: loadingBuilder != null ? null : (context, child, frame, sync) {
+        if (sync || frame != null) {
+          return AnimatedOpacity(
+            opacity: frame == null ? 0 : 1,
+            duration: const Duration(milliseconds: 160),
+            child: child,
+          );
+        }
+        return ColoredBox(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.35),
+          child: SizedBox(width: width, height: height),
+        );
+      },
     );
   }
 }

@@ -52,6 +52,44 @@ apiSendSecurityHeaders();
 header('Content-Type: application/json; charset=utf-8');
 header("Content-Security-Policy: default-src 'self' https: data: blob:; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:;");
 header('Cache-Control: no-store, private');
+
+// Explicit same-product CORS allowlist for web/PWA clients during the domain transition.
+// No wildcard origins: credentialed requests are granted only to these exact HTTPS hosts.
+$allowedNawaOrigins = [
+    'https://nawaaf.com',
+    'https://www.nawaaf.com',
+    'https://afghanrasanay.kesug.com',
+    'https://www.afghanrasanay.kesug.com',
+];
+$requestOrigin = trim((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
+$normalizedOrigin = '';
+if ($requestOrigin !== '') {
+    $originParts = parse_url($requestOrigin);
+    if (is_array($originParts)
+        && strtolower((string)($originParts['scheme'] ?? '')) === 'https'
+        && !isset($originParts['user'], $originParts['pass'], $originParts['query'], $originParts['fragment'])
+        && in_array((int)($originParts['port'] ?? 443), [443], true)
+        && ($originParts['path'] ?? '') === '') {
+        $normalizedOrigin = 'https://' . strtolower((string)($originParts['host'] ?? ''));
+    }
+}
+$originAllowed = $normalizedOrigin !== '' && in_array($normalizedOrigin, $allowedNawaOrigins, true);
+if ($originAllowed) {
+    header('Access-Control-Allow-Origin: ' . $normalizedOrigin);
+    header('Access-Control-Allow-Credentials: true');
+    header('Vary: Origin', false);
+}
+if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'OPTIONS') {
+    if (!$originAllowed) {
+        http_response_code(403);
+        exit;
+    }
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, X-Requested-With, X-Nawa-Client, X-Nawa-App-Version, X-Nawa-Lang, X-AR-Session-ID, X-Nawa-Topic');
+    header('Access-Control-Max-Age: 600');
+    http_response_code(204);
+    exit;
+}
 ini_set('display_errors', '0');
 
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');

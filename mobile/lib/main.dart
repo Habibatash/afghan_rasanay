@@ -8241,7 +8241,7 @@ class _PostCardState extends State<PostCard> {
             Padding(
               padding: const EdgeInsets.only(bottom: 5),
               child: Text(tr('د اصلي جوړوونکي کریډیټ') + ': @' + txt(obj(post['original_creator'])['h']),
-                textDirection: TextDirection.auto,
+                textDirection: TextDirection.ltr,
                 style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor, fontWeight: FontWeight.w700)),
             ),
           if (txt(post['text']).isNotEmpty)
@@ -13319,7 +13319,7 @@ class _CommentTile extends StatelessWidget {
   final ValueChanged<String> onDelete;
   final VoidCallback onUpdated;
 
-  Future<void> _revealReply() async {
+  Future<void> _revealReply(BuildContext context) async {
     try {
       final result = await api.revealReply(txt(comment['id']));
       comment['text'] = txt(result['text']);
@@ -13330,7 +13330,7 @@ class _CommentTile extends StatelessWidget {
     }
   }
 
-  Future<void> _hideReply() async {
+  Future<void> _hideReply(BuildContext context) async {
     try {
       await api.hideReply(txt(comment['id']));
       comment['hidden'] = true;
@@ -13408,7 +13408,7 @@ class _CommentTile extends StatelessWidget {
             Row(children: [
               Expanded(child: Text(tr('دا ځواب پټ شوی دی'), style: TextStyle(color: Theme.of(context).hintColor, fontStyle: FontStyle.italic))),
               if (yes(comment['can_reveal']))
-                TextButton(onPressed: _revealReply, child: Text(tr('ځواب ښکاره کړئ'))),
+                TextButton(onPressed: () => _revealReply(context), child: Text(tr('ځواب ښکاره کړئ'))),
             ])
           else if (txt(comment['text']).isNotEmpty)
             GestureDetector(
@@ -13526,7 +13526,7 @@ class _CommentTile extends StatelessWidget {
                 onSelected: (v) {
                   if (v == 'report') onReport(txt(comment['id']));
                   if (v == 'delete') onDelete(txt(comment['id']));
-                  if (v == 'hide') unawaited(_hideReply());
+                  if (v == 'hide') unawaited(_hideReply(context));
                 },
                 itemBuilder: (_) => [
                   if (!mine) const PopupMenuItem(value: 'report', child: Text('راپور')),
@@ -15543,8 +15543,6 @@ class _ProfilePageState extends State<ProfilePage> {
     ));
   }
 
-  @override
-
   Future<void> _createOrganizationJob(Map<String, dynamic> user) async {
     final title = TextEditingController();
     final description = TextEditingController();
@@ -15654,10 +15652,11 @@ class _ProfilePageState extends State<ProfilePage> {
       'reposts': 'بیاپوسټونه',
       'media': 'رسنۍ / ویډیوګانې',
       if (!locked && yes(user['organization_account']) &&
-          const {'gold', 'gray'}.contains(txt(user['organization_tier'], txt(user['verified_tier'])))) ...[
+          const {'gold', 'gray'}.contains(txt(user['organization_tier'], txt(user['verified_tier']))))
         'affiliates': tr('وابسته غړي'),
+      if (!locked && yes(user['organization_account']) &&
+          const {'gold', 'gray'}.contains(txt(user['organization_tier'], txt(user['verified_tier']))))
         'jobs': tr('دندې'),
-      ],
       if (own) 'likes': 'خوښ شوي',
     };
 

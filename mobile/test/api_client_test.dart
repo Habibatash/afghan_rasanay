@@ -5,10 +5,14 @@ import 'package:afghan_rasanay_app/api_client.dart';
 import 'package:afghan_rasanay_app/main.dart';
 
 void main() {
+  test('default API base URL uses the Nawa domain', () {
+    expect(apiBaseUrl, 'https://nawaaf.com/api.php');
+  });
+
   test('forced update fallback opens the direct Nawa APK asset', () {
     expect(
       RasanayApi.forcedUpdateFallbackUrl,
-      'https://github.com/Habibatash/nawa-releases/releases/latest/download/Nawa.apk',
+      'https://nawaaf.com/apk',
     );
   });
 

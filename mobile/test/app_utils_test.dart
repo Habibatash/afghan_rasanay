@@ -13,11 +13,11 @@ void main() {
   test('video paths resolve to the complete website URL', () {
     expect(
       RasanayApi.resolveVideoUrl('uploads/videos/clip.mp4'),
-      'https://afghanrasanay.kesug.com/uploads/videos/clip.mp4',
+      'https://nawaaf.com/uploads/videos/clip.mp4',
     );
     expect(
       RasanayApi.resolveVideoUrl('/uploads/videos/clip.mp4'),
-      'https://afghanrasanay.kesug.com/uploads/videos/clip.mp4',
+      'https://nawaaf.com/uploads/videos/clip.mp4',
     );
     const absolute = 'https://cdn.example.test/videos/clip.mp4';
     expect(RasanayApi.resolveVideoUrl(absolute), absolute);

@@ -957,7 +957,7 @@ function nawaText($userId, $key) {
         'organization_affiliate_removed' => ['ستاسې سازماني وابستګي لرې شوه.', 'وابستگی سازمانی شما برداشته شد.', 'Your organization affiliation was removed.', 'تمت إزالة انتسابك إلى المؤسسة.', 'آپ کی ادارے سے وابستگی ختم کر دی گئی۔'],
         'organization_affiliate_left' => ['یو غړي له سازمانه خپله وابستګي پرېښوده.', 'یکی از اعضا وابستگی خود را ترک کرد.', 'An affiliate left the organization.', 'غادر أحد الأعضاء المؤسسة.', 'ایک رکن ادارے سے وابستگی ختم کر کے چلا گیا۔'],
         'organization_role_changed' => ['ستاسې د سازماني غړیتوب دنده بدله شوه.', 'نقش عضویت سازمانی شما تغییر کرد.', 'Your organization membership role changed.', 'تم تغيير دور عضويتك في المؤسسة.', 'ادارے میں آپ کی رکنیت کا کردار تبدیل ہو گیا۔'],
-        'nawa_innovations_write_required' => ['د نوا د ځانګړنو د جوړولو او مدیریت لپاره فعال طلایي، خړ یا د نوا کارکوونکي حساب ته اړتیا ده.', 'برای ایجاد و مدیریت ویژگی‌های نوا، حساب فعال طلایی، خاکستری یا کارمند نوا لازم است.', 'Creating and managing Nawa Innovations requires an active Gold, Gray, or Nawa Staff account.', 'يتطلب إنشاء ميزات نوا وإدارتها حسابًا نشطًا ذهبيًا أو رماديًا أو حسابًا لموظفي نوا.', 'نوا کی خصوصیات بنانے اور ان کا انتظام کرنے کے لیے فعال گولڈ، گرے یا نوا اسٹاف اکاؤنٹ ضروری ہے۔'],
+        'nawa_innovations_write_required' => ['د نوا د ځانګړنو د جوړولو او مدیریت لپاره فعال طلایي، خړ یا د نوا کارکوونکي حساب ته اړتیا ده.', 'برای ایجاد و مدیریت ویژگی‌های نوا، حساب فعال طلایی، خاکستری یا کارمند نوا لازم است.', 'Nawa Innovations are available to all active accounts.', 'يتطلب إنشاء ميزات نوا وإدارتها حسابًا نشطًا ذهبيًا أو رماديًا أو حسابًا لموظفي نوا.', 'نوا کی خصوصیات بنانے اور ان کا انتظام کرنے کے لیے فعال گولڈ، گرے یا نوا اسٹاف اکاؤنٹ ضروری ہے۔'],
     ];
     $lang = 'ps';
     try { $lang = q('SELECT lang FROM nawa_user_lang WHERE user_id=?', [(int)$userId])->fetchColumn() ?: 'ps'; } catch (Throwable $e) {}
@@ -1525,15 +1525,9 @@ function activeTier($tier, $expires) {
 }
 function canManageNawaInnovationsFromUser(array $user): bool {
     $status = strtolower(trim((string)($user['account_status'] ?? 'active')));
-    if (!empty($user['deactivated_at']) || !in_array($status, ['active', ''], true)) return false;
-    $role = strtolower(trim((string)($user['role'] ?? 'user')));
-    $handle = strtolower(trim((string)($user['handle'] ?? '')));
-    if (in_array($role, ['admin', 'moderator', 'staff'], true) || in_array($handle, ['afghan_rasanay', 'afghanrasanay', 'nawa'], true)) return true;
-    if ((string)($user['verification_review_status'] ?? 'approved') === 'pending_re_review') return false;
-    return in_array(activeTier(
-        $user['verified_tier'] ?? 'none',
-        $user['badge_expires_at'] ?? $user['verified_until'] ?? null
-    ), ['gold', 'gray'], true);
+    // Nawa Innovations are shared community features, not a Gold/Gray badge perk.
+    // Every active account may create and manage content; restricted accounts stay blocked.
+    return empty($user['deactivated_at']) && in_array($status, ['active', ''], true);
 }
 function requireNawaInnovationWriteAccess(int $userId): void {
     $user = q('SELECT role,handle,verified_tier,verified_until,badge_expires_at,verification_review_status,account_status,deactivated_at FROM users WHERE id=? LIMIT 1', [$userId])->fetch();

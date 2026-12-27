@@ -652,6 +652,14 @@ main,#main,.app,.profile-head,.profile-head *{min-width:0;max-width:100%}
 </style>
 
 <style id="phase6-polish-styles">.nawa-author-header{display:flex;align-items:center;gap:8px;text-decoration:none;padding:8px 0;min-width:0}.nawa-author-avatar{width:38px;height:38px;object-fit:cover;border:1px solid var(--line,#ddd)}.nawa-author-avatar.round{border-radius:50%}.nawa-author-avatar.square{border-radius:8px}.nawa-author-mini-logo{width:18px;height:18px;object-fit:contain}.nawa-exchange-card{padding:12px;display:grid;gap:8px}.nawa-exchange-photo{width:min(100%,220px);aspect-ratio:1/1;object-fit:cover;border-radius:12px;cursor:zoom-in}.nawa-exchange-contact{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:999px}.nawa-image-preview{max-width:min(94vw,900px);max-height:94vh;border:0;border-radius:14px;padding:12px}.nawa-image-preview img{display:block;max-width:88vw;max-height:80vh;object-fit:contain}.admin-review-row{padding:14px;display:grid;gap:10px}.admin-account-preview{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.admin-account-preview img{width:48px;height:48px;object-fit:cover;border-radius:50%}.admin-status-pill,.admin-document-tile{border:1px solid var(--line,#ddd);border-radius:10px;padding:7px 10px}.admin-document-tiles{display:flex;gap:8px;flex-wrap:wrap}.admin-document-tile{display:inline-flex;align-items:center;text-decoration:none}.admin-filter-chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}</style>
+<style id="nawa-post-actions-standardization">
+.acts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:center;gap:4px;width:100%;max-width:100%;margin-top:8px}
+.acts-end{display:contents}
+.acts button,.acts .views-stat{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:42px;width:100%;padding:6px 4px;border-radius:12px;white-space:nowrap;line-height:1.2;touch-action:manipulation}
+.acts button svg.i,.acts .views-stat svg.i{width:18px;height:18px;flex:none}
+.acts button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media(max-width:390px){.acts{gap:1px}.acts button,.acts .views-stat{gap:3px;padding-inline:2px;font-size:11px}.acts button svg.i,.acts .views-stat svg.i{width:16px;height:16px}}
+</style>
 </head>
 <body data-auth="1">
 
@@ -1123,7 +1131,7 @@ function installUiTranslationObserver(){
 function currentEntitlements(){return S.me&&S.me.entitlements&&typeof S.me.entitlements==='object'?S.me.entitlements:{}}
 function hasEntitlement(key,legacy){var e=currentEntitlements(),v=Object.prototype.hasOwnProperty.call(e,key)?e[key]:(S.me?S.me[legacy||key]:0);return v===true||v===1||v==='1'}
 function canDownloadVideo(){var e=currentEntitlements();if(Object.prototype.hasOwnProperty.call(e,'can_download_video')||(S.me&&Object.prototype.hasOwnProperty.call(S.me,'can_download_video')))return hasEntitlement('can_download_video');var tier=String(S.me&&S.me.verified_tier||'').toLowerCase();return tier==='gold'||tier==='gray'}
-function canManageNawaInnovations(){var e=currentEntitlements();if(Object.prototype.hasOwnProperty.call(e,'can_manage_nawa_innovations')||(S.me&&Object.prototype.hasOwnProperty.call(S.me,'can_manage_nawa_innovations')))return hasEntitlement('can_manage_nawa_innovations');var tier=String(S.me&&S.me.verified_tier||'').toLowerCase(),role=String(S.me&&S.me.role||'').toLowerCase(),handle=String(S.me&&(S.me.h||S.me.handle)||'').toLowerCase(),review=String(S.me&&S.me.verification_review_status||'approved');return !(S.me&&S.me._restricted)&&(['admin','moderator','staff'].indexOf(role)>=0||['afghan_rasanay','afghanrasanay','nawa'].indexOf(handle)>=0||(review!=='pending_re_review'&&(tier==='gold'||tier==='gray')))}
+function canManageNawaInnovations(){var e=currentEntitlements();if(Object.prototype.hasOwnProperty.call(e,'can_manage_nawa_innovations')||(S.me&&Object.prototype.hasOwnProperty.call(S.me,'can_manage_nawa_innovations')))return hasEntitlement('can_manage_nawa_innovations');return !!S.me&&!S.me._restricted}
 function maxPostLen(){var e=currentEntitlements();if(Object.prototype.hasOwnProperty.call(e,'max_post_characters'))return Math.max(280,Math.min(Number(e.max_post_characters)||280,25000));if(S.me&&Object.prototype.hasOwnProperty.call(S.me,'can_long_post'))return hasEntitlement('can_long_post')?25000:280;return ((S.me&&(S.me.v||S.me.verified))?25000:280)}
 function postShareUrl(pid){return new URL('share.php?type=post&id='+encodeURIComponent(pid),location.origin).toString()}
 function profileShareUrl(handle){return new URL('share.php?type=profile&handle='+encodeURIComponent(String(handle||'').replace(/^@+/,'')),location.origin).toString()}

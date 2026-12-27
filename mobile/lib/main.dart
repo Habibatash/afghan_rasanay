@@ -6239,11 +6239,12 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   }
 
   Future<void> _loadAccountFeed() async {
-    final topicsFuture = _loadSavedTopics();
+    final topics = await _loadSavedTopics();
+    if (!mounted) return;
+    _onboardingTopics = topics;
     unawaited(MutedWordsStore.loadFor(widget.api));
     unawaited(load(refresh: true));
-    _onboardingTopics = await topicsFuture;
-    if (mounted) unawaited(_maybeShowInterestOnboarding());
+    unawaited(_maybeShowInterestOnboarding());
   }
 
   @override
@@ -6621,16 +6622,33 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   @override
   void didUpdateWidget(covariant FeedPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.api.accountKey != widget.api.accountKey) {
-      unawaited(_loadAccountFeed());
-    }
-    if (txt(oldWidget.me?['id']) != txt(widget.me?['id'])) {
-      poll?.cancel();
-      items.clear(); cursor = null; since = 0; newCount = 0;
-      unawaited(_restoreCachedFeed());
-      load(refresh: true);
-      unawaited(loadFollowedLiveSessions());
-    }
+    final accountChanged = oldWidget.api.accountKey != widget.api.accountKey ||
+        txt(oldWidget.me?['id'], txt(oldWidget.me?['uid'])) !=
+            txt(widget.me?['id'], txt(widget.me?['uid']));
+    if (!accountChanged) return;
+    poll?.cancel();
+    liveSpacePoll?.cancel();
+    _topicGen++;
+    _selectedNawaTopic = 'all';
+    _onboardingTopics = [];
+    items.clear();
+    followedLiveSessions.clear();
+    cursor = null;
+    more = false;
+    since = 0;
+    newCount = 0;
+    newAuthors = [];
+    loadingMore = false;
+    loading = true;
+    refreshing = false;
+    error = null;
+    _offline = false;
+    _offlineRetryTimer?.cancel();
+    _offlineRetryTimer = null;
+    _refreshSpin.stop();
+    unawaited(_loadAccountFeed());
+    unawaited(_restoreCachedFeed());
+    unawaited(loadFollowedLiveSessions());
   }
 
   @override
@@ -8986,9 +9004,11 @@ class _PostAction extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 7),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 42, minWidth: 40),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           TweenAnimationBuilder<double>(
             tween: Tween<double>(end: active ? 1 : 0),
             duration: const Duration(milliseconds: 180),
@@ -9014,7 +9034,7 @@ class _PostAction extends StatelessWidget {
           ),
           if (numOf(value) > 0)
             Padding(
-              padding: const EdgeInsetsDirectional.only(start: 3),
+              padding: const EdgeInsetsDirectional.only(start: 5),
               child: Text(
                 _compactCount(),
                 maxLines: 1,
@@ -9026,7 +9046,8 @@ class _PostAction extends StatelessWidget {
                 ),
               ),
             ),
-        ]),
+          ]),
+        ),
       ),
     );
   }

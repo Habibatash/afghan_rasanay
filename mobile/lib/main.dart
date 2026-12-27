@@ -12051,10 +12051,10 @@ class _ComposePageState extends State<ComposePage> {
                               Flexible(
                                 child: Text(
                                   replyPolicy == 'everyone'
-                                      ? 'هر څوک ځواب ورکولی شي'
+                                      ? tr('هر څوک ځواب ورکولی شي')
                                       : replyPolicy == 'following'
-                                          ? 'تعقیب شوي حسابونه'
-                                          : 'یاد شوي حسابونه',
+                                          ? tr('هغه حسابونه چې تعقیبوم')
+                                          : tr('یوازې یاد شوي حسابونه'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(color: verifiedBlue, fontSize: 13, fontWeight: FontWeight.w600),

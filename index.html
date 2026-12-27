@@ -2456,7 +2456,7 @@ var V={
    ?(isRestricted?'':'<section class="compose">'+av(me)+'<div class="compose-box"><textarea id="t" maxlength="'+maxPostLen()+'" placeholder="'+esc(i18n.composePlaceholder)+'" aria-label="نوی پوسټ"></textarea><div id="prev" class="preview-gallery"></div><div id="video-prev"></div>'+pollEditorHtml('poll-fields')+'<label class="hint" style="display:block;padding:5px 0"><input type="checkbox" id="ai-generated"> '+i18n.aiGenerated+'</label><label class="reply-who">'+i18n.replyControls+' <select class="set-select" id="feed-reply-policy"><option value="everyone">'+i18n.replyEveryone+'</option><option value="following">'+i18n.replyFollowing+'</option><option value="mentioned">'+i18n.replyMentioned+'</option></select></label><div class="row"><div style="display:flex;gap:12px;align-items:center"><label class="lnk" style="cursor:pointer" aria-label="تر څلورو انځورونو ورګډول">'+ic('img')+'<input type="file" id="f" accept="image/*" multiple hidden></label><label class="lnk" style="cursor:pointer" aria-label="تر ۳ دقیقو / د تایید شوي حساب لپاره تر ۱۰ دقیقو ویډیو ورګډول">'+ic('video')+'<input type="file" id="vf" accept="video/mp4,video/quicktime,.mp4,.mov" hidden></label><button type="button" class="fol" data-act="poll-toggle" data-target="poll-fields">نظرپوښتنه</button></div><span><small id="n" class="char-rem" hidden></small><button class="go" id="go" data-act="post" disabled>'+i18n.navPost+'</button></span></div><div class="hint">MP4/MOV · عادي حساب: ۳ دقیقې، تایید شوی حساب: ۱۰ دقیقې · اعظمي فایل ۲۰ مېګابایټ</div><div class="err" id="perr"></div></div></section>')
    :'<div class="card" style="margin:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>په نوا کې د پوسټ، خوښولو او تبصرې لپاره ننوځئ.</span><a class="btn" href="#login" data-act="go-login">ننوتل / نوی حساب</a></div>';
   if(me&&!isRestricted){setTimeout(function(){maybeShowOnboarding(false)},300)}
-  var mutedToggle=me?'<div style="padding:4px 12px;text-align:end"><button class="fol" data-act="reveal-muted">'+(S.revealMuted?i18n.hideMutedAgain:i18n.revealMuted)+'</button></div>':'';
+  var hasMutedWords=!!(me&&readMutedWords().length),mutedToggle=hasMutedWords?'<div style="padding:4px 12px;text-align:end"><button type="button" class="fol" data-act="reveal-muted">'+(S.revealMuted?i18n.hideMutedAgain:i18n.revealMuted)+'</button></div>':'';
   return hdr('',tabsHtml)+mutedToggle+
   '<div id="live-spaces-wrap" class="live-spaces-wrap" hidden></div>'+
   '<div class="live-pill-wrap" id="live-pill-wrap" hidden></div>'+
@@ -4291,7 +4291,7 @@ async function act(el,e){
   }
   if(a==='job-delete'){if(!confirm(i18n.deleteJob+'?'))return;await api.organizationJobDelete(el.dataset.org,el.dataset.id);return render()}
 
-  if(a==='reveal-muted'){S.revealMuted=!S.revealMuted;return go('home')}
+  if(a==='reveal-muted'){e.preventDefault();S.revealMuted=!S.revealMuted;S.page=null;if(S.snap)delete S.snap[snapKey()];S.shown=null;return render()}
   if(a==='hide-reply'){await api.hideReply(el.dataset.id);return render()}
   if(a==='reveal-reply'){var revealed=await api.revealReply(el.dataset.id),row=el.closest('.comment-row');if(row){var hint=row.querySelector('.hint');if(hint){var body=document.createElement('div');body.className='txt';body.dir='auto';body.style.margin='3px 0 0';body.textContent=revealed.text||'';hint.replaceWith(body)}}el.remove();return}
 

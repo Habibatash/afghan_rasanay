@@ -2630,10 +2630,7 @@ class AppEntitlements {
       canUploadLongVideo: flag('can_upload_long_video', accountActive && (staff || hasBadge)),
       maxVideoSeconds: number('max_video_seconds', accountActive && (staff || hasBadge) ? 600 : 60).clamp(60, 600).toInt(),
       canDownloadVideo: flag('can_download_video', accountActive && (staff || tier == 'gold' || tier == 'gray')),
-      canManageNawaInnovations: flag(
-        'can_manage_nawa_innovations',
-        accountActive,
-      ),
+      canManageNawaInnovations: accountActive,
       reducedAds: flag('reduced_ads', accountActive && (staff || eligibleOrgTier)),
     );
   }

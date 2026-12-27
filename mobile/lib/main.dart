@@ -27285,7 +27285,7 @@ class _NawaInnovationsBody extends StatelessWidget {
               if (!canManage) Container(
                 width: double.infinity, margin: const EdgeInsets.fromLTRB(12, 8, 12, 4), padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-                child: Text(tr('دا ځانګړنې په لوستلو بڼه کارولی شئ؛ جوړول او مدیریت فعال Gold/Gray یا د نوا کارکوونکي حساب ته اړتیا لري.'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                child: Text(tr('د نوا ځانګړنې د ټولو فعالو حسابونو لپاره دي.'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
               ),
               Expanded(child: TabBarView(children: [
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaMushairaTab(api: api, canManage: canManage)),
@@ -27610,7 +27610,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
           TextField(controller:lineController,minLines:2,maxLines:4,textDirection:AppLanguage.direction,
             decoration:InputDecoration(border:const OutlineInputBorder(),labelText:_nawaUi('خپل بیت ولیکئ','بیت خود را بنویسید','Write your verse'),helperText:_nawaUi('اړین لومړی توری: ','حرف نخست مورد نیاز: ','Required first letter: ')+txt(chain!['last_normalized_char']))),
           const SizedBox(height:8),FilledButton.icon(onPressed:sending?null:_append,icon:const Icon(Icons.send),label:Text(sending?_nawaUi('لېږل کېږي…','در حال ارسال…','Sending…'):_nawaUi('بیت ورزیات کړئ','افزودن بیت','Add verse'))),
-        ]else Text(tr('د بیتونو زیاتول یوازې فعال Gold/Gray یا د نوا کارکوونکي حساب ته شوني دي.')),
+        ]else Text(tr('ټول فعال حسابونه بیتونه زیاتولای شي.')),
       ],
     ]),
   );
@@ -28280,7 +28280,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
             icon:const Icon(Icons.send),
             label:Text(_nawaUi('ځواب ولېږئ','ارسال پاسخ','Send answer')),
           ),
-          if(!widget.canManage)Text(tr('د ځوابونو لېږل یوازې فعال Gold/Gray یا د نوا کارکوونکي حساب ته شوني دي.')),
+          if(!widget.canManage)Text(tr('ټول فعال حسابونه ځوابونه لېږلای شي.')),
           const Divider(height:24),Text(_nawaUi('ځوابونه','پاسخ‌ها','Answers'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
           if(answers.isEmpty)Text(_nawaUi('تر اوسه ځواب نشته.','هنوز پاسخی نیست.','No answers yet.')),
           for(final answer in answers)_NawaCard(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

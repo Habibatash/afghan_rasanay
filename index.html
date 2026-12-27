@@ -3269,6 +3269,11 @@ function armHomeGuard(){
  }
 }
 function go(v){
+ if(v==='profile'&&S.view==='profile'){
+  var profileTarget=S.prof?'#profile-'+encodeURIComponent(S.prof):'#profile';
+  try{if(location.hash!==profileTarget)history.replaceState({arPage:'profile',arProfile:S.prof||null},'',profileTarget)}catch(e){location.hash=profileTarget}
+  return render();
+ }
  if(location.hash==='#'+v){route();return}
  try{history.pushState({arPage:v},'','#'+v)}catch(e){location.hash=v}
  route();

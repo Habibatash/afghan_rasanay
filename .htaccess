@@ -1,10 +1,3 @@
-# Nawa shared-link routing for InfinityFree.
-<IfModule mod_headers.c>
-  Header always set X-Content-Type-Options "nosniff"
-  Header always set Referrer-Policy "strict-origin-when-cross-origin"
-  Header always set X-Frame-Options "SAMEORIGIN"
-  Header always set Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
-</IfModule>
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
@@ -38,14 +31,15 @@ RewriteRule ^[A-Za-z0-9_]{3,20}/?$ index.html [L,QSA,NC]
 </FilesMatch>
 
 
-# Security headers and conservative CSP compatible with the existing inline SPA.
+# One authoritative security policy. HSTS is emitted only for HTTPS requests.
 <IfModule mod_headers.c>
   Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
   Header always set X-Content-Type-Options "nosniff"
-  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set X-Frame-Options "DENY"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
-  Header always set Content-Security-Policy "default-src 'self' https: data: blob:; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:; font-src 'self' https: data:; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'unsafe-inline' https:; connect-src 'self' https: wss:"
+  Header always set X-Permitted-Cross-Domain-Policies "none"
+  Header always set Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com https://apis.google.com https://www.gstatic.com https://widget.cloudinary.com https://upload-widget.cloudinary.com; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:; font-src 'self' https: data:; connect-src 'self' https: wss:; frame-src 'self' https://accounts.google.com https://*.cloudinary.com; worker-src 'self' blob:; manifest-src 'self'"
   <FilesMatch "^(api|share)\.php$">
     Header always set Cache-Control "no-store, private"
   </FilesMatch>

@@ -4,33 +4,10 @@ const VERIFIED_MAX_VIDEO_SECONDS = 600;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const HOST_VIDEO_UPLOAD_BYTES = 20 * 1024 * 1024; // InfinityFree free-hosting request-size cap
 ini_set('display_errors', '0');
-function apiSendSecurityHeaders(): void {
-    if (headers_sent()) return;
-    header('X-Content-Type-Options: nosniff');
-    header('X-Frame-Options: DENY');
-    header('Referrer-Policy: strict-origin-when-cross-origin');
-    header('Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=(), usb=()');
-    // HSTS is sent only when this request arrived over HTTPS.
-    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
-        header('Strict-Transport-Security: max-age=31536000');
-    }
-}
+require_once __DIR__ . '/backend/security_helpers.php';
 apiSendSecurityHeaders();
 
 /* ---------- Top-level error safety: every failure ends as clean JSON, never a blank HTTP 500 ---------- */
-function apiLogThrowable($e, $where = '') {
-    // Class, code and location only: no SQL text, user data, credentials or session information.
-    error_log('[afghan-rasanay] ' . ($where !== '' ? $where . ': ' : '') . get_class($e) . ' code=' . $e->getCode() . ' at ' . basename((string)$e->getFile()) . ':' . (int)$e->getLine());
-}
-function apiEmitFatalJson($message = 'د سرور ستونزه ده', $code = 500) {
-    while (ob_get_level() > 0) { @ob_end_clean(); }
-    if (!headers_sent()) {
-        apiSendSecurityHeaders();
-        http_response_code($code);
-        header('Content-Type: application/json; charset=utf-8');
-    }
-    echo json_encode(['error' => $message], JSON_UNESCAPED_UNICODE);
-}
 set_exception_handler(function ($e) {
     apiLogThrowable($e, 'uncaught');
     apiEmitFatalJson();
@@ -49,6 +26,10 @@ register_shutdown_function(function () {
  * Writes require POST + X-Requested-With + a session-bound CSRF token.
  */
 require __DIR__ . '/config.php';
+require_once __DIR__ . '/backend/analytics.php';
+require_once __DIR__ . '/backend/jobs.php';
+require_once __DIR__ . '/backend/community_notes.php';
+require_once __DIR__ . '/backend/search.php';
 
 $phpMailerPath = __DIR__ . '/vendor/PHPMailer/src/';
 if (!is_file($phpMailerPath . 'Exception.php') || !is_file($phpMailerPath . 'PHPMailer.php') || !is_file($phpMailerPath . 'SMTP.php')) {
@@ -505,131 +486,6 @@ function boolField($b, $key) {
     if (!array_key_exists($key, $b)) fail('د غوښتنې معلومات نیمګړي دي');
     if (!is_bool($b[$key]) && !in_array($b[$key], [0, 1, '0', '1'], true)) fail('ناسم انتخاب شوی دی');
     return (int) (bool) $b[$key];
-}
-function csrfToken() {
-    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
-    return $_SESSION['csrf'];
-}
-function sessionHash() {
-    // Never store the PHP session ID itself. DB_PASS acts as an application-side pepper.
-    return hash('sha256', session_id() . '|' . DB_PASS);
-}
-function registerSession($uid) {
-    q('INSERT INTO user_sessions (user_id, session_hash, user_agent, created, last_seen)
-       VALUES (?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), last_seen = VALUES(last_seen), user_agent = VALUES(user_agent)',
-      [(int) $uid, sessionHash(), substr(isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : 'Unknown device', 0, 255), now(), now()]);
-}
-function destroySession() {
-    $_SESSION = [];
-    if (ini_get('session.use_cookies')) {
-        $p = session_get_cookie_params();
-        setcookie(session_name(), '', time() - 42000, $p['path'], '', !empty($p['secure']), !empty($p['httponly']));
-    }
-    session_destroy();
-}
-function need($allowRestricted = false) {
-    $uid = me();
-    if (!$uid) fail('لومړی ننوځئ', 401);
-    $account = q('SELECT account_status, status_until, moderation_reason, deactivated_at FROM users WHERE id = ?', [$uid])->fetch();
-    if (!$account) { destroySession(); fail('حساب ونه موندل شو؛ بیا ننوځئ', 401); }
-    if (!empty($account['deactivated_at'])) {
-        destroySession();
-        fail('دا حساب غیرفعال شوی دی؛ د بېرته فعالولو لپاره له ملاتړ سره اړیکه ونیسئ.', 403);
-    }
-    if (!$allowRestricted) {
-        $statusError = moderationLoginError(array_merge($account, ['id'=>$uid]));
-        if ($statusError !== '') { fail($statusError, 403); }
-    }
-    $ok = q('SELECT id FROM user_sessions WHERE user_id = ? AND session_hash = ? LIMIT 1', [$uid, sessionHash()])->fetchColumn();
-    if (!$ok) {
-        destroySession();
-        fail('ستاسې ناسته پای ته رسېدلې؛ مهرباني وکړئ بیا ننوځئ', 401);
-    }
-    q('UPDATE user_sessions SET last_seen = ? WHERE id = ?', [now(), (int) $ok]);
-    return $uid;
-}
-function throttle($key, $max, $seconds) {
-    $t = now();
-    if (mt_rand(1, 50) === 1) q('DELETE FROM throttle WHERE t < ?', [$t - 86400000]);
-    $n = (int) q('SELECT COUNT(*) FROM throttle WHERE k = ? AND t > ?', [$key, $t - $seconds * 1000])->fetchColumn();
-    if ($n >= $max) fail('ډېرې هڅې وشوې، لږ وروسته بیا هڅه وکړئ', 429);
-    q('INSERT INTO throttle (k, t) VALUES (?, ?)', [$key, $t]);
-}
-/* Check-only / record-only variants: let callers count FAILED attempts only, so successful
-   logins never lock anyone out and an attacker cannot burn a victim's quota from other IPs. */
-function throttlePeek($key, $max, $seconds) {
-    $n = (int) q('SELECT COUNT(*) FROM throttle WHERE k = ? AND t > ?', [$key, now() - $seconds * 1000])->fetchColumn();
-    if ($n >= $max) fail('ډېرې هڅې وشوې، لږ وروسته بیا هڅه وکړئ', 429);
-}
-function throttleRecord($key) {
-    q('INSERT INTO throttle (k, t) VALUES (?, ?)', [$key, now()]);
-}
-function loginFailRecord($h) {
-    $ipH = hash('sha256', ip());
-    throttleRecord('login-fail-ip:' . $ipH);
-    if ($h !== '') {
-        throttleRecord('login-fail-pair:' . hash('sha256', ip() . '|' . $h));
-        throttleRecord('login-fail-acct:' . hash('sha256', $h));
-    }
-}
-function loginBackoffCheck($h): void {
-    if (!is_string($h) || $h === '') return;
-    $key = 'login-fail-pair:' . hash('sha256', ip() . '|' . $h);
-    $row = q(
-        'SELECT COUNT(*) AS attempts, MAX(t) AS last_attempt FROM throttle WHERE k=? AND t>?',
-        [$key, now() - 900000]
-    )->fetch();
-    $attempts = (int)($row['attempts'] ?? 0);
-    $lastAttempt = (int)($row['last_attempt'] ?? 0);
-    if ($attempts < 3 || $lastAttempt <= 0) return;
-
-    // 3, 4 and 5 failed attempts cause 1s, 2s and 4s backoff.
-    // The existing 6-fail / 15-minute pair lockout remains the hard limit.
-    $delaySeconds = min(8, 1 << min(3, $attempts - 3));
-    $elapsedSeconds = max(0, (int)floor((now() - $lastAttempt) / 1000));
-    $remaining = $delaySeconds - $elapsedSeconds;
-    if ($remaining > 0) {
-        header('Retry-After: ' . $remaining);
-        fail('د امنیتي خوندیتوب لپاره لږ تم شئ او بیا هڅه وکړئ', 429);
-    }
-}
-function throttleDuplicateContent($type, $uid, $fingerprint, $seconds = 5) {
-    $scope = $type === 'comment' ? 'c' : 'p';
-    $key = 'd:' . $scope . ':' . hash('sha256', (string)(int)$uid . "\0" . (string)$fingerprint);
-    $cutoff = now() - max(1, (int)$seconds) * 1000;
-    if (q('SELECT 1 FROM throttle WHERE k=? AND t>? LIMIT 1', [$key, $cutoff])->fetchColumn()) {
-        fail('ورته منځپانګه تازه لېږل شوې؛ څو شېبې وروسته بیا هڅه وکړئ', 429);
-    }
-    q('INSERT INTO throttle (k,t) VALUES (?,?)', [$key, now()]);
-}
-function guardSpammyText($text) {
-    $text = (string)$text;
-    if ($text === '') return;
-    if (preg_match_all('#https?://#i', $text) > 3) {
-        fail('په یوه پیغام کې تر درېیو ډېر لینکونه نه شئ لېږلای');
-    }
-    if (preg_match('/(.)\1{24,}/u', $text)) {
-        fail('ناسمه یا تکراري منځپانګه نه شي خپرېدای');
-    }
-}
-function validProfileWebsiteUrl($value): bool {
-    $value = trim((string)$value);
-    if ($value === '') return true;
-    if (strlen($value) > 200 || preg_match('/[\x00-\x20]/', $value) || !preg_match('#^https?://#i', $value)) return false;
-    if (filter_var($value, FILTER_VALIDATE_URL) === false) return false;
-    $parts = parse_url($value);
-    if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) return false;
-    if (!in_array(strtolower((string)$parts['scheme']), ['http', 'https'], true)) return false;
-    if (isset($parts['user']) || isset($parts['pass'])) return false;
-    $host = strtolower(rtrim((string)$parts['host'], '.'));
-    if ($host === '' || strlen($host) > 253 || strpos($host, '.') === false) return false;
-    $labels = explode('.', $host);
-    foreach ($labels as $label) {
-        if ($label === '' || strlen($label) > 63 || !preg_match('/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i', $label)) return false;
-    }
-    $tld = end($labels);
-    return is_string($tld) && (bool)preg_match('/^(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i', $tld);
 }
 function userJ($r) {
     ensureOrganizationBenefitsTables();
@@ -1115,27 +971,6 @@ function nawaTell($userId, $key, $note = '', $type = 'moderation') {
         notify((int)$userId, $type, null, null, $text);
     } catch (Throwable $e) { error_log('nawa notify: ' . $e->getMessage()); }
 }
-function expireSponsoredAds(): void {
-    static $checked = false;
-    if ($checked) return;
-    $checked = true;
-    try {
-        $stamp = now();
-        $expired = q("SELECT id,user_id FROM sponsored_ads
-                      WHERE status IN ('active','paused') AND starts_at>0 AND ends_at>0 AND ends_at<=?
-                      ORDER BY ends_at ASC,id ASC LIMIT 200", [$stamp])->fetchAll();
-        foreach ($expired as $row) {
-            $changed = q("UPDATE sponsored_ads SET status='expired',updated=?
-                          WHERE id=? AND status IN ('active','paused') AND starts_at>0 AND ends_at>0 AND ends_at<=?",
-                         [$stamp,(int)$row['id'],$stamp]);
-            if ($changed->rowCount() > 0) {
-                nawaTell((int)$row['user_id'], 'sponsored_expired', '', 'sponsored');
-            }
-        }
-    } catch (Throwable $e) {
-        error_log('sponsored expiry: ' . $e->getMessage());
-    }
-}
 function nawaStaffNotify($key) {
     try {
         $roles = $key === 'payout' ? "'admin'" : "'admin','moderator'";
@@ -1186,13 +1021,6 @@ function notify($to, $type, $from, $pid = null, $detail = '') {
         fcmSendToUser($to, $type, $fromId, $detail, $pid, null, $notificationId);
     }
 }
-function cleanupExpiredAccountPostNotifications(): void {
-    static $cleaned = false;
-    if ($cleaned) return;
-    $cleaned = true;
-    try { q("DELETE FROM notifications WHERE type='account_post' AND created < ?", [now()-86400000]); }
-    catch (Throwable $cleanupError) { apiLogThrowable($cleanupError, 'account-post-notification-cleanup'); }
-}
 function notifyAccountSubscribers($accountId, $event, $postId = null, $detail = '') {
     $accountId = (int)$accountId;
     if ($accountId < 1 || !in_array($event, ['post','reply','live'], true)) return;
@@ -1239,69 +1067,6 @@ function notifyAccountSubscribers($accountId, $event, $postId = null, $detail = 
     }
 }
 
-function publishDueScheduledPosts($limit = 20) {
-    $stampFile = sys_get_temp_dir() . '/nawa_sched_tick.txt';
-    $nowSec = time();
-    if (is_file($stampFile) && ($nowSec - (int)@file_get_contents($stampFile)) < 25) return [];
-    @file_put_contents($stampFile, (string)$nowSec, LOCK_EX);
-    try {
-        $published = [];
-        db()->beginTransaction();
-        $rows = q(
-            "SELECT id,user_id,text,images_json,reply_policy,location_name,tagged_user_ids,content_disclosure,alt_text
-             FROM scheduled_posts
-             WHERE status='scheduled' AND scheduled_at<=?
-             ORDER BY scheduled_at ASC,id ASC
-             LIMIT " . max(1,min(50,(int)$limit)) . " FOR UPDATE",
-            [now()]
-        )->fetchAll();
-        foreach ($rows as $row) {
-            $imagePaths = json_decode((string)($row['images_json'] ?? '[]'), true);
-            if (!is_array($imagePaths)) $imagePaths = [];
-            $imagePaths = array_values(array_filter($imagePaths, static function($path) {
-                return is_string($path) && (preg_match('#^https://res\.cloudinary\.com/[A-Za-z0-9_-]+/image/upload/#', $path) ||
-                    preg_match('#^uploads/[a-f0-9]{24}\.jpg$#', $path));
-            }));
-            $firstImage = $imagePaths[0] ?? null;
-            q(
-                'INSERT INTO posts (user_id,text,img,created,reply_policy,location_name,tagged_user_ids,content_disclosure,alt_text)
-                 VALUES (?,?,?,?,?,?,?,?,?)',
-                [(int)$row['user_id'],(string)$row['text'],$firstImage,now(),$row['reply_policy'],$row['location_name'],
-                 $row['tagged_user_ids'],$row['content_disclosure'],$row['alt_text']]
-            );
-            $postId = (int)db()->lastInsertId();
-            // Carry the selected topic from the scheduled record into the published post.
-            try {
-                $scheduledTopic = q('SELECT topic FROM nawa_scheduled_post_topics WHERE scheduled_post_id=? LIMIT 1', [(int)$row['id']])->fetchColumn();
-                if (is_string($scheduledTopic) && isset(nawaTopicTerms()[$scheduledTopic])) {
-                    q('INSERT IGNORE INTO nawa_post_topics (post_id,topic) VALUES (?,?)', [$postId,$scheduledTopic]);
-                }
-            } catch (Throwable $topicError) {
-                error_log('nawa scheduled topic: '.$topicError->getMessage());
-            }
-            foreach ($imagePaths as $index=>$imagePath) {
-                q('INSERT INTO post_images (post_id,image_path,sort_order,created) VALUES (?,?,?,?)',
-                  [$postId,$imagePath,(int)$index,now()]);
-            }
-            q(
-                "UPDATE scheduled_posts SET status='published',published_post_id=?,updated=? WHERE id=? AND status='scheduled'",
-                [$postId,now(),(int)$row['id']]
-            );
-            $published[] = ['post_id'=>$postId,'user_id'=>(int)$row['user_id'],'text'=>(string)$row['text']];
-        }
-        db()->commit();
-        foreach ($published as $item) {
-            registerPostEntities($item['text'],$item['user_id'],$item['post_id']);
-            notifyAccountSubscribers($item['user_id'],'post',$item['post_id'],'نوی پوسټ خپور کړ');
-        }
-        return count($published);
-    } catch (Throwable $e) {
-        if (db()->inTransaction()) db()->rollBack();
-        error_log('[afghan-rasanay] Scheduled post publishing skipped.');
-        return 0;
-    }
-}
-
 function removeNotification($to, $type, $from, $pid = null) {
     $to = (int)$to; $fromId = $from ? (int)$from : null; $pidInt = $pid ? (int)$pid : null;
     $key = notifDedupeKey($to, $type, $fromId, $pidInt);
@@ -1345,6 +1110,7 @@ function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType, $fold
     }
     if (!in_array($resourceType, ['image', 'video'], true) || !is_string($folder) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $folder)) return null;
     $timestamp = time();
+    // Stored upload IDs are server-generated 96-bit random values, never client filenames.
     $publicId = 'asset_' . bin2hex(random_bytes(12));
     $signature = cloudinarySignParameters([
         'folder' => $folder,
@@ -1628,42 +1394,6 @@ function cloudinaryDestroyStoredUrl($url, $resourceType) {
     curl_close($curl);
     return $response !== false && $status >= 200 && $status < 300;
 }
-function uploadsGuardRules() {
-    // InfinityFree-safe: only FilesMatch deny rules (no server-config directives).
-    return "# Afghan Rasanay protected uploads\n" .
-        "<IfModule mod_authz_core.c>\n  <FilesMatch \"(?i)\\.(?:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|shtml|html?)$\">\n    Require all denied\n  </FilesMatch>\n</IfModule>\n" .
-        "<IfModule !mod_authz_core.c>\n  <FilesMatch \"(?i)\\.(?:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|shtml|html?)$\">\n    Order allow,deny\n    Deny from all\n  </FilesMatch>\n</IfModule>\n";
-}
-function uploadsGuardHasUnsafeDirective($rules) {
-    return (bool) preg_match('/^\s*(?:Options|php_flag|php_value|RemoveHandler|RemoveType)\b/mi', (string)$rules);
-}
-function ensureUploadsDirectory($directory) {
-    $root = __DIR__ . '/uploads';
-    if (!is_dir($root) && !@mkdir($root, 0755, true)) fail('د اپلوډونو خوندي پوښۍ نه شي جوړېدای', 500);
-    if ($directory !== $root && strpos($directory, $root . DIRECTORY_SEPARATOR) !== 0) fail('د اپلوډ پوښۍ ناسمه ده', 500);
-    if (!is_dir($directory) && !@mkdir($directory, 0755, true)) fail('د اپلوډونو خوندي پوښۍ نه شي جوړېدای', 500);
-    $targets = [$root];
-    if ($directory !== $root) $targets[] = $directory;
-    $rules = uploadsGuardRules();
-    foreach ($targets as $target) {
-        $guard = $target . '/.htaccess';
-        $current = @file_get_contents($guard);
-        if (!is_string($current)) $current = '';
-        if (strpos($current, '# Afghan Rasanay protected uploads') === false ||
-            strpos($current, 'Require all denied') === false || uploadsGuardHasUnsafeDirective($current)) {
-            // Replace outright when an old unsafe version is present (it would cause HTTP 500 on InfinityFree).
-            $updated = (trim($current) === '' || uploadsGuardHasUnsafeDirective($current)) ? $rules : rtrim($current) . "\n\n" . $rules;
-            if (@file_put_contents($guard, $updated, LOCK_EX) === false) fail('د اپلوډونو امنیتي .htaccess نه شي جوړېدای؛ اپلوډ بند شو', 503);
-            @chmod($guard, 0644);
-            $current = @file_get_contents($guard);
-        }
-        if (!is_string($current) || strpos($current, '# Afghan Rasanay protected uploads') === false ||
-            strpos($current, 'Require all denied') === false || uploadsGuardHasUnsafeDirective($current)) {
-            fail('د اپلوډونو امنیتي قاعده ناسمه ده؛ اپلوډ بند شو', 503);
-        }
-    }
-    return true;
-}
 function deleteStoredImage($path) {
     if (!is_string($path)) return;
     if (preg_match('#^https://#i', $path)) { cloudinaryDestroyStoredUrl($path, 'image'); return; }
@@ -1677,80 +1407,6 @@ function deleteStoredVideo($path) {
     if (!preg_match('#^uploads/videos/[a-f0-9]{24}\\.(mp4|mov)$#i', $path)) return;
     $full = __DIR__ . '/' . $path;
     if (is_file($full)) @unlink($full);
-}
-function readIsoBmffBoxes($data, $start, $end, $depth = 0) {
-    if ($depth > 8) return null;
-    $pos = (int)$start;
-    $end = min((int)$end, strlen($data));
-    while ($pos + 8 <= $end) {
-        $size32 = unpack('N', substr($data, $pos, 4))[1];
-        $type = substr($data, $pos + 4, 4);
-        $header = 8;
-        if ($size32 === 1) {
-            if ($pos + 16 > $end) return null;
-            $wide = unpack('Nhigh/Nlow', substr($data, $pos + 8, 8));
-            $boxSize = ((float)$wide['high'] * 4294967296.0) + (float)$wide['low'];
-            $header = 16;
-        } elseif ($size32 === 0) {
-            $boxSize = $end - $pos;
-        } else {
-            $boxSize = $size32;
-        }
-        if ($boxSize < $header || $pos + $boxSize > $end) return null;
-        $payloadStart = $pos + $header;
-        $boxEnd = $pos + (int)$boxSize;
-        if ($type === 'mvhd') {
-            if ($payloadStart + 20 > $boxEnd) return null;
-            $version = ord($data[$payloadStart]);
-            if ($version === 0) {
-                $timescale = unpack('N', substr($data, $payloadStart + 12, 4))[1];
-                $duration = unpack('N', substr($data, $payloadStart + 16, 4))[1];
-            } elseif ($version === 1) {
-                if ($payloadStart + 32 > $boxEnd) return null;
-                $timescale = unpack('N', substr($data, $payloadStart + 20, 4))[1];
-                $wide = unpack('Nhigh/Nlow', substr($data, $payloadStart + 24, 8));
-                $duration = ((float)$wide['high'] * 4294967296.0) + (float)$wide['low'];
-            } else {
-                return null;
-            }
-            if ($timescale < 1 || $duration <= 0) return null;
-            return (float)$duration / (float)$timescale;
-        }
-        if (in_array($type, ['moov','trak','mdia','minf','edts','udta','meta'], true)) {
-            $childStart = $payloadStart + ($type === 'meta' ? 4 : 0);
-            $found = readIsoBmffBoxes($data, $childStart, $boxEnd, $depth + 1);
-            if ($found !== null) return $found;
-        }
-        $pos = $boxEnd;
-    }
-    return null;
-}
-function validVideoMagicBytes($data, $extension) {
-    if (!is_string($data) || strlen($data) < 16 || substr($data, 4, 4) !== 'ftyp') return false;
-    $ftypSize = (int)unpack('N', substr($data, 0, 4))[1];
-    if ($ftypSize < 16 || $ftypSize > 4096 || $ftypSize > strlen($data)) return false;
-
-    // Confirm the ISO-BMFF major/compatible brands instead of trusting the filename or browser MIME.
-    $allowedBrands = ['isom','iso2','iso3','iso4','iso5','iso6','mp41','mp42','M4V ','avc1','dash','MSNV','3gp4','3gp5','3gp6','F4V '];
-    $brands = [substr($data, 8, 4)];
-    for ($offset = 16; $offset + 4 <= $ftypSize; $offset += 4) {
-        $brands[] = substr($data, $offset, 4);
-    }
-    $hasMp4Brand = (bool)array_intersect($allowedBrands, $brands);
-    $hasQuickTimeBrand = in_array('qt  ', $brands, true);
-    if (strtolower((string)$extension) === 'mov') {
-        if (!$hasQuickTimeBrand) return false;
-    } elseif (strtolower((string)$extension) === 'mp4') {
-        if (!$hasMp4Brand || $hasQuickTimeBrand && !$hasMp4Brand) return false;
-    } else {
-        return false;
-    }
-
-    // Reject obvious script/HTML polyglot payloads, including code appended to a valid-looking media file.
-    foreach (['<?php', '<?=', '<script', '<!doctype html', '<html', '<iframe', '<svg'] as $marker) {
-        if (stripos($data, $marker) !== false) return false;
-    }
-    return true;
 }
 function iniSizeToBytes($value) {
     $value = trim((string)$value);
@@ -1933,35 +1589,6 @@ function hasBookmarkFolderAccess($userId): bool {
 function requireBookmarkFolderAccess($userId): void {
     if (!hasBookmarkFolderAccess($userId)) {
         fail('د نښه‌لرونکو د فولډرونو ځانګړنه یوازې د فعالې تاییدي نښې لرونکو حسابونو لپاره ده.', 403);
-    }
-}
-function deviceLabel($ua) {
-    $ua = (string) $ua;
-    if (stripos($ua, 'Android') !== false) return 'Android وسیله';
-    if (stripos($ua, 'iPhone') !== false || stripos($ua, 'iPad') !== false) return 'Apple وسیله';
-    if (stripos($ua, 'Windows') !== false) return 'Windows کمپیوټر';
-    if (stripos($ua, 'Macintosh') !== false) return 'Mac کمپیوټر';
-    if (stripos($ua, 'Linux') !== false) return 'Linux کمپیوټر';
-    return 'ناپېژندل شوې وسیله';
-}
-
-function isBlockedPair($a, $b) {
-    if (!$a || !$b || (int) $a === (int) $b) return false;
-    return (bool) q('SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1', [(int)$a,(int)$b,(int)$b,(int)$a])->fetchColumn();
-}
-function rejectClientEntitlementFields($input): void {
-    if (!is_array($input)) return;
-    $protected = [
-        'verified', 'verified_tier', 'verified_until', 'verified_tier_expires',
-        'badge_expires_at', 'badge_source', 'role', 'is_admin',
-        'premium', 'is_premium', 'premium_until', 'premium_expires_at',
-        'subscription_tier', 'subscription_status', 'subscription_expires_at',
-        'plan', 'plan_id',
-    ];
-    foreach ($protected as $field) {
-        if (array_key_exists($field, $input)) {
-            fail('د تایید نښه، د حساب رول او د پریمیم حالت یوازې د باصلاحیته اداري سرور له لارې بدلېږي.', 403);
-        }
     }
 }
 function needStaff($roles = ['admin', 'moderator']) {
@@ -2382,22 +2009,6 @@ function parentalPostVisibilitySql($viewerId) {
                   AND pr_quote_sensitive.status NOT IN ('rejected','dismissed')
             )";
 }
-
-// A note is shown after 5+ helpful votes that are at least 70% of all its votes.
-function attachCommunityNotes($items) {
-    if (!$items) return $items;
-    $ids = array_map(function($p){ return (int)$p['id']; }, $items);
-    $marks = implode(',', array_fill(0, count($ids), '?'));
-    try {
-        $rows = q("SELECT n.post_id,n.note_text,SUM(v.helpful=1) h,COUNT(*) total FROM community_notes n JOIN users u ON u.id=n.author_id JOIN community_note_votes v ON v.note_id=n.id WHERE n.post_id IN ($marks) GROUP BY n.id,n.post_id,n.note_text HAVING SUM(v.helpful=1)>=5 AND SUM(v.helpful=1)>=0.7*COUNT(*) ORDER BY h DESC", $ids)->fetchAll();
-    } catch (PDOException $e) { return $items; } // migration 20 not applied yet
-    $best = [];
-    foreach ($rows as $r) if (!isset($best[$r['post_id']])) $best[$r['post_id']] = $r['note_text'];
-    foreach ($items as &$p) $p['communityNote'] = $best[(int)$p['id']] ?? null;
-    unset($p);
-    return $items;
-}
-
 
 /* ---------- Polls (lazy, InfinityFree-safe schema) ---------- */
 function ensurePollTables($strict = false) {
@@ -3856,39 +3467,6 @@ function requireAdultMonetization($uid){
     return $age;
 }
 
-/** Private readiness summary for the signed-in account. Never returns date of birth or exact age. */
-function creatorReadinessSnapshot(int $uid): array {
-    $age = parentalAge($uid);
-    $account = q('SELECT account_status,deactivated_at FROM users WHERE id=? LIMIT 1', [$uid])->fetch() ?: [];
-    $since = now() - (30 * 86400000);
-    $followers = (int)q('SELECT COUNT(*) FROM follows WHERE followee_id=?', [$uid])->fetchColumn();
-    $metrics = q("SELECT SUM(CASE WHEN created>=? THEN 1 ELSE 0 END) AS posts_30d,
-                         COALESCE(SUM(CASE WHEN created>=? THEN views ELSE 0 END),0) AS views_30d
-                  FROM posts WHERE user_id=?", [$since, $since, $uid])->fetch() ?: [];
-    $posts30 = (int)($metrics['posts_30d'] ?? 0);
-    $views30 = (int)($metrics['views_30d'] ?? 0);
-    $ageKnown = $age !== null;
-    $adult = $ageKnown && $age >= 18;
-    $status = strtolower(trim((string)($account['account_status'] ?? 'active')));
-    $accountActive = empty($account['deactivated_at']) && in_array($status, ['active', ''], true);
-    $metricsReady = $followers >= 500 && $posts30 >= 5 && $views30 >= 10000;
-    return [
-        'age_known' => $ageKnown ? 1 : 0,
-        'age_18_plus' => $adult ? 1 : 0,
-        'is_18_plus' => $adult ? 1 : 0,
-        'account_active' => $accountActive ? 1 : 0,
-        'followers' => $followers,
-        'posts_30d' => $posts30,
-        'views_30d' => $views30,
-        'followers_required' => 500,
-        'posts_30d_required' => 5,
-        'views_30d_required' => 10000,
-        'metrics_ready' => $metricsReady ? 1 : 0,
-        'creator_monetization_ready' => ($adult && $accountActive && $metricsReady) ? 1 : 0,
-        'age_gate_required' => 1,
-    ];
-}
-
 function safeWidenColumn($table, $column, $minLength, $definition): bool {
     if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column)) return false;
     try {
@@ -4596,13 +4174,11 @@ try {
         nawaStaffNotify('report'); out(['submitted'=>true]);
     }
 
-    case 'notes': {
-        $meId=need(); $pid=(int)($_GET['post_id'] ?? 0);
-        $p=posts('p.id = :pid', ['pid'=>$pid], 1);
-        if (!$p) fail('پوسټ ونه موندل شو',404);
-        $rows=q('SELECT n.id,n.note_text AS text,n.author_id=? AS mine,(SELECT helpful FROM community_note_votes WHERE note_id=n.id AND user_id=?) AS vote FROM community_notes n JOIN users u ON u.id=n.author_id WHERE n.post_id=? ORDER BY n.created DESC LIMIT 20',[$meId,$meId,$pid])->fetchAll();
-        out(['notes'=>$rows,'canWrite'=>(int)$p[0]['user']['id']!==$meId]);
-    }
+    case 'notes':
+    case 'noteCreate':
+    case 'noteVote':
+        nawaHandleCommunityNotesRoute((string)$route);
+        break;
 
     case 'fadeGet': {
         $meId=need();
@@ -4678,30 +4254,6 @@ try {
         if ($owner===false) fail('ونه موندل شو',404);
         if ((int)$owner!==$meId) needStaff();
         q('DELETE FROM nawa_exchange_cards WHERE id=?',[$id]); q('DELETE FROM nawa_exchange_reports WHERE card_id=?',[$id]);
-        out(['ok'=>true]);
-    }
-
-    case 'noteCreate': {
-        $meId=need(); $b=body(); throttle('note:'.$meId,10,3600);
-        $pid=(int)($b['post_id'] ?? 0); $text=s($b['text'] ?? '');
-        if (len($text)<10 || len($text)>1000) fail('یادونه باید له ۱۰ تر ۱۰۰۰ تورو وي');
-        $p=posts('p.id = :pid', ['pid'=>$pid], 1);
-        if (!$p) fail('پوسټ ونه موندل شو',404);
-        if ((int)$p[0]['user']['id']===$meId) fail('پر خپل پوسټ یادونه نه شئ لیکلی');
-        if (q('SELECT 1 FROM community_notes WHERE post_id=? AND author_id=?',[$pid,$meId])->fetch()) fail('تاسې مخکې یادونه لیکلې ده');
-        q('INSERT INTO community_notes (post_id,author_id,note_text,created) VALUES (?,?,?,?)',[$pid,$meId,$text,now()]);
-        out(['ok'=>true]);
-    }
-
-    case 'noteVote': {
-        $meId=need(); $b=body(); throttle('notevote:'.$meId,60,3600);
-        $nid=(int)($b['note_id'] ?? 0); $helpful=!empty($b['helpful'])?1:0;
-        $n=q('SELECT post_id,author_id FROM community_notes WHERE id=?',[$nid])->fetch();
-        if (!$n || !posts('p.id = :pid', ['pid'=>(int)$n['post_id']], 1)) fail('یادونه ونه موندل شوه',404);
-        if ((int)$n['author_id']===$meId) fail('پر خپله یادونه رایه نه شئ ورکولی');
-        $p=posts('p.id = :pid', ['pid'=>(int)$n['post_id']], 1);
-        if ((int)$p[0]['user']['id']===$meId) fail('د پوسټ لیکوال رایه نه شي ورکولی');
-        q('INSERT INTO community_note_votes (note_id,user_id,helpful,created) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE helpful=VALUES(helpful)',[$nid,$meId,$helpful,now()]);
         out(['ok'=>true]);
     }
 
@@ -5344,6 +4896,11 @@ try {
         if (!isset($mimeMap[$extension]) || !class_exists('finfo')) fail('د غږ فایل ډول نه منل کېږي');
         $finfo=new finfo(FILEINFO_MIME_TYPE); $mime=$finfo->file($tmp);
         if (!in_array($mime,$mimeMap[$extension],true)) fail('د فایل ډول د غږیز ثبت سره سمون نه لري');
+        $audioBytes = @file_get_contents($tmp);
+        if (!is_string($audioBytes) || !validAudioMagicBytes($audioBytes, $extension)) {
+            fail('د غږ فایل اصلي بڼه د ټاکل شوي فایل ډول سره سمون نه لري');
+        }
+        unset($audioBytes);
         if (!cloudinaryConfig()) fail('د غږیزو پیغامونو بهرنی Cloudinary ذخیره فعاله نه ده.', 503);
         $audioUrl = cloudinaryUploadFile($tmp, $mime, $extension, 'video', 'afghan_rasanay_audio');
         if ($audioUrl === null) fail('د غږیز فایل Cloudinary اپلوډ ناکام شو؛ بیا هڅه وکړئ.', 503);
@@ -6899,97 +6456,11 @@ try {
         }, $rows));
     }
 
-    case 'suggest': {
-        $meId = need();
-        $rows = q("SELECT u.*,
-                       EXISTS(SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS f,
-                       (SELECT COUNT(*) FROM follows mine JOIN follows theirs ON theirs.follower_id=mine.followee_id
-                        WHERE mine.follower_id=:me_mutual AND theirs.followee_id=u.id) AS mutual_count
-                   FROM users u WHERE u.id <> :me AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND (u.hide_search = 0 OR u.id = :me2)
-                     AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=:me3 AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=:me4))
-                     AND NOT EXISTS(SELECT 1 FROM follows self_follow WHERE self_follow.follower_id=:me5 AND self_follow.followee_id=u.id)
-                   ORDER BY mutual_count DESC, u.id DESC LIMIT 8", ['me' => $meId, 'me2' => $meId, 'me3' => $meId, 'me4' => $meId, 'me5' => $meId, 'me_mutual'=>$meId])->fetchAll();
-        $res = [];
-        foreach ($rows as $r) {
-            $isFollow = (bool) $r['f'];
-            $isRequested = (bool) q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, (int) $r['id']])->fetchColumn();
-            $res[] = ['user' => userJ($r), 'following' => $isFollow, 'requested' => $isRequested];
-        }
-        out($res);
-    }
-
-    case 'search': {
-        $meId = me();
-        $qs = s(isset($_GET['q']) ? $_GET['q'] : '');
-        if ($qs === '' || len($qs) > 60) out(['users' => [], 'posts' => []]);
-        $exactHandle = preg_match('/^@([a-z0-9_]{3,20})$/i', trim($qs), $exactMatch)
-            ? strtolower($exactMatch[1]) : '';
-        if ($exactHandle !== '') {
-            $exactUser = q("SELECT * FROM users u WHERE u.handle=? AND u.deactivated_at IS NULL
-                AND (u.account_status <> 'active' OR u.hide_search=0)
-                AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
-                AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id) LIMIT 1",
-                [$exactHandle,$meId,$meId,$meId])->fetch();
-            if ($exactUser) {
-                $result = userJ($exactUser);
-                if (($exactUser['account_status'] ?? 'active') !== 'active') {
-                    $result['_restricted'] = true;
-                    $result['account_status'] = (string)$exactUser['account_status'];
-                    $result['_moderation_reason'] = 'حساب بند شوی دی';
-                }
-                out(['users'=>[$result],'posts'=>[],'hashtags'=>[]]);
-            }
-        }
-        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $qs) . '%';
-        $users = [];
-        foreach (q("SELECT * FROM users u WHERE u.deactivated_at IS NULL
-            AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='')
-            AND (hide_search=0 OR id=?) AND (name LIKE ? OR handle LIKE ?)
-            AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))
-            AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id)
-            ORDER BY id LIMIT 10",[$meId,$like,$like,$meId,$meId,$meId])->fetchAll() as $r) {
-            $users[] = userJ($r);
-        }
-        $postRows = posts('p.text LIKE :lk AND (u.hide_search=0 OR u.id=:searcher)', ['lk'=>$like,'searcher'=>$meId],30,true);
-        $tags = q('SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ? GROUP BY tag ORDER BY uses DESC LIMIT 20',[$qs.'%'])->fetchAll();
-        out(['users'=>$users,'posts'=>$postRows,'hashtags'=>array_map(function($r){return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']];},$tags)]);
-    }
-
-    case 'searchPage': {
-        $meId=me(); $term=s($_GET['q'] ?? ''); $rawTerm=$term; $type=s($_GET['type'] ?? 'posts');
-        if ($type === 'people') $term = ltrim($term, '@');
-        $cursorRaw=isset($_GET['cursor'])?s($_GET['cursor']):'';
-        $cursor=$type==='hashtags'?$cursorRaw:($cursorRaw!==''?filter_var($cursorRaw,FILTER_VALIDATE_INT):null);
-        if ($term==='' || len($term)>60 || !in_array($type,['people','posts','hashtags'],true) || $cursor===false || ($type==='hashtags' && len($cursor)>80)) fail('د لټون معلومات ناسم دي');
-        if ($type==='people') {
-            $exactHandle = preg_match('/^@([a-z0-9_]{3,20})$/i', trim($rawTerm), $exactMatch)
-                ? strtolower($exactMatch[1]) : '';
-            if ($exactHandle !== '') {
-                $exactUser = q("SELECT * FROM users u WHERE u.handle=? AND u.deactivated_at IS NULL
-                    AND (u.account_status <> 'active' OR u.hide_search=0)
-                    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))
-                    AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id) LIMIT 1",
-                    [$exactHandle,$meId,$meId,$meId])->fetch();
-                if ($exactUser) {
-                    $result = userJ($exactUser);
-                    if (($exactUser['account_status'] ?? 'active') !== 'active') {
-                        $result['_restricted'] = true;
-                        $result['account_status'] = (string)$exactUser['account_status'];
-                        $result['_moderation_reason'] = 'حساب بند شوی دی';
-                    }
-                    out(['items'=>[$result],'next_cursor'=>null,'has_more'=>false]);
-                }
-            }
-            $like = '%' . addcslashes($term, '\\%_') . '%';
-            $sql='SELECT * FROM users u WHERE u.deactivated_at IS NULL AND (u.account_status = \'active\' OR u.account_status IS NULL OR u.account_status = \'\') AND (u.hide_search=0 OR u.id=?) AND (u.name LIKE ? OR u.handle LIKE ? OR (u.discoverable_by_email=1 AND u.email=?) OR (u.discoverable_by_phone=1 AND u.phone_number=?)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=? AND um.muted_id=u.id)';
-            $args=[$meId,$like,$like,$term,$term,$meId,$meId,$meId]; if($cursor){$sql.=' AND u.id<?';$args[]=$cursor;} $rows=q($sql.' ORDER BY u.id DESC LIMIT 21',$args)->fetchAll();
-            $more=count($rows)>20;if($more)array_pop($rows);$items=array_map('userJ',$rows);$next=$rows?(int)end($rows)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
-        }
-        if ($type==='hashtags') {
-            $tag=ltrim($term,'#');$like=$tag.'%';$sql='SELECT tag,COUNT(*) AS uses FROM post_hashtags WHERE tag LIKE ?';$args=[$like];if($cursor!==''){$sql.=' AND tag>?';$args[]=$cursor;}$rows=q($sql.' GROUP BY tag ORDER BY tag ASC LIMIT 21',$args)->fetchAll();$more=count($rows)>20;if($more)array_pop($rows);$items=array_map(function($r){return ['tag'=>$r['tag'],'uses'=>(int)$r['uses']];},$rows);$next=$rows?(string)end($rows)['tag']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
-        }
-        $like = '%' . addcslashes($term, '\\%_') . '%';$where='p.text LIKE :lk AND (u.hide_search=0 OR u.id=:searcher)';$args=['lk'=>$like,'searcher'=>$meId];if($cursor){$where.=' AND p.id<:cursor';$args['cursor']=$cursor;}$items=posts($where,$args,21,true);$more=count($items)>20;if($more)array_pop($items);$next=$items?(int)end($items)['id']:null;out(['items'=>$items,'next_cursor'=>$next,'has_more'=>$more]);
-    }
+    case 'suggest':
+    case 'search':
+    case 'searchPage':
+        nawaHandleSearchRoute((string)$route);
+        break;
 
     case 'relevanceFeedback': {
         $meId = need(); $b = body();
@@ -8795,59 +8266,10 @@ try {
         nawaTell((int)$member['owner_user_id'],'organization_affiliate_left',(string)$member['name'],'organization');out(['saved'=>true]);
     }
 
-    case 'creatorReadiness': {
-        $uid=need();
-        out(creatorReadinessSnapshot((int)$uid));
-    }
-
-    case 'creatorDashboard': {
-        ensureCreatorMonetizationTables(true);
-        $uid=need(); requireAdultMonetization($uid); $readiness=creatorReadinessSnapshot((int)$uid); $since=now()-(30*86400000);
-        $followers=(int)q('SELECT COUNT(*) FROM follows WHERE followee_id=?',[$uid])->fetchColumn();
-        $metrics=q("SELECT COUNT(*) AS posts_total,
-                    SUM(CASE WHEN created>=? THEN 1 ELSE 0 END) AS posts_30d,
-                    COALESCE(SUM(views),0) AS views_total,
-                    COALESCE(SUM(CASE WHEN created>=? THEN views ELSE 0 END),0) AS views_30d
-                    FROM posts WHERE user_id=?",[$since,$since,$uid])->fetch();
-        $likes=(int)q('SELECT COUNT(*) FROM likes l JOIN posts p ON p.id=l.post_id WHERE p.user_id=?',[$uid])->fetchColumn();
-        $reposts=(int)q('SELECT COUNT(*) FROM reposts r JOIN posts p ON p.id=r.post_id WHERE p.user_id=?',[$uid])->fetchColumn();
-        $comments=(int)q('SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE p.user_id=?',[$uid])->fetchColumn();
-        $tips=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_tips WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
-        $subscriptions=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_subscriptions WHERE creator_id=? AND status='approved'",[$uid])->fetchColumn();
-        $payouts=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_payout_requests WHERE creator_id=? AND status IN ('pending','approved','paid')",[$uid])->fetchColumn();
-        $paidOut=(int)q("SELECT COALESCE(SUM(amount_afn),0) FROM creator_payout_requests WHERE creator_id=? AND status='paid'",[$uid])->fetchColumn();
-        $activeSubs=(int)q("SELECT COUNT(*) FROM creator_subscriptions WHERE creator_id=? AND status='approved' AND ends_at>?",[$uid,now()])->fetchColumn();
-        $gross=$tips+$subscriptions;
-        $available=max(0,$gross-$payouts);
-        $eligible=$followers>=500 && (int)($metrics['posts_30d'] ?? 0)>=5 && (int)($metrics['views_30d'] ?? 0)>=10000;
-        $recentTips=q("SELECT t.id,t.amount_afn,t.status,t.created,u.name,u.handle FROM creator_tips t JOIN users u ON u.id=t.supporter_id WHERE t.creator_id=? ORDER BY t.created DESC LIMIT 10",[$uid])->fetchAll();
-        $recentSubs=q("SELECT s.id,s.amount_afn,s.plan,s.status,s.created,u.name,u.handle FROM creator_subscriptions s JOIN users u ON u.id=s.subscriber_id WHERE s.creator_id=? ORDER BY s.created DESC LIMIT 10",[$uid])->fetchAll();
-        $recentPayouts=q("SELECT id,amount_afn,payout_method,status,created,staff_note FROM creator_payout_requests WHERE creator_id=? ORDER BY created DESC LIMIT 10",[$uid])->fetchAll();
-        out([
-            'metrics'=>[
-                'followers'=>$followers,'posts_total'=>(int)($metrics['posts_total'] ?? 0),
-                'posts_30d'=>(int)($metrics['posts_30d'] ?? 0),
-                'views_total'=>(int)($metrics['views_total'] ?? 0),
-                'views_30d'=>(int)($metrics['views_30d'] ?? 0),
-                'likes'=>$likes,'reposts'=>$reposts,'comments'=>$comments,
-                'engagement'=>$likes+$reposts+$comments,
-            ],
-            'eligibility'=>[
-                'eligible'=>$eligible,'status'=>$eligible?'eligible':'building',
-                'followers_required'=>500,'posts_30d_required'=>5,'views_30d_required'=>10000,
-                'age_18_plus'=>1,'creator_monetization_ready'=>(int)$readiness['creator_monetization_ready'],
-            ],
-            'readiness'=>$readiness,
-            'earnings'=>[
-                'tips_approved'=>$tips,'subscriptions_approved'=>$subscriptions,
-                'gross_approved'=>$gross,'payouts_reserved'=>$payouts,'paid_out'=>$paidOut,
-                'available_afn'=>$available,'active_subscribers'=>$activeSubs,
-            ],
-            'recent_tips'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'status'=>$r['status'],'created'=>(int)$r['created'],'supporter'=>['name'=>$r['name'],'handle'=>$r['handle']]];},$recentTips),
-            'recent_subscriptions'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'plan'=>$r['plan'],'status'=>$r['status'],'created'=>(int)$r['created'],'supporter'=>['name'=>$r['name'],'handle'=>$r['handle']]];},$recentSubs),
-            'payout_requests'=>array_map(static function($r){return ['id'=>(string)$r['id'],'amount_afn'=>(int)$r['amount_afn'],'method'=>$r['payout_method'],'status'=>$r['status'],'created'=>(int)$r['created'],'staff_note'=>$r['staff_note']];},$recentPayouts),
-        ]);
-    }
+    case 'creatorReadiness':
+    case 'creatorDashboard':
+        nawaHandleAnalyticsRoute((string)$route);
+        break;
 
     case 'creatorTip': {
         ensureCreatorMonetizationTables(true);

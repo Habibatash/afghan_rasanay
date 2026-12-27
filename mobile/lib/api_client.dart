@@ -370,11 +370,13 @@ class RasanayApi {
     String? cursor,
     List<String>? topics,
     String? topic,
+    bool includeMuted = false,
   }) async =>
       map(await get('feedPage', {
         'tab': tab,
         'cursor': cursor,
         if (topic != null) 'topic': topic,
+        if (includeMuted) 'include_muted': '1',
         if (topics != null && topics.isNotEmpty) 'topics': topics.join(','),
       }));
 
@@ -395,7 +397,7 @@ class RasanayApi {
   Future<Map<String, dynamic>> reels() async =>
       map(await get('reels'));
 
-  Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone', int? durationSeconds, List<String>? taggedUserIds, void Function(int sent, int total)? onProgress, CancelToken? cancelToken}) async {
+  Future<Map<String, dynamic>> uploadVideo(String filePath, String text, {String replyPolicy = 'everyone', int? durationSeconds, List<String>? taggedUserIds, bool aiGenerated = false, void Function(int sent, int total)? onProgress, CancelToken? cancelToken}) async {
     try {
       final sign = await _post('videoUploadSign', <String, dynamic>{});
       if (sign['configured'] == true && sign['cloud_name'] != null) {
@@ -422,6 +424,7 @@ class RasanayApi {
             'video_url': secureUrl,
             'text': text,
             'reply_policy': replyPolicy,
+            if (aiGenerated) 'content_disclosure': {'ai_generated': true},
             'duration': durationSeconds ?? ((cldMap['duration'] is num) ? (cldMap['duration'] as num).round() : 0),
             if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': taggedUserIds,
           });
@@ -446,6 +449,7 @@ class RasanayApi {
         final form = FormData.fromMap({
           'text': text,
           'reply_policy': replyPolicy,
+          'ai_generated': aiGenerated ? '1' : '0',
           if (taggedUserIds != null && taggedUserIds.isNotEmpty) 'tagged_user_ids': jsonEncode(taggedUserIds),
           'video': await MultipartFile.fromFile(
             filePath,
@@ -788,7 +792,30 @@ class RasanayApi {
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       }));
 
-  Future<dynamic> follow(String userId) => send('follow', {'id': userId});
+
+  Future<Map<String, dynamic>> mutedWords() async =>
+      map(await get('mutedWords'));
+  Future<void> saveMutedWords(List<String> words) async {
+    await send('saveMutedWords', {'words': words});
+  }
+  Future<Map<String, dynamic>> starterPacks() async =>
+      map(await get('starterPacks'));
+  Future<Map<String, dynamic>> followStarterPack(String packId) async =>
+      map(await send('followStarterPack', {'pack_id': packId}));
+  Future<void> hideReply(String id) async {
+    await send('hideReply', {'id': id});
+  }
+  Future<Map<String, dynamic>> revealReply(String id) async =>
+      map(await get('revealReply', {'id': id}));
+  Future<Map<String, dynamic>> organizationJobs(String organizationId) async =>
+      map(await get('organizationJobs', {'organization_id': organizationId}));
+  Future<Map<String, dynamic>> organizationJobSave(Map<String, dynamic> data) async =>
+      map(await send('organizationJobSave', data));
+  Future<void> organizationJobDelete(String organizationId, String id) async {
+    await send('organizationJobDelete', {'organization_id': organizationId, 'id': id});
+  }
+
+    Future<dynamic> follow(String userId) => send('follow', {'id': userId});
 
   Future<Map<String, dynamic>> search(
     String term,

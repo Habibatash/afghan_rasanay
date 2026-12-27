@@ -110,6 +110,19 @@ class _PollWidgetState extends State<PollWidget> {
           const Text('نظرپوښتنه',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
           const SizedBox(height: 9),
+          if (RasanayApi.str(poll['image']).isNotEmpty) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Image.network(
+                widget.api.imageUrl(RasanayApi.str(poll['image'])),
+                width: double.infinity,
+                height: 180,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+            const SizedBox(height: 9),
+          ],
           ...options.map((raw) {
             final option = RasanayApi.map(raw);
             final id = RasanayApi.str(option['id']);

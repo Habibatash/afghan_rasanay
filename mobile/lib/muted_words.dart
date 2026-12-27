@@ -39,6 +39,17 @@ class MutedWordsStore {
           saved.map(_normalize).where((value) => value.isNotEmpty),
         );
       }
+      try {
+        final remote = await api.mutedWords();
+        final remoteWords = (remote['words'] is List ? remote['words'] as List : const <dynamic>[])
+            .whereType<String>().map(_normalize).where((value) => value.isNotEmpty).toSet();
+        if (_activeAccountKey == key) {
+          words.value = Set<String>.unmodifiable(remoteWords);
+          await prefs.setStringList(key, remoteWords.toList());
+        }
+      } catch (_) {
+        // Keep the locally cached list available while offline.
+      }
     } catch (_) {
       if (_activeAccountKey == key) {
         words.value = <String>{};
@@ -55,6 +66,7 @@ class MutedWordsStore {
       final word = _normalize(value);
       if (word.isNotEmpty) normalized.add(word);
     }
+    await api.saveMutedWords(normalized.toList());
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(key, normalized.toList());
     if (_activeAccountKey == key) {
@@ -222,7 +234,7 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
             const SizedBox(height: 8),
             Text(
               app.tr(
-                'دا لېست یوازې په همدې وسیله او د همدې حساب لپاره خوندي کېږي.',
+                'دا لېست ستاسې له حساب سره همغږي کېږي او په ټولو وسیلو کې کار کوي.',
               ),
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,

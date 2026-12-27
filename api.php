@@ -30,6 +30,7 @@ require_once __DIR__ . '/backend/analytics.php';
 require_once __DIR__ . '/backend/jobs.php';
 require_once __DIR__ . '/backend/community_notes.php';
 require_once __DIR__ . '/backend/search.php';
+require_once __DIR__ . '/backend/batch_b.php';
 
 $phpMailerPath = __DIR__ . '/vendor/PHPMailer/src/';
 if (!is_file($phpMailerPath . 'Exception.php') || !is_file($phpMailerPath . 'PHPMailer.php') || !is_file($phpMailerPath . 'SMTP.php')) {
@@ -627,6 +628,7 @@ function userJ($r) {
         'is_spokesperson' => (int)($r['is_spokesperson'] ?? 0),
         'organization_id' => isset($r['organization_id']) ? ($r['organization_id'] ? (string)$r['organization_id'] : null) : null,
         'organization_name' => $org ? (string)$org['name'] : '',
+        'organization_tier' => $org ? (string)$org['verified_tier'] : 'none',
         'organization_logo' => $orgLogo,
         'organization_account' => $organizationAccount ? 1 : 0,
         'organization_affiliated' => ($org !== null && !$organizationAccount) ? 1 : 0,
@@ -2023,6 +2025,7 @@ function ensurePollTables($strict = false) {
             post_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
             ends_at BIGINT UNSIGNED NOT NULL,
             created BIGINT UNSIGNED NOT NULL,
+            image_path VARCHAR(512) NULL,
             KEY idx_post_polls_ends (ends_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         q("CREATE TABLE IF NOT EXISTS post_poll_options (
@@ -2040,6 +2043,7 @@ function ensurePollTables($strict = false) {
             PRIMARY KEY (post_id, user_id),
             KEY idx_poll_votes_option (option_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        safeAddColumn('post_polls','image_path','VARCHAR(512) NULL');
         $state = true;
         return true;
     } catch (Throwable $e) {
@@ -2057,12 +2061,12 @@ function attachPollDataToPosts($items) {
     if (!$ids) return $items;
     $marks = implode(',', array_fill(0, count($ids), '?'));
     try {
-        $pollRows = q("SELECT post_id, ends_at FROM post_polls WHERE post_id IN ($marks)", $ids)->fetchAll();
+        $pollRows = q("SELECT post_id, ends_at, image_path FROM post_polls WHERE post_id IN ($marks)", $ids)->fetchAll();
         if (!$pollRows) return $items;
         $polls = [];
         foreach ($pollRows as $row) {
             $pid = (int)$row['post_id'];
-            $polls[$pid] = ['id'=>(string)$pid, 'ends_at'=>(int)$row['ends_at'],
+            $polls[$pid] = ['id'=>(string)$pid, 'image'=>!empty($row['image_path']) ? optimizeMediaUrl((string)$row['image_path']) : null, 'ends_at'=>(int)$row['ends_at'],
                 'closed'=>(int)$row['ends_at'] <= now(), 'total_votes'=>0, 'voted_option_id'=>null, 'options'=>[]];
         }
         $pollIds = array_keys($polls);
@@ -2440,6 +2444,16 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
               AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :viewer_block_a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :viewer_block_b))
 " . ($excludeMuted ? " AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :viewer_mute AND um.muted_id = u.id) " : "") . "
             ORDER BY $order LIMIT " . (int) $limit;
+
+    if ($meId > 0 && !$includeFaded && (string)($_GET['include_muted'] ?? '') !== '1') {
+        ensureBatchBSchema();
+        $sql = str_replace(
+            " ORDER BY $order LIMIT ",
+            " AND NOT EXISTS(SELECT 1 FROM muted_words mw WHERE mw.user_id=:viewer_muted_words AND LOCATE(mw.word,LOWER(COALESCE(p.text,'')))>0) ORDER BY $order LIMIT ",
+            $sql
+        );
+        $args['viewer_muted_words'] = $meId;
+    }
     $args['viewer'] = $meId;
     $args['viewer_private'] = $meId;
     $args['viewer_follow'] = $meId;
@@ -2475,7 +2489,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
     foreach ($rows as $r) {
         $author = userJ([
             'id'=>$r['author'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],
-            'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],
+            'verified'=>$r['verified'],'verified_tier'=>$r['verified_tier'],'verified_until'=>$r['verified_until'],'badge_expires_at'=>$r['badge_expires_at'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],
             'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account'],
             'verified_tier'=>$r['verified_tier'],'verified_until'=>$r['verified_until'],
             'badge_expires_at'=>$r['badge_expires_at'],'organization_id'=>$r['organization_id'],
@@ -2535,6 +2549,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             'edited'=>!empty($r['edited']), 'pinned'=>(bool)$r['is_pinned'], 'quote'=>$quoted,
             'likes'=>(int)$r['lk'], 'rts'=>(int)$r['rt'], 'cm'=>(int)$r['cm'], 'quotes'=>(int)$r['qt'], 'views'=>(int)$r['views'],
             'reposted_by'=>null,
+            'original_creator'=>null,
             'liked'=>(bool)$r['liked'], 'rted'=>(bool)$r['rted'], 'bm'=>(bool)$r['bm'], 'mine'=>((int)$r['author']===$meId)
         ];
     }
@@ -2803,10 +2818,12 @@ function feedUnionPage($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid 
         if ($profileUid !== null) {
             if ((int)$item['user']['id'] !== (int)$profileUid && isset($reposters[$pid])) {
                 $item['reposted_by'] = $reposters[$pid];
+                $item['original_creator'] = $item['user'];
             }
         } else {
             if (isset($reposters[$pid]) && $reposters[$pid]['t'] >= $sortT && $sortT > (int)$item['t']) {
                 $item['reposted_by'] = $reposters[$pid]['user'];
+                $item['original_creator'] = $item['user'];
             }
         }
         $item['activity_t'] = $sortT;
@@ -3734,16 +3751,35 @@ function ensurePostMetaColumns(): void {
     safeAddColumn('posts', 'alt_text', 'TEXT NULL');
 }
 /** Inserts a video post, degrading gracefully when optional columns are unavailable. */
-function insertVideoPost($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created): int {
-    $pid = nawaInsertVideoRow($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created);
+function nawaNormalizeVideoDisclosure($raw): ?string {
+    if (is_string($raw)) {
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) $raw = $decoded;
+        else $raw = ['ai_generated' => in_array(strtolower(trim($raw)), ['1','true','yes'], true)];
+    }
+    if (!is_array($raw)) $raw = [];
+    $enabled = static function($value): bool {
+        return $value === true || $value === 1 || $value === '1' || $value === 'true' || $value === 'yes';
+    };
+    $disclosure = [
+        'paid_partnership' => $enabled($raw['paid_partnership'] ?? false),
+        'ai_generated' => $enabled($raw['ai_generated'] ?? false),
+    ];
+    return (!$disclosure['paid_partnership'] && !$disclosure['ai_generated'])
+        ? null : json_encode($disclosure, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+}
+function insertVideoPost($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created, $contentDisclosureJson = null): int {
+    $pid = nawaInsertVideoRow($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created, $contentDisclosureJson);
     nawaSaveTopic($pid, (string)($_SERVER['HTTP_X_NAWA_TOPIC'] ?? ''));
     return $pid;
 }
-function nawaInsertVideoRow($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created): int {
+function nawaInsertVideoRow($userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $created, $contentDisclosureJson = null): int {
     // DDL commits implicitly in MySQL: never run a migration inside the caller's open transaction.
     if (!db()->inTransaction()) ensurePostMetaColumns();
     $duration = ($duration !== null && (int)$duration > 0) ? (int)$duration : null;
     $attempts = [
+        ['INSERT INTO posts (user_id,text,img,video_path,video_duration,reply_policy,tagged_user_ids,content_disclosure,created) VALUES (?,?,NULL,?,?,?,?,?,?)',
+         [(int)$userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, $contentDisclosureJson, (int)$created]],
         ['INSERT INTO posts (user_id,text,img,video_path,video_duration,reply_policy,tagged_user_ids,created) VALUES (?,?,NULL,?,?,?,?,?)',
          [(int)$userId, $text, $videoPath, $duration, $replyPolicy, $taggedJson, (int)$created]],
         ['INSERT INTO posts (user_id,text,img,video_path,video_duration,reply_policy,created) VALUES (?,?,NULL,?,?,?,?)',
@@ -4483,7 +4519,7 @@ try {
         }
         unset($_SESSION['pending_signup']);
         $id = (int) db()->lastInsertId();
-        q('INSERT IGNORE INTO follows (follower_id, followee_id) VALUES (?, 1)', [$id]);
+        ensureBatchBSchema(); q('INSERT IGNORE INTO follows (follower_id, followee_id, created) VALUES (?, 1, ?)', [$id,now()]);
         notify($id, 'follow', 1);
         notify($id, 'welcome', null);
         q('INSERT INTO messages (from_id, to_id, text, created) VALUES (1, ?, ?, ?)', [$id, 'ښه راغلاست! که پوښتنه لرئ دلته راته ولیکئ.', now()]);
@@ -4988,7 +5024,8 @@ try {
         }
         $taggedJson = $taggedUserIds ? json_encode(array_values($taggedUserIds), JSON_UNESCAPED_UNICODE) : null;
         $t = now();
-        $pid = insertVideoPost($meId, $text, $videoUrl, $duration, $replyPolicy, $taggedJson, $t);
+        $contentDisclosureJson = nawaNormalizeVideoDisclosure($b['content_disclosure'] ?? null);
+        $pid = insertVideoPost($meId, $text, $videoUrl, $duration, $replyPolicy, $taggedJson, $t, $contentDisclosureJson);
         unset($_SESSION['cloudinary_video_uploads'][$uploadedPublicId]);
         try { registerPostEntities($text, $meId, $pid); } catch (Throwable $ignored) {}
         try { if (!empty($taggedUserIds)) notifyTaggedUsers($taggedUserIds, $meId, $pid); } catch (Throwable $ignored) {}
@@ -5055,7 +5092,9 @@ try {
                 }
             }
             $taggedJson = $taggedUserIds ? json_encode(array_values($taggedUserIds), JSON_UNESCAPED_UNICODE) : null;
-            $postId = insertVideoPost($meId, $text, $videoPath, (int)ceil($duration), $rp, $taggedJson, now());
+            $videoDisclosureRaw = $_POST['content_disclosure'] ?? ['ai_generated' => ($_POST['ai_generated'] ?? '0')];
+            $videoDisclosureJson = nawaNormalizeVideoDisclosure($videoDisclosureRaw);
+            $postId = insertVideoPost($meId, $text, $videoPath, (int)ceil($duration), $rp, $taggedJson, now(), $videoDisclosureJson);
             q('INSERT INTO reels (post_id,user_id,created) VALUES (?,?,?)', [$postId,$meId,now()]);
             db()->commit();
         } catch (Throwable $e) {
@@ -6137,7 +6176,9 @@ try {
         nawaSaveTopic($pid, $topic);
             savePostImages($pid, $images);
             if ($pollOptions !== null) {
-                q('INSERT INTO post_polls (post_id,ends_at,created) VALUES (?,?,?)', [$pid,now()+($pollDuration*1000),now()]);
+                q('INSERT INTO post_polls (post_id,ends_at,created,image_path) VALUES (?,?,?,NULL)', [$pid,now()+($pollDuration*1000),now()]);
+                $pollImage = q('SELECT image_path FROM post_images WHERE post_id=? ORDER BY sort_order,id LIMIT 1',[$pid])->fetchColumn();
+                if (is_string($pollImage) && $pollImage!=='') q('UPDATE post_polls SET image_path=? WHERE post_id=?',[$pollImage,$pid]);
                 foreach ($pollOptions as $index => $pollOption) {
                     q('INSERT INTO post_poll_options (post_id,option_text,sort_order) VALUES (?,?,?)', [$pid,$pollOption,(int)$index]);
                 }
@@ -6297,12 +6338,13 @@ try {
             q('INSERT IGNORE INTO follow_requests (requester_id, target_id, created) VALUES (?, ?, ?)', [$meId, $id, now()]);
             out(['status' => 'requested']);
         }
-        q('INSERT IGNORE INTO follows (follower_id, followee_id) VALUES (?, ?)', [$meId, $id]);
+        ensureBatchBSchema(); q('INSERT IGNORE INTO follows (follower_id, followee_id, created) VALUES (?, ?, ?)', [$meId, $id, now()]);
         notify($id, 'follow', $meId);
         out(['status' => 'following']);
     }
 
     case 'profile': {
+        ensureBatchBSchema();
         $meId = me();
         $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
         $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
@@ -6350,6 +6392,7 @@ try {
                 'followers' => $c('SELECT COUNT(*) FROM follows WHERE followee_id = ?'),
                 'following' => $c('SELECT COUNT(*) FROM follows WHERE follower_id = ?'),
                 'posts' => $visiblePostCount,
+                'active_followers_24h' => (int)q('SELECT COUNT(DISTINCT f.follower_id) FROM follows f JOIN user_sessions us ON us.user_id=f.follower_id JOIN users au ON au.id=f.follower_id WHERE f.followee_id=? AND us.last_seen>=? AND au.deactivated_at IS NULL AND (au.account_status=\'active\' OR au.account_status IS NULL OR au.account_status=\'\')',[$id,now()-86400000])->fetchColumn(),
             ],
             'isMe' => $id === $meId,
             'following' => $following,
@@ -6365,7 +6408,7 @@ try {
         $meId = me();
         $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
         $tab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'posts';
-        if (!in_array($tab, ['posts', 'replies', 'reposts', 'media', 'likes'], true)) fail('د پروفایل برخه ناسمه ده');
+        if (!in_array($tab, ['posts', 'replies', 'reposts', 'media', 'likes', 'jobs'], true)) fail('د پروفایل برخه ناسمه ده');
         $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
         if (!$r) fail('دا حساب شتون نه لري یا غیرفعال شوی دی.', 404);
         $id = (int) $r['id'];
@@ -6375,6 +6418,18 @@ try {
         $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
         $privateLocked = ((int) $r['private_account'] === 1 && !$following && $id !== $meId);
         if ($privateLocked) out(['items' => [], 'locked' => true]);
+        if ($tab === 'jobs') {
+            $profileUser = userJ($r);
+            $orgId = (int)($r['organization_id'] ?? 0);
+            if (empty($profileUser['organization_account']) || !in_array((string)($profileUser['organization_tier'] ?? 'none'),['gold','gray'],true) || $orgId<1) fail('د دندو برخه یوازې د Gold/Gray سازمانونو لپاره ده.',404);
+            ensureBatchBSchema();
+            $jobs = q('SELECT id,title,description,location,employment_type,apply_url,created,updated FROM job_listings WHERE organization_id=? AND active=1 ORDER BY created DESC,id DESC LIMIT 50',[$orgId])->fetchAll();
+            out(['items'=>array_map(static function($job){return [
+                'id'=>(string)$job['id'],'title'=>(string)$job['title'],'description'=>(string)$job['description'],
+                'location'=>(string)$job['location'],'employment_type'=>(string)$job['employment_type'],
+                'apply_url'=>(string)$job['apply_url'],'created'=>(int)$job['created']
+            ];},$jobs)]);
+        }
         if ($tab === 'likes') {
             if ($id !== $meId) fail('خوښ شوي پوسټونه یوازې د حساب مالک ته ښکاري', 403);
             out(['items' => posts('p.id IN (SELECT post_id FROM likes WHERE user_id = :lu)', ['lu' => $id], 50)]);
@@ -6460,6 +6515,18 @@ try {
     case 'search':
     case 'searchPage':
         nawaHandleSearchRoute((string)$route);
+        break;
+
+    case 'mutedWords':
+    case 'saveMutedWords':
+    case 'starterPacks':
+    case 'followStarterPack':
+    case 'organizationJobs':
+    case 'organizationJobSave':
+    case 'organizationJobDelete':
+    case 'hideReply':
+    case 'revealReply':
+        nawaHandleBatchBRoute((string)$route);
         break;
 
     case 'relevanceFeedback': {
@@ -6550,13 +6617,13 @@ try {
         cleanupExpiredAccountPostNotifications();
         $accountPostCutoff = now()-86400000;
         $isPage = ($route === 'notifsPage');
-        $tab = isset($_GET['tab']) && $_GET['tab'] === 'mentions' ? 'mentions' : 'all';
+        $tab = isset($_GET['tab']) && in_array($_GET['tab'],['all','verified','mentions','priority'],true) ? (string)$_GET['tab'] : 'all';
         $rawCur = isset($_GET['cursor']) ? trim((string)$_GET['cursor']) : ''; $cursor = $rawCur !== '' ? filter_var($rawCur, FILTER_VALIDATE_INT) : null;
         if ($cursor === false) fail('د پاڼې نښه ناسمه ده');
         $limit = $isPage ? 20 : 50;
         $sql = 'SELECT n.id, n.type, n.created, n.detail, n.post_id, n.is_read,
                        p.text AS post_text, p.img AS post_img,
-                       u.id AS uid, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
+                       u.id AS uid, u.handle, u.name, u.bio, u.verified, u.verified_tier, u.verified_until, u.badge_expires_at, u.avatar, u.cover, u.website, u.location, u.private_account
                 FROM notifications n
                 LEFT JOIN users u ON u.id = n.from_id
                 LEFT JOIN posts p ON p.id = n.post_id
@@ -6572,6 +6639,8 @@ try {
                   ))';
         $args = [$meId, $accountPostCutoff, $meId, $meId, $meId];
         if ($tab === 'mentions') $sql .= " AND n.type IN ('mention','reply','quote')";
+        if ($tab === 'verified') $sql .= " AND n.from_id IS NOT NULL AND (u.verified=1 OR (u.verified_tier IN ('blue','gold','gray') AND (COALESCE(u.badge_expires_at,u.verified_until) IS NULL OR COALESCE(u.badge_expires_at,u.verified_until)<=0 OR COALESCE(u.badge_expires_at,u.verified_until)>".(int)now().")))";
+        if ($tab === 'priority') $sql .= " AND (n.type IN ('mention','reply','quote','verification','moderation','sponsored','creator_payment','deletion_request') OR (u.verified=1 OR u.verified_tier IN ('blue','gold','gray')))";
         if ($cursor) { $sql .= ' AND n.id < ?'; $args[] = $cursor; }
         $rows = q($sql . ' ORDER BY n.id DESC LIMIT ' . ($limit + 1), $args)->fetchAll();
         $more = count($rows) > $limit;
@@ -6582,7 +6651,7 @@ try {
         $items = [];
         $groupIndex = [];
         foreach ($rows as $r) {
-            $actor = $r['uid'] ? userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']]) : null;
+            $actor = $r['uid'] ? userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account'],'verified_tier'=>$r['verified_tier'],'verified_until'=>$r['verified_until'],'badge_expires_at'=>$r['badge_expires_at']]) : null;
             $postPreview = $r['post_id'] ? ['id'=>(string)$r['post_id'],'text'=>mb_substr((string)$r['post_text'],0,120,'UTF-8'),'img'=>$r['post_img']] : null;
             $groupable = ($r['type'] === 'follow' || $r['type'] === 'follow_accepted')
                 || (in_array($r['type'], ['like', 'repost'], true) && $r['post_id']);
@@ -6642,7 +6711,7 @@ try {
                 )->fetchAll();
                 foreach ($hlRows as $hr) {
                     if ((int)($hr['score'] ?? 0) < 5) continue;
-                    $actor = userJ(['id'=>$hr['uid'],'handle'=>$hr['handle'],'name'=>$hr['name'],'bio'=>$hr['bio'],'verified'=>$hr['verified'],'avatar'=>$hr['avatar'],'cover'=>$hr['cover'],'website'=>$hr['website'],'location'=>$hr['location'],'private_account'=>$hr['private_account']]);
+                    $actor = userJ(['id'=>$hr['uid'],'handle'=>$hr['handle'],'name'=>$hr['name'],'bio'=>$hr['bio'],'verified'=>$hr['verified'],'verified_tier'=>$hr['verified_tier'],'verified_until'=>$hr['verified_until'],'badge_expires_at'=>$hr['badge_expires_at'],'avatar'=>$hr['avatar'],'cover'=>$hr['cover'],'website'=>$hr['website'],'location'=>$hr['location'],'private_account'=>$hr['private_account']]);
                     $items[] = [
                         'id' => 'hl_' . $hr['id'],
                         'ids' => [],
@@ -7273,8 +7342,27 @@ try {
 
     case 'commentsPage': {
         ensureCommentEngagementTables();
+        ensureBatchBSchema();
         $meId=me();$pid=filter_var($_GET['pid']??null,FILTER_VALIDATE_INT);$rawCur=isset($_GET['cursor'])?trim((string)$_GET['cursor']):'';$cursor=$rawCur!==''?filter_var($rawCur,FILTER_VALIDATE_INT):null;$p=$pid?postOne($pid):null;if(!$p)fail('پوسټ ونه موندل شو',404);if($cursor===false)fail('د پاڼې نښه ناسمه ده');
-        $sql="SELECT c.id,c.parent_id,c.text,c.img,c.created,c.edited,COALESCE(c.views,0) AS views,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))";$args=[$pid,$meId,$meId];if($cursor){$sql.=' AND c.id<?';$args[]=$cursor;}try{$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}catch(Throwable $eCommentsPage){ensureCommentEngagementTables(true);try{$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}catch(Throwable $eCommentsPage2){$sqlFallback=str_replace(['c.parent_id,','c.img,','c.edited,','COALESCE(c.views,0) AS views,'],['NULL AS parent_id,','NULL AS img,','0 AS edited,','0 AS views,'],$sql);$rows=q($sqlFallback.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}}$more=count($rows)>20;if($more)array_pop($rows);$items=[];foreach($rows as $r){$items[]=['id'=>(string)$r['id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'text'=>$r['text'],'img'=>!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null,'t'=>(int)$r['created'],'edited'=>!empty($r['edited']),'views'=>(int)($r['views']??0),'mine'=>(int)$r['uid']===$meId,'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])];}usort($items,function($x,$y){$r=function($i){$u=$i['user'];return (($u['verified_tier']??'none')!=='none'||!empty($u['v']))?1:0;};return $r($y)<=>$r($x);});$items=enrichCommentsEngagement($items,$meId);out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
+        $sql="SELECT c.id,c.parent_id,c.text,c.img,c.created,c.edited,c.is_hidden,COALESCE(c.views,0) AS views,u.id AS uid,u.handle,u.name,u.bio,u.verified,u.avatar,u.cover,u.website,u.location,u.private_account FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))";$args=[$pid,$meId,$meId];if($cursor){$sql.=' AND c.id<?';$args[]=$cursor;}try{$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}catch(Throwable $eCommentsPage){ensureCommentEngagementTables(true);try{$rows=q($sql.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}catch(Throwable $eCommentsPage2){$sqlFallback=str_replace(['c.parent_id,','c.img,','c.edited,','COALESCE(c.views,0) AS views,'],['NULL AS parent_id,','NULL AS img,','0 AS edited,','0 AS views,'],$sql);$rows=q($sqlFallback.' ORDER BY c.id DESC LIMIT 21',$args)->fetchAll();}}$more=count($rows)>20;if($more)array_pop($rows);$items=[];$canHide = (int)$p[0]['user']['id'] === $meId;
+        foreach($rows as $r){
+            $hidden = !empty($r['is_hidden']);
+            $canReveal = $hidden && ((int)$r['uid'] === $meId || $canHide);
+            $items[]=[
+                'id'=>(string)$r['id'],
+                'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,
+                'text'=>($hidden ? '' : (string)$r['text']),
+                'img'=>($hidden ? null : (!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null)),
+                'hidden'=>$hidden,
+                'can_reveal'=>$canReveal,
+                'can_hide'=>$canHide,
+                't'=>(int)$r['created'],
+                'edited'=>!empty($r['edited']),
+                'views'=>(int)($r['views']??0),
+                'mine'=>(int)$r['uid']===$meId,
+                'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])
+            ];
+        }usort($items,function($x,$y){$r=function($i){$u=$i['user'];return (($u['verified_tier']??'none')!=='none'||!empty($u['v']))?1:0;};return $r($y)<=>$r($x);});$items=enrichCommentsEngagement($items,$meId);out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
     }
 
     case 'reactComment': {
@@ -7339,6 +7427,7 @@ try {
 
     case 'getPost': {
         ensureCommentEngagementTables();
+        ensureBatchBSchema();
         $meId = me();
         $pid = filter_var(isset($_GET['pid']) ? $_GET['pid'] : 0, FILTER_VALIDATE_INT);
         $p = $pid ? postOne($pid) : null;
@@ -7347,16 +7436,32 @@ try {
         $p['views'] = (int)$p['views'] + 1;
         $replies = [];
         try {
-            $commentRows = q("SELECT c.id AS comment_id,c.parent_id,c.text,c.img,c.created,c.edited,COALESCE(c.views,0) AS views,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
+            $commentRows = q("SELECT c.id AS comment_id,c.parent_id,c.text,c.img,c.created,c.edited,c.is_hidden,COALESCE(c.views,0) AS views,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
                     FROM comments c JOIN users u ON u.id = c.user_id
                     WHERE c.post_id = ? AND u.deactivated_at IS NULL AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '') AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?)) ORDER BY c.id DESC LIMIT 21", [(int) $p['id'], $meId, $meId])->fetchAll();
         } catch (Throwable $e) {
-            $commentRows = q("SELECT c.id AS comment_id,NULL AS parent_id,c.text,NULL AS img,c.created,0 AS edited,0 AS views,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
+            $commentRows = q("SELECT c.id AS comment_id,NULL AS parent_id,c.text,NULL AS img,c.created,0 AS edited,0 AS is_hidden,0 AS views,u.id, u.handle, u.name, u.bio, u.verified, u.avatar, u.cover, u.website, u.location, u.private_account
                     FROM comments c JOIN users u ON u.id = c.user_id
                     WHERE c.post_id = ? AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') ORDER BY c.id DESC LIMIT 21", [(int) $p['id']])->fetchAll();
         }
+        $canHideReplies = (int)$p['user']['id'] === $meId;
         foreach ($commentRows as $r) {
-            $replies[] = ['id'=>(string)$r['comment_id'],'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,'edited'=>!empty($r['edited']),'views'=>(int)($r['views']??0),'mine'=>(int)$r['id']===$meId,'user'=>userJ($r),'text'=>$r['text'],'img'=>!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null,'t'=>(int)$r['created']];
+            $hidden = !empty($r['is_hidden']);
+            $canReveal = $hidden && ((int)$r['id'] === $meId || $canHideReplies);
+            $replies[] = [
+                'id'=>(string)$r['comment_id'],
+                'parent_id'=>$r['parent_id']?(string)$r['parent_id']:null,
+                'edited'=>!empty($r['edited']),
+                'views'=>(int)($r['views']??0),
+                'mine'=>(int)$r['id']===$meId,
+                'hidden'=>$hidden,
+                'can_reveal'=>$canReveal,
+                'can_hide'=>$canHideReplies,
+                'user'=>userJ($r),
+                'text'=>$hidden?'':(string)$r['text'],
+                'img'=>$hidden?null:(!empty($r['img'])?optimizeMediaUrl((string)$r['img'],900):null),
+                't'=>(int)$r['created']
+            ];
         }
         $hasMore=count($replies)>20;if($hasMore)array_pop($replies);$next=$replies?(int)end($replies)['id']:null;
         usort($replies,function($x,$y){$r=function($i){$u=$i['user'];return (($u['verified_tier']??'none')!=='none'||!empty($u['v']))?1:0;};return $r($y)<=>$r($x);});
@@ -7380,6 +7485,7 @@ try {
         $imgPath = $rawImg !== null ? saveImg($rawImg, 1280) : null;
         $p = $pid ? postOne($pid) : null;
         if (!$p) fail('پوسټ ونه موندل شو', 404);
+        if (!nawaReplyPolicyAllows((int)$meId,$p)) fail('د دې پوسټ مالک یوازې ټاکلو حسابونو ته د ځواب اجازه ورکړې ده.',403);
         if ($pid && q('SELECT 1 FROM nawa_solved_questions WHERE post_id=? LIMIT 1', [(int)$pid])->fetchColumn()) {
             requireNawaInnovationWriteAccess($meId);
         }
@@ -7741,7 +7847,7 @@ try {
         $exists = q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$id, $meId])->fetchColumn();
         if (!$exists) fail('د تعقیب غوښتنه ونه موندل شوه', 404);
         if ($action === 'approve') {
-            q('INSERT IGNORE INTO follows (follower_id, followee_id) VALUES (?, ?)', [$id, $meId]);
+            ensureBatchBSchema(); q('INSERT IGNORE INTO follows (follower_id, followee_id, created) VALUES (?, ?, ?)', [$id, $meId, now()]);
             notify($meId, 'follow', $id);
             notify($id, 'follow_accepted', $meId);
         }

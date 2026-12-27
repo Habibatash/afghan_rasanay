@@ -2296,6 +2296,7 @@ class _AppShellState extends State<AppShell> {
         onOpenPost: openPost,
       ),
       NotificationsPage(
+        key: ValueKey('notifications:${txt(user['id'], txt(user['uid'], 'guest'))}:${widget.api.accountKey}'),
         api: widget.api,
         onOpenPost: openPost,
         onProfile: openProfile,
@@ -6519,7 +6520,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
         topics: tab == 'fy' ? _onboardingTopics : null,
         topic: _topicParam,
         includeMuted: revealMutedWords,
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(const Duration(seconds: 15));
       if (topicGen != _topicGen) return;
       final values = RasanayApi.list(data['items']).map(obj).toList();
       if (!mounted) return;

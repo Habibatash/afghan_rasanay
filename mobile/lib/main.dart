@@ -9305,8 +9305,10 @@ class _PhotoGrid extends StatelessWidget {
           builder: (_) => PhotoViewerPage(api: api, paths: paths, initialIndex: i, postId: postId),
         )),
         child: Image(
-          image: cachedFeedImageProvider(api.imageUrl(paths[i], maxWidth: 1080)),
-          cacheWidth: (MediaQuery.devicePixelRatioOf(context) * MediaQuery.sizeOf(context).width).round().clamp(192, 1600).toInt(),
+          image: ResizeImage(
+            cachedFeedImageProvider(api.imageUrl(paths[i], maxWidth: 1080)),
+            width: (MediaQuery.devicePixelRatioOf(context) * MediaQuery.sizeOf(context).width).round().clamp(192, 1600).toInt(),
+          ),
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => Container(
             color: Colors.black12,

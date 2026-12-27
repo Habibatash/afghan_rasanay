@@ -237,10 +237,12 @@ class DiskCachedImage extends StatelessWidget {
     final logicalWidth = width ?? MediaQuery.sizeOf(context).width;
     final decodeWidth = (logicalWidth * dpr).round().clamp(192, 1600).toInt();
     return Image(
-      image: DiskCachedNetworkImageProvider(url, headers: headers),
+      image: ResizeImage(
+        DiskCachedNetworkImageProvider(url, headers: headers),
+        width: decodeWidth,
+      ),
       width: width,
       height: height,
-      cacheWidth: decodeWidth,
       fit: fit,
       errorBuilder: errorBuilder,
       loadingBuilder: loadingBuilder,

@@ -1,4 +1,4 @@
-import 'app_utils.dart' show Text, tr, showAppSnackBar;
+import 'app_utils.dart' show Text, tr, showAppSnackBar, CreatorReadiness;
 import 'dart:convert';
 import 'package:flutter/material.dart' hide Text;
 import 'package:image_picker/image_picker.dart';
@@ -42,7 +42,20 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
   }
 
   Future<void> load() async {
+    if (mounted) setState(() { loading = true; error = null; });
     try {
+      if (isOwner) {
+        final readiness = await widget.api.creatorReadiness();
+        final status = CreatorReadiness.fromMap(readiness);
+        if (!status.age18Plus) {
+          if (mounted) setState(() {
+            dashboard = {'readiness': readiness};
+            loading = false;
+            error = null;
+          });
+          return;
+        }
+      }
       final value = await widget.api.creatorDashboard();
       if (mounted) setState(() { dashboard = value; loading = false; error = null; });
     } catch (e) {
@@ -173,6 +186,28 @@ class _CreatorDashboardPageState extends State<CreatorDashboardPage> {
           FilledButton(onPressed: busy ? null : sendSupport, child: Text(busy ? 'لږ صبر وکړئ...' : 'د تایید لپاره غوښتنه ولېږئ')),
           const SizedBox(height: 12),
           const Text('رسید به د ادارې له خوا په لاس وکتل شي. تر تایید مخکې پیسې عاید نه ګڼل کېږي.', textAlign: TextAlign.center),
+        ]),
+      );
+    }
+    final readiness = CreatorReadiness.fromMap(RasanayApi.map(dashboard['readiness']));
+    if (!loading && error == null && !readiness.age18Plus) {
+      final message = readiness.ageKnown
+          ? tr('د جوړوونکي عاید یوازې د ۱۸ کلونو او پورته عمر لپاره دی.')
+          : tr('د زېږېدو نېټه نه ده ثبت شوې؛ د عمر شرط نه شي تاییدېدای.');
+      return Scaffold(
+        appBar: AppBar(title: Text(tr('د جوړوونکي ډشبورډ'))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.lock_outline, size: 34),
+              const SizedBox(height: 10),
+              Text(message, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Text(tr('د جوړوونکي عاید یوازې د ۱۸ کلونو او پورته عمر لپاره دی.')),
+            ],
+          ))),
+          OutlinedButton.icon(onPressed: load, icon: const Icon(Icons.refresh), label: Text(tr('بیا هڅه'))),
         ]),
       );
     }

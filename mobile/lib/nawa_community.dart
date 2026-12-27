@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
-import 'app_utils.dart' show AppLanguage;
+import 'app_utils.dart' show AppLanguage, tr;
 
 String _l(String ps, String fa, String en) => AppLanguage.current == 'fa' ? fa : AppLanguage.current == 'en' ? en : ps;
 
@@ -31,6 +35,54 @@ void _fail(BuildContext context, Object error) {
 ShapeBorder _cardShape(BuildContext context) =>
     RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Theme.of(context).dividerColor));
 
+
+class NawaAuthorHeader extends StatelessWidget {
+  const NawaAuthorHeader({super.key, required this.author, this.timestamp, this.subtitle});
+  final Map<String, dynamic>? author;
+  final int? timestamp;
+  final String? subtitle;
+  @override
+  Widget build(BuildContext context) {
+    final a = author ?? const <String, dynamic>{};
+    final tier = '${a['verified_tier'] ?? 'none'}'.toLowerCase();
+    final square = tier == 'gold' || tier == 'gray';
+    final handle = '${a['h'] ?? a['handle'] ?? ''}';
+    final avatar = '${a['avatar'] ?? ''}';
+    final logo = '${a['organization_logo'] ?? a['organization_parent_logo'] ?? ''}';
+    final stamp = timestamp == null || timestamp! <= 0 ? '' : DateTime.fromMillisecondsSinceEpoch(timestamp!, isUtc: true).toLocal().toString().substring(0, 16);
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: handle.isEmpty ? null : () => launchUrl(Uri.parse('https://afghanrasanay.kesug.com/${Uri.encodeComponent(handle)}'), mode: LaunchMode.externalApplication),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(square ? 7 : 22),
+            child: Container(
+              width: 40, height: 40,
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              alignment: Alignment.center,
+              child: avatar.startsWith('http')
+                  ? Image.network(avatar, width: 40, height: 40, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.person_outline))
+                  : const Icon(Icons.person_outline),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(child: Text('${a['n'] ?? a['name'] ?? 'Nawa user'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+              if (tier != 'none') ...[const SizedBox(width: 4), const Icon(Icons.verified, color: _blue, size: 16)],
+              if (logo.startsWith('http')) ...[const SizedBox(width: 4), ClipRRect(borderRadius: BorderRadius.circular(4), child: Image.network(logo, width: 18, height: 18, fit: BoxFit.cover))]
+              else if ('${a['mini_badge'] ?? ''}' == 'staff') ...[const SizedBox(width: 4), ClipRRect(borderRadius: BorderRadius.circular(4), child: Image.asset('assets/nawa_logo.png', width: 18, height: 18, fit: BoxFit.contain))],
+            ]),
+            Text('@$handle${stamp.isNotEmpty ? ' · $stamp' : ''}${subtitle == null || subtitle!.isEmpty ? '' : ' · $subtitle'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ])),
+        ]),
+      ),
+    );
+  }
+}
+
 Widget _intro(BuildContext context, IconData icon, String title, String text, [Widget? action]) => Card(
       elevation: 0,
       shape: _cardShape(context),
@@ -48,8 +100,9 @@ Widget _intro(BuildContext context, IconData icon, String title, String text, [W
     );
 
 class NawaExchangeTab extends StatefulWidget {
-  const NawaExchangeTab({super.key, required this.api});
+  const NawaExchangeTab({super.key, required this.api, required this.canManage});
   final RasanayApi api;
+  final bool canManage;
   @override
   State<NawaExchangeTab> createState() => _NawaExchangeTabState();
 }
@@ -85,6 +138,7 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
   }
 
   Future<void> _act(String route, Map<String, dynamic> data) async {
+    if (!widget.canManage && const {'exCreate', 'exEdit', 'exStatus', 'exDelete'}.contains(route)) return;
     try {
       await widget.api.send(route, data);
       await _load();
@@ -94,12 +148,14 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
   }
 
   Future<void> _create() async {
-    if (_places.isEmpty) return;
+    if (!widget.canManage || _places.isEmpty) return;
     var type = 'need';
     var place = 'Kabul';
     var days = 30;
     var title = '';
     var body = '';
+    var contactMethod = 'dm'; var contactPrivacy = 'dm_only'; var contactValue = '';
+    final imageData = <String>[];
     Widget pick<T>(String label, T value, Map<T, String> items, ValueChanged<T?> onChanged) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: DropdownButtonFormField<T>(
@@ -124,19 +180,25 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
             pick<int>(_l('موده', 'مدت', 'Duration'), days, {for (final d in const [7, 14, 30]) d: '$d ${_l('ورځې', 'روز', 'days')}'}, (v) => days = v!),
             TextField(maxLength: 120, onChanged: (v) => title = v, decoration: InputDecoration(labelText: _l('سرلیک', 'عنوان', 'Title'))),
             TextField(maxLength: 1000, minLines: 3, maxLines: 5, onChanged: (v) => body = v, decoration: InputDecoration(labelText: _l('تفصیل (د کور پته مه لیکئ)', 'جزئیات (آدرس خانه ننویسید)', 'Details (no home address)'))),
+            DropdownButtonFormField<String>(value: contactMethod, decoration: InputDecoration(labelText: _l('د اړیکې طریقه', 'روش تماس', 'Contact method')), items: [DropdownMenuItem(value: 'dm', child: Text(_l('د نوا پیغام (اصلي)', 'پیام نوا (پیش‌فرض)', 'In-app DM (default)'))), const DropdownMenuItem(value: 'phone', child: Text('Phone')), const DropdownMenuItem(value: 'whatsapp', child: Text('WhatsApp'))], onChanged: (v) => contactMethod = v ?? 'dm'),
+            TextField(enabled: contactMethod != 'dm', keyboardType: TextInputType.phone, onChanged: (v) => contactValue = v, decoration: InputDecoration(labelText: _l('شمېره (اختیاري)', 'شماره (اختیاری)', 'Phone / WhatsApp number (optional)'))),
+            DropdownButtonFormField<String>(value: contactPrivacy, decoration: InputDecoration(labelText: _l('د شمېره محرمیت', 'حریم خصوصی شماره', 'Number privacy')), items: [DropdownMenuItem(value: 'everyone', child: Text(_l('ټول', 'همه', 'Everyone'))), DropdownMenuItem(value: 'logged_in', child: Text(_l('ننوتلي کارنان', 'کاربران واردشده', 'Logged-in users'))), DropdownMenuItem(value: 'dm_only', child: Text(_l('یوازې د پیغام له لارې', 'فقط از راه پیام', 'DM only')))], onChanged: (v) => contactPrivacy = v ?? 'dm_only'),
+            OutlinedButton.icon(onPressed: () async { final picked = await ImagePicker().pickMultiImage(imageQuality: 72, maxWidth: 1200, maxHeight: 1200); for (final file in picked.take(3 - imageData.length)) { final bytes = await file.readAsBytes(); if (bytes.length > 650000) { if (context.mounted) _fail(context, _l('انځور ډېر لوی دی؛ کوچنی یې کړئ.', 'تصویر بزرگ است؛ کوچک‌تر کنید.', 'Image too large; choose a smaller one.')); continue; } imageData.add('data:image/jpeg;base64,${base64Encode(bytes)}'); } }, icon: const Icon(Icons.photo_library_outlined), label: Text(_l('تر درې انځورونه ورزیات کړئ', 'افزودن حداکثر سه تصویر', 'Add up to 3 photos'))),
             FilledButton(style: FilledButton.styleFrom(backgroundColor: _blue), onPressed: () => Navigator.pop(sheet, true), child: Text(_l('خپور کړئ', 'نشر', 'Publish'))),
           ]),
         ),
       ),
     );
-    if (ok == true) await _act('exCreate', {'type': type, 'place': place, 'days': days, 'title': title, 'body': body});
+    if (ok == true) await _act('exCreate', {'type': type, 'place': place, 'days': days, 'title': title, 'body': body, 'contact_method': contactMethod, 'contact_privacy': contactPrivacy, 'contact_value': contactValue, 'images': imageData});
   }
 
   @override
   Widget build(BuildContext context) => RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(12), children: [
-          _intro(context, Icons.handshake_outlined, _l('تبادله', 'تبادله', 'Exchange'), _l('مرسته وغواړئ یا یې وړاندې کړئ.', 'کمک بخواهید یا پیشنهاد دهید.', 'Ask for help or offer it.'), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _blue, shape: const StadiumBorder()), onPressed: _create, icon: const Icon(Icons.add), label: Text(_l('نوی کارت', 'کارت تازه', 'New card')))),
+          _intro(context, Icons.handshake_outlined, _l('تبادله', 'تبادله', 'Exchange'), _l('مرسته وغواړئ یا یې وړاندې کړئ.', 'کمک بخواهید یا پیشنهاد دهید.', 'Ask for help or offer it.'), widget.canManage
+              ? FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _blue, shape: const StadiumBorder()), onPressed: _create, icon: const Icon(Icons.add), label: Text(_l('نوی کارت', 'کارت تازه', 'New card')))
+              : Text(tr('د کارتونو لیدل شوني دي؛ جوړول او مدیریت فعال Gold/Gray یا د نوا کارکوونکي حساب ته اړتیا لري.'))),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
@@ -150,26 +212,33 @@ class _NawaExchangeTabState extends State<NawaExchangeTab> {
             Card(
               elevation: 0,
               shape: _cardShape(context),
-              child: ListTile(
-                title: Text('${c['title']}'),
-                subtitle: Text('${c['body']}\n${_types()[c['type']] ?? ''} · ${_place('${c['place']}')} · ${_states()[c['status']] ?? ''} · @${c['handle']}'),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (v) {
-                    final id = int.parse('${c['id']}');
-                    if (v == 'exReport' || v == 'exDelete') {
-                      _act(v, {'id': id});
-                    } else {
-                      _act('exStatus', {'id': id, 'status': v});
-                    }
-                  },
-                  itemBuilder: (_) => '${c['own']}' == '1'
-                      ? [
-                          for (final e in _states().entries) PopupMenuItem(value: e.key, child: Text(e.value)),
-                          PopupMenuItem(value: 'exDelete', child: Text(_l('ړنګول', 'حذف', 'Delete'))),
-                        ]
-                      : [PopupMenuItem(value: 'exReport', child: Text(_l('راپور', 'گزارش', 'Report')))],
-                ),
-              ),
+              child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                NawaAuthorHeader(author: c['author'] is Map ? Map<String, dynamic>.from(c['author'] as Map) : null, timestamp: int.tryParse('${c['created'] ?? 0}'), subtitle: _place('${c['place']}')),
+                Text('${c['title']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                Text('${c['body']}', textDirection: TextDirection.auto),
+                Wrap(spacing: 6, children: [
+                  Chip(label: Text(_types()[c['type']] ?? '${c['type']}')),
+                  Chip(label: Text(c['status_label'] == 'expired' ? _l('پای ته رسېدلی', 'منقضی', 'Expired') : c['status_label'] == 'completed' ? _l('بشپړ شوی', 'تکمیل شده', 'Completed') : _l('فعال', 'فعال', 'Active'))),
+                ]),
+                if (c['images'] is List && (c['images'] as List).isNotEmpty)
+                  Wrap(spacing: 8, runSpacing: 8, children: [for (final url in (c['images'] as List).take(3)) InkWell(onTap: () => showDialog<void>(context: context, builder: (dc) => Dialog(child: InteractiveViewer(child: Image.network('$url', fit: BoxFit.contain)))), child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network('$url', width: 108, height: 108, fit: BoxFit.cover, loadingBuilder: (ctx, child, progress) => progress == null ? child : Container(width: 108, height: 108, color: Theme.of(context).colorScheme.surfaceContainerHighest, child: const Center(child: CircularProgressIndicator(strokeWidth: 2)))))]),
+                const SizedBox(height: 8),
+                FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: _blue), onPressed: () async {
+                  final method = '${c['contact_method'] ?? 'dm'}'; final value = '${c['contact_value'] ?? ''}';
+                  if (c['contact_visible'] == true && value.isNotEmpty && (method == 'phone' || method == 'whatsapp')) {
+                    final uri = method == 'phone' ? Uri(scheme: 'tel', path: value) : Uri.parse('https://wa.me/${value.replaceAll(RegExp(r'[^0-9]'), '')}');
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  } else {
+                    final handle = '${(c['author'] is Map ? (c['author'] as Map)['h'] : '') ?? c['handle'] ?? ''}';
+                    await launchUrl(Uri.parse('https://afghanrasanay.kesug.com/${Uri.encodeComponent(handle)}'), mode: LaunchMode.externalApplication);
+                  }
+                }, icon: const Icon(Icons.chat_bubble_outline), label: Text(_l('پیغام / اړیکه', 'پیام / تماس', 'Message / Contact'))),
+                if ('${c['own']}' == '1') Wrap(spacing: 6, children: [
+                  TextButton(onPressed: () async { final title = TextEditingController(text: '${c['title']}'); final details = TextEditingController(text: '${c['body']}'); final ok = await showDialog<bool>(context: context, builder: (dc) => AlertDialog(title: Text(_l('کارت سمول', 'ویرایش کارت', 'Edit card')), content: Column(mainAxisSize: MainAxisSize.min, children: [TextField(controller: title, decoration: InputDecoration(labelText: _l('سرلیک', 'عنوان', 'Title'))), TextField(controller: details, minLines: 2, maxLines: 5, decoration: InputDecoration(labelText: _l('تفصیل', 'جزئیات', 'Details')))]), actions: [TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(_l('لغوه', 'لغو', 'Cancel'))), FilledButton(onPressed: () => Navigator.pop(dc, true), child: Text(_l('خوندي', 'ذخیره', 'Save')))])); if (ok == true) await _act('exEdit', {'id': int.parse('${c['id']}'), 'title': title.text, 'body': details.text}); title.dispose(); details.dispose(); }, child: Text(_l('سمون', 'ویرایش', 'Edit'))),
+                  TextButton(onPressed: () => _act('exStatus', {'id': int.parse('${c['id']}'), 'status': 'resolved'}), child: Text(_l('بشپړ شوی', 'تکمیل شد', 'Mark completed'))),
+                  TextButton(onPressed: () => _act('exDelete', {'id': int.parse('${c['id']}')}), child: Text(_l('ړنګول', 'حذف', 'Delete'))),
+                ]) else TextButton(onPressed: () => _act('exReport', {'id': int.parse('${c['id']}')}), child: Text(_l('راپور', 'گزارش', 'Report'))),
+              ])),
             ),
           if (_more) TextButton(onPressed: () => _load(append: true), child: Text(_l('نور', 'بیشتر', 'More'))),
         ]),

@@ -159,14 +159,17 @@ void main() {
       'د خبرتیا اجازه ورکړئ',
       'زما معلومات ښکته کول',
       'سپانسر شوی اعلان',
-      '۵۰۰ افغانۍ / میاشت',
+      '۱۰۰۰ افغانۍ / میاشت',
       'د حساب د حذف نوې غوښتنه نشته.',
+      '۱۰۰۰ افغانۍ / میاشت (۳۰ ورځې)',
+      'د بانک د تادیې رسید اپلوډ کړئ (حتمي)',
+      'رسید ټاکل شوی؛ بدلول',
       'سپانسر شوی',
       'سپانسر کول',
       'افغانستان',
     ];
 
-    for (final language in ['ps', 'fa', 'en']) {
+    for (final language in ['ps', 'fa', 'en', 'ar', 'ur']) {
       AppLanguage.set(language);
       for (final key in keys) {
         expect(tr(key).trim(), isNotEmpty, reason: '$language translation missing: $key');
@@ -174,7 +177,41 @@ void main() {
     }
     AppLanguage.set('en');
     expect(tr('سپانسر شوی'), 'Ad');
-    expect(tr('۵۰۰ افغانۍ / میاشت'), 'AFN 500 / month');
+    expect(tr('۱۰۰۰ افغانۍ / میاشت'), 'AFN 1,000 / month');
+  });
+
+  test('Phase 1 pricing and Boost receipt labels are localized in all five languages', () {
+    const keys = [
+      '۱۰۰۰ افغانۍ / میاشت',
+      '۱۲۰۰۰ افغانۍ / کال',
+      '۵۰۰ افغانۍ / میاشت',
+      '۶۰۰۰ افغانۍ / کال',
+      '۱۰۰۰ افغانۍ / میاشت (۳۰ ورځې)',
+      'د پوسټ وده — ۱۰۰۰ افغانۍ / میاشت (۳۰ ورځې)',
+      'د بانک د تادیې رسید اپلوډ کړئ (حتمي)',
+      'رسید ټاکل شوی؛ بدلول',
+      'طلایي — ۱۰۰۰ افغانۍ / میاشت یا ۱۲۰۰۰ / کال',
+      'خړه — ۵۰۰ افغانۍ / میاشت یا ۶۰۰۰ / کال',
+    ];
+    for (final language in ['ps', 'fa', 'en', 'ar', 'ur']) {
+      AppLanguage.set(language);
+      for (final key in keys) {
+        expect(tr(key).trim(), isNotEmpty, reason: '$language translation missing: $key');
+      }
+      if (language != 'ps') {
+        expect(
+          tr('د بانک د تادیې رسید اپلوډ کړئ (حتمي)'),
+          isNot('د بانک د تادیې رسید اپلوډ کړئ (حتمي)'),
+          reason: '$language should not expose the untranslated Pashto receipt label',
+        );
+        expect(
+          tr('رسید ټاکل شوی؛ بدلول'),
+          isNot('رسید ټاکل شوی؛ بدلول'),
+          reason: '$language should not expose the untranslated Pashto selected-receipt label',
+        );
+      }
+    }
+    AppLanguage.set('en');
   });
 
   test('all remaining visible labels and action feedback are translated in fa and en', () {
@@ -183,7 +220,7 @@ void main() {
       'حساب: 94180038',
       'د ادارې تایید ته لېږل',
       'د حساب لرونکی: HABIBULLAH',
-      'د پوسټ Boost — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)',
+      'د پوسټ Boost — ۱۰۰۰ افغانۍ / میاشت (۳۰ ورځې)',
       'د کارت د ختمېدو نېټه نه غواړي.',
       'نوی کابل بانک',
       'هدفمنه سیمه',
@@ -306,4 +343,232 @@ void main() {
       expect(tr(key), key);
     }
   });
+  test('organization benefits, admin queues and Mention Boost labels are localized in all five languages', () {
+    const keys = [
+      'د سازمان ګټې او ونډې',
+      'ورځنۍ ونډه',
+      'میاشتنۍ ونډه',
+      'کلنۍ ونډه',
+      'د سازمان د اعلان کریډیټ',
+      'د کریډیټ د پای نېټه',
+      'د سازمان د کارن نوم غوښتنه',
+      'د ځان‌ښودنې راپور',
+      'د سازمان په نوم سپانسر کول',
+      'د هویت تایید اختیاري کول',
+      'د هویت تایید په جلا توګه اختیاري دی؛ د نښې غوښتنه په خپله د دې اجازه نه ده.',
+      'د سازماني ګټو مدیریت',
+      'د هویت بیاکتنه',
+      'د ځان‌ښودنې راپورونه',
+      'د کارن نوم غوښتنې',
+      'ګټې خوندي کړئ',
+      'ګټې لغوه کړئ',
+      'اعظمي وابسته غړي',
+      'د ملاتړ کچه',
+      'د څارنې کچه',
+    ];
+    for (final language in ['ps', 'fa', 'en', 'ar', 'ur']) {
+      AppLanguage.set(language);
+      for (final key in keys) {
+        expect(tr(key).trim(), isNotEmpty, reason: '$language translation empty: $key');
+        if (language != 'ps') {
+          expect(tr(key), isNot(key), reason: '$language translation missing: $key');
+        }
+      }
+    }
+    AppLanguage.set('en');
+    expect(tr('د سازمان په نوم سپانسر کول'), 'Organization Mention Boost');
+    expect(tr('د سازمان ګټې او ونډې'), 'Organization benefits & quotas');
+  });
+
+  test('organization affiliation history and public affiliates labels are localized in all five languages', () {
+    const keys = [
+      'عمومي کتنه',
+      'د تړاو تاریخچه',
+      'وابسته غړي',
+      'د سازمان تایید شوي فعال وابسته غړي نشته.',
+      'د تړاو تاریخچه نشته.',
+      'بلنه ولېږل شوه',
+      'بلنه ومنل شوه',
+      'بلنه رد شوه',
+      'بلنه لغوه شوه',
+      'د بلنې موده پای ته ورسېده',
+      'له سازمانه لرې شو',
+      'له سازمانه ووت',
+      'د سازمان رول بدل شو',
+      'غړی',
+      'مدیر',
+      'د ترسره کوونکي',
+    ];
+
+    for (final language in ['ps', 'fa', 'en', 'ar', 'ur']) {
+      AppLanguage.set(language);
+      for (final key in keys) {
+        expect(tr(key).trim(), isNotEmpty, reason: '$language translation empty: $key');
+        if (language != 'ps') {
+          expect(tr(key), isNot(key), reason: '$language translation missing: $key');
+        }
+      }
+    }
+
+    AppLanguage.set('en');
+    expect(tr('د تړاو تاریخچه'), 'Affiliation history');
+    expect(tr('وابسته غړي'), 'Affiliates');
+    expect(tr('بلنه ومنل شوه'), 'Invitation accepted');
+  });
+
+  test('unified entitlements parse server flags and preserve safe legacy defaults', () {
+    final gold = AppEntitlements.fromUser({
+      'role': 'user',
+      'entitlements': {
+        'verified_tier': 'gold',
+        'is_staff': 0,
+        'can_long_post': 1,
+        'max_post_characters': 25000,
+        'can_upload_long_video': 1,
+        'max_video_seconds': 600,
+        'can_download_video': 1,
+        'can_manage_nawa_innovations': 1,
+        'reduced_ads': 1,
+      },
+    });
+    expect(gold.verifiedTier, 'gold');
+    expect(gold.isStaff, isFalse);
+    expect(gold.canLongPost, isTrue);
+    expect(gold.maxPostCharacters, 25000);
+    expect(gold.canUploadLongVideo, isTrue);
+    expect(gold.maxVideoSeconds, 600);
+    expect(gold.canDownloadVideo, isTrue);
+    expect(gold.canManageNawaInnovations, isTrue);
+    expect(gold.reducedAds, isTrue);
+    expect(verifiedPostLimit({'entitlements': {'max_post_characters': 25000}}), 25000);
+
+    final blue = AppEntitlements.fromUser({
+      'verified_tier': 'blue',
+      'entitlements': {
+        'verified_tier': 'blue',
+        'can_long_post': 1,
+        'max_post_characters': 25000,
+        'can_upload_long_video': 1,
+        'max_video_seconds': 600,
+        'can_download_video': 0,
+        'can_manage_nawa_innovations': 0,
+        'reduced_ads': 0,
+      },
+    });
+    expect(blue.canLongPost, isTrue);
+    expect(blue.canDownloadVideo, isFalse);
+    expect(blue.canManageNawaInnovations, isFalse);
+    expect(blue.reducedAds, isFalse);
+    expect(AppEntitlements.fromUser({'verified_tier': 'gray'}).canManageNawaInnovations, isTrue);
+    final reReview = AppEntitlements.fromUser({
+      'verified_tier': 'gold',
+      'verification_review_status': 'pending_re_review',
+    });
+    expect(reReview.canManageNawaInnovations, isFalse);
+    expect(reReview.reducedAds, isFalse);
+
+    final legacyStaff = AppEntitlements.fromUser({'role': 'admin'});
+    expect(legacyStaff.isStaff, isTrue);
+    expect(legacyStaff.canLongPost, isTrue);
+    expect(legacyStaff.canDownloadVideo, isTrue);
+    expect(legacyStaff.reducedAds, isTrue);
+    expect(legacyStaff.canManageNawaInnovations, isTrue);
+
+    final ordinary = AppEntitlements.fromUser(null);
+    expect(ordinary.maxPostCharacters, 280);
+    expect(ordinary.maxVideoSeconds, 60);
+    expect(ordinary.reducedAds, isFalse);
+  });
+
+  test('creator readiness never grants monetization without verified adult and active status', () {
+    final ready = CreatorReadiness.fromMap({
+      'age_known': 1,
+      'age_18_plus': 1,
+      'account_active': 1,
+      'metrics_ready': 1,
+      'creator_monetization_ready': 1,
+      'followers': 500,
+      'posts_30d': 5,
+      'views_30d': 10000,
+    });
+    expect(ready.ageKnown, isTrue);
+    expect(ready.age18Plus, isTrue);
+    expect(ready.accountActive, isTrue);
+    expect(ready.metricsReady, isTrue);
+    expect(ready.creatorMonetizationReady, isTrue);
+    expect(ready.followers, 500);
+
+    final minor = CreatorReadiness.fromMap({
+      'age_known': 1,
+      'age_18_plus': 0,
+      'creator_monetization_ready': 1,
+      'account_active': 1,
+      'metrics_ready': 1,
+    });
+    expect(minor.ageKnown, isTrue);
+    expect(minor.age18Plus, isFalse);
+    expect(minor.creatorMonetizationReady, isFalse);
+
+    final unknownAge = CreatorReadiness.fromMap({
+      'age_known': 0,
+      'age_18_plus': 1,
+      'creator_monetization_ready': 1,
+      'account_active': 1,
+    });
+    expect(unknownAge.ageKnown, isFalse);
+    expect(unknownAge.age18Plus, isFalse);
+    expect(unknownAge.creatorMonetizationReady, isFalse);
+
+    final suspended = CreatorReadiness.fromMap({
+      'age_known': 1,
+      'age_18_plus': 1,
+      'account_active': 0,
+      'metrics_ready': 1,
+      'creator_monetization_ready': 1,
+    });
+    expect(suspended.creatorMonetizationReady, isFalse);
+
+    final belowMetrics = CreatorReadiness.fromMap({
+      'age_known': 1,
+      'age_18_plus': 1,
+      'account_active': 1,
+      'metrics_ready': 0,
+      'creator_monetization_ready': 1,
+    });
+    expect(belowMetrics.creatorMonetizationReady, isFalse);
+  });
+
+  test('badge comparison and creator readiness strings are localized in all five languages', () {
+    const keys = [
+      'د نښو ګټې پرتله کړئ',
+      'د نښو د ګټو پرتله',
+      'ځانګړنه',
+      'آبي',
+      'طلایي',
+      'خړه',
+      'تر ۲۵،۰۰۰ تورو پوسټونه',
+      'تر ۱۰ دقیقو ویډیو',
+      'د ویډیو ډاونلوډ',
+      'کم اعلانونه',
+      'د نوا ځانګړنو جوړول',
+      'هو',
+      'نه',
+      'د جوړوونکي عاید یوازې د ۱۸ کلونو او پورته عمر لپاره دی.',
+      'د زېږېدو نېټه نه ده ثبت شوې؛ د عمر شرط نه شي تاییدېدای.',
+      'د عاید شرایط لا نه دي پوره',
+    ];
+    for (final language in ['ps', 'fa', 'en', 'ar', 'ur']) {
+      AppLanguage.set(language);
+      for (final key in keys) {
+        expect(tr(key).trim(), isNotEmpty, reason: '$language translation empty: $key');
+        if (language != 'ps') {
+          expect(tr(key), isNot(key), reason: '$language translation missing: $key');
+        }
+      }
+    }
+    AppLanguage.set('en');
+    expect(tr('د نښو ګټې پرتله کړئ'), 'Compare badge benefits');
+    expect(tr('کم اعلانونه'), 'Reduced ads');
+  });
+
 }

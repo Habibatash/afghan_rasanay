@@ -858,6 +858,15 @@ class RasanayApi {
     await send('boostPost', {'pid': postId, 'target_region': 'افغانستان', 'period': 'month', 'payment_receipt': paymentReceipt});
   }
 
+  Future<Map<String, dynamic>> mentionBoostPost({
+    required String postId,
+    required String organizationId,
+  }) async => map(await send('boostPost', {
+        'pid': postId,
+        'mode': 'mention',
+        'organization_id': organizationId,
+      }));
+
   Future<void> submitSponsoredAd({
     required String text,
     required String paymentReceipt,
@@ -1344,6 +1353,88 @@ class RasanayApi {
   Future<Map<String, dynamic>> organizationAffiliations() async =>
       map(await get('organizationAffiliations'));
 
+  Future<Map<String, dynamic>> organizationBenefits({String? organizationId}) async =>
+      map(await get('orgBenefits', {
+        if (organizationId != null && organizationId.trim().isNotEmpty)
+          'organization_id': organizationId.trim(),
+      }));
+
+  Future<Map<String, dynamic>> organizationHandleRequest({
+    required String organizationId,
+    required String requestedHandle,
+    String note = '',
+  }) async => map(await send('orgHandleRequest', {
+        'organization_id': organizationId,
+        'requested_handle': requestedHandle.trim().replaceFirst(RegExp(r'^@'), ''),
+        'note': note,
+      }));
+
+  Future<Map<String, dynamic>> organizationImpersonationReport({
+    required String organizationId,
+    required String targetHandle,
+    String note = '',
+  }) async => map(await send('orgImpersonationReport', {
+        'organization_id': organizationId,
+        'target_handle': targetHandle.trim().replaceFirst(RegExp(r'^@'), ''),
+        'note': note,
+      }));
+
+  Future<Map<String, dynamic>> adminOrganizationBenefitsList() async =>
+      map(await get('adminOrgBenefitsList'));
+
+  Future<void> adminOrganizationBenefitsUpdate(Map<String, dynamic> values) async =>
+      send('adminOrgBenefitsUpdate', values);
+
+  Future<List<dynamic>> adminOrganizationReReviews() async =>
+      list(await get('adminOrganizationReReviews'));
+
+  Future<void> adminOrganizationReReviewAction({
+    required String userId,
+    required String action,
+    String note = '',
+  }) async => send('adminOrganizationReReviewAction', {
+        'user_id': userId,
+        'action': action,
+        'note': note,
+      });
+
+  Future<List<dynamic>> adminOrganizationImpersonationReports() async =>
+      list(await get('adminOrgImpersonationReports'));
+
+  Future<void> adminOrganizationImpersonationAction({
+    required String id,
+    required String action,
+    String note = '',
+  }) async => send('adminOrgImpersonationAction', {
+        'id': id,
+        'action': action,
+        'note': note,
+      });
+
+  Future<List<dynamic>> adminOrganizationHandleRequests() async =>
+      list(await get('adminOrgHandleRequests'));
+
+  Future<void> adminOrganizationHandleAction({
+    required String id,
+    required String action,
+    String note = '',
+  }) async => send('adminOrgHandleAction', {
+        'id': id,
+        'action': action,
+        'note': note,
+      });
+
+  Future<void> setIdVerificationOptIn(bool enabled) async =>
+      send('idVerificationOptIn', {'enabled': enabled});
+
+  Future<Map<String, dynamic>> organizationAffiliationHistory({
+    required String organizationId,
+    String? userId,
+  }) async => map(await get('organizationAffiliationHistory', {
+        'organization_id': organizationId,
+        if (userId != null && userId.trim().isNotEmpty) 'user_id': userId.trim(),
+      }));
+
   Future<Map<String, dynamic>> organizationInvite({
     required String organizationId,
     required String handle,
@@ -1384,6 +1475,9 @@ class RasanayApi {
         'user_id': userId,
         'role': role,
       });
+
+  Future<Map<String, dynamic>> creatorReadiness() async =>
+      map(await get('creatorReadiness'));
 
   Future<Map<String, dynamic>> creatorDashboard() async =>
       map(await get('creatorDashboard'));
@@ -1458,6 +1552,7 @@ class RasanayApi {
     String organizationEmail = '',
     String websiteUrl = '',
     String parentOrganizationHandle = '',
+    bool idVerificationOptIn = false,
   }) async {
     if (!const {'blue', 'gold', 'gray'}.contains(tier)) {
       throw const ApiException('د تایید نښې کچه ناسم انتخاب شوی.');
@@ -1486,6 +1581,7 @@ class RasanayApi {
       'organization_email': organizationEmail.trim(),
       'website_url': websiteUrl.trim(),
       'parent_organization_handle': parentOrganizationHandle.trim(),
+      'id_verification_opt_in': idVerificationOptIn,
       if (paymentReceipt != null && paymentReceipt.isNotEmpty)
         'payment_receipt': paymentReceipt,
       if (idImage != null && idImage.isNotEmpty) 'id_image': idImage,

@@ -2545,7 +2545,7 @@ class _AppShellState extends State<AppShell> {
                         subtitle: Text(_nawaUi('مشاعره · آفلاین کڅوړه · پوښتنې', 'مشاعره · بستهٔ آفلاین · پرسش‌ها', 'Mushaira · Offline pack · Questions')),
                         onTap: () {
                           Navigator.pop(context);
-                          _pushDrawerPage(NawaInnovationsPage(api: widget.api));
+                          _pushDrawerPage(NawaInnovationsPage(api: widget.api, currentUser: user));
                         },
                       ),
                       ListTile(
@@ -2553,9 +2553,7 @@ class _AppShellState extends State<AppShell> {
                         title: const Text('خوندي شوي', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                         onTap: () { Navigator.pop(context); _openBookmarks(user); },
                       ),
-                      if (txt(user['verified_tier']).toLowerCase() == 'gold' ||
-                          txt(user['verified_tier']).toLowerCase() == 'gray' ||
-                          yes(user['can_download_video']))
+                      if (AppEntitlements.fromUser(user).canDownloadVideo)
                         ListTile(
                           leading: const Icon(Icons.download_for_offline_outlined),
                           title: const Text('آفلاین ویډیوګانې', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
@@ -5387,8 +5385,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   }
 
   Future<void> _downloadShareVideo() async {
-    final myTier = txt(widget.me?['verified_tier'], 'none').toLowerCase();
-    if (myTier != 'gold' && myTier != 'gray' && !yes(widget.me?['can_download_video'])) {
+    if (!AppEntitlements.fromUser(widget.me).canDownloadVideo) {
       if (mounted) showAppSnackBar(context, tr('د ویډیو ډاونلوډ اجازه د حساب د ځانګړتیاوو له مخې ورکول کېږي.'));
       return;
     }
@@ -6782,7 +6779,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
             if (featuresTab)
               SliverFillRemaining(
                 hasScrollBody: true,
-                child: NawaInnovationsPage(api: widget.api),
+                child: NawaInnovationsPage(api: widget.api, currentUser: widget.me),
               )
             else ...[
             SliverToBoxAdapter(
@@ -7561,8 +7558,7 @@ class _PostCardState extends State<PostCard> {
   static final Map<String, Map<String, dynamic>?> _linkPreviewCache = {};
 
   Future<void> _showVideoLongPressMenu(String rawVideoUrl) async {
-    final tier = txt(widget.me?['verified_tier']).toLowerCase();
-    final canDownloadOffline = tier == 'gold' || tier == 'gray' || yes(widget.me?['can_download_video']);
+    final canDownloadOffline = AppEntitlements.fromUser(widget.me).canDownloadVideo;
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -8278,6 +8274,10 @@ class _PostCardState extends State<PostCard> {
       options.add({'value': value, 'icon': icon, 'label': label});
     }
 
+    final organizationId = txt(widget.me?['organization_id']);
+    if (!mine && yes(widget.me?['can_manage_organization']) && organizationId.isNotEmpty) {
+      add('mention_boost', Icons.campaign_rounded, tr('د سازمان په نوم سپانسر کول'));
+    }
     if (mine) {
       add('boost', Icons.campaign_outlined, 'سپانسر کول');
       if (DateTime.now().millisecondsSinceEpoch - numOf(post['t']) <= 3600000) {
@@ -8402,6 +8402,13 @@ class _PostCardState extends State<PostCard> {
         return;
       }
       if (action == 'boost') { await openBoostSheet(); return; }
+      if (action == 'mention_boost') {
+        final organizationId = txt(widget.me?['organization_id']);
+        if (organizationId.isEmpty || !yes(widget.me?['can_manage_organization'])) return;
+        await widget.api.mentionBoostPost(postId: txt(post['id']), organizationId: organizationId);
+        if (mounted) showAppSnackBar(context, tr('د سازمان د سپانسر کولو غوښتنه تایید ته واستول شوه.'));
+        return;
+      }
       if (action == 'send_dm') {
         final sent = await Navigator.push<bool>(context, MaterialPageRoute(
           builder: (_) => SendPostToChatPage(api: widget.api, postLink: postLink),
@@ -8966,10 +8973,24 @@ class _Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = api.imageUrl(txt(user['avatar']));
-    final organizationAvatar = yes(user['organization_account']) &&
-        (txt(user['verified_tier']) == 'gold' || txt(user['verified_tier']) == 'gray');
-    if (organizationAvatar && url.isNotEmpty) {
-      return ClipRRect(borderRadius: BorderRadius.circular(8), child: DiskCachedImage(url, width: size, height: size, fit: BoxFit.cover));
+    final tier = txt(user['verified_tier']);
+    final organizationAvatar = tier == 'gold' || tier == 'gray';
+    if (organizationAvatar) {
+      final initial = txt(user['n'], 'ر').isEmpty ? 'ر' : txt(user['n'], 'ر').substring(0, 1);
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: url.isEmpty
+              ? Container(
+                  color: brand.withOpacity(.13),
+                  alignment: Alignment.center,
+                  child: Text(initial, style: TextStyle(color: brand, fontWeight: FontWeight.bold, fontSize: size * .42)),
+                )
+              : DiskCachedImage(url, width: size, height: size, fit: BoxFit.cover),
+        ),
+      );
     }
     return CircleAvatar(
       radius: size / 2,
@@ -14657,10 +14678,14 @@ class _ProfilePageState extends State<ProfilePage> {
         _postsCursor = null;
         _postsHasMore = false;
         _postsNetworkError = null;
-        try {
-          final result = await widget.api.profileTab(cleanHandle, tab);
-          values = RasanayApi.list(result['items']);
-        } catch (_) {}
+        if (tab == 'affiliates') {
+          values = RasanayApi.list(obj(profile['user'])['organization_affiliates']);
+        } else {
+          try {
+            final result = await widget.api.profileTab(cleanHandle, tab);
+            values = RasanayApi.list(result['items']);
+          } catch (_) {}
+        }
       }
       widget.api.swr[key] = [profile, values, _postsCursor ?? '', _postsHasMore];
       unawaited(OfflineCacheStore.saveProfile(cleanHandle, tab, profile, values).catchError((_) {}));
@@ -15067,10 +15092,10 @@ class _ProfilePageState extends State<ProfilePage> {
       showDragHandle: true,
       backgroundColor: _xTimelineBackground(context),
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 26),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('د دې حساب په اړه', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+            Text(tr('د دې حساب په اړه'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             const SizedBox(height: 18),
             Row(children: [
               _Avatar(api: widget.api, user: user, size: 58),
@@ -15079,10 +15104,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 VerifiedName.fromUser(user, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
                 Directionality(
                   textDirection: TextDirection.ltr,
-                  child: Text(
-                    '@${txt(user['h'])}',
-                    style: TextStyle(color: Theme.of(sheetContext).hintColor),
-                  ),
+                  child: Text('@${txt(user['h'])}', style: TextStyle(color: Theme.of(sheetContext).hintColor)),
                 ),
               ])),
             ]),
@@ -15096,41 +15118,95 @@ class _ProfilePageState extends State<ProfilePage> {
             ListTile(
               dense: true, contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.public_outlined),
-              title: const Text('د حساب موقعیت / هېواد'),
-              subtitle: Text(tr(txt(user['country'], txt(user['location'], 'نامعلوم')))),
+              title: Text(tr('حساب په دې هېواد کې مېشت دی')),
+              subtitle: Text(tr(txt(user['country'], tr('نامعلوم')))),
+              trailing: IconButton(
+                tooltip: tr('یوازې د حساب هېواد ښکاري، دقیق اوسنی ځای نه.'),
+                icon: const Icon(Icons.info_outline_rounded),
+                onPressed: () => showDialog<void>(
+                  context: sheetContext,
+                  builder: (dialogContext) => AlertDialog(
+                    title: Text(tr('حساب په دې هېواد کې مېشت دی')),
+                    content: Text(tr('دا هېواد د حساب د جوړېدو یا د کارن له خوا ورکړل شوي معلوماتو له مخې ښودل کېږي؛ دا د اوسني دقیق ځای یا کور پته نه ده.')),
+                    actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('تړل')))],
+                  ),
+                ),
+              ),
             ),
             Builder(builder: (context) {
               final tier = txt(user['verified_tier'], 'none').toLowerCase();
               final verified = yes(user['v']) && const ['blue', 'gold', 'gray'].contains(tier);
               final badgeLabel = switch (tier) {
-                'blue' => 'آبي نښه — وړیا تایید',
-                'gold' => 'طلایي نښه — رسنۍ او سازمانونه',
-                'gray' => 'خړه نښه — دولتي چارواکي',
-                _ => 'عادي حساب',
+                'blue' => tr('آبي نښه — وړیا تایید'),
+                'gold' => tr('طلایي نښه — رسنۍ او سازمانونه'),
+                'gray' => tr('خړه نښه — دولتي چارواکي'),
+                _ => tr('عادي حساب'),
               };
-              return Column(children: [
+              final orgName = txt(user['organization_parent_name'], txt(user['organization_name']));
+              final orgHandle = txt(user['organization_parent_handle']);
+              final hasAffiliation = orgName.isNotEmpty || yes(user['organization_affiliated']) ||
+                  yes(user['is_affiliated_brand']) || txt(user['mini_badge']) == 'staff';
+              final isStaff = txt(user['mini_badge']) == 'staff' ||
+                  const ['staff', 'moderator', 'admin'].contains(txt(user['role']));
+              final automation = yes(user['automated_account']);
+              final parody = yes(user['parody_account']);
+              final privateAccount = yes(user['private']) || yes(user['private_account']);
+              final spokesperson = yes(user['is_spokesperson']);
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 ListTile(
                   dense: true, contentPadding: EdgeInsets.zero,
                   leading: Icon(
                     verified ? Icons.verified_rounded : Icons.verified_outlined,
                     color: verified ? (tier == 'gold' ? const Color(0xFFD4AF37) : tier == 'gray' ? const Color(0xFF536471) : verifiedBlue) : Theme.of(sheetContext).hintColor,
                   ),
-                  title: Text(verified ? 'تایید شوی حساب' : 'عادي حساب'),
-                  subtitle: Text(badgeLabel),
+                  title: Text(verified ? tr('تایید شوی حساب') : tr('عادي حساب')),
+                  subtitle: Text(verified ? badgeLabel : tr('دا حساب اوس د رنګه تایید نښه نه لري.')),
                 ),
-                if (txt(user['badge_expires_at']).isNotEmpty)
+                if (txt(user['verified_since']).isNotEmpty)
+                  ListTile(
+                    dense: true, contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.history_rounded),
+                    title: Text(tr('تایید شوی له')),
+                    subtitle: Text(formatCalendarDate(user['verified_since'])),
+                  ),
+                if (txt(user['badge_expires_at'] ?? user['verified_until']).isNotEmpty)
                   ListTile(
                     dense: true, contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.event_available_outlined),
-                    title: const Text('د نښې د پای نېټه'),
-                    subtitle: Text(formatCalendarDate(user['badge_expires_at'])),
+                    title: Text(tr('د نښې د پای نېټه')),
+                    subtitle: Text(formatCalendarDate(user['badge_expires_at'] ?? user['verified_until'])),
                   ),
+                if (yes(user['id_verified']))
+                  ListTile(
+                    dense: true, contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.badge_outlined, color: Color(0xFF1D9BF0)),
+                    title: Text(tr('د هویت تایید شوی')),
+                  ),
+                if (hasAffiliation)
+                  ListTile(
+                    dense: true, contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.apartment_outlined, color: Color(0xFFD4AF37)),
+                    title: Text(isStaff ? tr('د نوا کارکوونکی') : tr('وابستگی سازمانی رابطه کاری یا عضویت را نشان می‌دهد؛ این به‌تنهایی تأیید هویت شخصی نیست.')),
+                    subtitle: Text([if (orgName.isNotEmpty) orgName, if (orgHandle.isNotEmpty) '@$orgHandle'].join(' · ')),
+                  ),
+                if (automation || parody || privateAccount || spokesperson || isStaff) ...[
+                  const Divider(height: 22),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(bottom: 8),
+                    child: Text(tr('د حساب روڼتیا'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                  if (automation) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.smart_toy_outlined), title: Text(tr('اتومات حساب')), subtitle: Text(tr('دا حساب د اتومات خپرونو یا مدیریتي فعالیتونو لپاره کارول کېږي.'))),
+                  if (parody) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.theater_comedy_outlined), title: Text(tr('طنزي / مینه‌وال حساب')), subtitle: Text(tr('دا حساب طنزي، تفسیري یا د مینه‌والو له‌خوا چلېدونکی دی؛ له اصلي شخص یا ادارې سره یې مه ګډوئ.'))),
+                  if (privateAccount) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.lock_outline_rounded), title: Text(tr('شخصي حساب'))),
+                  if (spokesperson) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.record_voice_over_outlined), title: Text(tr('ویاند'))),
+                  if (isStaff) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.business_center_outlined), title: Text(tr('د نوا کارکوونکی')), subtitle: Text(tr('د نوا کارکوونکي نښه یوازې د نوا کاري تړاو ښيي او رنګه تایید نه ورکوي.'))),
+                ],
+                const SizedBox(height: 8),
                 ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
+                  dense: true, contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.workspace_premium_outlined),
-                  title: const Text('تایید ترلاسه کړئ'),
-                  subtitle: const Text('آبي، طلایي یا خړه نښه وغواړئ'),
+                  title: Text(tr('تایید ترلاسه کړئ')),
+                  subtitle: Text(tr('آبي، طلایي یا خړه نښه وغواړئ')),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -15334,6 +15410,9 @@ class _ProfilePageState extends State<ProfilePage> {
       'replies': 'ځوابونه',
       'reposts': 'بیاپوسټونه',
       'media': 'رسنۍ / ویډیوګانې',
+      if (!locked && yes(user['organization_account']) &&
+          const {'gold', 'gray'}.contains(txt(user['verified_tier'])))
+        'affiliates': tr('وابسته غړي'),
       if (own) 'likes': 'خوښ شوي',
     };
 
@@ -15836,7 +15915,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                   ? Icons.repeat_rounded
                                   : entry.key == 'media'
                                       ? Icons.play_circle_outline_rounded
-                                      : Icons.favorite_border_rounded;
+                                      : entry.key == 'affiliates'
+                                          ? Icons.groups_outlined
+                                          : Icons.favorite_border_rounded;
                       final isActiveTab = tab == entry.key;
                       return Expanded(
                         flex: isActiveTab ? 2 : 1,
@@ -15908,7 +15989,31 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
             if (posts.isEmpty)
-              const SliverToBoxAdapter(child: _EmptyPanel('لا پوسټ نشته.'))
+              SliverToBoxAdapter(child: _EmptyPanel(
+                tab == 'affiliates' ? tr('د سازمان تایید شوي فعال وابسته غړي نشته.') : 'لا پوسټ نشته.',
+              ))
+            else if (tab == 'affiliates')
+              SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final affiliate = obj(posts[index]);
+                    final handle = txt(affiliate['h'], txt(affiliate['handle']));
+                    return Container(
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: _xTimelineDivider(context), width: .6)),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        leading: _Avatar(api: widget.api, user: affiliate, size: 46),
+                        title: VerifiedName.fromUser(affiliate, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('@$handle', textDirection: TextDirection.ltr),
+                        onTap: handle.isEmpty ? null : () => widget.onProfile(handle),
+                      ),
+                    );
+                  },
+                  childCount: posts.length,
+                ),
+              )
             else if (tab == 'media')
               SliverPadding(
                 padding: const EdgeInsets.all(2),
@@ -18558,9 +18663,16 @@ class OrganizationAffiliationsPage extends StatefulWidget {
 class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsPage> {
   final handle = TextEditingController();
   final note = TextEditingController();
+  final requestedHandle = TextEditingController();
+  final impersonationHandle = TextEditingController();
+  final impersonationNote = TextEditingController();
   Map<String, dynamic> data = {};
   bool loading = true;
   bool busy = false;
+  bool historyLoading = false;
+  String portalTab = 'overview';
+  String historyOrganizationId = '';
+  List<Map<String, dynamic>> history = [];
   String? error;
 
   List<Map<String, dynamic>> _rows(String key) {
@@ -18574,15 +18686,97 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
     return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
   }
 
+  Map<String, dynamic> get _benefits {
+    final value = data['benefits'];
+    return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+  }
+
   Future<void> load() async {
     try {
       final value = await widget.api.organizationAffiliations();
       if (!mounted) return;
-      setState(() { data = value; loading = false; error = null; });
+      setState(() {
+        data = value;
+        loading = false;
+        error = null;
+        final currentHistoryId = txt(obj(value['current'])['id']);
+        final rawHistoryOrgs = value['history_organizations'];
+        final historyOrgs = rawHistoryOrgs is List ? rawHistoryOrgs : const <dynamic>[];
+        final selectedHistoryIsVisible = historyOrganizationId == currentHistoryId ||
+            historyOrgs.any((item) => txt(obj(item)['id']) == historyOrganizationId);
+        if (historyOrganizationId.isEmpty || !selectedHistoryIsVisible) {
+          historyOrganizationId = currentHistoryId;
+          if (historyOrganizationId.isEmpty && historyOrgs.isNotEmpty) {
+            historyOrganizationId = txt(obj(historyOrgs.first)['id']);
+            portalTab = 'history';
+          }
+        }
+      });
+      if (portalTab == 'history' && historyOrganizationId.isNotEmpty) await _loadHistory();
     } catch (e) {
       if (!mounted) return;
       setState(() { loading = false; error = '$e'; });
     }
+  }
+
+  Future<void> _loadHistory() async {
+    final organizationId = historyOrganizationId.isNotEmpty ? historyOrganizationId : txt(_current['id']);
+    if (organizationId.isEmpty) return;
+    setState(() { historyLoading = true; });
+    try {
+      final result = await widget.api.organizationAffiliationHistory(
+        organizationId: organizationId,
+      );
+      final raw = result['events'];
+      if (!mounted) return;
+      setState(() {
+        history = raw is List
+            ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : <Map<String, dynamic>>[];
+        historyLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { historyLoading = false; error = '$e'; });
+    }
+  }
+
+  String _historyLabel(String type) => switch (type) {
+    'invited' => 'بلنه ولېږل شوه',
+    'accepted' => 'بلنه ومنل شوه',
+    'rejected' => 'بلنه رد شوه',
+    'cancelled' => 'بلنه لغوه شوه',
+    'expired' => 'د بلنې موده پای ته ورسېده',
+    'removed' => 'له سازمانه لرې شو',
+    'left' => 'له سازمانه ووت',
+    'role_changed' => 'د سازمان رول بدل شو',
+    _ => type,
+  };
+
+  Widget _historyCard(Map<String, dynamic> item) {
+    final member = item['member'] is Map ? Map<String, dynamic>.from(item['member']) : <String, dynamic>{};
+    final actor = item['actor'] is Map ? Map<String, dynamic>.from(item['actor']) : <String, dynamic>{};
+    final memberName = txt(member['name'], '@${txt(member['handle'])}');
+    final actorName = txt(actor['name'], txt(actor['handle']));
+    final previousRole = txt(item['previous_role']);
+    final newRole = txt(item['new_role']);
+    final roleDetail = txt(item['event_type']) == 'role_changed' && (previousRole.isNotEmpty || newRole.isNotEmpty)
+        ? '\n${tr(previousRole == 'admin' ? 'مدیر' : 'غړی')} → ${tr(newRole == 'admin' ? 'مدیر' : 'غړی')}'
+        : '';
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: const Icon(Icons.history_rounded),
+        title: Text(tr(_historyLabel(txt(item['event_type']))), style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text([
+          if (memberName.isNotEmpty) memberName,
+          if (actorName.isNotEmpty) '${tr('د ترسره کوونکي')} $actorName',
+          if (txt(item['details']).isNotEmpty) txt(item['details']),
+        ].join(' · ') + roleDetail),
+        trailing: Text(relativeTime(item['created']), style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+      ),
+    );
   }
 
   Future<void> _perform(Future<void> Function() action) async {
@@ -18630,6 +18824,68 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Text(tr(text), style: TextStyle(color: Theme.of(context).hintColor)),
   );
+
+  Future<void> _requestHandleChange() async {
+    final current = _current;
+    requestedHandle.clear();
+    note.clear();
+    final ok = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: Text(tr('د سازمان د کارن نوم غوښتنه')),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: requestedHandle, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('نوی کارن نوم'), hintText: '@organization')),
+        TextField(controller: note, maxLength: 500, maxLines: 2, decoration: InputDecoration(labelText: tr('یادونه (اختیاري)'))),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(tr('لغوه'))), FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(tr('غوښتنه ولېږئ')))],
+    ));
+    if (ok != true || requestedHandle.text.trim().isEmpty) return;
+    await _perform(() async { await widget.api.organizationHandleRequest(organizationId: txt(current['id']), requestedHandle: requestedHandle.text, note: note.text); });
+  }
+
+  Future<void> _reportImpersonation() async {
+    final current = _current;
+    impersonationHandle.clear(); impersonationNote.clear();
+    final ok = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: Text(tr('د ځان‌ښودنې راپور')),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: impersonationHandle, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: tr('د راپور شوي حساب کارن نوم'), hintText: '@account')),
+        TextField(controller: impersonationNote, maxLength: 1000, maxLines: 3, decoration: InputDecoration(labelText: tr('یادونه'))),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(tr('لغوه'))), FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(tr('راپور ولېږئ')))],
+    ));
+    if (ok != true || impersonationHandle.text.trim().isEmpty) return;
+    await _perform(() async { await widget.api.organizationImpersonationReport(organizationId: txt(current['id']), targetHandle: impersonationHandle.text, note: impersonationNote.text); });
+  }
+
+  Widget _benefitsPanel() {
+    final value = _benefits;
+    String count(String usedKey, String quotaKey) => '${fa(value[usedKey] ?? 0)} / ${fa(value[quotaKey] ?? 0)}';
+    final expiry = numOf(value['ads_credit_expires_at']);
+    final expiryText = expiry > 0 ? DateTime.fromMillisecondsSinceEpoch(expiry).toLocal().toString().split('.').first : tr('نه ټاکل شوې');
+    final maxAffiliates = value['max_affiliates'] == null ? tr('بې‌حده') : fa(value['max_affiliates']);
+    final planCode = txt(value['plan_tier'], 'basic');
+    final planLabel = planCode == 'full_access' ? tr('بشپړ لاسرسی') : planCode == 'gov_custom' ? tr('ځانګړی دولتي') : tr('اساسي');
+    final supportCode = txt(value['support_tier'], 'standard');
+    final supportLabel = supportCode == 'priority' ? tr('لومړیتوب') : supportCode == 'vip' ? 'VIP' : tr('عادي');
+    final radarCode = txt(value['radar_tier'], 'none');
+    final radarLabel = radarCode == 'pro' ? tr('مسلکي') : radarCode == 'basic' ? tr('اساسي') : tr('هېڅ');
+    return Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('د سازمان ګټې او ونډې'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+      const SizedBox(height: 8),
+      Text('${tr('پلان')}: $planLabel · ${txt(value['billing_period'], 'month') == 'year' ? tr('کلنی') : tr('میاشتنی')}'),
+      const SizedBox(height: 8),
+      Text('${tr('ورځنۍ ونډه')}: ${count('daily_used', 'daily_quota')}'),
+      Text('${tr('میاشتنۍ ونډه')}: ${count('monthly_used', 'monthly_quota')}'),
+      Text('${tr('کلنۍ ونډه')}: ${count('annual_used', 'annual_quota')}'),
+      const Divider(height: 20),
+      Text('${tr('د سازمان د اعلان کریډیټ')}: ${fa(value['ads_credit_balance'] ?? 0)} AFN', style: const TextStyle(fontWeight: FontWeight.w800)),
+      Text('${tr('د کریډیټ د پای نېټه')}: $expiryText'),
+      Text('${tr('اعظمي وابسته غړي')}: $maxAffiliates'),
+      Text('${tr('د ملاتړ کچه')}: $supportLabel · ${tr('د څارنې کچه')}: $radarLabel'),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(onPressed: busy ? null : _requestHandleChange, icon: const Icon(Icons.alternate_email), label: Text(tr('د سازمان د کارن نوم غوښتنه'))),
+      OutlinedButton.icon(onPressed: busy ? null : _reportImpersonation, icon: const Icon(Icons.report_gmailerrorred_outlined), label: Text(tr('د ځان‌ښودنې راپور'))),
+    ])));
+  }
 
   Widget _inviteCard(Map<String, dynamic> item) {
     final org = item['organization'] is Map ? Map<String, dynamic>.from(item['organization']) : <String, dynamic>{};
@@ -18705,7 +18961,7 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
   void initState() { super.initState(); load(); }
 
   @override
-  void dispose() { handle.dispose(); note.dispose(); super.dispose(); }
+  void dispose() { handle.dispose(); note.dispose(); requestedHandle.dispose(); impersonationHandle.dispose(); impersonationNote.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -18713,6 +18969,11 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
     final incoming = _rows('incoming');
     final outgoing = _rows('outgoing');
     final members = _rows('members');
+    final historyOrganizations = _rows('history_organizations');
+    if (current.isNotEmpty && !historyOrganizations.any((item) => txt(item['id']) == txt(current['id']))) {
+      historyOrganizations.insert(0, {'id': txt(current['id']), 'name': txt(current['name'])});
+    }
+    final canHistory = current.isNotEmpty || historyOrganizations.isNotEmpty;
     final canManage = yes(current['can_manage']);
     final canLeave = current.isNotEmpty && txt(current['role']) != 'owner';
     return Scaffold(
@@ -18739,6 +19000,57 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
                       subtitle: Text(tr(txt(current['role']) == 'owner' ? 'د سازمان اصلي حساب' : 'له دې سازمان سره تړلی حساب')),
                     ),
                   ),
+                  if (canHistory) Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Wrap(spacing: 8, children: [
+                      if (current.isNotEmpty) ChoiceChip(
+                        label: Text(tr('عمومي کتنه')),
+                        selected: portalTab == 'overview',
+                        onSelected: busy ? null : (_) => setState(() => portalTab = 'overview'),
+                      ),
+                      ChoiceChip(
+                        label: Text(tr('د تړاو تاریخچه')),
+                        selected: portalTab == 'history',
+                        onSelected: busy ? null : (_) async {
+                          setState(() => portalTab = 'history');
+                          await _loadHistory();
+                        },
+                      ),
+                      if (canManage) ChoiceChip(
+                        label: Text(tr('د سازمان ګټې او ونډې')),
+                        selected: portalTab == 'benefits',
+                        onSelected: busy ? null : (_) async {
+                          setState(() => portalTab = 'benefits');
+                          try { final fresh = await widget.api.organizationBenefits(organizationId: txt(current['id'])); if (mounted) setState(() => data['benefits'] = fresh); } catch (e) { if (mounted) setState(() => error = '$e'); }
+                        },
+                      ),
+                    ]),
+                  ),
+                  if (portalTab == 'benefits' && canManage) ...[
+                    _benefitsPanel(),
+                  ],
+                  if (portalTab == 'history' && canHistory) ...[
+                    if (historyOrganizations.length > 1) Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: historyOrganizations.map((organization) => ChoiceChip(
+                        label: Text(txt(organization['name'])),
+                        selected: historyOrganizationId == txt(organization['id']),
+                        onSelected: busy ? null : (_) async {
+                          setState(() { historyOrganizationId = txt(organization['id']); history = []; });
+                          await _loadHistory();
+                        },
+                      )).toList(),
+                    ),
+                    if (historyLoading) const Padding(
+                      padding: EdgeInsets.all(22),
+                      child: Center(child: CircularProgressIndicator()),
+                    ) else if (history.isEmpty)
+                      _empty('د تړاو تاریخچه نشته.')
+                    else
+                      ...history.map(_historyCard),
+                  ],
+                  if (portalTab == 'overview' && current.isNotEmpty) ...[
                   if (canManage)
                     SwitchListTile.adaptive(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -18811,6 +19123,7 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
                       icon: const Icon(Icons.logout),
                       label: Text(tr('له سازمانه وتل')),
                     ),
+                  ],
                   ],
                   const SizedBox(height: 14),
                   Text(
@@ -21414,6 +21727,7 @@ class _VerificationPageState extends State<VerificationPage> {
   String? registrationDocument;
   String? authorityDocument;
   bool busy = false;
+  bool idVerificationOptIn = false;
   dynamic status;
 
   bool get _requiresOrganizationDetails => tier != 'blue';
@@ -21502,6 +21816,10 @@ class _VerificationPageState extends State<VerificationPage> {
       showAppSnackBar(context, 'د Gold/Gray نښې لپاره د هویت سند هم اپلوډ کړئ.');
       return;
     }
+    if (idVerificationOptIn && (idImage == null || idImage!.isEmpty)) {
+      showAppSnackBar(context, tr('د هویت د تایید لپاره د پېژندپاڼې انځور اړین دی.'));
+      return;
+    }
     if (tier != 'blue' && (paymentReceipt == null || paymentReceipt!.isEmpty)) {
       showAppSnackBar(context, tr('د Gold/Gray تایید لپاره د تادیې رسید ورزیات کړئ.'));
       return;
@@ -21534,6 +21852,7 @@ class _VerificationPageState extends State<VerificationPage> {
         organizationEmail: organizationEmail.text.trim(),
         websiteUrl: organizationWebsite.text.trim(),
         parentOrganizationHandle: parentOrganizationHandle.text.trim(),
+        idVerificationOptIn: idVerificationOptIn,
       );
       final updatedStatus = await widget.api.verificationStatus();
       if (mounted) {
@@ -21545,6 +21864,33 @@ class _VerificationPageState extends State<VerificationPage> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  void _showBadgeComparison() {
+    final rows = <List<String>>[
+      ['تر ۲۵،۰۰۰ تورو پوسټونه', 'هو', 'هو', 'هو'],
+      ['تر ۱۰ دقیقو ویډیو', 'هو', 'هو', 'هو'],
+      ['د ویډیو ډاونلوډ', 'نه', 'هو', 'هو'],
+      ['کم اعلانونه', 'نه', 'هو', 'هو'],
+      ['د نوا ځانګړنو جوړول', 'نه', 'هو', 'هو'],
+    ];
+    Widget cell(String value, {bool heading = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      child: Text(tr(value), textAlign: TextAlign.center,
+        style: TextStyle(fontWeight: heading ? FontWeight.w800 : FontWeight.w500, fontSize: 12)),
+    );
+    showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text(tr('د نښو د ګټو پرتله')),
+      content: SingleChildScrollView(child: Table(
+        columnWidths: const {0: FlexColumnWidth(1.55), 1: FlexColumnWidth(.8), 2: FlexColumnWidth(.8), 3: FlexColumnWidth(.8)},
+        border: TableBorder(horizontalInside: BorderSide(color: Theme.of(context).dividerColor)),
+        children: [
+          TableRow(children: [cell('ځانګړنه', heading: true), cell('آبي', heading: true), cell('طلایي', heading: true), cell('خړه', heading: true)]),
+          ...rows.map((row) => TableRow(children: row.map((value) => cell(value)).toList())),
+        ],
+      )),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('تړل')))],
+    ));
   }
 
   Widget _plan(String id, String name, String price, String note, String description) => Card(
@@ -21581,6 +21927,12 @@ class _VerificationPageState extends State<VerificationPage> {
       const SizedBox(height: 6),
       Text(tr('د ټولو فعالو بلوټیکونو ګډې اسانتیاوې: تر ۲۵،۰۰۰ تورو پوسټونه، تر ۱۰ دقیقو ویډیو، د ځوابونو لومړیتوب او د پوسټونو Bookmark Folders. د Gold/Gray حسابونه د ویډیو ډاونلوډ هم لري.'),
         style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+      const SizedBox(height: 8),
+      Align(alignment: AlignmentDirectional.centerStart, child: OutlinedButton.icon(
+        onPressed: _showBadgeComparison,
+        icon: const Icon(Icons.compare_arrows_rounded),
+        label: Text(tr('د نښو ګټې پرتله کړئ')),
+      )),
       const SizedBox(height: 12),
       _plan('blue', 'آبي نښه', 'وړیا', 'د ادارې له تایید وروسته', 'د آبي نښې پېژندنه'),
       _plan('gold', 'طلایي نښه', '۱۰۰۰ افغانۍ / میاشت', '۱۲۰۰۰ افغانۍ / کال', 'د طلایي نښې پېژندنه'),
@@ -21761,6 +22113,13 @@ class _VerificationPageState extends State<VerificationPage> {
         icon: const Icon(Icons.badge_outlined),
         label: Text(idImage == null ? 'د پېژندپاڼې انځور (اختیاري، شخصي ساتل کېږي)' : 'د پېژندپاڼې انځور وټاکل شو'),
       ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        value: idVerificationOptIn,
+        onChanged: busy ? null : (value) => setState(() => idVerificationOptIn = value),
+        title: Text(tr('د هویت تایید اختیاري کول')),
+        subtitle: Text(tr('د هویت تایید په جلا توګه اختیاري دی؛ د نښې غوښتنه په خپله د دې اجازه نه ده.')),
+      ),
       const SizedBox(height: 14),
       FilledButton(
         onPressed: busy ? null : submit,
@@ -21859,7 +22218,7 @@ class _BoostPostSheetState extends State<BoostPostSheet> {
     child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(tr('سپانسر کول'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
       const SizedBox(height: 6),
-      const Text('د پوسټ وده — ۵۰۰ افغانۍ / میاشت (۳۰ ورځې)'),
+      Text(tr('د پوسټ وده — ۱۰۰۰ افغانۍ / میاشت (۳۰ ورځې)')),
       const ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.public_outlined), title: Text('هدفمنه سیمه'), subtitle: Text('افغانستان')),
       const Card(child: Padding(padding: EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('نوی کابل بانک', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -21870,7 +22229,7 @@ class _BoostPostSheetState extends State<BoostPostSheet> {
         Text('د کارت د ختمېدو نېټه نه غواړي.'),
       ]))),
       const SizedBox(height: 8),
-      OutlinedButton.icon(onPressed: submitting ? null : pickReceipt, icon: const Icon(Icons.receipt_long_outlined), label: Text(receipt == null ? 'د payment_receipt بانکي رسید اپلوډ کړئ' : 'رسید ټاکل شوی؛ بدلول')),
+      OutlinedButton.icon(onPressed: submitting ? null : pickReceipt, icon: const Icon(Icons.receipt_long_outlined), label: Text(receipt == null ? tr('د بانک د تادیې رسید اپلوډ کړئ (حتمي)') : tr('رسید ټاکل شوی؛ بدلول'))),
       if (receipt != null) Padding(padding: const EdgeInsets.only(top: 8), child: Image.memory(cachedPreviewBytes(receipt!), height: 115, fit: BoxFit.contain)),
       if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.red))),
       const SizedBox(height: 10),
@@ -21983,7 +22342,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
     body: ListView(padding: const EdgeInsets.all(14), children: [
       Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('۵۰۰ افغانۍ / میاشت (۳۰ ورځې)',
+          Text(tr('۱۰۰۰ افغانۍ / میاشت (۳۰ ورځې)'),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           const Text('اعلان د مدیر تر تایید او د فیس تر بهرني تایید وروسته فعالېږي. په اپ کې آنلاین تادیه نشته.'),
@@ -21993,7 +22352,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
           OutlinedButton.icon(
             onPressed: submitting ? null : pickAdReceipt,
             icon: const Icon(Icons.receipt_long_outlined),
-            label: Text(paymentReceipt == null ? 'د ۵۰۰ افغانیو د تادیې رسید اپلوډ کړئ (حتمي)' : 'رسید ټاکل شوی؛ بیا بدلول'),
+            label: Text(paymentReceipt == null ? tr('د بانک د تادیې رسید اپلوډ کړئ (حتمي)') : tr('رسید ټاکل شوی؛ بدلول')),
           ),
           if (paymentReceipt != null)
             SizedBox(
@@ -22034,7 +22393,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
         final note = txt(item['staff_note']);
         return Card(child: ListTile(
           title: Text(txt(item['text']), maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(statusLabel(txt(item['status'])) + ' • ' + tr('۵۰۰ افغانۍ / میاشت') +
+          subtitle: Text(statusLabel(txt(item['status'])) + ' • ' + tr('۱۰۰۰ افغانۍ / میاشت') +
             (note.isNotEmpty ? '\n' + note : '')),
           isThreeLine: note.isNotEmpty,
         ));
@@ -22354,6 +22713,10 @@ class _AdminPageState extends State<AdminPage> {
   double? exploreAdUploadProgress;
   List<dynamic> audit = [];
   Map<String, dynamic> creatorQueue = {};
+  List<dynamic> organizationBenefitItems = [];
+  List<dynamic> organizationReReviews = [];
+  List<dynamic> organizationImpersonationReports = [];
+  List<dynamic> organizationHandleRequests = [];
   Map<String, dynamic> appUpdateSettings = {};
   String currentVersionCode = '';
   final minVersionController = TextEditingController();
@@ -22382,6 +22745,7 @@ class _AdminPageState extends State<AdminPage> {
       case 'audit': return audit.isNotEmpty;
       case 'app_update': return appUpdateSettings.isNotEmpty;
       case 'creator_payments': return creatorQueue.isNotEmpty;
+      case 'org_benefits': return organizationBenefitItems.isNotEmpty || organizationReReviews.isNotEmpty || organizationImpersonationReports.isNotEmpty || organizationHandleRequests.isNotEmpty;
       default: return false;
     }
   }
@@ -22413,6 +22777,12 @@ class _AdminPageState extends State<AdminPage> {
         audit = await widget.api.adminAudit();
       } else if (tab == 'creator_payments' && isAdmin) {
         creatorQueue = await widget.api.adminCreatorQueue();
+      } else if (tab == 'org_benefits' && isAdmin) {
+        final benefits = await widget.api.adminOrganizationBenefitsList();
+        organizationBenefitItems = (benefits['items'] as List?) ?? [];
+        organizationReReviews = await widget.api.adminOrganizationReReviews();
+        organizationImpersonationReports = await widget.api.adminOrganizationImpersonationReports();
+        organizationHandleRequests = await widget.api.adminOrganizationHandleRequests();
       } else if (tab == 'app_update' && isAdmin) {
         final package = await PackageInfo.fromPlatform();
         currentVersionCode = package.buildNumber;
@@ -22800,7 +23170,7 @@ class _AdminPageState extends State<AdminPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('اعلان فعالول'),
-          content: const Text('د ۵۰۰ افغانۍ د یوې میاشتې فیس له اعلان ورکوونکي څخه په بهرني ډول تایید کړئ؛ د اپ دننه تادیه نه ترسره کېږي. ایا تادیه تایید ده؟'),
+          content: Text(tr('د ۱۰۰۰ افغانۍ د یوې میاشتې فیس له اعلان ورکوونکي څخه په بهرني ډول تایید کړئ؛ د اپ دننه تادیه نه ترسره کېږي. ایا تادیه تایید ده؟')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تادیه تایید او فعالول')),
@@ -22921,7 +23291,7 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Widget _adminContent(BuildContext context) {
-    if ((tab == 'audit' || tab == 'deletions' || tab == 'sponsored' || tab == 'explore_ads' || tab == 'creator_payments' || tab == 'app_update') && !isAdmin) {
+    if ((tab == 'audit' || tab == 'deletions' || tab == 'sponsored' || tab == 'explore_ads' || tab == 'creator_payments' || tab == 'org_benefits' || tab == 'app_update') && !isAdmin) {
       return Scaffold(
         appBar: AppBar(title: Text(_nawaUi('اداري برخه', 'بخش مدیریت', 'Admin'))),
         body: _EmptyPanel(_nawaUi('د پلټنې ثبت یوازې عمومي مدیر لیدلی شي.', 'گزارش‌های حسابرسی فقط برای مدیرکل قابل مشاهده است.', 'Audit logs are only visible to the super admin.')),
@@ -22946,6 +23316,7 @@ class _AdminPageState extends State<AdminPage> {
                 if (isAdmin) _AdminTab(label: _nawaUi('د سرچ اعلانات', 'تبلیغات جستجو', 'Search Ads'), selected: tab == 'explore_ads', onTap: () { setState(() => tab = 'explore_ads'); load(); }),
                 if (isAdmin) _AdminTab(label: _nawaUi('پلټنې', 'گزارش حسابرسی', 'Audit log'), selected: tab == 'audit', onTap: () { setState(() => tab = 'audit'); load(); }),
                 if (isAdmin) _AdminTab(label: _nawaUi('د جوړوونکو پیسې', 'پرداخت به تولیدکنندگان', 'Creator payments'), selected: tab == 'creator_payments', onTap: () { setState(() => tab = 'creator_payments'); load(); }),
+                if (isAdmin) _AdminTab(label: tr('د سازماني ګټو مدیریت'), selected: tab == 'org_benefits', onTap: () { setState(() => tab = 'org_benefits'); load(); }),
                 if (isAdmin) _AdminTab(label: _nawaUi('د اپ تازه کول', 'به‌روزرسانی برنامه', 'App update'), selected: tab == 'app_update', onTap: () { setState(() => tab = 'app_update'); load(); }),
                 _AdminTab(label: _nawaUi('آرشیف', 'بایگانی', 'Archive'), selected: widget.api.adminArchived, onTap: () {
                 setState(() {
@@ -23267,7 +23638,239 @@ class _AdminPageState extends State<AdminPage> {
     );
   }
 
+  String _organizationPlanLabel(String plan) => switch (plan) {
+    'full_access' => tr('بشپړ لاسرسی'),
+    'gov_custom' => tr('ځانګړی دولتي'),
+    _ => tr('اساسي'),
+  };
+
+  Future<void> _editOrganizationBenefits(Map<String, dynamic> item) async {
+    final daily = TextEditingController(text: txt(item['daily_quota'], '0'));
+    final monthly = TextEditingController(text: txt(item['monthly_quota'], '0'));
+    final annual = TextEditingController(text: txt(item['annual_quota'], '0'));
+    final credits = TextEditingController(text: txt(item['ads_credit_balance'], '0'));
+    final maxAffiliates = TextEditingController(text: item['max_affiliates'] == null ? '' : txt(item['max_affiliates']));
+    String plan = txt(item['plan_tier'], 'basic');
+    String period = txt(item['billing_period'], 'month');
+    String support = txt(item['support_tier'], 'standard');
+    String radar = txt(item['radar_tier'], 'none');
+    int? expiry = numOf(item['ads_credit_expires_at']) > 0 ? numOf(item['ads_credit_expires_at']) : null;
+    bool expiryChanged = false;
+    void applyDefaults(void Function(void Function()) setDialogState) {
+      final defaults = switch (plan) {
+        'full_access' => (daily: 3, monthly: 10, annual: 120, monthCredit: 5000, yearCredit: 60000),
+        'gov_custom' => (daily: 0, monthly: 0, annual: 0, monthCredit: 0, yearCredit: 0),
+        _ => (daily: 1, monthly: 2, annual: 24, monthCredit: 1000, yearCredit: 12000),
+      };
+      setDialogState(() {
+        daily.text = '${defaults.daily}';
+        monthly.text = '${defaults.monthly}';
+        annual.text = '${defaults.annual}';
+        credits.text = '${period == 'year' ? defaults.yearCredit : defaults.monthCredit}';
+        expiry = DateTime.now().add(Duration(days: period == 'year' ? 90 : 30)).millisecondsSinceEpoch;
+        expiryChanged = true;
+      });
+    }
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text('${tr('سمول')}: ${txt(item['name'])}'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                DropdownButtonFormField<String>(
+                  value: plan,
+                  decoration: InputDecoration(labelText: tr('پلان')),
+                  items: [
+                    DropdownMenuItem(value: 'basic', child: Text(tr('اساسي'))),
+                    DropdownMenuItem(value: 'full_access', child: Text(tr('بشپړ لاسرسی'))),
+                    DropdownMenuItem(value: 'gov_custom', child: Text(tr('ځانګړی دولتي'))),
+                  ],
+                  onChanged: (value) { if (value == null) return; setDialogState(() => plan = value); applyDefaults(setDialogState); },
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: period,
+                  decoration: InputDecoration(labelText: tr('د تادیې موده')),
+                  items: [
+                    DropdownMenuItem(value: 'month', child: Text(tr('میاشتنی'))),
+                    DropdownMenuItem(value: 'year', child: Text(tr('کلنی'))),
+                  ],
+                  onChanged: (value) { if (value == null) return; setDialogState(() => period = value); applyDefaults(setDialogState); },
+                ),
+                const SizedBox(height: 8),
+                TextField(controller: daily, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('ورځنۍ ونډه'))),
+                TextField(controller: monthly, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('میاشتنۍ ونډه'))),
+                TextField(controller: annual, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('کلنۍ ونډه'))),
+                TextField(controller: credits, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: '${tr('د سازمان د اعلان کریډیټ')} (AFN)')),
+                TextField(controller: maxAffiliates, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('اعظمي وابسته غړي'), hintText: tr('بې‌حده'))),
+                const SizedBox(height: 6),
+                Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
+                  onPressed: () async {
+                    final initial = expiry == null ? DateTime.now().add(Duration(days: period == 'year' ? 90 : 30)) : DateTime.fromMillisecondsSinceEpoch(expiry!).toLocal();
+                    final picked = await showDatePicker(context: dialogContext, initialDate: initial, firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime.now().add(const Duration(days: 3650)));
+                    if (picked != null) setDialogState(() { expiry = DateTime(picked.year, picked.month, picked.day, 23, 59, 59).millisecondsSinceEpoch; expiryChanged = true; });
+                  },
+                  icon: const Icon(Icons.event_outlined),
+                  label: Text('${tr('د کریډیټ د پای نېټه')}: ${expiry == null ? tr('نه ټاکل شوې') : DateTime.fromMillisecondsSinceEpoch(expiry!).toLocal().toString().split(' ').first}'),
+                )),
+                DropdownButtonFormField<String>(
+                  value: support,
+                  decoration: InputDecoration(labelText: tr('د ملاتړ کچه')),
+                  items: [
+                    DropdownMenuItem(value: 'standard', child: Text(tr('عادي'))),
+                    DropdownMenuItem(value: 'priority', child: Text(tr('لومړیتوب'))),
+                    DropdownMenuItem(value: 'vip', child: Text('VIP')),
+                  ],
+                  onChanged: (value) { if (value != null) setDialogState(() => support = value); },
+                ),
+                DropdownButtonFormField<String>(
+                  value: radar,
+                  decoration: InputDecoration(labelText: tr('د څارنې کچه')),
+                  items: [
+                    DropdownMenuItem(value: 'none', child: Text(tr('هېڅ'))),
+                    DropdownMenuItem(value: 'basic', child: Text(tr('اساسي'))),
+                    DropdownMenuItem(value: 'pro', child: Text(tr('مسلکي'))),
+                  ],
+                  onChanged: (value) { if (value != null) setDialogState(() => radar = value); },
+                ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(tr('لغوه'))),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(tr('ګټې خوندي کړئ'))),
+          ],
+        ),
+      ),
+    );
+    if (saved == true) {
+      final d = int.tryParse(daily.text.trim());
+      final m = int.tryParse(monthly.text.trim());
+      final a = int.tryParse(annual.text.trim());
+      final c = int.tryParse(credits.text.trim());
+      if (d == null || m == null || a == null || c == null || d < 0 || m < 0 || a < 0 || c < 0) {
+        showAppSnackBar(context, tr('د ونډې یا کریډیټ شمېر ناسم دی.'));
+      } else {
+        try {
+          final payload = <String, dynamic>{
+            'organization_id': item['id'], 'plan_tier': plan, 'billing_period': period,
+            'daily_sponsored_posts': d, 'monthly_sponsored_posts': m, 'annual_sponsored_posts': a,
+            'ads_credit_balance': c,
+            'max_affiliates': maxAffiliates.text.trim().isEmpty || maxAffiliates.text.trim().toLowerCase() == 'unlimited' ? 'unlimited' : int.tryParse(maxAffiliates.text.trim()),
+            'support_tier': support, 'radar_tier': radar,
+          };
+          if (payload['max_affiliates'] == null) throw const FormatException('Invalid affiliate limit');
+          if (expiryChanged && expiry != null) payload['ads_credit_expires_at'] = expiry;
+          await widget.api.adminOrganizationBenefitsUpdate(payload);
+          if (mounted) showAppSnackBar(context, tr('ګټې خوندي شوې.'));
+          await load();
+        } catch (e) {
+          if (mounted) showAppSnackBar(context, '$e');
+        }
+      }
+    }
+    daily.dispose(); monthly.dispose(); annual.dispose(); credits.dispose(); maxAffiliates.dispose();
+  }
+
+  Future<void> _cancelOrganizationBenefits(Map<String, dynamic> item) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(tr('ګټې لغوه کړئ')),
+      content: Text('${txt(item['name'])} · ${tr('دا اقدام د سازمان سهمیې او پاتې کریډیټ صفر کوي.')}'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('تایید')))],
+    ));
+    if (confirmed != true) return;
+    try {
+      await widget.api.adminOrganizationBenefitsUpdate({'organization_id': item['id'], 'cancel': true});
+      await load();
+    } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  Future<void> _organizationReReviewAction(Map<String, dynamic> item, String action) async {
+    final note = await _reasonDialog(action == 'approve' ? tr('بیاکتنه تایید کړئ') : tr('بیاکتنه رد کړئ'));
+    if (note == null) return;
+    try { await widget.api.adminOrganizationReReviewAction(userId: txt(item['id']), action: action, note: note); await load(); }
+    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  Future<void> _organizationReportAction(Map<String, dynamic> item, String action) async {
+    final note = await _reasonDialog(action == 'reviewed' ? tr('کتل شوی') : tr('له پامه غورځول'));
+    if (note == null) return;
+    try { await widget.api.adminOrganizationImpersonationAction(id: txt(item['id']), action: action, note: note); await load(); }
+    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  Future<void> _organizationHandleAction(Map<String, dynamic> item, String action) async {
+    final note = await _reasonDialog(action == 'approve' ? tr('غوښتنه ومنئ') : tr('غوښتنه رد کړئ'));
+    if (note == null) return;
+    try { await widget.api.adminOrganizationHandleAction(id: txt(item['id']), action: action, note: note); await load(); }
+    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+  }
+
+  Widget _organizationBenefitsBody() {
+    Widget section(String title, List<Widget> children) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 8),
+        ...children,
+      ]),
+    );
+    final organizations = organizationBenefitItems.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final reviews = organizationReReviews.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final reports = organizationImpersonationReports.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final handles = organizationHandleRequests.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    return ListView(children: [
+      section(tr('د سازماني ګټو مدیریت'), organizations.isEmpty ? [Text(tr('د فعال Gold/Gray سازمانونه نشته.'))] : organizations.map((item) => Card(child: Padding(
+        padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${txt(item['name'])} · ${txt(item['verified_tier'])}', style: const TextStyle(fontWeight: FontWeight.w800)),
+          Text('${_organizationPlanLabel(txt(item['plan_tier']))} · ${txt(item['billing_period']) == 'year' ? tr('کلنی') : tr('میاشتنی')}'),
+          Text('${tr('ورځنۍ ونډه')}: ${txt(item['daily_quota'])} · ${tr('میاشتنۍ ونډه')}: ${txt(item['monthly_quota'])} · ${tr('کلنۍ ونډه')}: ${txt(item['annual_quota'])}'),
+          Text('${tr('د سازمان د اعلان کریډیټ')}: ${txt(item['ads_credit_balance'])} AFN'),
+          Text('${tr('د ملاتړ کچه')}: ${tr(item['support_tier'] == 'priority' ? 'لومړیتوب' : item['support_tier'] == 'vip' ? 'VIP' : 'عادي')} · ${tr('د څارنې کچه')}: ${tr(item['radar_tier'] == 'pro' ? 'مسلکي' : item['radar_tier'] == 'basic' ? 'اساسي' : 'هېڅ')}'),
+          Wrap(spacing: 8, children: [
+            OutlinedButton.icon(onPressed: () => _editOrganizationBenefits(item), icon: const Icon(Icons.edit_outlined), label: Text(tr('سمول'))),
+            TextButton.icon(onPressed: () => _cancelOrganizationBenefits(item), icon: const Icon(Icons.block_outlined), label: Text(tr('ګټې لغوه کړئ'))),
+          ]),
+        ]),
+      ))).toList()),
+      section(tr('د هویت بیاکتنه'), reviews.isEmpty ? [Text(tr('د بیاکتنې غوښتنه نشته.'))] : reviews.map((item) => Card(child: Padding(
+        padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${txt(item['name'])} · @${txt(item['handle'])}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(txt(item['verification_review_reason'])),
+          Wrap(spacing: 8, children: [
+            FilledButton(onPressed: () => _organizationReReviewAction(item, 'approve'), child: Text(tr('بیاکتنه تایید کړئ'))),
+            OutlinedButton(onPressed: () => _organizationReReviewAction(item, 'reject'), child: Text(tr('بیاکتنه رد کړئ'))),
+          ]),
+        ]),
+      ))).toList()),
+      section(tr('د ځان‌ښودنې راپورونه'), reports.isEmpty ? [Text(tr('د ځان‌ښودنې خلاص راپور نشته.'))] : reports.map((item) => Card(child: Padding(
+        padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${txt(item['organization_name'])} · @${txt(item['target_handle'])}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(txt(item['note'])),
+          Wrap(spacing: 8, children: [
+            OutlinedButton(onPressed: () => _organizationReportAction(item, 'reviewed'), child: Text(tr('کتل شوی'))),
+            OutlinedButton(onPressed: () => _organizationReportAction(item, 'dismiss'), child: Text(tr('له پامه غورځول'))),
+          ]),
+        ]),
+      ))).toList()),
+      section(tr('د کارن نوم غوښتنې'), handles.isEmpty ? [Text(tr('د کارن نوم خلاصې غوښتنې نشته.'))] : handles.map((item) => Card(child: Padding(
+        padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${txt(item['organization_name'])} · @${txt(item['current_handle'])} → @${txt(item['requested_handle'])}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(txt(item['note'])),
+          Wrap(spacing: 8, children: [
+            FilledButton(onPressed: () => _organizationHandleAction(item, 'approve'), child: Text(tr('غوښتنه ومنئ'))),
+            OutlinedButton(onPressed: () => _organizationHandleAction(item, 'reject'), child: Text(tr('غوښتنه رد کړئ'))),
+          ]),
+        ]),
+      ))).toList()),
+    ]);
+  }
+
   Widget _body() {
+    if (tab == 'org_benefits' && isAdmin) return _organizationBenefitsBody();
     if (tab == 'creator_payments') return _creatorPaymentsBody();
     if (tab == 'app_update' && isAdmin) return _appUpdateBody();
     if (tab == 'explore_ads' && isAdmin) return _exploreAdsBody();
@@ -23706,7 +24309,7 @@ class _AdminPageState extends State<AdminPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Directionality(textDirection: TextDirection.ltr, child: Text(_nawaWho(user, item),
                   style: const TextStyle(fontWeight: FontWeight.bold))),
-                Text(tr('۵۰۰ افغانۍ / میاشت') + ' • ' + tr(txt(item['status']))),
+                Text(tr('۱۰۰۰ افغانۍ / میاشت') + ' • ' + tr(txt(item['status']))),
                 Text(txt(item['text'])),
                 if (txt(item['link_url']).isNotEmpty)
                   Text(txt(item['link_url']), textDirection: TextDirection.ltr),
@@ -26242,15 +26845,16 @@ class _NawaTopicEmptyPanel extends StatelessWidget {
 const _nawaBlue = Color(0xFF0088FF);
 
 class NawaInnovationsPage extends StatelessWidget {
-  const NawaInnovationsPage({super.key, required this.api});
+  const NawaInnovationsPage({super.key, required this.api, this.currentUser});
   final RasanayApi api;
+  final Map<String, dynamic>? currentUser;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Theme(
       data: theme.copyWith(colorScheme: theme.colorScheme.copyWith(primary: _nawaBlue, onPrimary: Colors.white)),
-      child: _NawaInnovationsBody(api: api),
+      child: _NawaInnovationsBody(api: api, currentUser: currentUser),
     );
   }
 }
@@ -26278,13 +26882,15 @@ class _NawaCard extends StatelessWidget {
 }
 
 class _NawaInnovationsBody extends StatelessWidget {
-  const _NawaInnovationsBody({required this.api});
+  const _NawaInnovationsBody({required this.api, this.currentUser});
   final RasanayApi api;
+  final Map<String, dynamic>? currentUser;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: AppLanguage.notifier,
     builder: (context, _) {
+      final canManage = AppEntitlements.fromUser(currentUser).canManageNawaInnovations;
       final baseTheme = Theme.of(context);
       final scheme = baseTheme.colorScheme.copyWith(primary: _nawaBlue, secondary: _nawaBlue);
       return DefaultTabController(
@@ -26332,14 +26938,21 @@ class _NawaInnovationsBody extends StatelessWidget {
                 ],
               )),
             ),
-            body: TabBarView(children: [
-              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaMushairaTab(api: api)),
+            body: Column(children: [
+              if (!canManage) Container(
+                width: double.infinity, margin: const EdgeInsets.fromLTRB(12, 8, 12, 4), padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+                child: Text(tr('دا ځانګړنې په لوستلو بڼه کارولی شئ؛ جوړول او مدیریت فعال Gold/Gray یا د نوا کارکوونکي حساب ته اړتیا لري.'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+              ),
+              Expanded(child: TabBarView(children: [
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaMushairaTab(api: api, canManage: canManage)),
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaTodayPackTab(api: api)),
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaPocketTab(api: api)),
-              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaSolvedQuestionsTab(api: api)),
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => _NawaSolvedQuestionsTab(api: api, canManage: canManage)),
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => const _NawaToolsTab()),
-              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => NawaExchangeTab(api: api)),
+              AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => NawaExchangeTab(api: api, canManage: canManage)),
               AnimatedBuilder(animation: AppLanguage.notifier, builder: (_, __) => NawaFadingTab(api: api)),
+              ])),
             ]),
           ),
         ),
@@ -26485,9 +27098,20 @@ Widget _nawaPillChoice({required String label, required bool selected, required 
   shape: StadiumBorder(side: BorderSide(color: selected ? _nawaBlue.withOpacity(.55) : Colors.grey.withOpacity(.35))),
 );
 
+String _nawaBackLabel() {
+  switch (AppLanguage.current) {
+    case 'fa': return 'بازگشت';
+    case 'ar': return 'رجوع';
+    case 'ur': return 'واپس';
+    case 'en': return 'Back';
+    default: return 'شاته';
+  }
+}
+
 class _NawaMushairaTab extends StatefulWidget {
-  const _NawaMushairaTab({required this.api});
+  const _NawaMushairaTab({required this.api, required this.canManage});
   final RasanayApi api;
+  final bool canManage;
   @override State<_NawaMushairaTab> createState()=>_NawaMushairaTabState();
 }
 class _NawaMushairaTabState extends State<_NawaMushairaTab> {
@@ -26510,6 +27134,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
     });}catch(e){if(mounted){setState(()=>loading=false);showAppSnackBar(context,_nawaFeatureErrorMessage(e),isError:true,preserveMessage:true);}}
   }
   Future<void> _create() async {
+    if (!widget.canManage) return;
     final title=TextEditingController(),first=TextEditingController();var language='ps';
     final values=await showModalBottomSheet<Map<String,String>>(context:context,isScrollControlled:true,useSafeArea:true,showDragHandle:true,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>_NawaSheet(scrollable: true, 
       title:Text(_nawaUi('نوې مشاعره پیل کړئ','مشاعرهٔ تازه بسازید','Start a new Mushaira')),
@@ -26531,7 +27156,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
     title.dispose();first.dispose();
   }
   Future<void> _append() async {
-    if(chain==null||sending)return;final text=lineController.text.trim();if(text.isEmpty)return;
+    if(!widget.canManage||chain==null||sending)return;final text=lineController.text.trim();if(text.isEmpty)return;
     final required=txt(chain!['last_normalized_char']),first=NawaPoetryNormalizer.firstLetter(text);
     if(first!=required){showAppSnackBar(context,_nawaUi('د بیت لومړی توری باید «'+required+'» وي.','حرف نخست بیت باید «'+required+'» باشد.','The verse must start with «'+required+'».'));return;}
     setState(()=>sending=true);
@@ -26586,9 +27211,9 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _create,
+                  onPressed: widget.canManage ? _create : null,
                   icon: const Icon(Icons.add_rounded),
-                  label: Text(_nawaUi('نوې مشاعره','مشاعرهٔ تازه','New Mushaira')),
+                  label: Text(widget.canManage ? _nawaUi('نوې مشاعره','مشاعرهٔ تازه','New Mushaira') : tr('یوازې لوستل')) ,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(46),
                     shape: const StadiumBorder(),
@@ -26600,8 +27225,8 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
         )),
         if(loading)const LinearProgressIndicator(),
         for(final c in chains)_NawaCard(child:ListTile(
-          title:Text(txt(c['title']),textDirection:TextDirection.rtl),
-          subtitle:Text(txt(c['author_name'])+' · '+txt(c['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')+' · '+_nawaUi('غوره: ','برگزیده: ','Featured: ')+txt(c['best_line_text'],_nawaUi('تر اوسه نشته','هنوز موجود نیست','Not yet available')),maxLines:3,overflow:TextOverflow.ellipsis),
+          title:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[NawaAuthorHeader(author:c['author'] is Map?Map<String,dynamic>.from(c['author'] as Map):null,timestamp:numOf(c['created'])),Text(txt(c['title']),textDirection:TextDirection.rtl)]),
+          subtitle:Text(txt(c['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')+' · '+_nawaUi('غوره: ','برگزیده: ','Featured: ')+txt(c['best_line_text'],_nawaUi('تر اوسه نشته','هنوز موجود نیست','Not yet available')),maxLines:3,overflow:TextOverflow.ellipsis),
           trailing:const Icon(Icons.chevron_right),onTap:()=>_open(txt(c['id'])))),
         if(!loading&&chains.isEmpty)_NawaEmptyState(
           icon: Icons.auto_awesome_outlined,
@@ -26614,7 +27239,7 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
         ),
       ]else...[
         Row(children:[
-          IconButton(onPressed:()=>setState(()=>chain=null),tooltip:_nawaUi('بېرته','بازگشت','Back'),icon:const Icon(Icons.arrow_back)),
+          IconButton(onPressed:()=>setState(()=>chain=null),tooltip:_nawaBackLabel(),icon:const Icon(Icons.arrow_back)),
           Expanded(child:Text(txt(chain!['title']),style:const TextStyle(fontWeight:FontWeight.bold))),
           IconButton(onPressed:_share,tooltip:_nawaUi('د شریکولو کارت','کارت اشتراک‌گذاری','Share card'),icon:const Icon(Icons.share_outlined)),
         ]),
@@ -26622,24 +27247,27 @@ class _NawaMushairaTabState extends State<_NawaMushairaTab> {
           CircleAvatar(backgroundColor:_nawaBlue,child:Text(txt(chain!['last_normalized_char']),style:const TextStyle(color:Colors.white,fontSize:20))),
           const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(_nawaUi('راتلونکی بیت باید له دې توري پیل شي','بیت بعدی باید با این حرف آغاز شود','Next verse must start with this letter')),
-            Text('«'+txt(chain!['last_normalized_char'])+'»',style:const TextStyle(color:_nawaBlue,fontSize:22,fontWeight:FontWeight.bold)),
           ])),Text(txt(chain!['line_count'])+' '+_nawaUi('بیتونه','بیت','verses')),
         ]))),
         if(bestLine!=null)_NawaCard(color:Theme.of(context).colorScheme.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          NawaAuthorHeader(author: bestLine!['author'] is Map ? Map<String,dynamic>.from(bestLine!['author'] as Map) : null, timestamp: int.tryParse('${bestLine!['created'] ?? 0}')),
           Text(_nawaUi('غوره بیت او د لیکوال کریډیټ','بیت برگزیده و نام نویسنده','Featured verse and author credit'),style:const TextStyle(fontWeight:FontWeight.bold)),
           Text(txt(bestLine!['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
           Text(txt(bestLine!['author_name'])+' · '+txt(bestLine!['likes'])+' '+_nawaUi('خوښونې','پسند','likes')),
         ]))),
         for(final line in lines)_NawaCard(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          NawaAuthorHeader(author: line['author'] is Map ? Map<String,dynamic>.from(line['author'] as Map) : null, timestamp: int.tryParse('${line['created'] ?? 0}')),
           Text(txt(line['text']),textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.7)),
           Row(children:[Expanded(child:Text(txt(line['author_name'])+' @'+txt(line['author_handle']))),
             IconButton(onPressed:()=>_like(line),icon:Icon(yes(line['liked'])?Icons.favorite:Icons.favorite_border,color:yes(line['liked'])?Colors.redAccent:null)),
             Text(txt(line['likes'],'0')),
           ]),
         ]))),
-        TextField(controller:lineController,minLines:2,maxLines:4,textDirection:AppLanguage.direction,
-          decoration:InputDecoration(border:const OutlineInputBorder(),labelText:_nawaUi('خپل بیت ولیکئ','بیت خود را بنویسید','Write your verse'),helperText:_nawaUi('اړین لومړی توری: ','حرف نخست مورد نیاز: ','Required first letter: ')+txt(chain!['last_normalized_char']))),
-        const SizedBox(height:8),FilledButton.icon(onPressed:sending?null:_append,icon:const Icon(Icons.send),label:Text(sending?_nawaUi('لېږل کېږي…','در حال ارسال…','Sending…'):_nawaUi('بیت ورزیات کړئ','افزودن بیت','Add verse'))),
+        if(widget.canManage)...[
+          TextField(controller:lineController,minLines:2,maxLines:4,textDirection:AppLanguage.direction,
+            decoration:InputDecoration(border:const OutlineInputBorder(),labelText:_nawaUi('خپل بیت ولیکئ','بیت خود را بنویسید','Write your verse'),helperText:_nawaUi('اړین لومړی توری: ','حرف نخست مورد نیاز: ','Required first letter: ')+txt(chain!['last_normalized_char']))),
+          const SizedBox(height:8),FilledButton.icon(onPressed:sending?null:_append,icon:const Icon(Icons.send),label:Text(sending?_nawaUi('لېږل کېږي…','در حال ارسال…','Sending…'):_nawaUi('بیت ورزیات کړئ','افزودن بیت','Add verse'))),
+        ]else Text(tr('د بیتونو زیاتول یوازې فعال Gold/Gray یا د نوا کارکوونکي حساب ته شوني دي.')),
       ],
     ]),
   );
@@ -26882,10 +27510,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Wrap(spacing: 6, children: [
-                          Text(txt(obj(item['author'])['name']), style: const TextStyle(fontWeight: FontWeight.w700)),
-                          Text('@' + txt(obj(item['author'])['handle']), textDirection: TextDirection.ltr),
-                        ]),
+                        NawaAuthorHeader(author: obj(item['author']), timestamp: numOf(item['created'])),
                         Text(txt(item['text']), style: const TextStyle(height: 1.6)),
                         Text(relativeTime(item['created']), style: Theme.of(context).textTheme.bodySmall),
                         const SizedBox(height: 6),
@@ -27197,8 +27822,8 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
         return _NawaCard(child:CheckboxListTile(
           value:checked,controlAffinity:ListTileControlAffinity.leading,activeColor:_nawaBlue,
           onChanged:(v){setState((){if(v==true&&selected.length>=15){showAppSnackBar(context,_nawaUi('تر ۱۵ ډېر پوسټونه نه شئ ټاکلی.','بیش از ۱۵ پست نمی‌توانید انتخاب کنید.','You can select up to 15 posts.'));return;}if(v==true)selected.add(id);else selected.remove(id);});},
-          title:Text(txt(obj(post['author'])['name'])+' · @'+txt(obj(post['author'])['handle']),maxLines:1,overflow:TextOverflow.ellipsis),
-          subtitle:Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis),
+          title:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[NawaAuthorHeader(author:obj(post['author']),timestamp:numOf(post['created'])),Text(txt(post['text']),maxLines:3,overflow:TextOverflow.ellipsis)]),
+          subtitle:null,
         ));
       },
     ))),
@@ -27206,7 +27831,7 @@ class _NawaPocketTabState extends State<_NawaPocketTab> {
 }
 
 class _NawaSolvedQuestionsTab extends StatefulWidget {
-  const _NawaSolvedQuestionsTab({required this.api});final RasanayApi api;
+  const _NawaSolvedQuestionsTab({required this.api, required this.canManage});final RasanayApi api;final bool canManage;
   @override State<_NawaSolvedQuestionsTab> createState()=>_NawaSolvedQuestionsTabState();
 }
 class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
@@ -27227,6 +27852,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
     }catch(e){if(mounted){setState(()=>loading=false);showAppSnackBar(context,_nawaFeatureErrorMessage(e),isError:true,preserveMessage:true);}}
   }
   Future<void> _create() async {
+    if (!widget.canManage) return;
     final title=TextEditingController(),body=TextEditingController();var cat='other';
     final ok=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,useSafeArea:true,showDragHandle:true,builder:(dc)=>StatefulBuilder(builder:(dc,setD)=>_NawaSheet(
       title:Text(_nawaUi('نوې پوښتنه وکړئ','پرسش تازه','Ask a question')),
@@ -27280,21 +27906,21 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
         child:ListView(padding:const EdgeInsets.all(16),children:[
           Row(children:[
             Expanded(child:Text(txt(question['title']),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold))),
-            PopupMenuButton<String>(
+            if(!yes(question['own'])||widget.canManage) PopupMenuButton<String>(
               onSelected:(action){if(action=='report')_report(id);if(action=='delete')_deleteQuestion(id);},
               itemBuilder:(_)=>[
                 if(!yes(question['own']))PopupMenuItem(value:'report',child:Text(_nawaUi('راپور','گزارش','Report'))),
-                if(yes(question['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('پوښتنه ړنګول','حذف پرسش','Delete question'))),
+                if(widget.canManage&&yes(question['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('پوښتنه ړنګول','حذف پرسش','Delete question'))),
               ],
             ),
           ]),
-          Text(txt(question['author_name'])+' · '+_nawaCategoryLabel(txt(question['category']))+' · '+(txt(question['status'])=='solved'?_nawaUi('حل شوې','حل‌شده','Solved'):_nawaUi('پرانیستې','باز','Open'))),
+          NawaAuthorHeader(author:obj(question['author']),timestamp:numOf(question['created']),subtitle:_nawaCategoryLabel(txt(question['category']))+' · '+(txt(question['status'])=='solved'?_nawaUi('حل شوې','حل‌شده','Solved'):_nawaUi('پرانیستې','باز','Open'))),
           Text(txt(question['body']),style:const TextStyle(height:1.6)),
           const Divider(height:24),Text(_nawaUi('خپل ځواب ولیکئ','پاسخ خود را بنویسید','Write your answer'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
-          TextField(controller:answerController,minLines:2,maxLines:4,maxLength:4000,
+          if(widget.canManage)TextField(controller:answerController,minLines:2,maxLines:4,maxLength:4000,
             
             decoration:InputDecoration(border:const OutlineInputBorder(),hintText:_nawaUi('د پوښتنې په اړه عملي ځواب ولیکئ.','پاسخ کاربردی خود را بنویسید.','Write a helpful answer to this question.'))),
-          FilledButton.icon(
+          if(widget.canManage)FilledButton.icon(
             onPressed:() async {
               final value=answerController.text.trim();
               if(value.isEmpty)return;
@@ -27311,13 +27937,14 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
             icon:const Icon(Icons.send),
             label:Text(_nawaUi('ځواب ولېږئ','ارسال پاسخ','Send answer')),
           ),
+          if(!widget.canManage)Text(tr('د ځوابونو لېږل یوازې فعال Gold/Gray یا د نوا کارکوونکي حساب ته شوني دي.')),
           const Divider(height:24),Text(_nawaUi('ځوابونه','پاسخ‌ها','Answers'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
           if(answers.isEmpty)Text(_nawaUi('تر اوسه ځواب نشته.','هنوز پاسخی نیست.','No answers yet.')),
           for(final answer in answers)_NawaCard(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             Text(txt(answer['text']),),
             Row(children:[
               Expanded(child:Text(txt(answer['user_name'])+' · @'+txt(answer['user_handle']))),
-              PopupMenuButton<String>(
+              if(!yes(answer['own'])||widget.canManage) PopupMenuButton<String>(
                 onSelected:(action)async{
                   try{
                     if(action=='report'){
@@ -27340,11 +27967,11 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
                 },
                 itemBuilder:(_)=>[
                   if(!yes(answer['own']))PopupMenuItem(value:'report',child:Text(_nawaUi('راپور','گزارش','Report'))),
-                  if(yes(answer['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('ځواب ړنګول','حذف پاسخ','Delete answer'))),
+                  if(widget.canManage&&yes(answer['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('ځواب ړنګول','حذف پاسخ','Delete answer'))),
                 ],
               ),
             ]),
-            if(yes(question['can_solve']))Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(
+            if(widget.canManage&&yes(question['can_solve']))Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(
               onPressed:txt(question['accepted_comment_id'])==txt(answer['id'])?null:()async{
                 try{await widget.api.questionSolve(id,txt(answer['id']));final fresh=await widget.api.solvedQuestion(id);setSheet((){
                   question=obj(fresh['question']);answers=RasanayApi.list(fresh['answers']).map(obj).toList();
@@ -27368,7 +27995,7 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
           style:const TextStyle(fontWeight:FontWeight.w800,fontSize:17),
         )),
         const SizedBox(width: 8),
-        FilledButton.icon(
+        if(widget.canManage)FilledButton.icon(
           onPressed: _create,
           icon: const Icon(Icons.add_rounded, size: 18),
           label: Text(_nawaUi('پوښتنه','پرسش','Ask')),
@@ -27430,19 +28057,19 @@ class _NawaSolvedQuestionsTabState extends State<_NawaSolvedQuestionsTab> {
         final item=items[i],id=txt(item['post_id']),solved=item['status']=='solved';
         return _NawaCard(child:ListTile(
           contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:7),
-          title:Text(txt(item['title']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),
+          title:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[NawaAuthorHeader(author:obj(item['author']),timestamp:numOf(item['created'])),Text(txt(item['title']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700))]),
           subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(txt(item['author_name'])+' · '+_nawaCategoryLabel(txt(item['category']))),
+            Text(_nawaCategoryLabel(txt(item['category']))),
             Text(txt(item['body']),maxLines:2,overflow:TextOverflow.ellipsis),
             Text(solved?_nawaUi('حل شوې پوښتنه','پرسش حل‌شده','Solved question'):_nawaUi('پرانیستې','باز','Open')+' · '+txt(item['answer_count'])+' '+_nawaUi('ځوابونه','پاسخ','answers'),
               style:TextStyle(color:solved?const Color(0xFF159A72):Theme.of(context).hintColor,fontWeight:FontWeight.w600)),
             if(solved&&txt(item['accepted_answer']).isNotEmpty)Text(_nawaUi('منل شوی ځواب: ','پاسخ پذیرفته‌شده: ','Accepted answer: ')+txt(item['accepted_answer']),maxLines:2,overflow:TextOverflow.ellipsis),
           ]),
           isThreeLine:true,onTap:()=>_open(id),
-          trailing:PopupMenuButton<String>(onSelected:(v){if(v=='report')_report(id);if(v=='delete')_deleteQuestion(id);},itemBuilder:(_)=>[
+          trailing:(!yes(item['own'])||widget.canManage)?PopupMenuButton<String>(onSelected:(v){if(v=='report')_report(id);if(v=='delete')_deleteQuestion(id);},itemBuilder:(_)=>[
             if(!yes(item['own']))PopupMenuItem(value:'report',child:Text(_nawaUi('پوښتنه راپور کړئ','گزارش پرسش','Report question'))),
-            if(yes(item['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('پوښتنه ړنګول','حذف پرسش','Delete question'))),
-          ]),
+            if(widget.canManage&&yes(item['own']))PopupMenuItem(value:'delete',child:Text(_nawaUi('پوښتنه ړنګول','حذف پرسش','Delete question'))),
+          ]):null,
         ));
       },
     ))),
@@ -27485,6 +28112,7 @@ class _NawaToolCard extends StatelessWidget {
             Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                NawaAuthorHeader(author: const {'n': 'Nawa', 'h': 'nawa', 'mini_badge': 'staff'}),
                 Wrap(
                   spacing: 8,
                   runSpacing: 3,

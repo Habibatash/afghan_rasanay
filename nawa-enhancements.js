@@ -370,33 +370,96 @@
       });
     }).catch(fail);
   }
+  function imageData(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = function () {
+        var image = new Image(); image.onerror = reject;
+        image.onload = function () {
+          var scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          var value = canvas.toDataURL('image/jpeg', 0.76);
+          if (value.length > 900000) return reject(new Error(L('انځور ډېر لوی دی؛ کوچنی یې کړئ.', 'تصویر خیلی بزرگ است؛ آن را کوچک‌تر کنید.', 'Image is too large; choose a smaller image.')));
+          resolve(value);
+        };
+        image.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  function authorHeader(card, author) {
+    author = author || {};
+    var tier = String(author.verified_tier || 'none').toLowerCase();
+    var row = el(card, 'a', '', null); row.className = 'nawa-author-header';
+    row.href = '/' + encodeURIComponent(author.h || author.handle || '');
+    var avatar = document.createElement('img'); avatar.loading = 'lazy'; avatar.alt = '';
+    avatar.src = author.avatar || 'assets/nawa_logo.png';
+    avatar.className = 'nawa-author-avatar ' + (tier === 'gold' || tier === 'gray' ? 'square' : 'round');
+    row.appendChild(avatar);
+    var name = document.createElement('b'); name.textContent = author.n || author.name || 'Nawa user'; row.appendChild(name);
+    if (tier !== 'none') { var check = document.createElement('span'); check.textContent = ' ✓'; check.setAttribute('aria-label', tier + ' verified'); row.appendChild(check); }
+    var handle = document.createElement('small'); handle.textContent = '@' + (author.h || author.handle || ''); row.appendChild(handle);
+    var mini = author.organization_logo || author.organization_parent_logo || (author.mini_badge === 'staff' ? 'assets/nawa_logo.png' : '');
+    if (mini) { var logo = document.createElement('img'); logo.loading = 'lazy'; logo.alt = L('تړلې نښه', 'نشان وابستگی', 'Affiliation'); logo.src = mini; logo.className = 'nawa-author-mini-logo'; row.appendChild(logo); }
+    return row;
+  }
+  function previewImage(url) {
+    var dlg = document.createElement('dialog'); dlg.className = 'nawa-image-preview';
+    var img = document.createElement('img'); img.src = url; img.alt = L('د کارت انځور', 'تصویر کارت', 'Card image');
+    var close = el(dlg, 'button', L('بندول', 'بستن', 'Close'), function () { dlg.close(); dlg.remove(); });
+    dlg.appendChild(img); document.body.appendChild(dlg);
+    if (dlg.showModal) dlg.showModal(); else window.open(url, '_blank', 'noopener');
+    dlg.addEventListener('close', function () { dlg.remove(); }, { once: true });
+  }
   function exchange(root, type, before) {
     call('exList', { type: type || '', before: before || '' }).then(function (r) {
-      places = r.places;
+      places = r.places || {};
       if (!before) {
         root.textContent = '';
         var filter = select(root, [['', L('ټول', 'همه', 'All')]].concat(TYPES.map(function (t) { return [t[0], name(TYPES, t[0])]; })));
-        filter.value = type || '';
-        filter.onchange = function () { exchange(root, filter.value); };
-        var kind = select(root, TYPES.map(function (t) { return [t[0], name(TYPES, t[0])]; }));
-        var where = select(root, Object.keys(places).map(function (k) { return [k, place(k)]; }));
-        var days = select(root, [['30', '30'], ['14', '14'], ['7', '7']]);
-        var title = el(root, 'input');
-        title.placeholder = L('سرلیک', 'عنوان', 'Title');
-        var body = el(root, 'textarea');
-        body.placeholder = L('تفصیل (د کور پته مه لیکئ)', 'جزئیات (آدرس خانه ننویسید)', 'Details (no home address)');
-        el(root, 'button', L('خپور کړئ', 'نشر', 'Publish'), function () { post('exCreate', { type: kind.value, place: where.value, days: Number(days.value), title: title.value, body: body.value }, function () { exchange(root, type); }); });
+        filter.value = type || ''; filter.onchange = function () { exchange(root, filter.value); };
+        if (root.dataset.canManage === '1') {
+          var kind = select(root, TYPES.map(function (t) { return [t[0], name(TYPES, t[0])]; }));
+          var where = select(root, Object.keys(places).map(function (k) { return [k, place(k)]; }));
+          var days = select(root, [['30', '30'], ['14', '14'], ['7', '7']]);
+          var title = el(root, 'input'); title.maxLength = 120; title.placeholder = L('سرلیک', 'عنوان', 'Title');
+          var body = el(root, 'textarea'); body.maxLength = 1000; body.placeholder = L('تفصیل (د کور پته مه لیکئ)', 'جزئیات (آدرس خانه ننویسید)', 'Details (no home address)');
+          var contact = select(root, [['dm', L('د نوا پیغام', 'پیام نوا', 'In-app DM')], ['phone', L('ټیلیفون', 'تلفن', 'Phone')], ['whatsapp', 'WhatsApp']]);
+          var privacy = select(root, [['dm_only', L('یوازې د پیغام له لارې', 'فقط از راه پیام', 'DM only')], ['logged_in', L('ننوتلي کارنان', 'کاربران واردشده', 'Logged-in users')], ['everyone', L('ټول', 'همه', 'Everyone')]]);
+          var number = el(root, 'input'); number.type = 'tel'; number.placeholder = L('د اړیکې شمېره (اختیاري)', 'شماره تماس (اختیاری)', 'Phone / WhatsApp number (optional)');
+          var files = el(root, 'input'); files.type = 'file'; files.accept = 'image/jpeg,image/png,image/webp'; files.multiple = true; files.setAttribute('aria-label', L('تر درې عکسونه', 'حداکثر سه تصویر', 'Up to three photos'));
+          el(root, 'button', L('خپور کړئ', 'نشر', 'Publish'), async function () {
+            try {
+              if (files.files.length > 3) throw new Error(L('تر درې انځورونو زیات مه ټاکئ.', 'بیش از سه تصویر انتخاب نکنید.', 'Choose no more than three photos.'));
+              var images = [];
+              for (var i = 0; i < files.files.length; i++) images.push(await imageData(files.files[i]));
+              post('exCreate', { type: kind.value, place: where.value, days: Number(days.value), title: title.value, body: body.value,
+                contact_method: contact.value, contact_privacy: privacy.value, contact_value: number.value, images: images }, function () { exchange(root, type); });
+            } catch (e) { fail(e); }
+          });
+        } else el(root, 'p', L('د کارتونو لیدل شوني دي؛ د جوړولو لپاره فعال Gold/Gray یا د نوا کارکوونکي حساب ته اړتیا ده.', 'دیدن کارت‌ها آزاد است؛ ساخت کارت به حساب فعال طلایی/خاکستری یا کارمند نوا نیاز دارد.', 'Cards are browsable; creating them requires active Gold/Gray or Nawa Staff access.'));
         if (!r.cards.length) el(root, 'p', L('لا کارت نشته.', 'هنوز کارتی نیست.', 'No cards yet.'));
       }
       r.cards.forEach(function (c) {
-        var card = el(root, 'section');
-        card.className = 'card';
-        el(card, 'b', c.title);
-        el(card, 'p', c.body);
-        el(card, 'small', name(TYPES, c.type) + ' · ' + place(c.place) + ' · ' + name(STATES, c.status) + ' · @' + c.handle);
-        if (c.own) STATES.forEach(function (x) { el(card, 'button', name(STATES, x[0]), function () { post('exStatus', { id: c.id, status: x[0] }, function () { exchange(root, type); }); }); });
-        else el(card, 'button', L('راپور', 'گزارش', 'Report'), function () { post('exReport', { id: c.id }, function () { alert(L('راپور ولېږل شو', 'گزارش ارسال شد', 'Reported')); }); });
-        if (c.own) el(card, 'button', L('ړنګول', 'حذف', 'Delete'), function () { post('exDelete', { id: c.id }, function () { card.remove(); }); });
+        var card = el(root, 'section'); card.className = 'card nawa-exchange-card';
+        authorHeader(card, c.author);
+        el(card, 'b', c.title); el(card, 'p', c.body);
+        el(card, 'small', name(TYPES, c.type) + ' · ' + place(c.place) + ' · ' + (c.status_label === 'expired' ? L('پای ته رسېدلی', 'منقضی', 'Expired') : c.status_label === 'completed' ? L('بشپړ شوی', 'تکمیل شده', 'Completed') : L('فعال', 'فعال', 'Active')) + ' · ' + (c.created ? new Date(Number(c.created)).toLocaleString() : ''));
+        (c.images || []).forEach(function (url) { var image = document.createElement('img'); image.src = url; image.loading = 'lazy'; image.alt = c.title; image.className = 'nawa-exchange-photo'; image.addEventListener('click', function () { previewImage(url); }); card.appendChild(image); });
+        var action = document.createElement('a'); action.className = 'btn nawa-exchange-contact';
+        if (c.contact_visible && c.contact_method === 'phone') { action.href = 'tel:' + encodeURIComponent(c.contact_value); action.textContent = L('اړیکه ونیسئ', 'تماس بگیرید', 'Contact'); }
+        else if (c.contact_visible && c.contact_method === 'whatsapp') { action.href = 'https://wa.me/' + String(c.contact_value).replace(/[^0-9]/g, ''); action.target = '_blank'; action.rel = 'noopener noreferrer'; action.textContent = 'WhatsApp'; }
+        else { action.href = '/' + encodeURIComponent(c.handle || (c.author && c.author.h) || ''); action.textContent = L('پیغام / اړیکه', 'پیام / تماس', 'Message / Contact'); }
+        card.appendChild(action);
+        if (c.own) {
+          el(card, 'button', L('سمون', 'ویرایش', 'Edit'), function () { var nt = prompt(L('سرلیک', 'عنوان', 'Title'), c.title); if (nt === null) return; var nb = prompt(L('تفصیل', 'جزئیات', 'Details'), c.body); if (nb === null) return; post('exEdit', { id: c.id, title: nt, body: nb }, function () { exchange(root, type); }); });
+          if (c.status_label !== 'completed') el(card, 'button', L('بشپړ شوی وټاکئ', 'تکمیل‌شده علامت بزنید', 'Mark completed'), function () { post('exStatus', { id: c.id, status: 'resolved' }, function () { exchange(root, type); }); });
+          el(card, 'button', L('ړنګول', 'حذف', 'Delete'), function () { if (confirm(L('دا کارت ړنګ کړئ؟', 'این کارت حذف شود؟', 'Delete this card?'))) post('exDelete', { id: c.id }, function () { card.remove(); }); });
+        } else el(card, 'button', L('راپور', 'گزارش', 'Report'), function () { post('exReport', { id: c.id }, function () { alert(L('راپور ولېږل شو', 'گزارش ارسال شد', 'Reported')); }); });
       });
       if (r.more) { var m = el(root, 'button', L('نور', 'بیشتر', 'More'), function () { m.remove(); exchange(root, type, r.cards[r.cards.length - 1].id); }); }
     }).catch(fail);

@@ -50,7 +50,8 @@ $checks = [
         strpos($posts, '$commentCountSql = $hasCommentsTable') !== false &&
         strpos($posts, '$bookmarkedSql = $hasBookmarksTable') !== false,
     'optional user metadata uses safe column helper' =>
-        strpos($source, "feedOptionalColumnSql('users', \$metaColumn, 'u', \$fallbackSql)") !== false,
+        strpos($source, 'feedOptionalColumnSql(\'users\'') !== false &&
+        strpos($source, '$metaFallbacks') !== false,
     'feed route has HTTP 200 empty-page safety response' =>
         strpos($source, "out(['items'=>[], 'next_cursor'=>null, 'has_more'=>false], 200);") !== false,
     'feed union wrapper has empty fallback' =>

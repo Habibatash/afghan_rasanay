@@ -347,7 +347,12 @@ function clearLegacyStaffBadge(&$r) {
     $uid = (int)($r['id'] ?? 0);
     if ($uid < 1 || (string)($r['badge_source'] ?? 'none') !== 'staff') return;
     if (!isset($cleared[$uid])) {
-        q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source='staff'", [$uid]);
+        if (schemaColumnExists('users','verified') && schemaColumnExists('users','verified_tier') &&
+            schemaColumnExists('users','verified_until') && schemaColumnExists('users','badge_expires_at') &&
+            schemaColumnExists('users','badge_source')) {
+            try { q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source='staff'", [$uid]); }
+            catch (Throwable $ignored) { /* Optional badge maintenance is not required to render a feed. */ }
+        }
         $cleared[$uid] = true;
     }
     $r['verified'] = 0;
@@ -365,7 +370,13 @@ function expirePaidBadgeRow(&$r) {
     $source = (string)($r['badge_source'] ?? 'none');
     $expiry = $r['badge_expires_at'] ?? $r['verified_until'] ?? null;
     if (!in_array($tier, ['gold','gray'], true) || !in_array($source, ['paid','organization'], true) || $expiry === null || (int)$expiry < 1 || (int)$expiry > now()) return;
-    q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source IN ('paid','organization') AND verified_tier IN ('gold','gray') AND COALESCE(badge_expires_at,verified_until)<=?", [$uid, now()]);
+    if (schemaColumnExists('users','verified') && schemaColumnExists('users','verified_tier') &&
+        schemaColumnExists('users','verified_until') && schemaColumnExists('users','badge_expires_at') &&
+        schemaColumnExists('users','badge_source')) {
+        try {
+            q("UPDATE users SET verified=0,verified_tier='none',verified_until=NULL,badge_expires_at=NULL,badge_source='none' WHERE id=? AND badge_source IN ('paid','organization') AND verified_tier IN ('gold','gray') AND COALESCE(badge_expires_at,verified_until)<=?", [$uid, now()]);
+        } catch (Throwable $ignored) { /* Optional badge maintenance is not required to render a feed. */ }
+    }
     $r['verified'] = 0;
     $r['verified_tier'] = 'none';
     $r['verified_until'] = null;
@@ -558,27 +569,42 @@ function boolField($b, $key) {
     return (int) (bool) $b[$key];
 }
 function userJ($r) {
-    ensureOrganizationBenefitsTables();
-    expireOrganizationSponsoredBadges();
+    try { expireOrganizationSponsoredBadges(); } catch (Throwable $ignored) {}
     // Feed, search and comment queries sometimes select only display fields.
     // Load the badge/org metadata once per user/request so every screen uses
     // the same current tier and affiliate mini-badge without repeated queries.
     static $badgeMetaCache = [];
     $uidForMeta = (int)($r['id'] ?? 0);
-    $requiredMeta = ['verified_tier','verified_until','badge_expires_at','verified_at','id_verified','id_verification_opt_in','verification_review_status','verification_review_requested_at','verification_review_reason','organization_id','badge_source','is_spokesperson','role','created','country','google_connected','automated_account','parody_account','account_status','deactivated_at'];
+    $metaFallbacks = [
+        'verified_tier'=>"'none'", 'verified_until'=>'NULL', 'badge_expires_at'=>'NULL',
+        'verified_at'=>'NULL', 'id_verified'=>'0', 'id_verification_opt_in'=>'0',
+        'verification_review_status'=>"'approved'", 'verification_review_requested_at'=>'NULL',
+        'verification_review_reason'=>"''", 'organization_id'=>'NULL', 'badge_source'=>"'none'",
+        'is_spokesperson'=>'0', 'role'=>"'user'", 'created'=>'0', 'country'=>"''",
+        'google_connected'=>'0', 'automated_account'=>'0', 'parody_account'=>'0',
+        'account_status'=>"'active'", 'deactivated_at'=>'NULL'
+    ];
+    $requiredMeta = array_keys($metaFallbacks);
     $missingMeta = false;
     foreach ($requiredMeta as $metaKey) {
         if (!array_key_exists($metaKey, $r)) { $missingMeta = true; break; }
     }
     if ($uidForMeta > 0 && $missingMeta) {
         if (!array_key_exists($uidForMeta, $badgeMetaCache)) {
-            $badgeMetaCache[$uidForMeta] = q('SELECT verified_tier,verified_until,badge_expires_at,verified_at,id_verified,id_verification_opt_in,verification_review_status,verification_review_requested_at,verification_review_reason,organization_id,badge_source,is_spokesperson,role,created,country,google_connected,automated_account,parody_account,account_status,deactivated_at FROM users WHERE id=? LIMIT 1', [$uidForMeta])->fetch() ?: [];
+            $metaSelect = [];
+            foreach ($metaFallbacks as $metaColumn=>$fallbackSql) {
+                $metaSelect[] = feedOptionalColumnSql('users', $metaColumn, 'u', $fallbackSql) . ' AS ' . $metaColumn;
+            }
+            $badgeMetaCache[$uidForMeta] = q(
+                'SELECT ' . implode(',', $metaSelect) . ' FROM users u WHERE u.id=? LIMIT 1',
+                [$uidForMeta]
+            )->fetch() ?: [];
         }
         $r = array_merge($badgeMetaCache[$uidForMeta], $r);
     }
     // Repair only a missing creation timestamp. A missing country remains unknown.
     $storedCreated = (int)($r['created'] ?? 0);
-    if ($uidForMeta > 0 && $storedCreated <= 0) {
+    if ($uidForMeta > 0 && $storedCreated <= 0 && schemaColumnExists('users', 'created')) {
         $fallbackCreated = now();
         q("UPDATE users SET created=CASE WHEN created IS NULL OR created<=0 THEN ? ELSE created END WHERE id=?", [$fallbackCreated, $uidForMeta]);
         $r['created'] = $fallbackCreated;
@@ -595,26 +621,81 @@ function userJ($r) {
     $org = null;
     $orgId = (int)($r['organization_id'] ?? 0);
     $orgMemberRole=''; $orgMemberStatus=''; $orgParent=null;
-    if ($orgId > 0) {
-        ensureOrganizationAffiliationTables();
-        if (!array_key_exists($orgId, $organizationMetaCache)) {
-            $organizationMetaCache[$orgId] = q("SELECT owner_user_id,name,logo_path,status,verified_tier,verified_until,parent_organization_id,sponsor_employee_blue,sponsor_employee_blue_since,support_tier,radar_tier FROM organizations WHERE id=? LIMIT 1", [$orgId])->fetch() ?: null;
-        }
-        $org = $organizationMetaCache[$orgId];
-        if ($org) {
-            $membership=q('SELECT member_role,status FROM organization_members WHERE organization_id=? AND user_id=? LIMIT 1',[$orgId,$uidForMeta])->fetch();
-            $orgMemberRole=(string)($membership['member_role']??''); $orgMemberStatus=(string)($membership['status']??'');
-            if ((int)($org['owner_user_id']??0)===$uidForMeta) { $orgMemberRole='owner'; $orgMemberStatus='active'; }
-            if ($orgMemberStatus!=='active' || $org['status']!=='approved' || !in_array(activeTier($org['verified_tier'],$org['verified_until']),['gold','gray'],true)) $org=null;
-        }
-        if ($org && (int)($org['parent_organization_id'] ?? 0) > 0) {
-            $parentId=(int)$org['parent_organization_id'];
-            static $organizationParentCache=[];
-            if (!array_key_exists($parentId,$organizationParentCache)) {
-                $organizationParentCache[$parentId]=q("SELECT o.id,o.name,o.logo_path,o.status,o.verified_tier,o.verified_until,u.handle AS owner_handle FROM organizations o JOIN users u ON u.id=o.owner_user_id WHERE o.id=? LIMIT 1",[$parentId])->fetch() ?: null;
+    if ($orgId > 0 && schemaTableExists('organizations')) {
+        try {
+            if (!array_key_exists($orgId, $organizationMetaCache)) {
+                $organizationMetaCache[$orgId] = null;
+                $orgRequired = ['id','owner_user_id','name','logo_path','status','verified_tier','verified_until'];
+                $orgReady = true;
+                foreach ($orgRequired as $column) {
+                    if (!schemaColumnExists('organizations', $column)) { $orgReady = false; break; }
+                }
+                if ($orgReady) {
+                    $orgFallbacks = [
+                        'owner_user_id'=>'0','name'=>"''",'logo_path'=>'NULL','status'=>"'pending'",
+                        'verified_tier'=>"'none'",'verified_until'=>'NULL','parent_organization_id'=>'NULL',
+                        'sponsor_employee_blue'=>'0','sponsor_employee_blue_since'=>'NULL',
+                        'support_tier'=>"'standard'",'radar_tier'=>"'none'"
+                    ];
+                    $orgSelect = [];
+                    foreach ($orgFallbacks as $column=>$fallback) {
+                        $orgSelect[] = feedOptionalColumnSql('organizations', $column, 'o', $fallback) . ' AS ' . $column;
+                    }
+                    $organizationMetaCache[$orgId] = q(
+                        'SELECT ' . implode(',', $orgSelect) . ' FROM organizations o WHERE o.id=? LIMIT 1',
+                        [$orgId]
+                    )->fetch() ?: null;
+                }
             }
-            $orgParent=$organizationParentCache[$parentId];
-            if (!$orgParent || $orgParent['status']!=='approved' || activeTier($orgParent['verified_tier'],$orgParent['verified_until'])!=='gold') $orgParent=null;
+            $org = $organizationMetaCache[$orgId];
+            if ($org && schemaTableExists('organization_members') &&
+                schemaColumnExists('organization_members','organization_id') &&
+                schemaColumnExists('organization_members','user_id') &&
+                schemaColumnExists('organization_members','member_role') &&
+                schemaColumnExists('organization_members','status')) {
+                $membership = q(
+                    'SELECT member_role,status FROM organization_members WHERE organization_id=? AND user_id=? LIMIT 1',
+                    [$orgId,$uidForMeta]
+                )->fetch();
+                $orgMemberRole = (string)($membership['member_role'] ?? '');
+                $orgMemberStatus = (string)($membership['status'] ?? '');
+                if ((int)($org['owner_user_id'] ?? 0) === $uidForMeta) {
+                    $orgMemberRole = 'owner';
+                    $orgMemberStatus = 'active';
+                }
+                if ($orgMemberStatus !== 'active' || $org['status'] !== 'approved' ||
+                    !in_array(activeTier($org['verified_tier'],$org['verified_until']), ['gold','gray'], true)) $org = null;
+            } else {
+                $org = null;
+            }
+            if ($org && (int)($org['parent_organization_id'] ?? 0) > 0) {
+                $parentId = (int)$org['parent_organization_id'];
+                static $organizationParentCache = [];
+                if (!array_key_exists($parentId, $organizationParentCache)) {
+                    $organizationParentCache[$parentId] = null;
+                    $parentReady = schemaTableExists('organizations') && schemaTableExists('users') &&
+                        schemaColumnExists('organizations','id') && schemaColumnExists('organizations','owner_user_id') &&
+                        schemaColumnExists('organizations','name') && schemaColumnExists('organizations','logo_path') &&
+                        schemaColumnExists('organizations','status') && schemaColumnExists('organizations','verified_tier') &&
+                        schemaColumnExists('organizations','verified_until') && schemaColumnExists('users','id') &&
+                        schemaColumnExists('users','handle');
+                    if ($parentReady) {
+                        $organizationParentCache[$parentId] = q(
+                            "SELECT o.id,o.name,o.logo_path,o.status,o.verified_tier,o.verified_until,u.handle AS owner_handle
+                             FROM organizations o JOIN users u ON u.id=o.owner_user_id WHERE o.id=? LIMIT 1",
+                            [$parentId]
+                        )->fetch() ?: null;
+                    }
+                }
+                $orgParent = $organizationParentCache[$parentId];
+                if (!$orgParent || $orgParent['status'] !== 'approved' ||
+                    activeTier($orgParent['verified_tier'],$orgParent['verified_until']) !== 'gold') $orgParent = null;
+            }
+        } catch (Throwable $ignored) {
+            $org = null;
+            $orgParent = null;
+            $orgMemberRole = '';
+            $orgMemberStatus = '';
         }
     }
     $role = isset($r['role']) ? $r['role'] : 'user';
@@ -657,14 +738,27 @@ function userJ($r) {
             : appBaseUrl().'/'.ltrim($parentLogoPath,'/');
     }
     $publicOrganizationAffiliates=[];
-    if($organizationAccount && in_array(activeTier($org['verified_tier'],$org['verified_until']),['gold','gray'],true)){
-        $affiliateRows=q("SELECT u.* FROM organization_members m JOIN users u ON u.id=m.user_id
-            WHERE m.organization_id=? AND m.status='active' AND u.id<>? AND u.deactivated_at IS NULL
-            ORDER BY FIELD(m.member_role,'admin','member'),m.accepted_at ASC,m.created ASC LIMIT 100",[(int)$orgId,$uidForMeta])->fetchAll();
-        foreach($affiliateRows as $affiliateRow){
-            $affiliate=userJ($affiliateRow);
-            $publicOrganizationAffiliates[]=$affiliate;
-        }
+    if ($organizationAccount && $org !== null &&
+        in_array(activeTier($org['verified_tier'],$org['verified_until']), ['gold','gray'], true) &&
+        schemaTableExists('organization_members') &&
+        schemaColumnExists('organization_members','organization_id') &&
+        schemaColumnExists('organization_members','user_id') &&
+        schemaColumnExists('organization_members','status') &&
+        schemaTableExists('users') && schemaColumnExists('users','id')) {
+        try {
+            $roleExpr = schemaColumnExists('organization_members','member_role') ? 'm.member_role' : "'member'";
+            $orderExpr = "FIELD($roleExpr,'admin','member')";
+            if (schemaColumnExists('organization_members','accepted_at')) $orderExpr .= ',m.accepted_at ASC';
+            if (schemaColumnExists('organization_members','created')) $orderExpr .= ',m.created ASC';
+            $activeUserExpr = schemaColumnExists('users','deactivated_at') ? ' AND u.deactivated_at IS NULL' : '';
+            $affiliateRows = q(
+                "SELECT u.* FROM organization_members m JOIN users u ON u.id=m.user_id
+                 WHERE m.organization_id=? AND m.status='active' AND u.id<>? $activeUserExpr
+                 ORDER BY $orderExpr LIMIT 100",
+                [(int)$orgId,$uidForMeta]
+            )->fetchAll();
+            foreach ($affiliateRows as $affiliateRow) $publicOrganizationAffiliates[] = userJ($affiliateRow);
+        } catch (Throwable $ignored) { $publicOrganizationAffiliates = []; }
     }
     return [
         'id' => (string) $r['id'],
@@ -2471,6 +2565,25 @@ function nawaPlaces() {
 
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false, $includeFaded = false) {
     $meId = me();
+    if (!schemaTableExists('posts') || !schemaColumnExists('posts','id') ||
+        !schemaColumnExists('posts','user_id') || !schemaColumnExists('posts','text') ||
+        !schemaColumnExists('posts','created') || !schemaTableExists('users') ||
+        !schemaColumnExists('users','id') || !schemaColumnExists('users','handle') ||
+        !schemaColumnExists('users','name')) return [];
+    $hasLikesTable = schemaTableExists('likes') && schemaColumnExists('likes','post_id') && schemaColumnExists('likes','user_id');
+    $hasRepostsTable = schemaTableExists('reposts') && schemaColumnExists('reposts','post_id') && schemaColumnExists('reposts','user_id');
+    $hasCommentsTable = schemaTableExists('comments') && schemaColumnExists('comments','post_id') && schemaColumnExists('comments','user_id');
+    $hasBookmarksTable = schemaTableExists('bookmarks') && schemaColumnExists('bookmarks','post_id') && schemaColumnExists('bookmarks','user_id');
+    $likeCountSql = $hasLikesTable ? '(SELECT COUNT(*) FROM likes WHERE post_id=p.id)' : '0';
+    $repostCountSql = $hasRepostsTable ? '(SELECT COUNT(*) FROM reposts WHERE post_id=p.id)' : '0';
+    $commentCountSql = $hasCommentsTable
+        ? '(SELECT COUNT(*) FROM comments c_cnt JOIN users cu_cnt ON cu_cnt.id=c_cnt.user_id WHERE c_cnt.post_id=p.id'
+            . (schemaColumnExists('users','deactivated_at') ? ' AND cu_cnt.deactivated_at IS NULL' : '')
+            . (schemaColumnExists('users','account_status') ? " AND (cu_cnt.account_status='active' OR cu_cnt.account_status IS NULL OR cu_cnt.account_status='')" : '') . ')'
+        : '0';
+    $likedSql = $hasLikesTable ? 'EXISTS(SELECT 1 FROM likes WHERE post_id=p.id AND user_id=:viewer)' : '0';
+    $repostedSql = $hasRepostsTable ? 'EXISTS(SELECT 1 FROM reposts WHERE post_id=p.id AND user_id=:viewer)' : '0';
+    $bookmarkedSql = $hasBookmarksTable ? 'EXISTS(SELECT 1 FROM bookmarks WHERE post_id=p.id AND user_id=:viewer)' : '0';
     $videoDurationField = feedOptionalColumnSql('posts','video_duration','p','NULL');
     $quoteVideoDurationField = feedOptionalColumnSql('posts','video_duration','q','NULL');
     $viewsField = schemaColumnExists('posts','views') ? 'p.views' : '0';
@@ -2532,8 +2645,6 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
     $quoteDeactivatedFilter = schemaColumnExists('users','deactivated_at') ? ' AND qu.deactivated_at IS NULL ' : '';
     $quotePrivateFilter = $hasPrivate ? (" AND (COALESCE(qu.private_account,0)=0 OR qu.id=:viewer_quote_private" . ($hasFollows ? " OR EXISTS(SELECT 1 FROM follows qf WHERE qf.follower_id=:viewer_quote_follow AND qf.followee_id=qu.id)" : "") . ") ") : '';
     $quoteBlockFilter = $hasBlocks ? " AND NOT EXISTS(SELECT 1 FROM user_blocks qbl WHERE (qbl.blocker_id=:viewer_quote_block_a AND qbl.blocked_id=qu.id) OR (qbl.blocker_id=qu.id AND qbl.blocked_id=:viewer_quote_block_b)) " : '';
-    $commentVisibility = schemaColumnExists('users','deactivated_at') ? ' AND cu_cnt.deactivated_at IS NULL ' : '';
-    if (schemaColumnExists('users','account_status')) $commentVisibility .= " AND (cu_cnt.account_status='active' OR cu_cnt.account_status IS NULL OR cu_cnt.account_status='') ";
     $reportFilter = $hasReports ? " AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type='post' AND r_hide.target_id=p.id AND r_hide.status='open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id)>=3) " : '';
     $muteFilter = $hasUserMutes ? " AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=:viewer_mute AND um.muted_id=u.id) " : '';
     $sql = "SELECT p.id,p.text,$postImageField AS img,$postVideoPathField AS video_path,
@@ -2548,13 +2659,13 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
                    u.id AS author,u.handle,u.name,$uBio AS bio,$uVerified AS verified,$uAvatar AS avatar,$uCover AS cover,$uWebsite AS website,$uLocation AS location,
                    $uPrivate AS private_account,$uTier AS verified_tier,$uVerifiedUntil AS verified_until,$uBadgeExpires AS badge_expires_at,$uOrganization AS organization_id,
                    $uBadgeSource AS badge_source,$uSpokesperson AS is_spokesperson,$uRole AS role,$uCreated AS author_created,$uCountry AS author_country,
-                   (SELECT COUNT(*) FROM likes WHERE post_id=p.id) AS lk,
-                   (SELECT COUNT(*) FROM reposts WHERE post_id=p.id) AS rt,
-                   (SELECT COUNT(*) FROM comments c_cnt JOIN users cu_cnt ON cu_cnt.id=c_cnt.user_id WHERE c_cnt.post_id=p.id $commentVisibility) AS cm,
+                   $likeCountSql AS lk,
+                   $repostCountSql AS rt,
+                   $commentCountSql AS cm,
                    (SELECT COUNT(*) FROM posts qp WHERE $quotePostIdField=p.id) AS qt,
-                   EXISTS(SELECT 1 FROM likes WHERE post_id=p.id AND user_id=:viewer) AS liked,
-                   EXISTS(SELECT 1 FROM reposts WHERE post_id=p.id AND user_id=:viewer) AS rted,
-                   EXISTS(SELECT 1 FROM bookmarks WHERE post_id=p.id AND user_id=:viewer) AS bm
+                   $likedSql AS liked,
+                   $repostedSql AS rted,
+                   $bookmarkedSql AS bm
              FROM posts p JOIN users u ON u.id=p.user_id
              LEFT JOIN posts q ON q.id=$quotePostIdField" . nawaFadeSql('q') . "
              LEFT JOIN users qu ON qu.id=q.user_id $quoteDeactivatedFilter $quotePrivateFilter $quoteBlockFilter
@@ -2570,7 +2681,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             }
         } catch(Throwable $e) { error_log('[afghan-rasanay] Muted-word filter skipped.'); }
     }
-    $args['viewer']=$meId;
+    if ($hasLikesTable || $hasRepostsTable || $hasBookmarksTable) $args['viewer']=$meId;
     if($hasPrivate){$args['viewer_private']=$meId;$args['viewer_quote_private']=$meId;if($hasFollows){$args['viewer_follow']=$meId;$args['viewer_quote_follow']=$meId;}}
     if($hasBlocks){$args['viewer_block_a']=$meId;$args['viewer_block_b']=$meId;$args['viewer_quote_block_a']=$meId;$args['viewer_quote_block_b']=$meId;}
     if($hasUserMutes)$args['viewer_mute']=$meId;
@@ -2798,7 +2909,15 @@ function nawaTopicSql($topic) {
 }
 
 function feedUnionPageStrict($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid = null) {
+    if (!schemaTableExists('posts') || !schemaTableExists('users') ||
+        !schemaColumnExists('posts','id') || !schemaColumnExists('posts','user_id') ||
+        !schemaColumnExists('posts','created') || !schemaColumnExists('posts','text') ||
+        !schemaColumnExists('users','id') || !schemaColumnExists('users','handle') ||
+        !schemaColumnExists('users','name')) {
+        return ['items'=>[], 'next_cursor'=>null, 'has_more'=>false];
+    }
     publishDueScheduledPosts();
+
     $ct = null; $cid = null;
     if ($cursorRaw !== null && $cursorRaw !== '') {
         if (preg_match('/^(\d+)_(\d+)$/', (string)$cursorRaw, $m)) {
@@ -2810,140 +2929,214 @@ function feedUnionPageStrict($meId, $tab, $cursorRaw = null, $limit = 20, $profi
             fail('د پاڼې نښه ناسمه ده');
         }
     }
-    $args = [
-        'v_p1' => $meId, 'v_f1' => $meId, 'v_b1a' => $meId, 'v_b1b' => $meId, 'v_m1' => $meId,
-        'v_p2' => $meId, 'v_f2' => $meId, 'v_b2a' => $meId, 'v_b2b' => $meId, 'v_m2' => $meId,
-        'v_rp2' => $meId, 'v_rf2' => $meId, 'v_rb2a' => $meId, 'v_rb2b' => $meId, 'v_rm2' => $meId,
-    ];
+
+    $hasFollows = schemaTableExists('follows') && schemaColumnExists('follows','follower_id') && schemaColumnExists('follows','followee_id');
+    $hasReposts = schemaTableExists('reposts') && schemaColumnExists('reposts','post_id') && schemaColumnExists('reposts','user_id');
+    $hasRepostCreated = $hasReposts && schemaColumnExists('reposts','created');
+    $hasBlocks = schemaTableExists('user_blocks') && schemaColumnExists('user_blocks','blocker_id') && schemaColumnExists('user_blocks','blocked_id');
+    $hasMutes = schemaTableExists('user_mutes') && schemaColumnExists('user_mutes','muter_id') && schemaColumnExists('user_mutes','muted_id');
+    $hasReports = schemaTableExists('reports') && schemaColumnExists('reports','target_type') &&
+        schemaColumnExists('reports','target_id') && schemaColumnExists('reports','status') && schemaColumnExists('reports','reporter_id');
+    $hasPrivate = schemaColumnExists('users','private_account');
+    $hasDeactivated = schemaColumnExists('users','deactivated_at');
+    $hasAccountStatus = schemaColumnExists('users','account_status');
+    $hasSponsoredShadow = schemaColumnExists('posts','sponsored_shadow');
+    $hasPinned = schemaColumnExists('posts','is_pinned');
+
+    $args = [];
     $pFilter = '1=1';
     $rFilter = '1=1';
     if ($profileUid !== null) {
         $pFilter = 'p.user_id = :p_uid';
-        $rFilter = 'r.user_id = :r_uid';
         $args['p_uid'] = (int)$profileUid;
-        $args['r_uid'] = (int)$profileUid;
+        if ($hasReposts) {
+            $rFilter = 'r.user_id = :r_uid';
+            $args['r_uid'] = (int)$profileUid;
+        }
     } elseif ($tab === 'fl') {
-        $pFilter = '(p.user_id = :fl_me1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me2))';
-        $rFilter = '(r.user_id = :fl_me3 OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me4))';
-        $args['fl_me1'] = $meId; $args['fl_me2'] = $meId; $args['fl_me3'] = $meId; $args['fl_me4'] = $meId;
+        if ($hasFollows) {
+            $pFilter = '(p.user_id = :fl_me1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me2))';
+            $args['fl_me1'] = $meId;
+            $args['fl_me2'] = $meId;
+            if ($hasReposts) {
+                $rFilter = '(r.user_id = :fl_me3 OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me4))';
+                $args['fl_me3'] = $meId;
+                $args['fl_me4'] = $meId;
+            }
+        } else {
+            $pFilter = 'p.user_id = :fl_me1';
+            $args['fl_me1'] = $meId;
+            if ($hasReposts) {
+                $rFilter = 'r.user_id = :fl_me3';
+                $args['fl_me3'] = $meId;
+            }
+        }
     }
-    if ($profileUid === null && isset($_GET['topic']) && is_string($_GET['topic']) && ($topicSql = nawaTopicSql($_GET['topic'])) !== null) {
+    if ($profileUid === null && isset($_GET['topic']) && is_string($_GET['topic']) &&
+        ($topicSql = nawaTopicSql($_GET['topic'])) !== null) {
         $pFilter = "($pFilter) AND $topicSql";
-        $rFilter = "($rFilter) AND $topicSql";
+        if ($hasReposts) $rFilter = "($rFilter) AND $topicSql";
     }
-    // Fading is a home-feed preference, not a reason to hide posts on a public profile.
     $fade = $profileUid === null ? nawaFadeSql('p') : '';
-    if ($fade !== '') { $pFilter = "($pFilter)$fade"; $rFilter = "($rFilter)$fade"; }
-    $pinExpr1 = $profileUid !== null ? 'p.is_pinned' : '0';
-    $parentalVisibilitySql = parentalPostVisibilitySql($meId);
+    if ($fade !== '') {
+        $pFilter = "($pFilter)$fade";
+        if ($hasReposts) $rFilter = "($rFilter)$fade";
+    }
+    $pinExpr = ($profileUid !== null && $hasPinned) ? 'p.is_pinned' : '0';
+
     $having = '';
     if ($ct !== null && $cid !== null) {
-        if ($profileUid !== null) {
-            $having = ' HAVING (is_pinned_sort = 0 AND (sort_t < :ct OR (sort_t = :ct2 AND post_id < :cid)))';
-        } else {
-            $having = ' HAVING (sort_t < :ct OR (sort_t = :ct2 AND post_id < :cid))';
-        }
-        $args['ct'] = $ct; $args['ct2'] = $ct; $args['cid'] = $cid;
+        $having = $profileUid !== null
+            ? ' HAVING (is_pinned_sort = 0 AND (sort_t < :ct OR (sort_t = :ct2 AND post_id < :cid)))'
+            : ' HAVING (sort_t < :ct OR (sort_t = :ct2 AND post_id < :cid))';
+        $args['ct'] = $ct;
+        $args['ct2'] = $ct;
+        $args['cid'] = $cid;
     }
+
+    $statusU = $hasAccountStatus ? "(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')" : '1=1';
+    $statusRu = $hasAccountStatus ? "(ru.account_status='active' OR ru.account_status IS NULL OR ru.account_status='')" : '1=1';
+    $deactivatedU = $hasDeactivated ? 'u.deactivated_at IS NULL' : '1=1';
+    $deactivatedRu = $hasDeactivated ? 'ru.deactivated_at IS NULL' : '1=1';
+    $shadow = $hasSponsoredShadow ? 'COALESCE(p.sponsored_shadow,0)=0' : '1=1';
+    $report = $hasReports
+        ? "NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type='post' AND r_hide.target_id=p.id AND r_hide.status='open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id)>=3)"
+        : '1=1';
+    $parental = preg_replace('/^\s*AND\s+/i', '', (string)parentalPostVisibilitySql($meId));
+    if (!is_string($parental) || trim($parental) === '') $parental = '1=1';
+
+    $privacy = function($alias,$viewerKey,$followKey,$followAlias) use ($hasPrivate,$hasFollows,$meId,&$args) {
+        if (!$hasPrivate) return '1=1';
+        $args[$viewerKey] = $meId;
+        $follow = '';
+        if ($hasFollows) {
+            $args[$followKey] = $meId;
+            $follow = " OR EXISTS(SELECT 1 FROM follows $followAlias WHERE $followAlias.follower_id=:$followKey AND $followAlias.followee_id=$alias.id)";
+        }
+        return "(COALESCE($alias.private_account,0)=0 OR $alias.id=:$viewerKey$follow)";
+    };
+    $blocked = function($alias,$keyA,$keyB) use ($hasBlocks,$meId,&$args) {
+        if (!$hasBlocks) return '1=1';
+        $args[$keyA] = $meId;
+        $args[$keyB] = $meId;
+        $blockAlias = 'ub_' . $keyA;
+        return "NOT EXISTS(SELECT 1 FROM user_blocks $blockAlias WHERE ($blockAlias.blocker_id=:$keyA AND $blockAlias.blocked_id=$alias.id) OR ($blockAlias.blocker_id=$alias.id AND $blockAlias.blocked_id=:$keyB))";
+    };
+    $muted = function($alias,$key) use ($hasMutes,$profileUid,$meId,&$args) {
+        if (!$hasMutes || $profileUid !== null) return '1=1';
+        $args[$key] = $meId;
+        $muteAlias = 'um_' . $key;
+        return "NOT EXISTS(SELECT 1 FROM user_mutes $muteAlias WHERE $muteAlias.muter_id=:$key AND $muteAlias.muted_id=$alias.id)";
+    };
+
+    $postWhere = implode("\n AND ", [
+        "($pFilter)", $shadow, $deactivatedU, $statusU, $report, $parental,
+        $privacy('u','v_p1','v_f1','vf'),
+        $blocked('u','v_b1a','v_b1b'),
+        $muted('u','v_m1')
+    ]);
+    $segments = [
+        "SELECT p.id AS post_id, p.created AS activity_t, $pinExpr AS pin_sort
+         FROM posts p JOIN users u ON u.id=p.user_id WHERE $postWhere"
+    ];
+
+    if ($hasReposts) {
+        $repostActivity = $hasRepostCreated ? 'r.created' : 'p.created';
+        $repostWhere = implode("\n AND ", [
+            "($rFilter)", $shadow, $deactivatedU, $statusU, $deactivatedRu, $statusRu, $report, $parental,
+            $privacy('u','v_p2','v_f2','vf2'),
+            $blocked('u','v_b2a','v_b2b'),
+            $privacy('ru','v_rp2','v_rf2','rvf'),
+            $blocked('ru','v_rb2a','v_rb2b'),
+            $muted('u','v_m2'),
+            $muted('ru','v_rm2')
+        ]);
+        $segments[] = "SELECT r.post_id AS post_id, $repostActivity AS activity_t, 0 AS pin_sort
+             FROM reposts r JOIN posts p ON p.id=r.post_id
+             JOIN users u ON u.id=p.user_id JOIN users ru ON ru.id=r.user_id WHERE $repostWhere";
+    }
+
     $sql = "SELECT post_id, MAX(activity_t) AS sort_t, MAX(pin_sort) AS is_pinned_sort
-            FROM (
-              SELECT p.id AS post_id, p.created AS activity_t, $pinExpr1 AS pin_sort
-              FROM posts p JOIN users u ON u.id = p.user_id
-              WHERE ($pFilter)
-                AND COALESCE(p.sponsored_shadow,0)=0
-                AND u.deactivated_at IS NULL
-                AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
-                AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)
-                " . $parentalVisibilitySql . "
-                AND (u.private_account = 0 OR u.id = :v_p1 OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = :v_f1 AND vf.followee_id = u.id))
-                AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = :v_b1a AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = :v_b1b))
-                " . ($profileUid === null ? "AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id = :v_m1 AND um.muted_id = u.id)" : ":v_m1 IS NOT NULL") . "
-              UNION ALL
-              SELECT r.post_id AS post_id, r.created AS activity_t, 0 AS pin_sort
-              FROM reposts r
-              JOIN posts p ON p.id = r.post_id
-              JOIN users u ON u.id = p.user_id
-              JOIN users ru ON ru.id = r.user_id
-              WHERE ($rFilter)
-                AND COALESCE(p.sponsored_shadow,0)=0
-                AND u.deactivated_at IS NULL AND ru.deactivated_at IS NULL
-                AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
-                AND NOT EXISTS(SELECT 1 FROM reports r_hide2 WHERE r_hide2.target_type = 'post' AND r_hide2.target_id = p.id AND r_hide2.status = 'open' GROUP BY r_hide2.target_id HAVING COUNT(DISTINCT r_hide2.reporter_id) >= 3)
-                " . $parentalVisibilitySql . "
-                AND (u.private_account = 0 OR u.id = :v_p2 OR EXISTS(SELECT 1 FROM follows vf2 WHERE vf2.follower_id = :v_f2 AND vf2.followee_id = u.id))
-                AND NOT EXISTS(SELECT 1 FROM user_blocks ub2 WHERE (ub2.blocker_id = :v_b2a AND ub2.blocked_id = u.id) OR (ub2.blocker_id = u.id AND ub2.blocked_id = :v_b2b))                AND (ru.private_account = 0 OR ru.id = :v_rp2 OR EXISTS(SELECT 1 FROM follows rvf WHERE rvf.follower_id = :v_rf2 AND rvf.followee_id = ru.id))
-                AND NOT EXISTS(SELECT 1 FROM user_blocks rub WHERE (rub.blocker_id = :v_rb2a AND rub.blocked_id = ru.id) OR (rub.blocker_id = ru.id AND rub.blocked_id = :v_rb2b))
-                " . ($profileUid === null ? "AND NOT EXISTS(SELECT 1 FROM user_mutes um2 WHERE um2.muter_id = :v_m2 AND um2.muted_id = u.id) AND NOT EXISTS(SELECT 1 FROM user_mutes rum2 WHERE rum2.muter_id = :v_rm2 AND rum2.muted_id = ru.id)" : "AND (:v_m2 IS NOT NULL OR :v_rm2 IS NOT NULL)") . "
-            ) fu
-            GROUP BY post_id
-            $having
+            FROM (" . implode("\n UNION ALL\n", $segments) . ") fu
+            GROUP BY post_id $having
             ORDER BY is_pinned_sort DESC, sort_t DESC, post_id DESC
             LIMIT " . ((int)$limit + 1);
-    if ($profileUid !== null) {
-        // clean unused mute bindings by referencing them trivially
-        $sql = str_replace(':v_m1 IS NOT NULL', 'AND (1=1 OR :v_m1 = 0)', $sql);
-    }
     $rows = q($sql, $args)->fetchAll();
     $more = count($rows) > $limit;
     if ($more) array_pop($rows);
-    if (!$rows) return ['items' => [], 'next_cursor' => null, 'has_more' => false];
+    if (!$rows) return ['items'=>[], 'next_cursor'=>null, 'has_more'=>false];
 
-    $ids = array_map(function($r){ return (int)$r['post_id']; }, $rows);
+    $ids = array_map(static function($row){ return (int)$row['post_id']; }, $rows);
     $marks = implode(',', array_fill(0, count($ids), '?'));
-    $namedMarks = []; $namedArgs = [];
-    foreach ($ids as $idx => $pidVal) { $k = 'pid_' . $idx; $namedMarks[] = ':' . $k; $namedArgs[$k] = $pidVal; }
-    $hydrated = posts('p.id IN (' . implode(',', $namedMarks) . ')', $namedArgs, count($ids), false, false, $profileUid !== null);
+    $namedMarks = [];
+    $namedArgs = [];
+    foreach ($ids as $idx=>$postId) {
+        $key = 'pid_'.$idx;
+        $namedMarks[] = ':'.$key;
+        $namedArgs[$key] = $postId;
+    }
+    $hydrated = posts('p.id IN ('.implode(',', $namedMarks).')', $namedArgs, count($ids), false, false, $profileUid !== null);
     $byId = [];
     foreach ($hydrated as $item) $byId[(int)$item['id']] = $item;
 
-    // Resolve reposters for items whose latest activity is a repost
     $reposters = [];
-    if ($profileUid !== null) {
-        $pu = getUser((int)$profileUid);
-        $rtRows = q("SELECT post_id FROM reposts WHERE user_id = ? AND post_id IN ($marks)", array_merge([(int)$profileUid], $ids))->fetchAll();
-        foreach ($rtRows as $rr) $reposters[(int)$rr['post_id']] = $pu;
-    } else {
-        $rtWhere = $tab === 'fl'
-            ? "AND (r.user_id = ? OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?))"
-            : "";
-        $rtArgs = $tab === 'fl' ? array_merge($ids, [$meId, $meId, $meId, $meId]) : array_merge($ids, [$meId, $meId]);
-        $rtSql = "SELECT r.post_id, r.created, u.*
-                  FROM reposts r JOIN users u ON u.id = r.user_id
-                  WHERE r.post_id IN ($marks) $rtWhere
-                    AND u.deactivated_at IS NULL
-                    AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = ?))
-                  ORDER BY r.created DESC";
-        foreach (q($rtSql, $rtArgs)->fetchAll() as $rr) {
-            $pid = (int)$rr['post_id'];
-            if (!isset($reposters[$pid])) $reposters[$pid] = ['t' => (int)$rr['created'], 'user' => userJ($rr)];
+    if ($hasReposts && $profileUid !== null) {
+        $profileUser = getUser((int)$profileUid);
+        $rtRows = q("SELECT post_id FROM reposts WHERE user_id=? AND post_id IN ($marks)", array_merge([(int)$profileUid], $ids))->fetchAll();
+        foreach ($rtRows as $row) $reposters[(int)$row['post_id']] = $profileUser;
+    } elseif ($hasReposts) {
+        $rtWhere = '';
+        $rtArgs = $ids;
+        if ($tab === 'fl') {
+            if ($hasFollows) {
+                $rtWhere = ' AND (r.user_id=? OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id=?))';
+                $rtArgs[] = $meId;
+                $rtArgs[] = $meId;
+            } else {
+                $rtWhere = ' AND r.user_id=?';
+                $rtArgs[] = $meId;
+            }
+        }
+        if ($hasDeactivated) $rtWhere .= ' AND u.deactivated_at IS NULL';
+        if ($hasBlocks) {
+            $rtWhere .= ' AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))';
+            $rtArgs[] = $meId;
+            $rtArgs[] = $meId;
+        }
+        $repostCreated = $hasRepostCreated ? 'r.created' : 'p.created';
+        $rtSql = "SELECT r.post_id, $repostCreated AS created, u.* FROM reposts r
+                  JOIN posts p ON p.id=r.post_id JOIN users u ON u.id=r.user_id
+                  WHERE r.post_id IN ($marks) $rtWhere ORDER BY $repostCreated DESC";
+        foreach (q($rtSql, $rtArgs)->fetchAll() as $row) {
+            $postId = (int)$row['post_id'];
+            if (!isset($reposters[$postId])) {
+                $reposters[$postId] = ['t'=>(int)$row['created'], 'user'=>userJ($row)];
+            }
         }
     }
 
     $items = [];
-    foreach ($rows as $r) {
-        $pid = (int)$r['post_id'];
-        if (!isset($byId[$pid])) continue;
-        $item = $byId[$pid];
-        $sortT = (int)$r['sort_t'];
+    foreach ($rows as $row) {
+        $postId = (int)$row['post_id'];
+        if (!isset($byId[$postId])) continue;
+        $item = $byId[$postId];
+        $sortT = (int)$row['sort_t'];
         if ($profileUid !== null) {
-            if ((int)$item['user']['id'] !== (int)$profileUid && isset($reposters[$pid])) {
-                $item['reposted_by'] = $reposters[$pid];
+            if ((int)$item['user']['id'] !== (int)$profileUid && isset($reposters[$postId])) {
+                $item['reposted_by'] = $reposters[$postId];
                 $item['original_creator'] = $item['user'];
             }
-        } else {
-            if (isset($reposters[$pid]) && $reposters[$pid]['t'] >= $sortT && $sortT > (int)$item['t']) {
-                $item['reposted_by'] = $reposters[$pid]['user'];
-                $item['original_creator'] = $item['user'];
-            }
+        } elseif (isset($reposters[$postId]) && $reposters[$postId]['t'] >= $sortT && $sortT > (int)$item['t']) {
+            $item['reposted_by'] = $reposters[$postId]['user'];
+            $item['original_creator'] = $item['user'];
         }
         $item['activity_t'] = $sortT;
         $items[] = $item;
     }
     $last = end($rows);
-    $next = $last ? ($last['sort_t'] . '_' . $last['post_id']) : null;
-    return ['items' => $items, 'next_cursor' => $next, 'has_more' => $more];
+    $next = $last ? ($last['sort_t'].'_'.$last['post_id']) : null;
+    return ['items'=>$items,'next_cursor'=>$next,'has_more'=>$more];
 }
-
 function feedUnionFallbackPage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null){
     $where='1=1';$args=[];
     if($profileUid!==null){$where='p.user_id=:fallback_profile_uid';$args['fallback_profile_uid']=(int)$profileUid;}
@@ -5267,6 +5460,7 @@ try {
     }
 
     case 'feedPage': {
+        try {
         try{expireSponsoredAds();}catch(Throwable $e){error_log('[afghan-rasanay] Sponsored expiry skipped during feed.');}
         $meId = me();
         $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;
@@ -5379,6 +5573,11 @@ try {
             error_log('[afghan-rasanay] Sponsored feed enrichment skipped.');
         }
         out($page);
+        } catch (Throwable $feedError) {
+            try { apiLogThrowable($feedError, 'feed-page'); }
+            catch (Throwable $ignored) { error_log('[afghan-rasanay] Feed page fallback returned an empty page.'); }
+            out(['items'=>[], 'next_cursor'=>null, 'has_more'=>false], 200);
+        }
     }
 
     case 'feed_new': {

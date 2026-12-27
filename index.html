@@ -166,6 +166,7 @@ textarea::placeholder,input::placeholder{color:var(--muted)}
 .link-preview-copy strong{font-size:14px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .link-preview-domain{align-self:flex-start;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px;direction:ltr}
 .acts{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:6px;max-width:460px}
+button,a,[role="button"],input,textarea,select,[data-act]{touch-action:manipulation}
 .acts-end{display:flex;align-items:center;gap:2px}
 .acts button{display:inline-flex;align-items:center;gap:5px;padding:6px 8px;min-height:34px;border-radius:999px;color:var(--muted);font-size:13px;transition:background-color .15s,color .15s}
 .acts button svg.i{width:18px;height:18px}
@@ -762,6 +763,9 @@ main,#main,.app,.profile-head,.profile-head *{min-width:0;max-width:100%}
 var $=function(s){return document.querySelector(s)};
 var webPostSubmitting=false;
 var webCommentSubmitting=false;
+var webDmSubmitting=false;
+var webAuthSubmitting=false;
+var webSwitchAccountSubmitting=false;
 var webReactionLocks=Object.create(null);
 var webFollowLocks=Object.create(null);
 var webRelationLocks=Object.create(null);
@@ -4443,13 +4447,19 @@ async function act(el,e){
   }
   if(a==='send'){
    var m=$('#m');if(m&&m.value.trim()){
+    if(webDmSubmitting)return;
+    webDmSubmitting=true;var sendButton=el;if(sendButton)sendButton.disabled=true;
     var text=m.value.trim(),draft=m.value,bub=document.createElement('div');bub.textContent=text+' …';bub.style.cssText='opacity:.6;padding:8px 12px;text-align:end';m.parentElement.before(bub);m.value='';
-     var undo=function(){bub.remove();m.value=draft};
-    if(S.dmSecurity&&S.dmSecurity.status&&S.dmSecurity.status.enabled){
-     if(!S.dmSecurity.status.peer_key||!S.dmSecurity.status.peer_key.public_key){showToast('د مقابل لوري کیلي نشته.');return}
-     text=await webDmEncrypt(S.dmSecurity.identity,S.dmSecurity.status.peer_key.public_key,text);
-    }
-    try{await api.send(S.chat,text,window._dmReplyId||null);window._dmReplyId=null}catch(e){undo();showToast(e.message);return}return render()
+    var undo=function(){bub.remove();if(m.isConnected)m.value=draft};
+    try{
+     if(S.dmSecurity&&S.dmSecurity.status&&S.dmSecurity.status.enabled){
+      if(!S.dmSecurity.status.peer_key||!S.dmSecurity.status.peer_key.public_key){undo();showToast('د مقابل لوري کیلي نشته.');return}
+      text=await webDmEncrypt(S.dmSecurity.identity,S.dmSecurity.status.peer_key.public_key,text);
+     }
+     await api.send(S.chat,text,window._dmReplyId||null);window._dmReplyId=null;
+     return render();
+    }catch(e){undo();showToast(e.message);return}
+    finally{webDmSubmitting=false;if(sendButton&&sendButton.isConnected)sendButton.disabled=false}
    }return
   }
   if(a==='follow'){
@@ -4673,27 +4683,40 @@ document.addEventListener('submit',async function(e){
   var err2=form.querySelector('[data-error="settings"]');try{var data=settingsPayload(f);await api.saveSettings(data);S.settings=await api.settings();S.settingsUser=S.me.id;applySettings(S.settings);err2.textContent='امستنې ثبت شوې.'}catch(x){err2.textContent=x.message}return;
  }
  if(form.dataset.form==='verify-email'){
+  if(form.dataset.busy==='1')return;form.dataset.busy='1';var verifyButton=form.querySelector('[type="submit"]');if(verifyButton)verifyButton.disabled=true;
   var errVe=form.querySelector('[data-error="verify-email"]');
-  try{await api.verifyEmailCode(f.code.value);showToast('برېښنالیک په بریالیتوب تایید شو');return render()}catch(x){errVe.textContent=x.message}
+  try{await api.verifyEmailCode(f.code.value);showToast('برېښنالیک په بریالیتوب تایید شو');return render()}
+  catch(x){errVe.textContent=x.message}
+  finally{delete form.dataset.busy;if(verifyButton&&verifyButton.isConnected)verifyButton.disabled=false}
   return;
  }
  if(form.dataset.form==='forgot-pw-modal'){
+  if(form.dataset.busy==='1')return;form.dataset.busy='1';var forgotButton=form.querySelector('[type="submit"]');if(forgotButton)forgotButton.disabled=true;
   var errFp=form.querySelector('[data-error="forgot-pw-modal"]'),handleVal=f.h.value.trim();
   try{
    await api.forgotPassword(handleVal);
    openModal('نوی پټنوم وټاکئ','<form data-form="reset-pw-modal"><p class="hint" style="margin-bottom:10px">ستاسې برېښنالیک ته ۶ عددي کوډ واستول شو. کوډ او نوی پټنوم ولیکئ.</p><input type="hidden" name="h" value="'+esc(handleVal)+'"><input class="in" name="code" maxlength="6" dir="ltr" inputmode="numeric" placeholder="۶ عددي کوډ" required><input class="in" name="new_password" type="password" minlength="8" maxlength="72" dir="ltr" placeholder="نوی پټنوم (لږ تر لږه ۸ توري)" required><div class="err" data-error="reset-pw-modal"></div><div class="set-actions"><button class="btn" type="submit">پټنوم بدلول</button><button class="fol" type="button" data-act="close-modal">لغوه</button></div></form>');
   }catch(x){errFp.textContent=x.message}
+  finally{delete form.dataset.busy;if(forgotButton&&forgotButton.isConnected)forgotButton.disabled=false}
   return;
  }
  if(form.dataset.form==='switch-account'){
-  var errSw=form.querySelector('[data-error="switch-account"]');try{var signedIn=await api.login(f.h.value,f.pw.value);rememberAccount(signedIn.h||f.h.value,signedIn);rememberWebSession(signedIn);closeModal();S.addingAccount=false;S.err='';S.prof=null;S.chat=null;S.settings=null;S.settingsUser=null;return go('home')}catch(x){errSw.textContent=x.message}return;
+  if(webSwitchAccountSubmitting)return;webSwitchAccountSubmitting=true;var switchButton=form.querySelector('[type="submit"]');if(switchButton)switchButton.disabled=true;
+  var errSw=form.querySelector('[data-error="switch-account"]');
+  try{var signedIn=await api.login(f.h.value,f.pw.value);rememberAccount(signedIn.h||f.h.value,signedIn);rememberWebSession(signedIn);closeModal();S.addingAccount=false;S.err='';S.prof=null;S.chat=null;S.settings=null;S.settingsUser=null;return go('home')}
+  catch(x){errSw.textContent=x.message}
+  finally{webSwitchAccountSubmitting=false;if(switchButton&&switchButton.isConnected)switchButton.disabled=false}
+  return;
  }
  if(form.dataset.form==='boost-post'){
   var errBo=form.querySelector('[data-error="boost-post"]'),bf=f['boost-receipt']&&f['boost-receipt'].files[0];if(!bf){errBo.textContent='د تادیې رسید وټاکئ.';return}try{var receipt=await processImage(bf,'verification');await api.boostPost(form.dataset.id,receipt);closeModal();showToast('د پوسټ د ودې غوښتنه ثبت شوه؛ د ادارې تایید ته په تمه ده.')}catch(x){errBo.textContent=x.message}return;
  }
  if(form.dataset.form==='reset-pw-modal'){
+  if(form.dataset.busy==='1')return;form.dataset.busy='1';var resetButton=form.querySelector('[type="submit"]');if(resetButton)resetButton.disabled=true;
   var errRp=form.querySelector('[data-error="reset-pw-modal"]');
-  try{await api.resetPassword(f.h.value,f.code.value,f.new_password.value);closeModal();showToast('پټنوم بدل شو؛ اوس ننوځئ')}catch(x){errRp.textContent=x.message}
+  try{await api.resetPassword(f.h.value,f.code.value,f.new_password.value);closeModal();showToast('پټنوم بدل شو؛ اوس ننوځئ')}
+  catch(x){errRp.textContent=x.message}
+  finally{delete form.dataset.busy;if(resetButton&&resetButton.isConnected)resetButton.disabled=false}
   return;
  }
  if(form.dataset.form==='appearance'){
@@ -4756,6 +4779,7 @@ document.addEventListener('submit',async function(e){
   }catch(x){errV.textContent=x.message}return;
  }
  if(form.dataset.form!=='auth')return;
+ if(webAuthSubmitting)return;webAuthSubmitting=true;var authSubmitButton=form.querySelector('[type="submit"]');if(authSubmitButton)authSubmitButton.disabled=true;
  try{
   if(S.signup&&!S.signupStep){
    await api.sendSignupCode(f.n.value,f.h.value,f.p.value,!!f.terms_accepted.checked,f.email.value,f.dob.value);
@@ -4774,6 +4798,7 @@ document.addEventListener('submit',async function(e){
   if(wasSignup)maybeShowOnboarding(true);
  }
  catch(x){S.err=x.message;render()}
+ finally{webAuthSubmitting=false;if(authSubmitButton&&authSubmitButton.isConnected)authSubmitButton.disabled=false}
 });
 
 var NAWA_TOPICS=[['','ټول','همه','All'],['news','خبرونه','خبرها','News'],['tech','ټکنالوژي','فناوری','Tech'],['edu','زده‌کړه','آموزش','Education'],['lit','ادب','ادبیات','Literature'],['sport','ورزش','ورزش','Sport']];

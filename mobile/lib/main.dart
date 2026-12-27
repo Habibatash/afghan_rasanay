@@ -3505,7 +3505,7 @@ class _AuthPageState extends State<AuthPage> {
     final avatar = txt(account['avatar']);
     final uri = Uri.tryParse(avatar);
     final ImageProvider<Object>? image = uri != null && (uri.scheme == 'https' || uri.scheme == 'http')
-        ? NetworkImage(avatar) : null;
+        ? diskCachedImageProvider(optimizeNawaCloudinaryUrl(avatar, maxWidth: 200)) : null;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
@@ -7619,6 +7619,7 @@ class _PostCardState extends State<PostCard> {
   late Map<String, dynamic> post;
   bool busy = false;
   bool reacting = false;
+  bool relationBusy = false;
   bool expandedText = false;
   static final Map<String, Map<String, dynamic>?> _linkPreviewCache = {};
 
@@ -8522,29 +8523,57 @@ class _PostCardState extends State<PostCard> {
         return;
       }
       if (action == 'follow') {
+        if (relationBusy || userId.isEmpty) return;
         unawaited(HapticFeedback.selectionClick());
-        unawaited(widget.api.follow(userId).catchError((e) {
+        final beforeUser = Map<String, dynamic>.from(obj(post['user']));
+        final wasFollowing = yes(beforeUser['following']) || yes(beforeUser['followed_by_me']);
+        final oldFollowers = numOf(beforeUser['followers']);
+        final optimisticUser = Map<String, dynamic>.from(beforeUser)
+          ..['following'] = !wasFollowing
+          ..['followed_by_me'] = !wasFollowing
+          ..['followers'] = (oldFollowers + (wasFollowing ? -1 : 1)).clamp(0, 999999999);
+        if (mounted) setState(() {
+          relationBusy = true;
+          post['user'] = optimisticUser;
+        });
+        widget.onUpdated(Map<String, dynamic>.from(post));
+        try {
+          final result = await widget.api.follow(userId);
+          if (txt(obj(result)['status']) == 'requested') {
+            final requestedUser = Map<String, dynamic>.from(obj(post['user']))
+              ..['following'] = false
+              ..['followed_by_me'] = false
+              ..['follow_requested'] = true
+              ..['followers'] = oldFollowers;
+            if (mounted) setState(() => post['user'] = requestedUser);
+            widget.onUpdated(Map<String, dynamic>.from(post));
+            if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
+          }
+        } catch (e) {
+          final restored = Map<String, dynamic>.from(post)..['user'] = beforeUser;
+          if (mounted) setState(() => post = restored);
+          widget.onUpdated(restored);
           if (mounted) showAppSnackBar(context, '$e');
-          return <String, dynamic>{};
-        }));
+        } finally {
+          if (mounted) setState(() => relationBusy = false);
+        }
       } else if (action == 'report') {
         await _reportDialog();
         if (mounted) showAppSnackBar(context, 'راپور ولېږل شو.');
-      } else if (action == 'mute') {
+      } else if (action == 'mute' || action == 'block') {
+        if (relationBusy || userId.isEmpty) return;
         unawaited(HapticFeedback.selectionClick());
+        final previous = Map<String, dynamic>.from(post);
+        if (mounted) setState(() => relationBusy = true);
         widget.onUpdated({'id': txt(post['id']), '_deleted': true});
-        unawaited(widget.api.relation('muteUser', userId).catchError((e) {
+        try {
+          await widget.api.relation(action == 'mute' ? 'muteUser' : 'blockUser', userId);
+        } catch (e) {
+          widget.onUpdated(previous);
           if (mounted) showAppSnackBar(context, '$e');
-          return <String, dynamic>{};
-        }));
-        return;
-      } else if (action == 'block') {
-        unawaited(HapticFeedback.selectionClick());
-        widget.onUpdated({'id': txt(post['id']), '_deleted': true});
-        unawaited(widget.api.relation('blockUser', userId).catchError((e) {
-          if (mounted) showAppSnackBar(context, '$e');
-          return <String, dynamic>{};
-        }));
+        } finally {
+          if (mounted) setState(() => relationBusy = false);
+        }
         return;
       } else if (action == 'delete') {
         final ok = await _confirm('دا پوسټ ړنګ کړئ؟');
@@ -9276,7 +9305,8 @@ class _PhotoGrid extends StatelessWidget {
           builder: (_) => PhotoViewerPage(api: api, paths: paths, initialIndex: i, postId: postId),
         )),
         child: Image(
-           image: cachedFeedImageProvider(api.imageUrl(paths[i])),
+          image: cachedFeedImageProvider(api.imageUrl(paths[i], maxWidth: 1080)),
+          cacheWidth: (MediaQuery.devicePixelRatioOf(context) * MediaQuery.sizeOf(context).width).round().clamp(192, 1600).toInt(),
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => Container(
             color: Colors.black12,
@@ -14768,6 +14798,7 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final ScrollController _profileScroll = ScrollController();
   bool _profileCollapsed = false;
+  bool _followBusy = false;
   Map<String, dynamic>? data;
   List<dynamic> posts = [];
   String tab = 'posts';
@@ -14972,6 +15003,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> follow() async {
     if (widget.me == null) { await widget.onLogin(); return; }
+    if (_followBusy) return;
     final profile = data;
     final u = profile?['user'];
     if (profile == null || u is! Map) return;
@@ -14986,6 +15018,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final prevFollowers = numOf(countsMap['followers'] ?? u['followers']);
     final nextFollowing = !wasFollowing;
     setState(() {
+      _followBusy = true;
       profile['following'] = nextFollowing;
       profile['requested'] = false;
       u['following'] = nextFollowing;
@@ -15022,6 +15055,8 @@ class _ProfilePageState extends State<ProfilePage> {
         });
         showAppSnackBar(context, '$e');
       }
+    } finally {
+      if (mounted) setState(() => _followBusy = false);
     }
   }
 
@@ -17165,6 +17200,8 @@ class NotificationsPage extends StatefulWidget {
 }
 class _NotificationsPageState extends State<NotificationsPage> {
   int _epoch = 0;
+  bool _markReadInFlight = false;
+  bool _markAllBusy = false;
   List<dynamic> items = [];
   bool loading = true;
   bool refreshing = false;
@@ -17210,14 +17247,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       error = null;
     });
     try {
-      if (widget.isActive) {
-        try {
-          await widget.api.markNotificationsRead();
-          if (mounted) await widget.onRead();
-        } catch (_) {
-          // Keep the notification list usable if marking read fails temporarily.
-        }
-      }
+      if (widget.isActive) unawaited(_markVisibleRead());
       final data = await widget.api.notifications(
         cursor: refresh ? null : cursor,
         tab: tab,
@@ -17256,21 +17286,53 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
+  Future<void> _markVisibleRead() async {
+    if (_markReadInFlight || !widget.isActive) return;
+    _markReadInFlight = true;
+    final before = items.map((value) => Map<String, dynamic>.from(obj(value))).toList();
+    if (before.any((item) => !yes(item['read'])) && mounted) {
+      setState(() {
+        items = items.map((value) {
+          final item = Map<String, dynamic>.from(obj(value))..['read'] = true;
+          return item;
+        }).toList();
+      });
+    }
+    try {
+      await widget.api.markNotificationsRead();
+      if (mounted) await widget.onRead();
+    } catch (e) {
+      if (mounted && before.isNotEmpty) {
+        setState(() => items = before);
+        showAppSnackBar(context, '$e');
+      }
+    } finally {
+      _markReadInFlight = false;
+    }
+  }
+
   Future<void> markAllRead() async {
+    if (_markAllBusy) return;
+    _markAllBusy = true;
+    final before = items.map((value) => Map<String, dynamic>.from(obj(value))).toList();
+    setState(() {
+      items = items.map((value) {
+        final item = Map<String, dynamic>.from(obj(value))..['read'] = true;
+        return item;
+      }).toList();
+    });
     try {
       await widget.api.markNotificationsRead();
       if (!mounted) return;
-      setState(() {
-        items = items.map((v) {
-          final n = Map<String, dynamic>.from(obj(v));
-          n['read'] = true;
-          return n;
-        }).toList();
-      });
       await widget.onRead();
       showAppSnackBar(context, 'ټولې خبرتیاوې لوستل شوې نښه شوې.');
     } catch (e) {
-      if (mounted) showAppSnackBar(context, '$e');
+      if (mounted) {
+        setState(() => items = before);
+        showAppSnackBar(context, '$e');
+      }
+    } finally {
+      _markAllBusy = false;
     }
   }
 
@@ -19263,7 +19325,7 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       leading: CircleAvatar(
-        backgroundImage: txt(user['avatar']).isNotEmpty ? NetworkImage(txt(user['avatar'])) : null,
+        backgroundImage: txt(user['avatar']).isNotEmpty ? diskCachedImageProvider(optimizeNawaCloudinaryUrl(txt(user['avatar']), maxWidth: 200)) : null,
         child: txt(user['avatar']).isEmpty ? Text(txt(user['n'], txt(user['name'], 'ن')).characters.first) : null,
       ),
       title: VerifiedName.fromUser(user, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -21007,7 +21069,7 @@ class _SavedAccountsPageState extends State<SavedAccountsPage> {
                   final avatar = txt(item['avatar']);
                   final uri = Uri.tryParse(avatar);
                   final ImageProvider<Object>? image = uri != null && (uri.scheme == 'https' || uri.scheme == 'http')
-                      ? NetworkImage(avatar) : null;
+                      ? diskCachedImageProvider(optimizeNawaCloudinaryUrl(avatar, maxWidth: 200)) : null;
                   final current = handle.toLowerCase() == widget.currentHandle.toLowerCase();
                   final isSwitching = switching == handle;
                   return Padding(

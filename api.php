@@ -2864,6 +2864,12 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
         throw new RuntimeException('Required posts/users columns are unavailable.');
     $postFields=['p.id AS id','p.user_id AS author',
         feedSimpleColumnExpr('posts','text','p',"''").' AS text','p.created AS created'];
+    try {
+        q('SELECT 1 FROM nawa_post_topics LIMIT 1');
+        $postFields[]='(SELECT pt.topic FROM nawa_post_topics pt WHERE pt.post_id=p.id LIMIT 1) AS topic';
+    } catch (Throwable $topicTableMissing) {
+        $postFields[]="'' AS topic";
+    }
     $postOptional=[
         'img'=>['img','NULL'],'video_path'=>['video_path','NULL'],'video_duration'=>['video_duration','NULL'],
         'edited'=>['edited','0'],'is_pinned'=>['is_pinned','0'],'quote_post_id'=>['quote_post_id','NULL'],
@@ -3051,7 +3057,7 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
         }elseif($qid>0)$quote=['id'=>(string)$qid,'text'=>'اصلي پوسټ حذف شوی یا نور شتون نه لري.','img'=>null,'user'=>[],'deleted'=>true];
         $items[]=[
             'id'=>(string)$id,'user'=>feedSimpleUserPayload($r),'text'=>(string)($r['text']??''),
-            't'=>(int)($r['created']??0),'img'=>$img,'images'=>$images,
+            't'=>(int)($r['created']??0),'topic'=>trim((string)($r['topic']??'')),'img'=>$img,'images'=>$images,
             'reply_policy'=>!empty($r['reply_policy'])?(string)$r['reply_policy']:null,
             'location_name'=>!empty($r['location_name'])?(string)$r['location_name']:null,
             'tagged_user_ids'=>$tagged,'content_disclosure'=>$disclosure,'alt_text'=>$alt,
@@ -3245,11 +3251,9 @@ function feedSimplePage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null):a
         }
     }
     if($profileUid===null&&isset($_GET['topic'])&&is_string($_GET['topic'])){
-        $topic=trim($_GET['topic']);$terms=function_exists('nawaTopicTerms')?nawaTopicTerms():[];
-        if($topic!==''&&isset($terms[$topic])&&is_array($terms[$topic])){
-            $parts=[];foreach($terms[$topic] as $term){$parts[]='p.text LIKE ?';$args[]='%'.$term.'%';}
-            if($parts)$where.=' AND ('.implode(' OR ',$parts).')';
-        }
+        $topic=trim($_GET['topic']);
+        $topicSql=$topic!==''?nawaTopicSql($topic):null;
+        if($topicSql!==null)$where.=' AND '.$topicSql;
     }
     try{publishDueScheduledPosts();}catch(Throwable $e){schemaLogThrowable('Simple feed publish due scheduled posts',$e);}
     $items=posts($where,$args,$limit+1,$profileUid===null,$profileUid!==null,$profileUid!==null);

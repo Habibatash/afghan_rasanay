@@ -2812,10 +2812,33 @@ class _AppShellState extends State<AppShell> {
                 );
               },
             ),
-            NavigationBar(
-          height: 52,
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 7),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(32),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.black.withOpacity(.62)
+                        : Colors.white.withOpacity(.68),
+                    borderRadius: BorderRadius.circular(32),
+                    border: Border.all(color: Theme.of(context).dividerColor.withOpacity(.55), width: .8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .24 : .10),
+                        blurRadius: 22,
+                        offset: const Offset(0, 7),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(32),
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                      child: NavigationBar(
+          height: 58,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
-          backgroundColor: _xTimelineBackground(context),
+          backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           indicatorColor: Colors.transparent,
           elevation: 0,
@@ -2869,25 +2892,30 @@ class _AppShellState extends State<AppShell> {
               label: tr('کشف'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.video_library_outlined, size: 24),
-              selectedIcon: const Icon(Icons.video_library_rounded, size: 25),
+              icon: _NawaReelsNavIcon(selected: false),
+              selectedIcon: _NawaReelsNavIcon(selected: true),
               label: tr('رېلز'),
             ),
             NavigationDestination(
-              icon: _BadgeIcon(icon: Icons.notifications_none_rounded,
-                count: numOf(counts['notifications']), size: 24),
-              selectedIcon: _BadgeIcon(icon: Icons.notifications_rounded,
-                count: numOf(counts['notifications']), size: 25),
+              icon: _UnreadDotIcon(icon: Icons.notifications_none_rounded,
+                unread: numOf(counts['notifications']) > 0, size: 24),
+              selectedIcon: _UnreadDotIcon(icon: Icons.notifications_rounded,
+                unread: numOf(counts['notifications']) > 0, size: 25),
               label: tr('خبرتیاوې'),
             ),
             NavigationDestination(
-              icon: _BadgeIcon(icon: Icons.mail_outline_rounded,
-                count: numOf(counts['messages']), size: 24),
-              selectedIcon: _BadgeIcon(icon: Icons.mail_rounded,
-                count: numOf(counts['messages']), size: 25),
+              icon: _UnreadDotIcon(icon: Icons.mail_outline_rounded,
+                unread: numOf(counts['messages']) > 0, size: 24),
+              selectedIcon: _UnreadDotIcon(icon: Icons.mail_rounded,
+                unread: numOf(counts['messages']) > 0, size: 25),
               label: tr('پیغامونه'),
             ),
           ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -2923,6 +2951,48 @@ class _BadgeIcon extends StatelessWidget {
         ),
       ),
   ]);
+}
+
+class _UnreadDotIcon extends StatelessWidget {
+  const _UnreadDotIcon({required this.icon, required this.unread, this.size = 24});
+  final IconData icon;
+  final bool unread;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
+    Icon(icon, size: size),
+    if (unread)
+      Positioned(
+        top: -1, right: -3,
+        child: Container(
+          width: 8, height: 8,
+          decoration: BoxDecoration(
+            color: brand, shape: BoxShape.circle,
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF15171A) : Colors.white,
+              width: 1.3,
+            ),
+          ),
+        ),
+      ),
+  ]);
+}
+
+class _NawaReelsNavIcon extends StatelessWidget {
+  const _NawaReelsNavIcon({required this.selected});
+  final bool selected;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40, height: 40, alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: brand, shape: BoxShape.circle,
+      boxShadow: selected
+          ? [BoxShadow(color: brand.withOpacity(.30), blurRadius: 10, spreadRadius: 1)]
+          : null,
+    ),
+    child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: selected ? 27 : 25),
+  );
 }
 
 String _nawaAuthText(String ps, String fa, String en) {

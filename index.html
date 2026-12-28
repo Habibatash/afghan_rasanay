@@ -1338,7 +1338,7 @@ var api={
  communityTimeline:function(id,cursor){var q={id:id};if(cursor)q.cursor=cursor;return call("communityTimeline",q)},
  communityPost:function(id,text){return call("communityPost",null,{id:id,text:text})},
  dmCall:function(d){return call("dmCall",null,d)},
- post:function(text,images,reply,pollOptions,pollDuration,aiGenerated){var d={text:text,images:images||[],reply_policy:reply||"everyone"};if(aiGenerated)d.content_disclosure={ai_generated:true};if(pollOptions&&pollOptions.length){d.poll_options=pollOptions;d.poll_duration=pollDuration||86400}if(S.composeTopic){d.topic=S.composeTopic;S.composeTopic=""}return call("post",null,d)},
+ post:function(text,images,reply,pollOptions,pollDuration,aiGenerated){var d={text:text,images:images||[],reply_policy:reply||"everyone"};if(aiGenerated)d.content_disclosure={ai_generated:true};if(pollOptions&&pollOptions.length){d.poll_options=pollOptions;d.poll_duration=pollDuration||86400}if(S.composeTopic)d.topic=S.composeTopic;var pending=call("post",null,d);S.composeTopic="";return pending},
  pollVote:function(pid,optionId){return call("pollVote",null,{post_id:pid,option_id:optionId})},
  pollResults:function(pid){return call("pollResults",{id:pid})},
  editPost:function(pid,text){return call("editPost",null,{pid:pid,text:text})},

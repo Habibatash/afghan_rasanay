@@ -3521,7 +3521,7 @@ String? cloudinaryPoster(String? url) {
   final m = _cloudVideo.firstMatch(url ?? '');
   if (m == null) return null;
   final path = m[2]!.replaceFirst(RegExp(r'\.\w+(\?.*)?$'), '');
-  return '${m[1]}so_0,f_jpg,q_auto,w_720/$path.jpg';
+  return '${m[1]}so_1,f_jpg,q_auto,w_480/$path.jpg';
 }
 
 Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
@@ -3533,7 +3533,7 @@ Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
 
 String? videoPosterSource(Map<String, dynamic> post) {
   for (final key in const [
-    'video_thumbnail', 'thumbnail_url', 'thumbnail', 'poster_url', 'poster', 'img',
+    'poster', 'poster_url', 'thumbnail_url', 'video_thumbnail', 'thumbnail', 'img',
   ]) {
     final value = post[key];
     if (value is String && value.trim().isNotEmpty) return value.trim();

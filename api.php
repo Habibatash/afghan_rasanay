@@ -6888,22 +6888,72 @@ try {
     }
 
     case 'profile': {
-        ensureBatchBSchema();
+        try {
+            ensureBatchBSchema();
+        } catch (Throwable $e) {
+            schemaLogThrowable('profile optional schema setup', $e);
+        }
         $meId = me();
-        $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
+        $h = strtolower(ltrim(trim(isset($_GET['h']) ? (string) $_GET['h'] : ''), '@'));
         $userInactiveFilter = schemaColumnExists('users', 'deactivated_at') ? ' AND deactivated_at IS NULL' : '';
         $r = q('SELECT * FROM users WHERE handle = ?' . $userInactiveFilter, [$h])->fetch();
         if (!$r) fail('دا حساب شتون نه لري یا غیرفعال شوی دی.', 404);
         $id = (int) $r['id'];
-        if (feedIsBlockedPairSafe($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
-        $following = feedHasTableColumns('follows', ['follower_id','followee_id'])
-            ? (bool)q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn() : false;
-        $requested = feedHasTableColumns('follow_requests', ['requester_id','target_id'])
-            ? (bool)q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, $id])->fetchColumn() : false;
+        if ($meId > 0) {
+            try {
+                if (feedIsBlockedPairSafe($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
+            } catch (Throwable $e) {
+                schemaLogThrowable('profile block lookup', $e);
+            }
+        }
+        $following = false;
+        $requested = false;
+        try {
+            if ($meId > 0 && feedHasTableColumns('follows', ['follower_id','followee_id'])) {
+                $following = (bool)q(
+                    'SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?',
+                    [$meId, $id]
+                )->fetchColumn();
+            }
+            if ($meId > 0 && feedHasTableColumns('follow_requests', ['requester_id','target_id'])) {
+                $requested = (bool)q(
+                    'SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?',
+                    [$meId, $id]
+                )->fetchColumn();
+            }
+        } catch (Throwable $e) {
+            schemaLogThrowable('profile relationship lookup', $e);
+        }
         $privateLocked = schemaColumnExists('users','private_account') && (int)($r['private_account'] ?? 0) === 1 && !$following && $id !== $meId;
         $status = schemaColumnExists('users','account_status') ? (string)($r['account_status'] ?? 'active') : 'active';
         $isRestrictedTarget = ($status !== 'active' && $id !== $meId);
-        $uOut = userJ($r);
+        try {
+            $uOut = userJ($r);
+        } catch (Throwable $e) {
+            schemaLogThrowable('profile user hydration', $e);
+            $avatarPath = (string)($r['avatar'] ?? '');
+            $coverPath = (string)($r['cover'] ?? '');
+            $avatarUrl = $avatarPath !== '' && !preg_match('#^https?://#i', $avatarPath)
+                ? rtrim(appBaseUrl(), '/') . '/' . ltrim($avatarPath, '/')
+                : ($avatarPath !== '' ? $avatarPath : null);
+            $coverUrl = $coverPath !== '' && !preg_match('#^https?://#i', $coverPath)
+                ? rtrim(appBaseUrl(), '/') . '/' . ltrim($coverPath, '/')
+                : ($coverPath !== '' ? $coverPath : null);
+            $uOut = [
+                'id' => (string)$id,
+                'h' => (string)($r['handle'] ?? $h),
+                'n' => (string)($r['name'] ?? $h),
+                'bio' => (string)($r['bio'] ?? ''),
+                'avatar' => $avatarUrl,
+                'cover' => $coverUrl,
+                'verified_tier' => (string)($r['verified_tier'] ?? 'none'),
+                'v' => (int)($r['verified'] ?? 0),
+                'private' => (int)($r['private_account'] ?? 0),
+                'organization_account' => 0,
+                'organization_tier' => 'none',
+                'organization_affiliates' => [],
+            ];
+        }
         if ($isRestrictedTarget) {
             $uOut['_restricted'] = true;
             $uOut['account_status'] = $status;
@@ -6919,19 +6969,51 @@ try {
                 'posts' => [],
             ]);
         }
-        $visiblePostCount = $privateLocked ? 0 : feedProfilePostCount($id, $meId);
-        $postsPage = $privateLocked
-            ? ['items'=>[], 'next_cursor'=>null, 'has_more'=>false]
-            : feedUnionPage($meId, 'profile', null, 50, $id);
+        $visiblePostCount = 0;
+        if (!$privateLocked) {
+            try {
+                $visiblePostCount = feedProfilePostCount($id, $meId);
+            } catch (Throwable $e) {
+                schemaLogThrowable('profile visible post count', $e);
+            }
+        }
+        $postsPage = ['items'=>[], 'next_cursor'=>null, 'has_more'=>false];
+        if (!$privateLocked) {
+            try {
+                $postsPage = feedUnionPage($meId, 'profile', null, 50, $id);
+            } catch (Throwable $e) {
+                schemaLogThrowable('profile post page', $e);
+            }
+        }
+        $followersCount = 0;
+        $followingCount = 0;
+        $activeFollowersCount = 0;
+        try {
+            if (feedHasTableColumns('follows', ['follower_id','followee_id'])) {
+                $followersCount = (int)q(
+                    'SELECT COUNT(*) FROM follows WHERE followee_id = ?',
+                    [$id]
+                )->fetchColumn();
+                $followingCount = (int)q(
+                    'SELECT COUNT(*) FROM follows WHERE follower_id = ?',
+                    [$id]
+                )->fetchColumn();
+            }
+        } catch (Throwable $e) {
+            schemaLogThrowable('profile follow counts', $e);
+        }
+        try {
+            $activeFollowersCount = feedActiveFollowersCount($id);
+        } catch (Throwable $e) {
+            schemaLogThrowable('profile active followers count', $e);
+        }
         out([
             'user' => $uOut,
             'counts' => [
-                'followers' => feedHasTableColumns('follows', ['follower_id','followee_id'])
-                    ? (int)q('SELECT COUNT(*) FROM follows WHERE followee_id = ?', [$id])->fetchColumn() : 0,
-                'following' => feedHasTableColumns('follows', ['follower_id','followee_id'])
-                    ? (int)q('SELECT COUNT(*) FROM follows WHERE follower_id = ?', [$id])->fetchColumn() : 0,
+                'followers' => $followersCount,
+                'following' => $followingCount,
                 'posts' => $visiblePostCount,
-                'active_followers_24h' => feedActiveFollowersCount($id),
+                'active_followers_24h' => $activeFollowersCount,
             ],
             'isMe' => $id === $meId,
             'following' => $following,

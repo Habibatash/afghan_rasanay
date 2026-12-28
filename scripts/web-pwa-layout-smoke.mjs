@@ -37,11 +37,29 @@ try {
       await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
       await page.route('https://fonts.googleapis.com/**', route => route.abort());
       await page.route('https://fonts.gstatic.com/**', route => route.abort());
-      await page.route('**/api.php**', route => route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: '{}'
-      }));
+      const profileApiStatuses = [];
+      await page.route('**/api.php**', async route => {
+        const url = new URL(route.request().url());
+        const action = url.searchParams.get('r');
+        if (action === 'profile') {
+          const handle = String(url.searchParams.get('h') || 'other_user').toLowerCase();
+          const status = /^[a-z0-9_]{3,20}$/.test(handle) ? 200 : 404;
+          profileApiStatuses.push(status);
+          return route.fulfill({
+            status,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              user: { id: 'profile-' + handle, h: handle, n: 'Profile ' + handle, bio: 'Profile smoke fixture', avatar: '', cover: '', verified_tier: 'none', organization_account: 0, organization_tier: 'none', organization_affiliates: [] },
+              counts: { posts: 0, followers: 2, following: 1, active_followers_24h: 0 },
+              isMe: false, following: false, requested: false, locked: false, posts: []
+            })
+          });
+        }
+        if (action === 'profileTab') {
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) });
+        }
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      });
       await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'domcontentloaded', timeout: 15000 });
       await page.waitForTimeout(300);
       await page.evaluate(({ language }) => {
@@ -186,6 +204,35 @@ try {
       const signupTerms = await page.locator('form.auth .auth-footer a').evaluateAll(nodes => nodes.map(node => node.href));
       if (!signupTerms.length || signupTerms.some(url => new URL(url).searchParams.get('lang') !== language)) {
         failures.push({ language, width, reason: 'signup legal links do not match active language', signupTerms });
+      }
+
+      await page.evaluate(() => {
+        S.me = null;
+        S.prof = null;
+        S.view = 'home';
+        document.querySelector('#main').innerHTML =
+          '<button type="button" data-act="user" data-h="Other_User">Open profile</button>';
+      });
+      await page.locator('[data-act="user"][data-h="Other_User"]').click();
+      await page.waitForSelector('.profile-head');
+      let profileText = await page.locator('.profile-head').innerText();
+      if (!profileText.includes('@other_user')) {
+        failures.push({ language, width, reason: 'clicking another user handle did not open their profile', profileText });
+      }
+      await page.locator('.profile-head .av[data-act="user"]').click();
+      await page.waitForFunction(() => location.hash === '#profile-other_user' && !!document.querySelector('.profile-head'));
+      await page.evaluate(() => {
+        history.replaceState({ arPage: 'profile' }, '', '#profile-Second_User');
+        route();
+      });
+      await page.waitForFunction(() => location.hash === '#profile-second_user' && document.querySelector('.profile-head')?.innerText.includes('@second_user'));
+      await page.evaluate(() => {
+        history.replaceState({}, '', '/Third_User');
+        route();
+      });
+      await page.waitForFunction(() => location.hash === '#profile-third_user' && document.querySelector('.profile-head')?.innerText.includes('@third_user'));
+      if (!profileApiStatuses.length || profileApiStatuses.some(status => status !== 200)) {
+        failures.push({ language, width, reason: 'valid user profile requests did not return HTTP 200', profileApiStatuses });
       }
 
       console.log(JSON.stringify({ language, width, dimensions, topicLabels: labels, hitTargets }));

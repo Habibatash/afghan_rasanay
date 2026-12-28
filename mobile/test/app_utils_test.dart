@@ -10,6 +10,27 @@ void main() {
     AppLanguage.selectedBeforeLogin = false;
   });
 
+  test('profile media posters use explicit fields and fast Cloudinary JPEGs', () {
+    const video =
+        'https://res.cloudinary.com/demo/video/upload/v1700000000/team/clip.mp4';
+    expect(
+      cloudinaryPoster(video),
+      'https://res.cloudinary.com/demo/video/upload/so_1,f_jpg,q_auto,w_480/v1700000000/team/clip.jpg',
+    );
+    expect(
+      videoPosterSource({
+        'poster': 'https://cdn.example.test/poster.jpg',
+        'thumbnail_url': 'https://cdn.example.test/thumb.jpg',
+      }),
+      'https://cdn.example.test/poster.jpg',
+    );
+    expect(
+      videoPosterSource({'thumbnail_url': 'https://cdn.example.test/thumb.jpg'}),
+      'https://cdn.example.test/thumb.jpg',
+    );
+    expect(videoPosterSource({'video': 'https://cdn.example.test/video.mp4'}), isNull);
+  });
+
   test('video paths resolve to the complete website URL', () {
     expect(
       RasanayApi.resolveVideoUrl('uploads/videos/clip.mp4'),

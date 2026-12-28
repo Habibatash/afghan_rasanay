@@ -2608,8 +2608,7 @@ class _AppShellState extends State<AppShell> {
                         title: const Text('د مرستې مرکز', style: TextStyle(fontWeight: FontWeight.w600)),
                         onTap: () async {
                           Navigator.pop(context);
-                          await launchUrl(Uri.parse('https://nawaaf.com/community-rules.html?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
-                            mode: LaunchMode.externalApplication);
+                          await openNawaResourceLink(context, 'help.html');
                         },
                       ),
                       Padding(
@@ -7126,9 +7125,9 @@ class _FeedTabsDelegate extends SliverPersistentHeaderDelegate {
   const _FeedTabsDelegate({required this.child});
   final Widget child;
   @override
-  double get minExtent => 48;
+  double get minExtent => 56;
   @override
-  double get maxExtent => 48;
+  double get maxExtent => 56;
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
       Material(color: _xTimelineBackground(context), child: child);
@@ -14809,6 +14808,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _postsHasMore = false;
   String? _postsCursor;
   String? _postsNetworkError;
+  String? _tabLoadError;
   String? error;
 
   @override
@@ -14900,6 +14900,7 @@ class _ProfilePageState extends State<ProfilePage> {
         }
       } catch (_) {}
     }
+    _tabLoadError = null;
     try {
       // Disk snapshots render immediately while this request refreshes them.
       final profile = await widget.api.profile(cleanHandle);
@@ -14923,7 +14924,13 @@ class _ProfilePageState extends State<ProfilePage> {
           try {
             final result = await widget.api.profileTab(cleanHandle, tab);
             values = RasanayApi.list(result['items']);
-          } catch (_) {}
+            _tabLoadError = null;
+          } catch (e) {
+            if (tab == 'jobs') {
+              values = [];
+              _tabLoadError = e.toString();
+            }
+          }
         }
       }
       widget.api.swr[key] = [profile, values, _postsCursor ?? '', _postsHasMore];
@@ -15684,6 +15691,74 @@ class _ProfilePageState extends State<ProfilePage> {
     applyUrl.dispose();
   }
 
+  Future<void> _openOrganizationJobDetails(Map<String, dynamic> job) async {
+    final title = txt(job['title']);
+    final location = txt(job['location']);
+    final employmentType = txt(job['employment_type']);
+    final description = txt(job['description']);
+    final applyUrl = txt(job['apply_url']).trim();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20, 8, 20, 24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              if (location.isNotEmpty || employmentType.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (location.isNotEmpty) Chip(avatar: const Icon(Icons.location_on_outlined, size: 16), label: Text(location)),
+                    if (employmentType.isNotEmpty) Chip(avatar: const Icon(Icons.work_outline, size: 16), label: Text(employmentType)),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 14),
+              Text(description, style: const TextStyle(height: 1.65)),
+              if (applyUrl.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      final targetUri = Uri.tryParse(applyUrl);
+                      if (targetUri == null ||
+                          (targetUri.scheme != 'https' && targetUri.scheme != 'http')) return;
+                      var opened = false;
+                      try {
+                        opened = await launchUrl(targetUri, mode: LaunchMode.externalApplication);
+                      } catch (_) {}
+                      if (!opened && sheetContext.mounted) {
+                        try {
+                          opened = await launchUrl(targetUri, mode: LaunchMode.inAppBrowserView);
+                        } catch (_) {}
+                      }
+                      if (!opened && sheetContext.mounted) {
+                        showAppSnackBar(sheetContext, 'د غوښتنلیک لینک نه پرانیستل کېږي.');
+                      }
+                    },
+                    icon: const Icon(Icons.open_in_new_rounded),
+                    label: Text(tr('د غوښتنلیک لینک پرانیزئ')),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _deleteOrganizationJob(Map<String, dynamic> user, Map<String, dynamic> job) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -15918,18 +15993,34 @@ class _ProfilePageState extends State<ProfilePage> {
                       decoration: BoxDecoration(
                         color: _xTimelineBackground(context),
                         shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                          width: 1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black.withOpacity(.12), blurRadius: 8, offset: const Offset(0, 2)),
+                        ],
                       ),
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          _Avatar(api: widget.api, user: user, size: 82),
+                          ClipRRect(
+                            borderRadius: const {'gold', 'gray'}.contains(txt(user['verified_tier']))
+                                ? BorderRadius.circular(16)
+                                : BorderRadius.circular(50),
+                            child: SizedBox(
+                              width: 82,
+                              height: 82,
+                              child: _Avatar(api: widget.api, user: user, size: 82),
+                            ),
+                          ),
                           if (own)
                             PositionedDirectional(
-                              end: -2,
-                              bottom: -2,
+                              end: 1,
+                              bottom: 1,
                               child: _profileCameraButton(
                                 tooltip: tr('د پروفایل انځور بدلول'),
-                                size: 29,
+                                size: 28,
                                 onPressed: () => unawaited(_editOwnProfile(user)),
                               ),
                             ),
@@ -16230,85 +16321,94 @@ class _ProfilePageState extends State<ProfilePage> {
                       bottom: BorderSide(color: _xTimelineDivider(context), width: .6),
                     ),
                   ),
-                  child: Row(
-                    children: tabs.entries.map((entry) {
-                      final iconData = entry.key == 'posts'
-                          ? Icons.article_outlined
-                          : entry.key == 'replies'
-                              ? Icons.chat_bubble_outline_rounded
-                              : entry.key == 'reposts'
-                                  ? Icons.repeat_rounded
-                                  : entry.key == 'media'
-                                      ? Icons.play_circle_outline_rounded
-                                      : entry.key == 'affiliates'
-                                          ? Icons.groups_outlined
-                                          : Icons.favorite_border_rounded;
-                      final isActiveTab = tab == entry.key;
-                      return Expanded(
-                        flex: isActiveTab ? 2 : 1,
-                        child: InkWell(
-                          onTap: () async {
-                            if (isActiveTab) return;
-                            setState(() {
-                              tab = entry.key;
-                              loading = true;
-                              _postsCursor = null;
-                              _postsHasMore = false;
-                              _postsNetworkError = null;
-                              _loadingMorePosts = false;
-                            });
-                            await load();
-                          },
-                          child: SizedBox(
-                            height: 50,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Expanded(
-                                  child: Center(
-                                    child: Row(
+                  child: SizedBox(
+                    height: 56,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: tabs.entries.map((entry) {
+                          final iconData = entry.key == 'posts'
+                              ? Icons.article_outlined
+                              : entry.key == 'replies'
+                                  ? Icons.chat_bubble_outline_rounded
+                                  : entry.key == 'reposts'
+                                      ? Icons.repeat_rounded
+                                      : entry.key == 'media'
+                                          ? Icons.movie_outlined
+                                          : entry.key == 'affiliates'
+                                              ? Icons.groups_outlined
+                                              : entry.key == 'jobs'
+                                                  ? Icons.work_outline
+                                                  : Icons.favorite_border_rounded;
+                          final isActiveTab = tab == entry.key;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () async {
+                              if (isActiveTab) return;
+                              setState(() {
+                                tab = entry.key;
+                                loading = true;
+                                _postsCursor = null;
+                                _postsHasMore = false;
+                                _postsNetworkError = null;
+                                _tabLoadError = null;
+                                _loadingMorePosts = false;
+                              });
+                              await load();
+                            },
+                            child: SizedBox(
+                              height: 56,
+                              child: Padding(
+                                padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 5),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  mainAxisSize: MainAxisSize.max,
+                                  children: [
+                                    Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(
                                           iconData,
-                                          size: 21,
+                                          size: 20,
                                           color: isActiveTab
                                               ? verifiedBlue
                                               : Theme.of(context).hintColor,
                                         ),
-                                        if (isActiveTab) ...[
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                            child: Text(
-                                              entry.value,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              softWrap: false,
-                                              style: TextStyle(
-                                                color: Theme.of(context).colorScheme.onSurface,
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 14.5,
-                                              ),
-                                            ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          entry.value,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          style: TextStyle(
+                                            color: Theme.of(context).colorScheme.onSurface,
+                                            fontWeight: isActiveTab ? FontWeight.w800 : FontWeight.w600,
+                                            fontSize: 13.5,
                                           ),
-                                        ],
+                                        ),
                                       ],
                                     ),
-                                  ),
+                                    const SizedBox(height: 7),
+                                    AnimatedContainer(
+                                      duration: const Duration(milliseconds: 160),
+                                      height: 3,
+                                      width: isActiveTab ? 34 : 0,
+                                      decoration: BoxDecoration(
+                                        color: isActiveTab ? brand : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Container(
-                                  height: 3, width: isActiveTab ? 54 : 0,
-                                  decoration: BoxDecoration(
-                                    color: isActiveTab ? brand : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(3),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
+                          );
+                        }).toList(),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -16324,7 +16424,34 @@ class _ProfilePageState extends State<ProfilePage> {
                   ]),
                 ),
               ),
-            if (posts.isEmpty)
+            if (tab == 'jobs' && _tabLoadError != null)
+              SliverToBoxAdapter(
+                child: _ErrorPanel(
+                  message: 'د دندو معلومات نه شول لوستل کېدای: $_tabLoadError',
+                  retry: () {
+                    setState(() => loading = true);
+                    unawaited(load(refresh: true));
+                  },
+                ),
+              )
+            else if (posts.isEmpty && tab == 'jobs')
+              SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    if (yes(user['can_manage_organization']))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                        child: OutlinedButton.icon(
+                          onPressed: () => _createOrganizationJob(user),
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text(tr('دنده خپره کړئ')),
+                        ),
+                      ),
+                    _EmptyPanel(tr('لا دنده نشته.')),
+                  ],
+                ),
+              )
+            else if (posts.isEmpty)
               SliverToBoxAdapter(child: _EmptyPanel(
                 tab == 'affiliates' ? tr('د سازمان تایید شوي فعال وابسته غړي نشته.') : 'لا پوسټ نشته.',
               ))
@@ -16334,16 +16461,127 @@ class _ProfilePageState extends State<ProfilePage> {
                   (context, index) {
                     final affiliate = obj(posts[index]);
                     final handle = txt(affiliate['h'], txt(affiliate['handle']));
-                    return Container(
-                      decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: _xTimelineDivider(context), width: .6)),
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                        leading: _Avatar(api: widget.api, user: affiliate, size: 46),
-                        title: VerifiedName.fromUser(affiliate, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('@$handle', textDirection: TextDirection.ltr),
-                        onTap: handle.isEmpty ? null : () => widget.onProfile(handle),
+                    final role = txt(affiliate['organization_role'], txt(affiliate['role'])).toLowerCase();
+                    final roleLabel = switch (role) {
+                      'owner' => tr('مالک'),
+                      'admin' => tr('مدیر'),
+                      'member' => tr('غړی'),
+                      'staff' => tr('کارکوونکی'),
+                      _ => '',
+                    };
+                    final chipLabel = roleLabel.isNotEmpty ? roleLabel : txt(affiliate['bio']);
+                    final isOrganization = yes(affiliate['organization_affiliated']) ||
+                        yes(affiliate['organization_account']);
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
+                      child: Material(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.28),
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: handle.isEmpty ? null : () => widget.onProfile(handle),
+                          child: Container(
+                            padding: const EdgeInsetsDirectional.fromSTEB(12, 11, 12, 11),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: _xTimelineDivider(context), width: .8),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 54,
+                                  height: 54,
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Theme.of(context).colorScheme.outlineVariant,
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  child: ClipOval(
+                                    child: SizedBox(
+                                      width: 48,
+                                      height: 48,
+                                      child: _Avatar(api: widget.api, user: affiliate, size: 48),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: VerifiedName.fromUser(
+                                              affiliate,
+                                              singleLine: true,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                                            ),
+                                          ),
+                                          if (isOrganization) ...[
+                                            const SizedBox(width: 5),
+                                            Icon(Icons.apartment_rounded,
+                                              size: 16, color: const Color(0xFFD4AF37).withOpacity(.95)),
+                                          ],
+                                        ],
+                                      ),
+                                      if (handle.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 2),
+                                          child: Text(
+                                            '@$handle',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textDirection: TextDirection.ltr,
+                                            style: TextStyle(
+                                              color: Theme.of(context).hintColor,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      if (chipLabel.trim().isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 7),
+                                          child: Container(
+                                            constraints: const BoxConstraints(maxWidth: 230),
+                                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: brand.withOpacity(.08),
+                                              borderRadius: BorderRadius.circular(20),
+                                              border: Border.all(color: brand.withOpacity(.16)),
+                                            ),
+                                            child: Text(
+                                              chipLabel,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  AppLanguage.direction == TextDirection.rtl
+                                      ? Icons.chevron_left_rounded
+                                      : Icons.chevron_right_rounded,
+                                  color: Theme.of(context).hintColor,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     );
                   },
@@ -16367,7 +16605,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     }
                     final job = obj(posts[index - (canManage ? 1 : 0)]);
                     final applyUrl = txt(job['apply_url']);
-                    return Container(
+                    return InkWell(
+                      onTap: () => _openOrganizationJobDetails(job),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -16410,7 +16651,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         ],
                       ]),
-                    );
+                    ));
                   },
                   childCount: posts.length + (yes(user['can_manage_organization']) ? 1 : 0),
                 ),
@@ -16436,9 +16677,13 @@ class _ProfilePageState extends State<ProfilePage> {
                       }
                       final videoPath = txt(mediaPost['video'], txt(mediaPost['video_path']));
                       final isVideo = videoPath.isNotEmpty;
-                      final thumbnail = images.isNotEmpty
-                          ? images.first
-                          : txt(mediaPost['thumbnail'], txt(mediaPost['video_thumbnail']));
+                      final thumbnail = isVideo
+                          ? (videoPosterSource(mediaPost) ??
+                              cloudinaryPoster(widget.api.videoUrl(videoPath)) ??
+                              '')
+                          : (images.isNotEmpty
+                              ? images.first
+                              : txt(mediaPost['thumbnail'], txt(mediaPost['video_thumbnail'])));
                       final duration = numOf(mediaPost['video_duration'] ?? mediaPost['duration']);
                       final durationLabel = duration > 0
                           ? '${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}'
@@ -16485,9 +16730,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                 ? DiskCachedImage(
                                     widget.api.imageUrl(thumbnail),
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => const Center(
-                                      child: Icon(Icons.broken_image_outlined, color: Colors.white54),
-                                    ),
+                                    loadingBuilder: (context, child, progress) =>
+                                        progress == null ? child : const SizedBox.expand(),
+                                    errorBuilder: (_, __, ___) => const SizedBox.expand(),
                                   )
                                 : Center(
                                     child: Icon(
@@ -16497,6 +16742,21 @@ class _ProfilePageState extends State<ProfilePage> {
                                     ),
                                   ),
                           ),
+                          if (isVideo)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: Center(
+                                  child: Icon(
+                                    Icons.play_circle_outline_rounded,
+                                    size: 38,
+                                    color: Colors.white.withOpacity(.96),
+                                    shadows: const [
+                                      Shadow(color: Colors.black87, blurRadius: 10),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (isVideo)
                             PositionedDirectional(
                               start: 5,
@@ -18865,6 +19125,24 @@ class _BookmarksPageState extends State<BookmarksPage> {
     );
   }
 }
+Future<void> openNawaResourceLink(BuildContext context, String path) async {
+  final cleanPath = path.replaceFirst(RegExp(r'^/+'), '');
+  final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
+  final uri = Uri.https('nawaaf.com', cleanPath, {'lang': language});
+  var opened = false;
+  try {
+    opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {}
+  if (!opened && context.mounted) {
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+    } catch (_) {}
+  }
+  if (!opened && context.mounted) {
+    showAppSnackBar(context, 'د لینک پرانیستل ونه شول.');
+  }
+}
+
 Future<bool> openWebLink(Uri uri) async {
   final prefs = await SharedPreferences.getInstance();
   final inApp = (prefs.getBool('links_in_app') ?? false) && uri.scheme.startsWith('http');
@@ -19716,10 +19994,7 @@ class _SettingsPageState extends State<SettingsPage> {
           AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
           color: Theme.of(context).hintColor,
         ),
-        onTap: () => launchUrl(
-          Uri.parse('https://nawaaf.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}'),
-          mode: LaunchMode.externalApplication,
-        ),
+        onTap: () => openNawaResourceLink(context, path),
       );
 
   Future<String?> _confirmedPassword(String title) async {
@@ -20665,7 +20940,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _legalTile('د کوکیز تګلاره', 'cookies.html'),
           _legalTile('د ټولنې اصول', 'community-rules.html'),
           _legalTile('د حساب حذف او غیرفعالول', 'account-deletion.html'),
-          _legalTile('قانوني معلومات', 'legal.html'),
+          // Legal details are consolidated in the published terms page.
+          _legalTile('قانوني معلومات', 'terms.html'),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             leading: const Icon(Icons.code_outlined),

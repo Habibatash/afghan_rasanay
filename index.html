@@ -3325,9 +3325,12 @@ function go(v){
  try{history.pushState({arPage:v},'','#'+v)}catch(e){location.hash=v}
  route();
 }
+function normalizeProfileHandle(handle){
+ return String(handle||'').replace(/^@+/,'').trim().toLowerCase();
+}
 function goProfile(handle){
- var clean=String(handle||'').replace(/^@+/,'').trim();
- if(!/^[a-zA-Z0-9_]{3,20}$/.test(clean))return;
+ var clean=normalizeProfileHandle(handle);
+ if(!/^[a-z0-9_]{3,20}$/.test(clean))return;
  S.prof=clean;S.profTab='posts';S.chat=null;S.edit=false;S.img=null;
  var target='#profile-'+encodeURIComponent(clean);
  try{history.pushState({arPage:'profile',arProfile:clean},'',target)}catch(e){location.hash=target;}
@@ -3338,14 +3341,14 @@ function route(){
  if(h){
   if(h.indexOf('post-')===0){S.pid=h.slice(5);S.view='post'}
   else if(h.indexOf('profile-')===0){
-   var profileHandle='';try{profileHandle=decodeURIComponent(h.slice(8)).replace(/^@+/,'')}catch(e){}
-   if(/^[a-zA-Z0-9_]{3,20}$/.test(profileHandle)){S.prof=profileHandle;S.profTab='posts';S.view='profile'}else{S.prof=null;S.view='home'}
+   var profileHandle='';try{profileHandle=normalizeProfileHandle(decodeURIComponent(h.slice(8)))}catch(e){}
+   if(/^[a-z0-9_]{3,20}$/.test(profileHandle)){S.prof=profileHandle;S.profTab='posts';S.view='profile'}else{S.prof=null;S.view='home'}
   }else if(h==='profile'){S.prof=null;S.profTab='posts';S.view='profile'}
   else S.view=VIEWS.indexOf(h)>-1&&(h!=='post'||S.pid)?h:'home';
  }else{
   var params=new URLSearchParams(location.search||'');
   var queryPost=params.get('post')||(params.get('type')==='post'?params.get('id'):'');
-  var queryProfile=params.get('profile')||params.get('handle')||params.get('user')||'';
+  var queryProfile=normalizeProfileHandle(params.get('profile')||params.get('handle')||params.get('user')||'');
   if(queryPost&&/^[1-9][0-9]*$/.test(queryPost)){
    S.pid=queryPost;S.view='post';
   }else if(queryProfile&&/^[a-zA-Z0-9_]{3,20}$/.test(queryProfile)){
@@ -3353,8 +3356,10 @@ function route(){
    try{history.replaceState({arPage:'profile',arProfile:S.prof},'','#profile-'+encodeURIComponent(S.prof))}catch(e){}
   }else{
    var p=location.pathname.replace(/^\/+|\/+$/g,'');
-   var mStatus=p.match(/^([a-zA-Z0-9_]{3,20})\/status\/(\d+)$/);
-   var mProf=p.match(/^([a-zA-Z0-9_]{3,20})$/);
+   if(p.charAt(0)==='@')p=p.slice(1);
+   p=p.toLowerCase();
+   var mStatus=p.match(/^([a-z0-9_]{3,20})\/status\/(\d+)$/);
+   var mProf=p.match(/^([a-z0-9_]{3,20})$/);
    if(mStatus){S.pid=mStatus[2];S.view='post'}
    else if(mProf){S.prof=mProf[1];S.profTab='posts';S.view='profile';try{history.replaceState({arPage:'profile',arProfile:S.prof},'','#profile-'+encodeURIComponent(S.prof))}catch(e){}}
    else S.view='home';
@@ -4245,7 +4250,11 @@ async function act(el,e){
   }
   if(a==='prof-tab'){S.profTab=el.dataset.tab;return render()}
   if(a==='notif-tab'){S.notifTab=el.dataset.tab;return render()}
-  if(a==='user'){if(!el.dataset.h)return;return goProfile(el.dataset.h)}
+  if(a==='user'){
+   var targetHandle=normalizeProfileHandle(el.dataset.h||'');
+   if(!/^[a-z0-9_]{3,20}$/.test(targetHandle))return;
+   return goProfile(targetHandle);
+  }
   if(a==='chat-user'){S.chat=el.dataset.id;return go('messages')}
   if(a==='tag'){S.q='#'+el.dataset.tag;S.searchTab='posts';return go('explore')}
   if(a==='search-tab'){S.searchTab=el.dataset.tab;return render()}

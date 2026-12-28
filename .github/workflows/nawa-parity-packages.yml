@@ -25,6 +25,7 @@ on:
       - "mobile/**"
       - "scripts/web-pwa-layout-smoke.mjs"
       - "scripts/media-provider-fallback-smoke.php"
+      - "scripts/fcm-push-smoke.php"
       - ".github/workflows/nawa-parity-packages.yml"
   workflow_dispatch:
 
@@ -51,6 +52,7 @@ jobs:
           php -l api.php
           php scripts/feed-schema-compat-smoke.php
           php scripts/media-provider-fallback-smoke.php
+          php scripts/fcm-push-smoke.php
           find backend -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
 
       - name: Check JavaScript syntax

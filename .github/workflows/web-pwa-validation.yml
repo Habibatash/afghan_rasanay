@@ -1,4 +1,4 @@
-name: Nawa Web/PWA Layout Validation and htdocs Package
+name: Nawa Web/PWA Layout Validation
 
 on:
   push:
@@ -42,45 +42,3 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Test RTL, LTR, mobile, desktop, tap targets and auth
         run: node scripts/web-pwa-layout-smoke.mjs
-      - name: Create flat InfinityFree htdocs package
-        shell: bash
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/htdocs"
-          rm -rf "$OUT" "$RUNNER_TEMP/htdocs-upload.zip"
-          mkdir -p "$OUT"
-          cp -a .htaccess api.php index.html manifest.webmanifest nawa-enhancements.js offline.html share.php sw.js favicon.ico "$OUT/"
-          cp -a assets backend .well-known uploads "$OUT/"
-          cp -a terms.html privacy.html cookies.html help.html community-rules.html account-deletion.html "$OUT/"
-          test -f "$OUT/uploads/.htaccess"
-          if find "$OUT" \( -type d -name 'private_uploads' -o -type f \( -name 'config.php' -o -name '*.jks' -o -name '*.keystore' -o -name 'google-services.json' -o -iname '*service-account*.json' -o -name '.env' \) \) -print -quit | grep -q .; then
-            echo "Protected configuration, Firebase config, private uploads, or signing material found." >&2
-            exit 1
-          fi
-          python3 - "$OUT/.well-known/assetlinks.json" <<'PY'
-          import json, sys
-          from pathlib import Path
-          expected = "60:05:47:AE:DF:52:AC:53:A4:F5:28:B6:E4:AA:3D:1C:1F:B7:73:EE:7B:09:28:6C:1C:7A:50:9D:CD:38:2E:4C"
-          data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-          if not any(
-              item.get("target", {}).get("package_name") == "com.afghanrasanay.app"
-              and expected in item.get("target", {}).get("sha256_cert_fingerprints", [])
-              for item in data if isinstance(item, dict)
-          ):
-              raise SystemExit("Digital Asset Links fingerprint/package verification failed.")
-          print("Verified the production Android app fingerprint in assetlinks.json.")
-          PY
-          (cd "$OUT" && zip -qr "$RUNNER_TEMP/htdocs-upload.zip" .)
-          unzip -t "$RUNNER_TEMP/htdocs-upload.zip"
-          if unzip -Z1 "$RUNNER_TEMP/htdocs-upload.zip" | grep -E '(^htdocs/|(^|/)(config\.php|private_uploads|google-services\.json)(/|$)|\.(jks|keystore)$|(^|/)[^/]*service-account[^/]*\.json$)'; then
-            echo "Forbidden wrapper or protected path present in ZIP." >&2
-            exit 1
-          fi
-          echo "Flat htdocs ZIP created."
-      - name: Upload InfinityFree htdocs ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: nawa-htdocs-upload
-          path: ${{ runner.temp }}/htdocs-upload.zip
-          if-no-files-found: error
-          retention-days: 14

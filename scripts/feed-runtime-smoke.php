@@ -27,6 +27,10 @@ function parentalPostVisibilitySql($uid):string{return " AND 1=1 ";}
 function publishDueScheduledPosts():void{}
 function ensureBatchBSchema():void{}
 function userJ($r):array{return ['id'=>(int)($r['id']??0),'handle'=>(string)($r['handle']??''),'name'=>(string)($r['name']??''),'bio'=>(string)($r['bio']??''),'verified'=>(int)($r['verified']??0),'avatar'=>$r['avatar']??null,'cover'=>$r['cover']??null,'website'=>(string)($r['website']??''),'location'=>(string)($r['location']??''),'private_account'=>(int)($r['private_account']??0),'verified_tier'=>(string)($r['verified_tier']??'none'),'verified_until'=>$r['verified_until']??null,'badge_expires_at'=>$r['badge_expires_at']??null,'organization_id'=>$r['organization_id']??null,'badge_source'=>(string)($r['badge_source']??'none'),'is_spokesperson'=>(int)($r['is_spokesperson']??0),'role'=>(string)($r['role']??'user'),'created'=>(int)($r['created']??0),'country'=>(string)($r['country']??'')];}
+function len($value): int {
+ $value=(string)$value;
+ return function_exists('mb_strlen')?mb_strlen($value,'UTF-8'):strlen($value);
+}
 function optimizeMediaUrl($v,$maxWidth=1080){return $v;}
 function safeAddColumn($table,$column,$definition):void{}
 function fail($message,$status=400):void{throw new RuntimeException((string)$message,(int)$status);}

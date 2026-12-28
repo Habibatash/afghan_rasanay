@@ -29,6 +29,7 @@ on:
       - "scripts/feed-visibility-smoke.php"
       - "scripts/feed-runtime-smoke.php"
       - "scripts/feed-schema-compat-smoke.php"
+      - "scripts/poll-runtime-smoke.php"
       - ".github/workflows/nawa-parity-packages.yml"
       - ".github/workflows/web-pwa-validation.yml"
   workflow_dispatch:
@@ -56,6 +57,7 @@ jobs:
           set -euo pipefail
           php -l api.php
           php scripts/feed-runtime-smoke.php
+          php scripts/poll-runtime-smoke.php
           php scripts/feed-schema-compat-smoke.php
           php scripts/media-provider-fallback-smoke.php
           php scripts/fcm-push-smoke.php

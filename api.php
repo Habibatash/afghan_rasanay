@@ -26,6 +26,7 @@ register_shutdown_function(function () {
  * Writes require POST + X-Requested-With + a session-bound CSRF token.
  */
 require __DIR__ . '/config.php';
+require_once __DIR__ . '/backend/fcm_push.php';
 require_once __DIR__ . '/backend/analytics.php';
 require_once __DIR__ . '/backend/jobs.php';
 require_once __DIR__ . '/backend/community_notes.php';
@@ -841,18 +842,16 @@ function fcmB64Url($value) {
     return rtrim(strtr(base64_encode((string)$value), '+/', '-_'), '=');
 }
 function fcmServiceAccount() {
-    $path = '';
-    if (defined('FCM_SERVICE_ACCOUNT_PATH')) {
-        $path = trim((string) constant('FCM_SERVICE_ACCOUNT_PATH'));
-    }
-    if ($path === '') {
-        $envPath = getenv('FCM_SERVICE_ACCOUNT_PATH');
-        if (is_string($envPath)) $path = trim($envPath);
-    }
-    // Safe default: this file is intentionally not included in source control or the ZIP.
-    if ($path === '') $path = __DIR__ . '/private/fcm-service-account.json';
-    if ($path === '' || !is_file($path) || !is_readable($path)) return null;
-    $raw = @file_get_contents($path);
+    // Read credentials only from private config.php and outside public htdocs.
+    if (!defined('FCM_SERVICE_ACCOUNT_PATH')) return null;
+    $path = trim((string) constant('FCM_SERVICE_ACCOUNT_PATH'));
+    if ($path === '' || $path[0] !== DIRECTORY_SEPARATOR) return null;
+    $realPath = realpath($path);
+    $webRoot = realpath(__DIR__);
+    if ($realPath === false || !is_file($realPath) || !is_readable($realPath)) return null;
+    if ($webRoot !== false && ($realPath === $webRoot ||
+        strpos($realPath, rtrim($webRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) === 0)) return null;
+    $raw = @file_get_contents($realPath);
     if (!is_string($raw) || $raw === '' || strlen($raw) > 1024 * 1024) return null;
     $account = json_decode($raw, true);
     if (!is_array($account)) return null;
@@ -947,6 +946,7 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
     try {
         if (!function_exists('curl_init') ||
             !function_exists('openssl_sign') || (int)$recipientId < 1) return false;
+        if (!fcmPushRecipientAllowed((int)$recipientId, (string)$type, $senderId)) return false;
 
         $account = fcmServiceAccount();
         if (!$account) return false;
@@ -1183,7 +1183,7 @@ function notify($to, $type, $from, $pid = null, $detail = '') {
     $insert = q($sql, [$to, $type, $fromId, $pid ? (int) $pid : null, now(), substr((string)$detail,0,1200), $key]);
     if ($insert->rowCount() > 0) {
         $notificationId = (int)db()->lastInsertId();
-        fcmSendToUser($to, $type, $fromId, $detail, $pid, null, $notificationId);
+        fcmQueuePush($to, $type, $fromId, $detail, $pid, null, $notificationId);
     }
 }
 function notifyAccountSubscribers($accountId, $event, $postId = null, $detail = '') {
@@ -1227,7 +1227,7 @@ function notifyAccountSubscribers($accountId, $event, $postId = null, $detail = 
         );
         if ($insert->rowCount() > 0) {
             $notificationId = (int)db()->lastInsertId();
-            fcmSendToUser($subscriberId, $notificationType, $accountId, $detail, $postId, null, $notificationId);
+            fcmQueuePush($subscriberId, $notificationType, $accountId, $detail, $postId, null, $notificationId);
         }
     }
 }
@@ -5260,6 +5260,7 @@ try {
 
     case 'savePushToken': {
         $uid = need();
+        throttle('push-token-register:' . $uid, 12, 3600);
         $b = body();
         $token = s($b['token'] ?? '');
         $platform = s($b['platform'] ?? 'android');
@@ -5277,6 +5278,7 @@ try {
 
     case 'removePushToken': {
         $uid = need();
+        throttle('push-token-remove:' . $uid, 20, 3600);
         $b = body();
         $token = s($b['token'] ?? '');
         if ($token !== '') {
@@ -7780,7 +7782,7 @@ try {
             if ($to < 1 || $to === $meId || isBlockedPair($meId, $to) || !q('SELECT 1 FROM messages WHERE from_id=? AND to_id=? LIMIT 1', [$to, $meId])->fetchColumn()) fail('زنګ یوازې هغه چا ته کېدای شي چې تاسو ته یې پیغام درکړی وي', 403);
             q("INSERT INTO dm_calls (caller_id,callee_id,kind,status,created) VALUES (?,?,?,'ringing',?)", [$meId, $to, $kind, now()]);
             $id = (int)db()->lastInsertId();
-            fcmSendToUser($to, 'call', $meId, $kind === 'video' ? 'تصویري زنګ درته راځي' : 'غږیز زنګ درته راځي');
+            fcmQueuePush($to, 'call', $meId, $kind === 'video' ? 'تصویري زنګ درته راځي' : 'غږیز زنګ درته راځي');
             out(['id' => $id]);
         }
         if ($op === 'incoming') {
@@ -7877,7 +7879,7 @@ try {
         $pushEnabled = (int)q('SELECT notif_messages FROM users WHERE id=?', [$o])->fetchColumn();
         if ($pushEnabled === 1) {
             $pushPreview = $encryptedMode ? '🔒 خوندي پیغام' : ($text !== '' ? $text : 'غږیز پیغام');
-            fcmSendToUser($o, 'message', $meId, $pushPreview, null, $messageId);
+            fcmQueuePush($o, 'message', $meId, $pushPreview, null, $messageId);
         }
         out(1);
     }

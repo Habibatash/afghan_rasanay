@@ -30,6 +30,7 @@ on:
       - "scripts/feed-runtime-smoke.php"
       - "scripts/feed-schema-compat-smoke.php"
       - ".github/workflows/nawa-parity-packages.yml"
+      - ".github/workflows/web-pwa-validation.yml"
   workflow_dispatch:
 
 permissions:

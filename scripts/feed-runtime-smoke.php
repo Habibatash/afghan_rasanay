@@ -35,7 +35,7 @@ $specs=[
  ['feedAssertNamedBindings','feedProfilePostCount'],['feedProfilePostCount','feedActiveFollowersCount'],
  ['feedActiveFollowersCount','feedDirectColumnExists'],['feedDirectColumnExists','feedDirectTableColumnsAvailable'],
  ['feedDirectTableColumnsAvailable','feedOptionalColumnSql'],['feedOptionalColumnSql','safeAddColumn'],
- ['nawaFadeSql','feedSimpleColumnExpr'],['feedSimpleColumnExpr','feedSimpleCompileWhere'],
+ ['feedSimpleColumnExpr','feedSimpleCompileWhere'],
  ['feedSimpleCompileWhere','feedSimpleSafeMedia'],['feedSimpleSafeMedia','feedSimpleUserPayload'],
  ['feedSimpleUserPayload','feedSimplePostsQuery'],['feedSimplePostsQuery','postsMinimalFallback'],
  ['postsMinimalFallback','posts'],['posts','registerPostEntities'],

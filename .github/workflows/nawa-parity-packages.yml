@@ -14,6 +14,7 @@ on:
       - "favicon.ico"
       - "nawa-enhancements.js"
       - "help.html"
+      - "legal-notices.html"
       - "privacy.html"
       - "terms.html"
       - "cookies.html"
@@ -93,7 +94,7 @@ jobs:
           OUT=package-out/htdocs
           mkdir -p "$OUT/uploads"
           cp api.php share.php index.html nawa-enhancements.js .htaccess sw.js manifest.webmanifest offline.html favicon.ico "$OUT/"
-          cp help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html "$OUT/"
+          cp help.html legal-notices.html privacy.html terms.html cookies.html community-rules.html account-deletion.html "$OUT/"
           cp -a assets backend .well-known "$OUT/"
           cp uploads/.htaccess "$OUT/uploads/.htaccess"
           if find "$OUT" \( -type d -name 'private_uploads' -o -type f \( -name 'config.php' -o -name '*.jks' -o -name '*.keystore' -o -name 'google-services.json' -o -iname '*service*account*.json' -o -name '.env' \) \) -print -quit | grep -q .; then
@@ -119,7 +120,7 @@ jobs:
             echo "Forbidden wrapper or protected path found in ZIP." >&2
             exit 1
           fi
-          for required in api.php share.php index.html nawa-enhancements.js .htaccess uploads/.htaccess sw.js manifest.webmanifest offline.html favicon.ico help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html assets/apple-touch-icon.png assets/icon-192.png assets/icon-512.png assets/nawa_logo.png backend/schema.sql backend/webauthn_helper.php .well-known/assetlinks.json; do
+          for required in api.php share.php index.html nawa-enhancements.js .htaccess uploads/.htaccess sw.js manifest.webmanifest offline.html favicon.ico help.html legal-notices.html privacy.html terms.html cookies.html community-rules.html account-deletion.html assets/apple-touch-icon.png assets/icon-192.png assets/icon-512.png assets/nawa_logo.png backend/schema.sql backend/webauthn_helper.php .well-known/assetlinks.json; do
             unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -Fxq "$required" || {
               echo "Missing required package path: $required" >&2
               exit 1

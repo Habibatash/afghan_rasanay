@@ -4318,6 +4318,7 @@ class VideoPostPlayer extends StatefulWidget {
     this.autoplayRegardlessOfNetwork = false,
     this.mutedByDefault = false,
     this.preferSourceVideoUrl = false,
+    this.errorForegroundColor,
   });
   final RasanayApi? api;
   final String? url;
@@ -4335,6 +4336,7 @@ class VideoPostPlayer extends StatefulWidget {
   final bool autoplayRegardlessOfNetwork;
   final bool mutedByDefault;
   final bool preferSourceVideoUrl;
+  final Color? errorForegroundColor;
 
   @override
   State<VideoPostPlayer> createState() => _VideoPostPlayerState();
@@ -4769,22 +4771,50 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   Widget build(BuildContext context) {
     final player = controller;
     if (failed) {
+      final errorColor = widget.errorForegroundColor;
       return AspectRatio(
         aspectRatio: widget.fullScreen ? 9 / 16 : 16 / 9,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('دا ویډیو نه شي پرانیستل کېدای.'),
-              TextButton.icon(
-                onPressed: () {
-                  setState(() => failed = false);
-                  unawaited(_initialize());
-                },
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('بیا هڅه وکړئ'),
+        child: Container(
+          width: double.infinity,
+          color: errorColor == null ? null : const Color(0xFF0B0E14),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'دا ویډیو نه شي پرانیستل کېدای.',
+                    textAlign: TextAlign.center,
+                    style: errorColor == null
+                        ? null
+                        : TextStyle(
+                            color: errorColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() => failed = false);
+                      unawaited(_initialize());
+                    },
+                    style: errorColor == null
+                        ? null
+                        : TextButton.styleFrom(
+                            foregroundColor: errorColor,
+                            backgroundColor: brand,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            shape: const StadiumBorder(),
+                          ),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('بیا هڅه وکړئ'),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -14279,6 +14309,7 @@ class _ExplorePageState extends State<ExplorePage> {
                   autoplayRegardlessOfNetwork: true,
                   mutedByDefault: true,
                   preferSourceVideoUrl: true,
+                  errorForegroundColor: Colors.white,
                 ),
               )
             else if (hasImg)
@@ -16690,7 +16721,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             child: SizedBox(
                               height: 52,
                               child: Padding(
-                                padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 10, 4),
+                                padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   mainAxisSize: MainAxisSize.max,
@@ -16705,20 +16736,22 @@ class _ProfilePageState extends State<ProfilePage> {
                                               ? verifiedBlue
                                               : Theme.of(context).hintColor,
                                         ),
-                                        if (isActiveTab) ...[
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            entry.value,
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            overflow: TextOverflow.visible,
-                                            style: TextStyle(
-                                              color: Theme.of(context).colorScheme.onSurface,
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 13.5,
-                                            ),
+                                        const SizedBox(width: 7),
+                                        Text(
+                                          entry.value,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: isActiveTab
+                                                ? Theme.of(context).colorScheme.onSurface
+                                                : Theme.of(context).hintColor,
+                                            fontWeight: isActiveTab
+                                                ? FontWeight.w800
+                                                : FontWeight.w600,
+                                            fontSize: 13,
                                           ),
-                                        ],
+                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 6),
@@ -20276,6 +20309,7 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
     final canManage = yes(current['can_manage']);
     final canLeave = current.isNotEmpty && txt(current['role']) != 'owner';
     return Scaffold(
+      backgroundColor: _xTimelineBackground(context),
       appBar: AppBar(
         title: Text(tr('سازماني تړاو')),
         actions: [IconButton(onPressed: busy ? null : load, icon: const Icon(Icons.refresh))],
@@ -20524,11 +20558,32 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> open(Widget page) async {
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => page),
-    );
+  Future<void> open(Widget page, {bool cleanTransition = false}) async {
+    final Route<bool> route = cleanTransition
+        ? PageRouteBuilder<bool>(
+            opaque: true,
+            barrierColor: Colors.transparent,
+            transitionDuration: const Duration(milliseconds: 180),
+            reverseTransitionDuration: const Duration(milliseconds: 150),
+            pageBuilder: (routeContext, animation, secondaryAnimation) =>
+                ColoredBox(
+              color: _xTimelineBackground(routeContext),
+              child: page,
+            ),
+            transitionsBuilder: (routeContext, animation, secondaryAnimation, child) {
+              final position = Tween<Offset>(
+                begin: const Offset(.035, 0),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+                reverseCurve: Curves.easeInCubic,
+              ));
+              return SlideTransition(position: position, child: child);
+            },
+          )
+        : MaterialPageRoute<bool>(builder: (_) => page);
+    final changed = await Navigator.push<bool>(context, route);
     if (changed == true && mounted) {
       try {
         final latest = extractUser(await widget.api.session());
@@ -21666,7 +21721,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
                 if (visible('سازماني تړاو organization affiliation employees invitations team'))
                   _settingsRow('سازماني تړاو', Icons.business_outlined,
-                    () => open(OrganizationAffiliationsPage(api: widget.api, onMeChanged: widget.onMeChanged))),
+                    () => open(
+                      OrganizationAffiliationsPage(
+                        api: widget.api,
+                        onMeChanged: widget.onMeChanged,
+                      ),
+                      cleanTransition: true,
+                    )),
                 if (visible('جوړوونکي عاید creator monetization dashboard tips subscriptions payout'))
                   _settingsRow('د جوړوونکي ډشبورډ', Icons.insights_outlined,
                     () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me))),
@@ -21679,7 +21740,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   _settingsRow(
                     'زما سپانسر شوي پوسټونه او اعلانونه',
                     Icons.campaign_outlined,
-                    () => open(SponsoredAdsPage(api: widget.api)),
+                    () => open(
+                      SponsoredAdsPage(api: widget.api),
+                      cleanTransition: true,
+                    ),
                   ),
                 ],
                 if (visible('بڼه display theme appearance')) ...[
@@ -24360,6 +24424,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _xTimelineBackground(context),
     appBar: AppBar(title: const Text('سپانسر شوی اعلان')),
     body: ListView(padding: const EdgeInsets.all(14), children: [
       Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(

@@ -20,17 +20,20 @@ $GLOBALS['feed_smoke_schema']=[
 $GLOBALS['feed_smoke_tables']=['posts','users'];
 $GLOBALS['feed_smoke_counts']=['tables'=>[],'columns'=>[]];
 $GLOBALS['feed_smoke_last_sql']='';
+$GLOBALS['feed_smoke_last_table_pattern']='';
+$GLOBALS['feed_smoke_last_column_pattern']='';
 
 function q($sql,$args=[]){
  $sql=(string)$sql;$GLOBALS['feed_smoke_last_sql']=$sql;
  if(strpos($sql,'information_schema.')!==false)throw new RuntimeException('information_schema denied in fixture');
  if(stripos($sql,'SHOW TABLES LIKE ?')===0){
+  $GLOBALS['feed_smoke_last_table_pattern']=(string)($args[0]??'');
   $table=str_replace(['\\_','\\%'],['_','%'],(string)($args[0]??''));
   $GLOBALS['feed_smoke_counts']['tables'][$table]=($GLOBALS['feed_smoke_counts']['tables'][$table]??0)+1;
   return new FeedSmokeStatement(in_array($table,$GLOBALS['feed_smoke_tables'],true)?[['table_name'=>$table]]:[]);
  }
  if(preg_match('/^SHOW COLUMNS FROM \x60([A-Za-z_][A-Za-z0-9_]*)\x60 LIKE \?$/i',$sql,$m)){
-  $table=$m[1];$column=str_replace(['\\_','\\%'],['_','%'],(string)($args[0]??''));$key=$table.'.'.$column;
+  $table=$m[1];$GLOBALS['feed_smoke_last_column_pattern']=(string)($args[0]??'');$column=str_replace(['\\_','\\%'],['_','%'],(string)($args[0]??''));$key=$table.'.'.$column;
   $GLOBALS['feed_smoke_counts']['columns'][$key]=($GLOBALS['feed_smoke_counts']['columns'][$key]??0)+1;
   $ok=in_array($table,$GLOBALS['feed_smoke_tables'],true)&&in_array($column,$GLOBALS['feed_smoke_schema'][$table]??[],true);
   return new FeedSmokeStatement($ok?[['Field'=>$column]]:[]);
@@ -76,11 +79,14 @@ eval(implode("\n",$code));
 $failures=[];
 function expectFeed(bool $ok,string $message): void{global $failures;if(!$ok)$failures[]=$message;}
 expectFeed(schemaTableExists('posts')===true,'SHOW TABLES fallback did not find posts.');
+expectFeed(schemaTableExists('user_blocks')===false,'Missing underscored table was reported present.');
+expectFeed($GLOBALS['feed_smoke_last_table_pattern']==='user\\_blocks','SHOW TABLES LIKE did not escape literal underscores.');
 $lookups=$GLOBALS['feed_smoke_counts']['tables']['posts']??0;
 expectFeed(schemaTableExists('posts')===true,'Cached table result changed.');
 expectFeed(($GLOBALS['feed_smoke_counts']['tables']['posts']??0)===$lookups,'Table check was not cached.');
 expectFeed(schemaColumnExists('posts','id')===true,'SHOW COLUMNS fallback did not find posts.id.');
 expectFeed(schemaColumnExists('posts','video_duration')===false,'Missing optional video_duration reported present.');
+expectFeed($GLOBALS['feed_smoke_last_column_pattern']==='video\\_duration','SHOW COLUMNS LIKE did not escape literal underscores.');
 $lookups=$GLOBALS['feed_smoke_counts']['columns']['posts.video_duration']??0;
 expectFeed(schemaColumnExists('posts','video_duration')===false,'Cached missing column changed.');
 expectFeed(($GLOBALS['feed_smoke_counts']['columns']['posts.video_duration']??0)===$lookups,'Column check was not cached.');
@@ -103,4 +109,4 @@ expectFeed(strpos($postsBody,'$quoteCountPostIdField')!==false,'Quote count does
 expectFeed(strpos($postsBody,'COLLATE utf8mb4_unicode_ci')===false,'Muted words still force mismatched collation.');
 expectFeed(strpos($source,"if (\$me < 1) return '';")!==false,'Guest For You still inherits fade rules.');
 if($failures){foreach($failures as $failure)fwrite(STDERR,"FAIL: ".$failure."\n");exit(1);}
-echo "Feed visibility smoke passed: ".count($failures)." failures; 20 assertions; existing post returned with information_schema unavailable.\n";
+echo "Feed visibility smoke passed: ".count($failures)." failures; 22 assertions; existing post returned with information_schema unavailable.\n";

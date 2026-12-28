@@ -21517,6 +21517,20 @@ class _SettingsPageState extends State<SettingsPage> {
             groupHeading('د معلوماتو او منځپانګې کنټرول'),
             switchTile(SwitchListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              title: Text(tr('د ویډیو ساتنه')),
+              subtitle: Text(tr('د نورو خلکو لپاره د ویډیو ډاونلوډ بندوي.')),
+              value: yes(settings['protect_videos']),
+              onChanged: (value) { setValue('protect_videos', value); refresh(() {}); },
+            )),
+            switchTile(SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              title: Text(tr('رسنۍ حساسې نښه کول')),
+              subtitle: Text(tr('ستاسې رسنۍ د حساسې منځپانګې په توګه نښه کوي.')),
+              value: yes(settings['mark_media_sensitive']),
+              onChanged: (value) { setValue('mark_media_sensitive', value); refresh(() {}); },
+            )),
+            switchTile(SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
               title: Text(tr('د اړیکو د کتابچې همغږي کول')),
               value: yes(settings['sync_contacts']),
               onChanged: (value) {
@@ -21590,14 +21604,9 @@ class _SettingsPageState extends State<SettingsPage> {
               () => open(FollowRequestsPage(api: widget.api)),
             ),
             _settingsRow(
-              'خاموش شوي او بند شوي حسابونه',
+              'خاموشول او بندول',
               Icons.block_outlined,
-              () => openSheet(BlockListsPage(api: widget.api)),
-            ),
-            _settingsRow(
-              'خاموشې شوې کلمې',
-              Icons.volume_off_outlined,
-              () => openSheet(MutedWordsPage(api: widget.api)),
+              () => openSheet(MuteBlockHubPage(api: widget.api)),
             ),
             _settingsRow(
               'ستاسو د حساب په اړه',
@@ -23481,6 +23490,48 @@ class _BlockListsPageState extends State<BlockListsPage> {
   );
 }
 
+
+class MuteBlockHubPage extends StatelessWidget {
+  const MuteBlockHubPage({super.key, required this.api});
+  final RasanayApi api;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _xTimelineBackground(context),
+    appBar: AppBar(title: Text(tr('خاموشول او بندول'))),
+    body: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
+      _hubRow(context, Icons.block_outlined, tr('بلاک شوي حسابونه'), tr('حسابونه چې بلاک مو کړي دي'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => BlockListsPage(api: api)))),
+      _hubRow(context, Icons.volume_off_outlined, tr('خاموش شوي حسابونه'), tr('حسابونه چې خاموش مو کړي دي'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => BlockListsPage(api: api)))),
+      _hubRow(context, Icons.text_fields_rounded, tr('خاموشې شوې کلمې'), tr('کلمې او عبارتونه له فیډ څخه پټ کړئ'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => MutedWordsPage(api: api)))),
+      _hubRow(context, Icons.notifications_off_outlined, tr('خاموشې شوې خبرتیاوې'), tr('د خبرتیاوو د فلټر کولو امستنې'), () async {
+        final settings = await api.settings();
+        if (!context.mounted) return;
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => MutedNotificationsPage(api: api, initial: settings)));
+      }),
+    ]),
+  );
+  Widget _hubRow(BuildContext context, IconData icon, String title, String subtitle, VoidCallback onTap) => ListTile(
+    minVerticalPadding: 13, leading: Icon(icon), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+    subtitle: Text(subtitle), trailing: const Icon(Icons.chevron_right_rounded), onTap: onTap,
+  );
+}
+
+class MutedNotificationsPage extends StatefulWidget {
+  const MutedNotificationsPage({super.key, required this.api, required this.initial});
+  final RasanayApi api; final Map<String,dynamic> initial;
+  @override State<MutedNotificationsPage> createState() => _MutedNotificationsPageState();
+}
+class _MutedNotificationsPageState extends State<MutedNotificationsPage> {
+  late Map<String,dynamic> settings; bool saving=false;
+  @override void initState(){super.initState();settings=Map<String,dynamic>.from(widget.initial);}
+  @override Widget build(BuildContext context){
+    final filters=Map<String,dynamic>.from(obj(settings['notification_filters']));
+    const entries=<String,String>{'unfollowed':'هغه کسان چې نه یې تعقیبوئ','not_following_back':'هغه کسان چې تاسې نه تعقیبوي','new_accounts':'نوي حسابونه','default_avatar':'تش پروفایل عکس','unconfirmed_email':'نا تایید شوی ایمیل','unconfirmed_phone':'نا تایید شوې شمېره'};
+    return Scaffold(appBar:AppBar(title:Text(tr('خاموشې شوې خبرتیاوې'))),body:ListView(padding:const EdgeInsets.all(12),children:[
+      for(final e in entries.entries) SwitchListTile(title:Text(tr(e.value)),value:yes(filters[e.key]),onChanged:(v)=>setState(()=>filters[e.key]=v)),
+      const SizedBox(height:12),FilledButton(onPressed:saving?null:()async{setState(()=>saving=true);try{settings['notification_filters']=filters;await widget.api.saveSettings(settings);if(context.mounted)showAppSnackBar(context,tr('بدلونونه خوندي شول'));}catch(e){if(context.mounted)showAppSnackBar(context,'$e');}finally{if(mounted)setState(()=>saving=false);}},child:Text(tr('خوندي کول')))
+    ]));
+  }
+}
 
 
 String _verificationUi(

@@ -8428,19 +8428,21 @@ try {
                 notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar, automated_account, parody_account
                 FROM users WHERE id = ?', [$meId])->fetch();
         // Privacy preferences stored on users. The columns are added once on first use if the live database does not have them yet.
-        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country'];
+        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country', 'protect_videos' => 0, 'mark_media_sensitive' => 0];
         for ($privacyTry = 0; $privacyTry < 2; $privacyTry++) {
             try {
-                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode FROM users WHERE id = ?', [$meId])->fetch();
+                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode, protect_videos, mark_media_sensitive FROM users WHERE id = ?', [$meId])->fetch();
                 if ($privacyRow) {
                     $privacyExtra['sync_contacts'] = (int)($privacyRow['sync_contacts'] ?? 0) ? 1 : 0;
                     if (in_array((string)($privacyRow['photo_tagging'] ?? ''), ['everyone', 'following', 'off'], true)) $privacyExtra['photo_tagging'] = (string)$privacyRow['photo_tagging'];
                     if (in_array((string)($privacyRow['location_display_mode'] ?? ''), ['country', 'region'], true)) $privacyExtra['location_display_mode'] = (string)$privacyRow['location_display_mode'];
+                    $privacyExtra['protect_videos'] = (int)($privacyRow['protect_videos'] ?? 0) ? 1 : 0;
+                    $privacyExtra['mark_media_sensitive'] = (int)($privacyRow['mark_media_sensitive'] ?? 0) ? 1 : 0;
                 }
                 break;
             } catch (PDOException $privacyErr) {
                 if ($privacyTry > 0 || (string)$privacyErr->getCode() !== '42S22') break;
-                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'"] as $privacyCol => $privacyDef) {
+                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'", 'protect_videos' => "TINYINT(1) NOT NULL DEFAULT 0", 'mark_media_sensitive' => "TINYINT(1) NOT NULL DEFAULT 0"] as $privacyCol => $privacyDef) {
                     try { q("ALTER TABLE users ADD COLUMN $privacyCol $privacyDef"); } catch (PDOException $privacyIgnored) {}
                 }
             }
@@ -8526,19 +8528,21 @@ try {
         if (!$contentLanguages) $contentLanguages = ['ps'];
         $contentLanguagesJson = json_encode($contentLanguages, JSON_UNESCAPED_UNICODE);
         // Privacy preferences stored on users. The columns are added once on first use if the live database does not have them yet.
-        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country'];
+        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country', 'protect_videos' => 0, 'mark_media_sensitive' => 0];
         for ($privacyTry = 0; $privacyTry < 2; $privacyTry++) {
             try {
-                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode FROM users WHERE id = ?', [$meId])->fetch();
+                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode, protect_videos, mark_media_sensitive FROM users WHERE id = ?', [$meId])->fetch();
                 if ($privacyRow) {
                     $privacyExtra['sync_contacts'] = (int)($privacyRow['sync_contacts'] ?? 0) ? 1 : 0;
                     if (in_array((string)($privacyRow['photo_tagging'] ?? ''), ['everyone', 'following', 'off'], true)) $privacyExtra['photo_tagging'] = (string)$privacyRow['photo_tagging'];
                     if (in_array((string)($privacyRow['location_display_mode'] ?? ''), ['country', 'region'], true)) $privacyExtra['location_display_mode'] = (string)$privacyRow['location_display_mode'];
+                    $privacyExtra['protect_videos'] = (int)($privacyRow['protect_videos'] ?? 0) ? 1 : 0;
+                    $privacyExtra['mark_media_sensitive'] = (int)($privacyRow['mark_media_sensitive'] ?? 0) ? 1 : 0;
                 }
                 break;
             } catch (PDOException $privacyErr) {
                 if ($privacyTry > 0 || (string)$privacyErr->getCode() !== '42S22') break;
-                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'"] as $privacyCol => $privacyDef) {
+                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'", 'protect_videos' => "TINYINT(1) NOT NULL DEFAULT 0", 'mark_media_sensitive' => "TINYINT(1) NOT NULL DEFAULT 0"] as $privacyCol => $privacyDef) {
                     try { q("ALTER TABLE users ADD COLUMN $privacyCol $privacyDef"); } catch (PDOException $privacyIgnored) {}
                 }
             }

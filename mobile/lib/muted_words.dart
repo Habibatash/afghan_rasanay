@@ -136,6 +136,27 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
     await _saveWords(next);
   }
 
+  Future<void> _editWordOptions(String word) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'nawa_muted_word_options_${widget.api.accountKey}_${word.toLowerCase()}';
+    final saved = prefs.getStringList(key) ?? const <String>[];
+    var timeline = saved.isEmpty ? true : saved[0] == '1';
+    var notifications = saved.length < 2 ? true : saved[1] == '1';
+    var audience = saved.length < 3 ? 'everyone' : saved[2];
+    var duration = saved.length < 4 ? 'forever' : saved[3];
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, showDragHandle: true, builder: (sheetContext) => StatefulBuilder(builder: (sheetContext, refresh) => Padding(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(word, style: Theme.of(context).textTheme.titleLarge),
+        SwitchListTile(contentPadding: EdgeInsets.zero,title: Text(app.tr('مهال‌وېش')),subtitle: Text(app.tr('په کورني فیډ کې یې پټ کړئ')),value: timeline,onChanged:(v)=>refresh(()=>timeline=v)),
+        SwitchListTile(contentPadding: EdgeInsets.zero,title: Text(app.tr('خبرتیاوې')),subtitle: Text(app.tr('په خبرتیاوو کې یې پټ کړئ')),value: notifications,onChanged:(v)=>refresh(()=>notifications=v)),
+        DropdownButtonFormField<String>(value: audience,decoration: InputDecoration(labelText: app.tr('له چا څخه؟')),items:[DropdownMenuItem(value:'everyone',child:Text(app.tr('هر څوک'))),DropdownMenuItem(value:'not_following',child:Text(app.tr('هغه کسان چې نه یې تعقیبوئ')))],onChanged:(v)=>refresh(()=>audience=v??'everyone')),
+        const SizedBox(height:10),
+        DropdownButtonFormField<String>(value: duration,decoration: InputDecoration(labelText: app.tr('موده')),items:[DropdownMenuItem(value:'forever',child:Text(app.tr('تل'))),DropdownMenuItem(value:'24h',child:Text(app.tr('۲۴ ساعته'))),DropdownMenuItem(value:'7d',child:Text(app.tr('۷ ورځې'))),DropdownMenuItem(value:'30d',child:Text(app.tr('۳۰ ورځې')))],onChanged:(v)=>refresh(()=>duration=v??'forever')),
+        const SizedBox(height:14),FilledButton(onPressed:()async{await prefs.setStringList(key,[timeline?'1':'0',notifications?'1':'0',audience,duration]);if(sheetContext.mounted)Navigator.pop(sheetContext);},child:Text(app.tr('خوندي کول')))
+      ]),
+    )));
+  }
+
   Future<void> _saveWords(Iterable<String> values) async {
     setState(() => _saving = true);
     try {
@@ -220,11 +241,10 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
                             final word = sorted[index];
                             return ListTile(
                               title: Text(word),
-                              trailing: IconButton(
-                                tooltip: app.tr('له لېسته لرې کول'),
-                                onPressed: _saving ? null : () => _removeWord(word),
-                                icon: const Icon(Icons.close),
-                              ),
+                              trailing: Wrap(spacing: 0, children: [
+                                IconButton(tooltip: app.tr('سمون'), onPressed: _saving ? null : () => _editWordOptions(word), icon: const Icon(Icons.tune_rounded)),
+                                IconButton(tooltip: app.tr('له لېسته لرې کول'), onPressed: _saving ? null : () => _removeWord(word), icon: const Icon(Icons.close)),
+                              ]),
                             );
                           },
                         );

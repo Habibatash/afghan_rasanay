@@ -207,7 +207,9 @@ try {
       }
 
       await page.evaluate(() => {
-        S.me = null;
+        // Use a guest-authenticated fixture: the app intentionally redirects
+        // unauthenticated private routes to login before rendering profiles.
+        S.me = { id: 'smoke-me', h: 'smoke_me', n: 'Smoke Test', termsAccepted: true };
         S.prof = null;
         S.view = 'home';
         document.querySelector('#main').innerHTML =

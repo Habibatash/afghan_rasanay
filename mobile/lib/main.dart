@@ -2932,27 +2932,6 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-class _BadgeIcon extends StatelessWidget {
-  const _BadgeIcon({required this.icon, required this.count, this.size = 19});
-  final IconData icon;
-  final int count;
-  final double size;
-  @override
-  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
-    Icon(icon, size: size),
-    if (count > 0)
-      Positioned(
-        top: -7, right: -9,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          decoration: BoxDecoration(color: verifiedBlue, borderRadius: BorderRadius.circular(20)),
-          child: Text(count > 99 ? '۹۹+' : fa('$count'),
-            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
-        ),
-      ),
-  ]);
-}
-
 class _UnreadDotIcon extends StatelessWidget {
   const _UnreadDotIcon({required this.icon, required this.unread, this.size = 24});
   final IconData icon;

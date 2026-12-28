@@ -14807,6 +14807,7 @@ class _ExploreSettingsPageState extends State<ExploreSettingsPage> {
   bool localContent = true;
   bool newsWidget = false;
   String selectedLocation = 'افغانستان';
+  String selectedCategory = 'all';
   String selectedSport = 'کرکټ';
 
   @override
@@ -14823,6 +14824,7 @@ class _ExploreSettingsPageState extends State<ExploreSettingsPage> {
       localContent = prefs.getBool('explore_local_content') ?? true;
       newsWidget = prefs.getBool('explore_news_widget') ?? false;
       selectedLocation = prefs.getString('explore_location') ?? 'افغانستان';
+      selectedCategory = prefs.getString('explore_category') ?? 'all';
       selectedSport = prefs.getString('explore_sport') ?? 'کرکټ';
     });
   }
@@ -14858,6 +14860,51 @@ class _ExploreSettingsPageState extends State<ExploreSettingsPage> {
       await prefs.setString('explore_location', chosen);
       if (mounted) setState(() => selectedLocation = chosen);
     }
+  }
+
+
+  String _categoryLabel(String value) => switch (value) {
+    'news' => tr('خبرونه'),
+    'sports' => tr('سپورت'),
+    'technology' => tr('ساینس او ټکنالوژي'),
+    'business' => tr('سوداګري'),
+    'culture' => tr('کلتور'),
+    'politics' => tr('سیاست'),
+    _ => tr('ټولې کټګورۍ'),
+  };
+
+  Future<void> _pickCategory() async {
+    const options = <String>[
+      'all', 'news', 'sports', 'technology', 'business', 'culture', 'politics',
+    ];
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                tr('غوره کټګوري'),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+            ...options.map((value) => ListTile(
+              title: Text(_categoryLabel(value)),
+              trailing: value == selectedCategory
+                  ? const Icon(Icons.check_rounded, color: brand)
+                  : null,
+              onTap: () => Navigator.pop(ctx, value),
+            )),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('explore_category', chosen);
+    if (mounted) setState(() => selectedCategory = chosen);
   }
 
   Future<void> _pickSports() async {
@@ -14911,8 +14958,8 @@ class _ExploreSettingsPageState extends State<ExploreSettingsPage> {
               },
             ),
             SwitchListTile(
-              title: Text(tr('ځايي منځپانګه وښایه')),
-              subtitle: Text(tr('کله چې فعال وي، تاسو کولای شئ وګورئ چې ستاسو په شاوخوا کې اوس څه روان دي.')),
+              title: Text(tr('په ټاکلي ځای کې منځپانګه وښایه')),
+              subtitle: Text(tr('د ټاکل شوي ځای له مخې ځايي پوسټونه او موضوعات وښایئ.')),
               value: localContent,
               onChanged: (v) {
                 setState(() => localContent = v);
@@ -14920,6 +14967,7 @@ class _ExploreSettingsPageState extends State<ExploreSettingsPage> {
               },
             ),
             ListTile(
+              enabled: localContent,
               title: Text(tr('ځایونه وپلټئ')),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -14932,6 +14980,13 @@ class _ExploreSettingsPageState extends State<ExploreSettingsPage> {
               onTap: _pickLocation,
             ),
             ListTile(
+              title: Text(tr('غوره کټګوري')),
+              subtitle: Text(_categoryLabel(selectedCategory)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: _pickCategory,
+            ),
+            ListTile(
+              enabled: selectedCategory == 'sports',
               title: Text(tr('سپورت')),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -17955,7 +18010,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
     super.initState();
     _epoch = widget.api.swrEpoch;
     final c = widget.api.swr['notifications'];
-    if (c != null) { items = _freshSparkleNotifications(RasanayApi.list(c)); loading = false; }
+    if (c != null) {
+      items = _groupPostActivityNotifications(_freshSparkleNotifications(RasanayApi.list(c)));
+      loading = false;
+    }
 
     if (widget.isActive) load(refresh: true);
   }
@@ -17989,14 +18047,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
       if (!mounted) return;
       setState(() {
         if (refresh || cursor == null) {
-          items = _freshSparkleNotifications(readValues);
+          items = _groupPostActivityNotifications(_freshSparkleNotifications(readValues));
         } else {
-          final merged = [...items, ...readValues];
-          final seenIds = <String>{};
-          items = _freshSparkleNotifications(merged).where((value) {
-            final id = txt(obj(value)['id']);
-            return id.isEmpty || seenIds.add(id);
-          }).toList();
+          items = _groupPostActivityNotifications(
+            _freshSparkleNotifications([...items, ...readValues]),
+          );
         }
         cursor = data['next_cursor']?.toString();
         more = yes(data['has_more']);
@@ -18061,6 +18116,117 @@ class _NotificationsPageState extends State<NotificationsPage> {
     } finally {
       _markAllBusy = false;
     }
+  }
+
+
+  List<dynamic> _groupPostActivityNotifications(Iterable<dynamic> values) {
+    final output = <Map<String, dynamic>>[];
+    final groupIndexes = <String, int>{};
+    final seenIds = <String>{};
+
+    String actorKey(Map<String, dynamic> actor, int fallbackIndex) {
+      final id = txt(actor['id'], txt(actor['uid'])).trim();
+      if (id.isNotEmpty) return 'id:${id.toLowerCase()}';
+      final handle = txt(actor['h'], txt(actor['handle'])).trim();
+      if (handle.isNotEmpty) return 'handle:${handle.toLowerCase()}';
+      final fallback = '${txt(actor['n'], txt(actor['name']))}|${txt(actor['avatar'])}';
+      return fallback == '|' ? 'anonymous:$fallbackIndex' : fallback.toLowerCase();
+    }
+
+    for (final value in values) {
+      final item = Map<String, dynamic>.from(obj(value));
+      final id = txt(item['id']).trim();
+      if (id.isNotEmpty && !seenIds.add(id)) continue;
+
+      final type = txt(item['type']).toLowerCase();
+      final postId = txt(item['post_id']).trim();
+      if (!const {'like', 'repost'}.contains(type) || postId.isEmpty) {
+        output.add(item);
+        continue;
+      }
+
+      final incomingActors = RasanayApi.list(item['actors']).map(obj).toList();
+      final user = obj(item['user']);
+      if (incomingActors.isEmpty && user.isNotEmpty) incomingActors.add(user);
+      final rawCount = numOf(item['actor_count']).toInt();
+      final incomingCount = rawCount > incomingActors.length
+          ? rawCount
+          : incomingActors.length;
+      final safeIncomingCount = incomingCount > 0 ? incomingCount : 1;
+      final groupKey = '$type:$postId';
+      final existingIndex = groupIndexes[groupKey];
+
+      if (existingIndex == null) {
+        item['actors'] = incomingActors;
+        item['actor_count'] = safeIncomingCount;
+        groupIndexes[groupKey] = output.length;
+        output.add(item);
+        continue;
+      }
+
+      final existing = output[existingIndex];
+      final mergedActors = <String, Map<String, dynamic>>{};
+      for (final actor in RasanayApi.list(existing['actors']).map(obj)) {
+        mergedActors.putIfAbsent(
+          actorKey(actor, mergedActors.length),
+          () => actor,
+        );
+      }
+      for (final actor in incomingActors) {
+        mergedActors.putIfAbsent(
+          actorKey(actor, mergedActors.length),
+          () => actor,
+        );
+      }
+      existing['actors'] = mergedActors.values.take(6).toList();
+      existing['actor_count'] = numOf(existing['actor_count']).toInt() + safeIncomingCount;
+      existing['read'] = yes(existing['read']) && yes(item['read']);
+      if (numOf(item['t']) > numOf(existing['t'])) existing['t'] = item['t'];
+      if (obj(existing['post']).isEmpty && obj(item['post']).isNotEmpty) {
+        existing['post'] = item['post'];
+      }
+      if (txt(existing['post_id']).isEmpty) existing['post_id'] = postId;
+    }
+    return output;
+  }
+
+  Widget _stackedActorAvatars(List<Map<String, dynamic>> actors) {
+    final visible = actors.take(3).toList();
+    if (visible.isEmpty) return const SizedBox.shrink();
+    const diameter = 22.0;
+    const overlapStep = 13.0;
+    return SizedBox(
+      width: diameter + (visible.length - 1) * overlapStep,
+      height: diameter,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var index = 0; index < visible.length; index++)
+            PositionedDirectional(
+              start: index * overlapStep,
+              top: 0,
+              child: Container(
+                width: diameter,
+                height: diameter,
+                padding: const EdgeInsets.all(1.4),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Theme.of(context).dividerColor,
+                    width: .7,
+                  ),
+                ),
+                child: _Avatar(
+                  api: widget.api,
+                  user: visible[index],
+                  size: 19,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Map<String, dynamic> _notificationActor(Map<String, dynamic> n) {
@@ -18427,22 +18593,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                     children: [
                                       Padding(
                                         padding: const EdgeInsets.only(top: 4),
-                                        child: Icon(typeIcon, color: typeColor, size: 22),
+                                        child: Icon(typeIcon, color: typeColor, size: 20),
                                       ),
-                                      const SizedBox(width: 12),
+                                      const SizedBox(width: 10),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             if (displayActors.isNotEmpty) ...[
-                                              Wrap(
-                                                spacing: 4,
-                                                runSpacing: 4,
-                                                children: [
-                                                  for (final actor in displayActors.take(6))
-                                                    _Avatar(api: widget.api, user: actor, size: 32),
-                                                ],
-                                              ),
+                                              _stackedActorAvatars(displayActors),
                                               const SizedBox(height: 6),
                                             ],
                                             Wrap(
@@ -20629,6 +20788,28 @@ class _SettingsPageState extends State<SettingsPage> {
           _settingsRow(
             'د حساب معلومات',
             Icons.person_outline,
+            () => open(AccountInformationPage(
+              api: widget.api,
+              user: {
+                ...widget.me,
+                'automated_account': settings['automated_account'] ?? widget.me['automated_account'],
+                'parody_account': settings['parody_account'] ?? widget.me['parody_account'],
+              },
+              email: txt(
+                settings['email'],
+                txt(settings['verified_email'], txt(widget.me['email'])),
+              ),
+              emailVerified: yes(
+                settings['email_verified'] ?? widget.me['email_verified'],
+              ),
+              country: txt(settings['country'], txt(widget.me['country'])),
+              onLogout: widget.onLogout,
+            )),
+            subtitle: '@' + txt(widget.me['h']),
+          ),
+          _settingsRow(
+            'د حساب معلومات سمول',
+            Icons.edit_outlined,
             () => openSheet(AccountSettingsPage(
               api: widget.api,
               user: widget.me,
@@ -20641,32 +20822,12 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               onMeChanged: widget.onMeChanged,
               onLogout: widget.onLogout,
-              country: txt(
-                settings['country'],
-                txt(widget.me['country'], 'افغانستان'),
-              ),
+              country: txt(settings['country'], txt(widget.me['country'])),
             )),
             subtitle: '@' + txt(widget.me['h']),
           ),
           
-          _settingsRow(
-            'پټ نوم بدلول',
-            Icons.lock_outline,
-            () async {
-              final changed = await XSettingsBottomSheet.show<bool>(
-                context,
-                heightFactor: .64,
-                child: ChangePasswordPage(
-                  api: widget.api,
-                  handle: txt(widget.me['h']),
-                ),
-              );
-              if (changed == true && mounted) {
-                showAppSnackBar(context, 'پټ نوم مو بدل شو.');
-              }
-            },
-          ),
-          
+
           _settingsRow(
             'هېواد',
             Icons.public_outlined,
@@ -21610,20 +21771,74 @@ class AccountExportPage extends StatefulWidget {
 class _AccountExportPageState extends State<AccountExportPage> {
   bool busy = false;
 
+  Future<String?> _confirmExportPassword() async {
+    final controller = TextEditingController();
+    var obscure = true;
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, refreshDialog) => AlertDialog(
+          title: Text(tr('د پټنوم تایید')),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            obscureText: obscure,
+            onSubmitted: (value) => Navigator.pop(dialogContext, value),
+            decoration: InputDecoration(
+              labelText: tr('اوسنی پټنوم'),
+              suffixIcon: IconButton(
+                tooltip: tr('پټ نوم ښکاره کول'),
+                onPressed: () => refreshDialog(() => obscure = !obscure),
+                icon: Icon(
+                  obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(tr('لغوه')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, controller.text),
+              child: Text(tr('تایید')),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    return password;
+  }
+
   Future<void> exportData() async {
     if (busy) return;
+    final password = await _confirmExportPassword();
+    if (password == null || password.isEmpty || !mounted) return;
     setState(() => busy = true);
     try {
+      // The existing accountData endpoint verifies password server-side.
+      // Only after it succeeds do we request the export payload.
+      await widget.api.accountData(password);
       final data = await widget.api.exportData();
-      await Share.share(
+      final directory = await getTemporaryDirectory();
+      final file = File(
+        directory.path + '/nawa-account-archive-' +
+        DateTime.now().millisecondsSinceEpoch.toString() + '.json',
+      );
+      await file.writeAsString(
         const JsonEncoder.withIndent('  ').convert(data),
-        subject: 'د نوا معلومات',
+        flush: true,
+      );
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: tr('د حساب آرشیف'),
+        subject: tr('د حساب آرشیف'),
       );
       if (mounted) showAppSnackBar(context, 'معلومات صادر شول.');
     } catch (e) {
-      if (mounted) {
-        showAppSnackBar(context, '$e');
-      }
+      if (mounted) showAppSnackBar(context, '$e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -21631,25 +21846,28 @@ class _AccountExportPageState extends State<AccountExportPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(tr('د ډېټا اېکسپورټ'))),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Icon(Icons.download_for_offline_outlined, size: 58),
-            const SizedBox(height: 14),
-            Text(
-              tr('د خپل حساب معلومات په فایل کې صادر او له نورو اپونو سره یې شریک کړئ.'),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: busy ? null : exportData,
-              icon: const Icon(Icons.download_outlined),
-              label: Text(busy ? tr('چمتو کېږي...') : tr('اېکسپورټ کول')),
-            ),
-          ],
+    appBar: AppBar(title: Text(tr('د ډېټا اېکسپورټ'))),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Icon(Icons.download_for_offline_outlined, size: 52),
+        const SizedBox(height: 14),
+        Text(
+          tr('د حساب آرشیف به د اوسني پټنوم له تایید وروسته چمتو شي.'),
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Theme.of(context).hintColor, height: 1.45),
         ),
-      );
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          onPressed: busy ? null : exportData,
+          icon: const Icon(Icons.download_outlined, size: 19),
+          label: Text(
+            busy ? tr('چمتو کېږي...') : tr('د حساب آرشیف ډاونلوډ'),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class AccountDeletePage extends StatefulWidget {
@@ -22188,6 +22406,259 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
   );
   @override
   void dispose() { name.dispose(); handle.dispose(); email.dispose(); currentPassword.dispose(); super.dispose(); }
+}
+
+
+class AccountInformationPage extends StatelessWidget {
+  const AccountInformationPage({
+    super.key,
+    required this.api,
+    required this.user,
+    required this.email,
+    required this.emailVerified,
+    required this.country,
+    required this.onLogout,
+  });
+
+  final RasanayApi api;
+  final Map<String, dynamic> user;
+  final String email;
+  final bool emailVerified;
+  final String country;
+  final Future<void> Function() onLogout;
+
+  List<String> get _labels {
+    final labels = <String>[];
+    final tier = txt(user['verified_tier']).toLowerCase();
+    if (yes(user['v']) && tier == 'blue') labels.add('آبي تایید');
+    if (yes(user['v']) && tier == 'gold') labels.add('طلایي تایید');
+    if (yes(user['v']) && tier == 'gray') labels.add('خړه تایید');
+    if (yes(user['automated_account'])) labels.add('اتومات حساب');
+    if (yes(user['parody_account'])) labels.add('طنزي / مینه‌وال حساب');
+    if (yes(user['organization_affiliated']) || yes(user['is_affiliated_brand'])) {
+      labels.add('سازماني تړاو');
+    }
+    if (txt(user['mini_badge']) == 'staff' ||
+        const {'admin', 'moderator', 'staff'}.contains(txt(user['role']))) {
+      labels.add('د نوا کارکوونکی');
+    }
+    if (yes(user['is_spokesperson'])) labels.add('ویاند');
+    if (yes(user['private']) || yes(user['private_account'])) {
+      labels.add('شخصي حساب');
+    }
+    final suppliedLabels = user['labels'];
+    if (suppliedLabels is List) {
+      labels.addAll(
+        suppliedLabels
+            .map((value) => value.toString().trim())
+            .where((value) => value.isNotEmpty),
+      );
+    }
+    return labels.toSet().toList();
+  }
+
+  Future<void> _changePassword(BuildContext context) async {
+    final changed = await XSettingsBottomSheet.show<bool>(
+      context,
+      heightFactor: .64,
+      child: ChangePasswordPage(
+        api: api,
+        handle: txt(user['h']),
+      ),
+    );
+    if (changed == true && context.mounted) {
+      showAppSnackBar(context, 'پټ نوم مو بدل شو.');
+    }
+  }
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('له حسابه وتل')),
+        content: Text(tr('ایا غواړئ له دې حسابه ووځئ؟')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(tr('لغوه')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(tr('وتل')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await onLogout();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final handle = txt(user['h']);
+    final labels = _labels;
+    final countryValue = country.trim().isEmpty
+        ? tr('معلومات نه دي ورکړل شوي')
+        : country.trim();
+    return Scaffold(
+      appBar: AppBar(
+        surfaceTintColor: Colors.transparent,
+        title: Text(tr('د حساب معلومات')),
+      ),
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          14, 12, 14, 24 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        children: [
+          Card(
+            elevation: 0,
+            child: Padding(
+              padding: const EdgeInsets.all(15),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('د حساب پېژندنه'),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 23,
+                        child: Text(
+                          txt(user['n'], handle.isEmpty ? 'ر' : handle[0]),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              txt(user['n'], handle),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                '@$handle',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: Theme.of(context).hintColor),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.alternate_email_rounded, size: 19),
+                    title: Text(tr('کارن نوم')),
+                    subtitle: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text('@$handle', softWrap: true),
+                    ),
+                  ),
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.mail_outline_rounded, size: 19),
+                    title: Text(tr('ثبت شوی برېښنالیک')),
+                    subtitle: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        email.trim().isEmpty
+                            ? tr('معلومات نه دي ورکړل شوي')
+                            : email.trim(),
+                        softWrap: true,
+                      ),
+                    ),
+                    trailing: Icon(
+                      emailVerified ? Icons.verified_rounded : Icons.info_outline_rounded,
+                      size: 18,
+                      color: emailVerified ? verifiedBlue : Theme.of(context).hintColor,
+                    ),
+                  ),
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.public_outlined, size: 19),
+                    title: Text(tr('هېواد')),
+                    subtitle: Text(countryValue, softWrap: true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            elevation: 0,
+            child: Padding(
+              padding: const EdgeInsets.all(15),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr('نښې / برچسبونه'),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  if (labels.isEmpty)
+                    Text(
+                      tr('هیڅ ځانګړی برچسب نشته'),
+                      style: TextStyle(color: Theme.of(context).hintColor),
+                    )
+                  else
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: labels.map((label) => Container(
+                        constraints: const BoxConstraints(maxWidth: 260),
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Theme.of(context).dividerColor),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Text(
+                          tr(label),
+                          softWrap: true,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      )).toList(),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => _changePassword(context),
+            icon: const Icon(Icons.lock_outline_rounded, size: 19),
+            label: Text(tr('پټ نوم بدلول')),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _confirmLogout(context),
+            icon: const Icon(Icons.logout_rounded, size: 19),
+            label: Text(tr('وتل')),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red,
+              side: const BorderSide(color: Colors.red),
+              minimumSize: const Size.fromHeight(46),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class ChangePasswordPage extends StatefulWidget {

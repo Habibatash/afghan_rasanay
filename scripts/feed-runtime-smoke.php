@@ -1,13 +1,19 @@
 <?php
 declare(strict_types=1);
 if(!in_array('sqlite',PDO::getAvailableDrivers(),true)){fwrite(STDERR,"pdo_sqlite is required\n");exit(2);}
-$mode=$argv[1]??'full';if(!in_array($mode,['full','legacy'],true)){fwrite(STDERR,"Bad mode\n");exit(2);}
+$mode=$argv[1]??'full';if(!in_array($mode,['full','legacy','poll'],true)){fwrite(STDERR,"Bad mode\n");exit(2);}
 $source=@file_get_contents(dirname(__DIR__).'/api.php');if(!is_string($source)){fwrite(STDERR,"Missing api.php\n");exit(1);}
 $GLOBALS['feedSmokePdo']=new PDO('sqlite::memory:');$GLOBALS['feedSmokePdo']->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$GLOBALS['feedSmokePdo']->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE,PDO::FETCH_ASSOC);
 $GLOBALS['feedSmokeViewer']=0;$GLOBALS['feedSmokeNow']=1760000000000;$_GET=['include_muted'=>'1'];
 function db():PDO{return $GLOBALS['feedSmokePdo'];}
 function q($sql,$args=[]):PDOStatement{
  $sql=trim((string)$sql);
+ if(preg_match('/^CREATE TABLE IF NOT EXISTS post_(?:polls|poll_options|poll_votes)\\s*\\(/i',$sql)){
+  $sql=preg_replace('/id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY/i','id INTEGER PRIMARY KEY AUTOINCREMENT',$sql);
+  $sql=preg_replace('/\\b(?:BIGINT|TINYINT) UNSIGNED\\b/i','INTEGER',$sql);
+  $sql=preg_replace('/,\\s*KEY idx_[^\\n]+/i','',$sql);
+  $sql=preg_replace('/\\)\\s*ENGINE=InnoDB DEFAULT CHARSET=utf8mb4\\s*$/i',')',$sql);
+ }
  if(preg_match('/^SHOW TABLES$/i',$sql))return db()->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
  if(stripos($sql,'SHOW COLUMNS FROM ')===0){$table=trim(substr($sql,18),' '.chr(96));return db()->query('PRAGMA table_info("'.$table.'")');}
  $GLOBALS['feedSmokeLastSql']=$sql;
@@ -21,11 +27,12 @@ function parentalPostVisibilitySql($uid):string{return " AND 1=1 ";}
 function publishDueScheduledPosts():void{}
 function ensureBatchBSchema():void{}
 function userJ($r):array{return ['id'=>(int)($r['id']??0),'handle'=>(string)($r['handle']??''),'name'=>(string)($r['name']??''),'bio'=>(string)($r['bio']??''),'verified'=>(int)($r['verified']??0),'avatar'=>$r['avatar']??null,'cover'=>$r['cover']??null,'website'=>(string)($r['website']??''),'location'=>(string)($r['location']??''),'private_account'=>(int)($r['private_account']??0),'verified_tier'=>(string)($r['verified_tier']??'none'),'verified_until'=>$r['verified_until']??null,'badge_expires_at'=>$r['badge_expires_at']??null,'organization_id'=>$r['organization_id']??null,'badge_source'=>(string)($r['badge_source']??'none'),'is_spokesperson'=>(int)($r['is_spokesperson']??0),'role'=>(string)($r['role']??'user'),'created'=>(int)($r['created']??0),'country'=>(string)($r['country']??'')];}
-function optimizeMediaUrl($v){return $v;}
+function optimizeMediaUrl($v,$maxWidth=1080){return $v;}
+function safeAddColumn($table,$column,$definition):void{}
+function fail($message,$status=400):void{throw new RuntimeException((string)$message,(int)$status);}
 function mediaPublicUrl($v){return $v;}
 function parentalFilter($v){return $v;}
 function attachCommunityNotes($v){return $v;}
-function attachPollDataToPosts($v){return $v;}
 function getUser($id){$r=q('SELECT * FROM users WHERE id=?',[(int)$id])->fetch();return $r?userJ($r):null;}
 function extractFeedFn(string $s,string $name,string $next):string{$a=strpos($s,'function '.$name.'(');$b=strpos($s,"\nfunction ".$next.'(',$a===false?0:$a+10);if($a===false||$b===false)throw new RuntimeException('Missing '.$name);return substr($s,$a,$b-$a);}
 $specs=[
@@ -40,7 +47,10 @@ $specs=[
  ['feedSimpleUserPayload','feedSimplePostsQuery'],['feedSimplePostsQuery','postsMinimalFallback'],
  ['postsMinimalFallback','posts'],['posts','registerPostEntities'],
  ['feedSimplePage','feedUnionPageStrict'],['feedUnionPageStrict','feedUnionFallbackPage'],
- ['feedUnionFallbackPage','feedUnionPage'],['feedUnionPage','parseFeedTopics']
+ ['feedUnionFallbackPage','feedUnionPage'],['feedUnionPage','parseFeedTopics'],['ensurePollTables','attachPollDataToPosts'],
+ ['attachPollDataToPosts','pollSummaryForPost'],['pollSummaryForPost','createPostPoll'],
+ ['createPostPoll','recordPollVote'],['recordPollVote','pollResultsForPost'],
+ ['pollResultsForPost','ensureGroupDmTables']
 ];
 $chunks=[];foreach($specs as [$fn,$next])$chunks[]=extractFeedFn($source,$fn,$next);eval(implode("\n",$chunks));
 function assertFeed(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
@@ -78,8 +88,28 @@ function createFixture(bool $full):void{
   $p->exec("INSERT INTO users VALUES(1,'legacy_author','Legacy Author')");$p->exec("INSERT INTO posts VALUES(99,1,'Legacy post',".(now()-10).")");
  }
 }
-createFixture($mode==='full');$n=0;
-if($mode==='full'){
+createFixture(in_array($mode,['full','poll'],true));$n=0;
+if($mode==='poll'){
+ $GLOBALS['feedSmokeViewer']=2;
+ $pollPostId=1001;
+ createPostPoll($pollPostId,['هو','نه'],3600);
+ $firstFeed=feedUnionPage(2,'fy',null,50);
+ $firstPost=null;foreach($firstFeed['items'] as $item)if((string)$item['id']===(string)$pollPostId){$firstPost=$item;break;}
+ assertFeed(is_array($firstPost)&&is_array($firstPost['poll']??null),'Feed did not attach the new poll payload');$n++;
+ $before=$firstPost['poll'];
+ assertFeed(count($before['options'])===2&&$before['total_votes']===0&&$before['closed']===false&&$before['ends_at']>now(),'Poll options or expiration were not saved');$n++;
+ $optionId=(int)$before['options'][0]['id'];
+ $voted=recordPollVote($pollPostId,$optionId,2);
+ assertFeed($voted['total_votes']===1&&$voted['voted_option_id']===(string)$optionId&&$voted['my_vote']===(string)$optionId,'pollVote helper omitted the viewer vote');$n++;
+ $results=pollResultsForPost($pollPostId,2);
+ assertFeed($results['total_votes']===1&&$results['options'][0]['percent']===100,'pollResults counts or percentages are incorrect');$n++;
+ $afterFeed=feedUnionPage(2,'fy',null,50);
+ $afterPost=null;foreach($afterFeed['items'] as $item)if((string)$item['id']===(string)$pollPostId){$afterPost=$item;break;}
+ assertFeed(is_array($afterPost)&&$afterPost['poll']['total_votes']===1&&$afterPost['poll']['options'][0]['percent']===100,'Feed did not include new vote results');$n++;
+ $detail=postOne($pollPostId);
+ assertFeed(is_array($detail)&&$detail['poll']['my_vote']===(string)$optionId,'Post detail did not attach poll results');$n++;
+ echo "POLL positional runtime smoke passed ($n assertions).\n";
+}else if($mode==='full'){
  $GLOBALS['feedSmokeViewer']=0;$guest=feedUnionPage(0,'fy',null,50);
  assertFeed(count($guest['items'])===24,'Guest feed did not return 24 posts');$n++;
  assertFeed(strpos($GLOBALS['feedSmokeLastSql'],'?')!==false&&strpos($GLOBALS['feedSmokeLastSql'],':')===false,'SQL did not use positional placeholders');$n++;

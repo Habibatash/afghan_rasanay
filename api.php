@@ -9806,17 +9806,47 @@ try {
 
     case 'submitSponsoredAd': {
         $meId=need(); $b=body(); throttle('sponsored-ad:'.$meId,4,86400);
-        $text=validText($b['text'] ?? null,10,1000,'د اعلان متن باید ۱۰ تر ۱۰۰۰ توري وي');
+        $postId=filter_var($b['post_id'] ?? null,FILTER_VALIDATE_INT);
+        $post=null; $image=null; $videoPath=null; $videoDuration=null;
         $link=s($b['link_url'] ?? '');
         if ($link!=='' && (!filter_var($link,FILTER_VALIDATE_URL) || !in_array(strtolower((string)parse_url($link,PHP_URL_SCHEME)),['http','https'],true))) fail('د اعلان لینک باید HTTP یا HTTPS وي');
-        if (empty($b['payment_receipt'])) fail('د اعلان لپاره د ۱۰۰۰ افغانۍ تادیې رسید اړین دی');
-        $receipt=privateImage($b['payment_receipt'],'receipt_'); $image=null;
-        try {
+        if ($postId) {
+            $post=q('SELECT id,user_id,text,img,video_path,video_duration,created FROM posts WHERE id=? LIMIT 1',[$postId])->fetch();
+            if (!$post) fail('پوسټ ونه موندل شو.',404);
+            if ((int)$post['user_id']!==$meId) fail('یوازې خپل پوسټ سپانسر کولای شئ.',403);
+            $ownerState=q('SELECT private_account,account_status,deactivated_at FROM users WHERE id=?',[$meId])->fetch();
+            if (!$ownerState || !empty($ownerState['private_account']) || !empty($ownerState['deactivated_at']) || ($ownerState['account_status'] ?? 'active')!=='active') {
+                fail('شخصي یا محدود حسابونه پوسټ نه شي سپانسر کولای.',403);
+            }
+            if ($link==='') $link='';
+            $text=(string)$post['text'];
+            if (len($text)>1000) $text=function_exists('mb_substr')?mb_substr($text,0,1000,'UTF-8'):substr($text,0,1000);
+            $image=!empty($post['img'])?(string)$post['img']:null;
+            $videoPath=!empty($post['video_path'])?(string)$post['video_path']:null;
+            $videoDuration=isset($post['video_duration'])?(int)$post['video_duration']:null;
+        } else {
+            $text=validText($b['text'] ?? null,10,1000,'د اعلان متن باید ۱۰ تر ۱۰۰۰ توري وي');
             if (!empty($b['image'])) $image=saveImg($b['image'],1400);
-            q("INSERT INTO sponsored_ads (user_id,text,image_path,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,?,?,1000,'pending',NULL,NULL,'',?,?)",[$meId,$text,$image,$link,$receipt,now(),now()]);
-        } catch (Throwable $e) { if ($receipt) deletePrivateImage($receipt); if ($image) deleteStoredImage($image); throw $e; }
-        audit($meId,'sponsored_ad_submitted','sponsored_ad',(int)db()->lastInsertId(),'۱۰۰۰ افغانۍ؛ د تادیې رسید د ارزونې لپاره ثبت شو');
-        nawaStaffNotify('sponsored'); out(['submitted'=>true,'status'=>'pending','amount_afn'=>1000]);
+        }
+        if (empty($b['payment_receipt'])) {
+            if ($image && !$postId) deleteStoredImage($image);
+            fail('د اعلان لپاره د ۱۰۰۰ افغانۍ تادیې رسید اړین دی');
+        }
+        $receipt=privateImage($b['payment_receipt'],'receipt_');
+        try {
+            q("INSERT INTO sponsored_ads (user_id,post_id,text,image_path,video_path,video_duration,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,1000,'pending',NULL,NULL,'',?,?)",
+              [$meId,$postId?:null,$text,$image,$videoPath,$videoDuration,$link,$receipt,now(),now()]);
+        } catch (Throwable $e) {
+            deletePrivateImage($receipt);
+            if ($image && !$postId) deleteStoredImage($image);
+            throw $e;
+        }
+        $id=(int)db()->lastInsertId();
+        audit($meId,$postId?'post_sponsored_ad_submitted':'sponsored_ad_submitted','sponsored_ad',$id,
+            ($postId?'post_id='.$postId.'; ':'').'۱۰۰۰ افغانۍ؛ د تادیې رسید د ارزونې لپاره ثبت شو');
+        nawaStaffNotify('sponsored');
+        out(['submitted'=>true,'status'=>'pending','id'=>(string)$id,
+            'post_id'=>$postId?(string)$postId:null,'amount_afn'=>1000]);
     }
 
     case 'adminSponsoredAds': {

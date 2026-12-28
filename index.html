@@ -325,15 +325,18 @@ body[data-auth="1"] main{border:0;background:none}
 
 .preview-gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
 .preview-gallery img{width:100%;height:72px;object-fit:cover;border-radius:9px}
-.post-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:8px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
-.post-gallery.n1{grid-template-columns:1fr}
-.gallery-item{padding:0;border:0;background:transparent;min-height:44px;cursor:zoom-in;overflow:hidden}
-.gallery-item img{width:100%;max-height:340px;object-fit:cover;display:block}
-.post-gallery.n3{grid-template-rows:repeat(2,minmax(0,1fr));height:min(64vw,360px);max-height:360px;min-height:220px}
-.post-gallery.n3 .gallery-item{height:100%;min-height:0}
-.post-gallery.n3 .gallery-item:first-child{grid-row:span 2;height:100%}
-.post-gallery.n3 .gallery-item img{width:100%;height:100%;max-height:none;min-height:0;object-fit:cover}
-.post-gallery.n3 .gallery-item:first-child img{height:100%;min-height:0}
+.post-carousel-wrap{position:relative;width:100%;min-width:0;margin-top:8px;border-radius:14px;overflow:hidden}
+.post-gallery.post-carousel{display:flex;gap:0;width:100%;margin:0;border:1px solid var(--line);border-radius:14px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:var(--surface)}
+.post-gallery.post-carousel::-webkit-scrollbar{display:none}
+.post-carousel .gallery-item{flex:0 0 100%;width:100%;height:min(72vw,380px);min-height:220px;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;scroll-snap-align:start}
+.post-carousel.single .gallery-item{height:min(72vw,340px)}
+.post-carousel .gallery-item img{display:block;width:100%;height:100%;max-height:none;object-fit:cover}
+.post-carousel-indicator{position:absolute;inset-inline-end:10px;bottom:10px;display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:999px;background:rgba(0,0,0,.64);color:#fff;pointer-events:none}
+.post-carousel-dots{display:flex;align-items:center;gap:4px}
+.post-carousel-dot{display:block;width:5px;height:5px;border-radius:99px;background:rgba(255,255,255,.58);transition:width .16s ease,background .16s ease}
+.post-carousel-dot.active{width:14px;background:#fff}
+.post-carousel-count{font-size:11px;line-height:1;font-weight:700;direction:ltr;white-space:nowrap}
+.gallery-item{min-height:44px}
 .quoted{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px;cursor:pointer;background:var(--surface)}
 .quoted:hover{background:var(--hover)}
 .quoted img{max-width:100%;max-height:160px;object-fit:cover;border-radius:10px;margin-top:6px}
@@ -1922,10 +1925,29 @@ setInterval(async function(){
  }
 },15000);
 
+function postGalleryHtml(images,label){
+ var clean=(images||[]).filter(function(src){return String(src||'').trim()!==''}).slice(0,4);
+ if(!clean.length)return '';
+ var slides=clean.map(function(src,i){return '<button type="button" class="gallery-item" data-act="image" data-src="'+esc(src)+'" aria-label="'+esc(label)+' '+fa(i+1)+'"><img src="'+esc(nawaMediaUrl(src,1080))+'" alt="'+esc(label)+' '+fa(i+1)+'" loading="lazy" decoding="async"></button>'}).join('');
+ var indicator=clean.length>1?'<div class="post-carousel-indicator" aria-hidden="true"><span class="post-carousel-dots">'+clean.map(function(_,i){return '<span class="post-carousel-dot'+(i===0?' active':'')+'"></span>'}).join('')+'</span><span class="post-carousel-count">'+fa(1)+' / '+fa(clean.length)+'</span></div>':'';
+ return '<div class="post-carousel-wrap"><div class="post-gallery post-carousel'+(clean.length===1?' single':'')+'" data-carousel="post" aria-label="'+esc(label)+'">'+slides+'</div>'+indicator+'</div>';
+}
+document.addEventListener('scroll',function(e){
+ var track=e.target;
+ if(!track||!track.classList||!track.classList.contains('post-carousel'))return;
+ var wrap=track.closest('.post-carousel-wrap');if(!wrap)return;
+ var slides=track.querySelectorAll('.gallery-item');if(slides.length<2)return;
+ var index=Math.max(0,Math.min(slides.length-1,Math.round(track.scrollLeft/Math.max(1,track.clientWidth))));
+ var dots=wrap.querySelectorAll('.post-carousel-dot');
+ dots.forEach(function(dot,i){dot.classList.toggle('active',i===index)});
+ var count=wrap.querySelector('.post-carousel-count');
+ if(count)count.textContent=fa(index+1)+' / '+fa(slides.length);
+},true);
+
 function postH(p){
  S.postsById[p.id]=p;
  var u=p.user,imgs=p.images&&p.images.length?p.images:(p.img?[p.img]:[]);
- var gallery=imgs.length?'<div class="post-gallery n'+Math.min(imgs.length,4)+'">'+imgs.map(function(src,i){return '<button class="gallery-item" data-act="image" data-src="'+esc(src)+'" aria-label="د پوسټ انځور '+fa(i+1)+'"><img src="'+esc(nawaMediaUrl(src,1080))+'" alt="د پوسټ انځور '+fa(i+1)+'" loading="lazy" decoding="async"></button>'}).join('')+'</div>':'';
+ var gallery=postGalleryHtml(imgs,'د پوسټ انځور');
  var canDlVideo=canDownloadVideo();var video=p.video?'<div style="position:relative"><video class="post-video" controls '+(canDlVideo?'':'controlsList="nodownload" oncontextmenu="return false;" ')+'playsinline preload="'+videoPreload()+'" '+vsrc(p.video)+''+(p.video_duration?' aria-label="ویډیو، '+fa(p.video_duration)+' ثانیې"':'')+'></video><button type="button" class="fol" style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,.55);color:#fff;border:none;padding:3px 9px;font-size:12px" data-act="video-menu" data-id="'+esc(p.id)+'" data-url="'+esc(p.video)+'">⋯</button></div>':'';
  var quoted='';
  if(p.quote){
@@ -1933,7 +1955,7 @@ function postH(p){
   if(!quoteImgs.length&&p.quote.img)quoteImgs=[p.quote.img];
   var quoteVideo=p.quote.video||p.quote.video_path||'';
   var quoteMedia=quoteVideo?'<div class="quote-video-wrap"><video class="post-video quoted-video" controls playsinline preload="'+videoPreload()+'" '+vsrc(quoteVideo)+'></video><button type="button" class="quote-video-mute" data-act="quote-video-mute" aria-label="غږ بدلول">🔊</button><span class="quote-video-duration" data-video-duration>00:00</span><div class="quote-video-author" data-act="user" data-h="'+esc(quoteUser.h||'')+'">'+av(quoteUser)+'<b>'+esc(quoteUser.n||quoteUser.h||'')+'</b>'+ver(quoteUser)+'</div></div>':'';
-  if(quoteImgs.length)quoteMedia+='<div class="post-gallery n'+Math.min(quoteImgs.length,4)+'">'+quoteImgs.map(function(src,i){return '<button type="button" class="gallery-item" data-act="image" data-src="'+esc(src)+'" aria-label="د اقتباس انځور '+fa(i+1)+'"><img src="'+esc(nawaMediaUrl(src,1080))+'" alt="د اقتباس انځور '+fa(i+1)+'" loading="lazy" decoding="async"></button>'}).join('')+'</div>';
+  if(quoteImgs.length)quoteMedia+=postGalleryHtml(quoteImgs,'د اقتباس انځور');
   quoted='<div class="quoted"><div class="who"><b data-act="user" data-h="'+esc(quoteUser.h||'')+'">'+esc(quoteUser.n||quoteUser.h||'اصلي پوسټ')+'</b>'+ver(quoteUser)+' <small>'+bidiHandle(quoteUser.h||'')+'</small></div><p dir="auto">'+richText(p.quote.text||'')+'</p>'+quoteMedia+'<button type="button" class="fol" data-act="open" data-id="'+esc(p.quote.id)+'">اصلي پوسټ وګورئ</button></div>';
  }
  var rtHead=p.sponsored?'<div class="post-rt-head"><span>سپانسر</span></div>':p.reposted_by?'<div class="post-rt-head">'+ic('rt')+'<span>'+(S.me&&p.reposted_by.id===S.me.id?i18n.repostedYou:esc(p.reposted_by.n)+' '+i18n.repostedBy)+'</span></div>':'';

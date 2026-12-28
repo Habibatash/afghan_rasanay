@@ -9516,43 +9516,128 @@ class _QuoteCard extends StatelessWidget {
   }
 }
 
-class _PhotoGrid extends StatelessWidget {
+class _PhotoGrid extends StatefulWidget {
   const _PhotoGrid({required this.api, required this.paths, this.postId});
   final RasanayApi api;
   final List<String> paths;
   final String? postId;
+
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(12),
-    child: GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: paths.length == 1 ? 1 : 2,
-        crossAxisSpacing: 3,
-        mainAxisSpacing: 3,
-        childAspectRatio: paths.length == 1 ? 1.35 : 1.1,
+  State<_PhotoGrid> createState() => _PhotoGridState();
+}
+
+class _PhotoGridState extends State<_PhotoGrid> {
+  late final PageController _pageController = PageController();
+  int _index = 0;
+
+  @override
+  void didUpdateWidget(covariant _PhotoGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.paths.toString() != widget.paths.toString()) {
+      _index = 0;
+      if (_pageController.hasClients) _pageController.jumpToPage(0);
+    }
+  }
+
+  void _openViewer(int index) {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => PhotoViewerPage(
+        api: widget.api,
+        paths: widget.paths,
+        initialIndex: index,
+        postId: widget.postId,
       ),
-      itemCount: paths.length,
-      itemBuilder: (context, i) => GestureDetector(
-        onTap: () => Navigator.push(context, MaterialPageRoute(
-          builder: (_) => PhotoViewerPage(api: api, paths: paths, initialIndex: i, postId: postId),
-        )),
-        child: Image(
-          image: ResizeImage(
-            cachedFeedImageProvider(api.imageUrl(paths[i], maxWidth: 1080)),
-            width: (MediaQuery.devicePixelRatioOf(context) * MediaQuery.sizeOf(context).width).round().clamp(192, 1600).toInt(),
-          ),
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => Container(
-            color: Colors.black12,
-            alignment: Alignment.center,
-            child: const Icon(Icons.broken_image_outlined),
-          ),
+    ));
+  }
+
+  Widget _photo(BuildContext context, int index) => GestureDetector(
+    onTap: () => _openViewer(index),
+    child: SizedBox.expand(
+      child: Image(
+        image: ResizeImage(
+          cachedFeedImageProvider(widget.api.imageUrl(widget.paths[index], maxWidth: 1080)),
+          width: (MediaQuery.devicePixelRatioOf(context) * MediaQuery.sizeOf(context).width)
+              .round().clamp(192, 1600).toInt(),
+        ),
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          color: Colors.black12,
+          alignment: Alignment.center,
+          child: const Icon(Icons.broken_image_outlined),
         ),
       ),
     ),
   );
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.paths.length;
+    if (total == 0) return const SizedBox.shrink();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          AspectRatio(
+            aspectRatio: total == 1 ? 1.35 : 1.12,
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: total,
+              onPageChanged: (value) {
+                if (_index != value) setState(() => _index = value);
+              },
+              itemBuilder: _photo,
+            ),
+          ),
+          if (total > 1)
+            Positioned(
+              bottom: 9,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(.62),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var dot = 0; dot < total; dot++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          curve: Curves.easeOut,
+                          width: dot == _index ? 14 : 5,
+                          height: 5,
+                          margin: EdgeInsetsDirectional.only(end: dot == total - 1 ? 0 : 4),
+                          decoration: BoxDecoration(
+                            color: dot == _index ? Colors.white : Colors.white54,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${fa('${_index + 1}')} / ${fa('$total')}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
 }
 
 class PhotoViewerPage extends StatefulWidget {

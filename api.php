@@ -3351,22 +3351,24 @@ function rankForYou($items, $meId, $topics = []) {
             }
         } catch (Throwable $ignored) {}
     }
+
     $t = now();
     $score = function ($i) use ($followed, $engagedTags, $prefLangs, $topics, $t) {
-        $likes = (int)$i['likes'];
-        $cm = (int)$i['cm'];
-        $rts = (int)$i['rts'];
+        $likes = max(0, (int)($i['likes'] ?? 0));
+        $comments = max(0, (int)($i['cm'] ?? 0));
+        $reposts = max(0, (int)($i['rts'] ?? 0));
         $authorId = (int)($i['user']['id'] ?? 0);
         $isFollowed = isset($followed[$authorId]);
-        $hours = max(0, $t - (int)$i['activity_t']) / 3600000;
+        $hours = max(0, $t - (int)($i['activity_t'] ?? $i['t'] ?? $i['created'] ?? 0)) / 3600000;
         $tier = (string)($i['user']['verified_tier'] ?? 'none');
         $tierBoost = $tier === 'gold' ? 1.35 : ($tier === 'gray' ? 1.30 : ($tier === 'blue' || !empty($i['user']['v']) ? 1.25 : 1.0));
         $boost = ($isFollowed ? 2.0 : 1.0) * $tierBoost;
         $text = (string)($i['text'] ?? '');
+
         if ($engagedTags && $text !== '' && preg_match_all('/(?<![\p{L}\p{N}_])#([\p{L}\p{N}_]{1,60})/u', $text, $mTags)) {
-            foreach ($mTags[1] as $tg) {
-                $tl = function_exists('mb_strtolower') ? mb_strtolower($tg, 'UTF-8') : strtolower($tg);
-                if (isset($engagedTags[$tl])) { $boost *= 1.35; break; }
+            foreach ($mTags[1] as $tag) {
+                $tag = function_exists('mb_strtolower') ? mb_strtolower($tag, 'UTF-8') : strtolower($tag);
+                if (isset($engagedTags[$tag])) { $boost *= 1.20; break; }
             }
         }
         if ($prefLangs && $text !== '') {
@@ -3377,34 +3379,62 @@ function rankForYou($items, $meId, $topics = []) {
                 $boost *= 1.20;
             }
         }
-        if (!$isFollowed && $hours <= 6.0 && ($likes + $cm) >= 1) {
-            $boost *= 1.25;
+        if (!$isFollowed && $hours <= 6.0 && ($comments > 0 || $likes > 0)) {
+            $boost *= 1.20;
         }
+
+        // Explicitly selected niche topics outweigh passive likes, without overriding the time windows below.
         if ($topics && $text !== '') {
-            $lt = function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
-            foreach ($topics as $tp) {
-                if (strpos($lt, $tp) !== false) { $boost *= 1.40; break; }
+            $lowerText = function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
+            foreach ($topics as $topic) {
+                $topic = trim((string)$topic);
+                if ($topic !== '' && strpos($lowerText, $topic) !== false) {
+                    $boost *= 1.85;
+                    break;
+                }
             }
         }
         if (!empty($i['images']) || !empty($i['img']) || !empty($i['video'])) {
             $boost *= 1.10;
         }
-        // Popular posts get a priority boost for up to 24 hours. The boost fades in smoothly with
-        // engagement (1 -> 4 likes/comments) and fades out over the last 6 hours, so there is no
-        // sudden jump in ranking when a post goes from 2 to 3 likes or crosses the 24-hour mark.
-        $normal = ((1 + $likes + 2 * $rts + 1.5 * $cm) * $boost) / pow($hours + 2, 1.5);
-        $signal = max($likes, $cm);
-        $wSignal = min(1.0, max(0.0, ($signal - 1) / 3.0));
+
+        // Replies/comments are active conversation; likes are deliberately a lighter passive signal.
+        $normal = ((1 + ($likes * 0.60) + ($reposts * 1.10) + ($comments * 3.50)) * $boost) / pow($hours + 2, 1.5);
+        $conversationSignal = ($comments * 2.0) + $likes;
+        $wSignal = min(1.0, max(0.0, ($conversationSignal - 1) / 5.0));
         $wTime = $hours <= 18.0 ? 1.0 : max(0.0, (24.0 - $hours) / 6.0);
         $w = $wSignal * $wTime;
         if ($w <= 0.0) return $normal;
-        $engagement = 1 + ($likes * 3.0) + ($cm * 2.5) + ($rts * 2.0);
-        $popularBonus = 1.0 + min(4.0, log($likes + $cm + 1, 2) * 0.6);
+
+        $engagement = 1 + ($likes * 0.75) + ($reposts * 1.10) + ($comments * 5.0);
+        $popularBonus = 1.0 + min(3.0, log(1 + ($likes * 0.5) + ($comments * 2.0) + $reposts, 2) * 0.45);
         $popular = ($engagement * $popularBonus * $boost) / pow($hours + 2, 1.05);
         return (1.0 - $w) * $normal + $w * $popular;
     };
-    usort($items, function ($a, $b) use ($score) { return $score($b) <=> $score($a); });
-    return applyAuthorDiversityCap($items, 2);
+
+    // Sort only inside half-hour windows: time remains obvious, while meaningful replies and selected topics can rank peers.
+    $windows = [];
+    foreach ($items as $item) {
+        $activity = (int)($item['activity_t'] ?? $item['t'] ?? $item['created'] ?? 0);
+        $window = intdiv(max(0, $activity), 1800000);
+        $windows[$window][] = $item;
+    }
+    if (!$windows) return [];
+    krsort($windows, SORT_NUMERIC);
+
+    $ranked = [];
+    foreach ($windows as $windowItems) {
+        usort($windowItems, function ($a, $b) use ($score) {
+            $rank = $score($b) <=> $score($a);
+            if ($rank !== 0) return $rank;
+            $aTime = (int)($a['activity_t'] ?? $a['t'] ?? $a['created'] ?? 0);
+            $bTime = (int)($b['activity_t'] ?? $b['t'] ?? $b['created'] ?? 0);
+            if ($aTime !== $bTime) return $bTime <=> $aTime;
+            return (int)($b['id'] ?? 0) <=> (int)($a['id'] ?? 0);
+        });
+        $ranked = array_merge($ranked, applyAuthorDiversityCap($windowItems, 2));
+    }
+    return $ranked;
 }
 
 /* Email-code 2FA. A row in user_2fa means it is on. */
@@ -5697,7 +5727,7 @@ try {
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
         $page = feedUnionPage($meId, $tab, null, 50);
-        if($tab==='fy'){try{$page['items']=rankForYou($page['items'],$meId,$meId?parseFeedTopics():[]);usort($page['items'],function($a,$b){$ta=(int)($a['activity_t']??$a['t']??$a['created']??0);$tb=(int)($b['activity_t']??$b['t']??$b['created']??0);return $tb<=>$ta;});}catch(Throwable $e){error_log('[afghan-rasanay] Feed ranking skipped.');}}
+        if($tab==='fy'){try{$page['items']=rankForYou($page['items'],$meId,$meId?parseFeedTopics():[]);}catch(Throwable $e){error_log('[afghan-rasanay] Feed ranking skipped.');}}
         out($page['items']);
     }
 
@@ -5709,7 +5739,7 @@ try {
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
         $page = feedUnionPage($meId, $tab, $cursor === '' ? null : $cursor, 15);
-        if($tab==='fy'){try{$page['items']=rankForYou($page['items'],$meId,$meId?parseFeedTopics():[]);usort($page['items'],function($a,$b){$ta=(int)($a['activity_t']??$a['t']??$a['created']??0);$tb=(int)($b['activity_t']??$b['t']??$b['created']??0);return $tb<=>$ta;});}catch(Throwable $e){error_log('[afghan-rasanay] Feed ranking skipped.');}}
+        if($tab==='fy'){try{$page['items']=rankForYou($page['items'],$meId,$meId?parseFeedTopics():[]);}catch(Throwable $e){error_log('[afghan-rasanay] Feed ranking skipped.');}}
         try {
         if (($cursor === null || $cursor === '') && empty($_GET['topic'])) {
             $adNow = now();

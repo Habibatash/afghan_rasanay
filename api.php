@@ -3003,8 +3003,8 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
     if($hasPrivate){$args['viewer_private']=$meId;$args['viewer_quote_private']=$meId;if($hasFollows){$args['viewer_follow']=$meId;$args['viewer_quote_follow']=$meId;}}
     if($hasBlocks){$args['viewer_block_a']=$meId;$args['viewer_block_b']=$meId;$args['viewer_quote_block_a']=$meId;$args['viewer_quote_block_b']=$meId;}
     if($hasUserMutes)$args['viewer_mute']=$meId;
-    feedAssertNamedBindings($sql, $args, 'posts');
     try {
+        feedAssertNamedBindings($sql, $args, 'posts');
         $rows = q($sql, $args)->fetchAll();
     } catch (Throwable $e) {
         schemaLogThrowable('posts SQL execution; retrying with schema-compatible minimal query', $e);

@@ -1251,6 +1251,12 @@ class RasanayApi {
 
   Future<List<dynamic>> chats() async => list(await get('chats'));
 
+  Future<void> setDmThreadRead(String peerId, {required bool unread}) async =>
+      send('setDmThreadRead', {'uid': peerId, 'unread': unread});
+
+  Future<void> pinDmMessage(String peerId, String messageId, {required bool pinned}) async =>
+      send('pinDmMessage', {'uid': peerId, 'message_id': messageId, 'pinned': pinned});
+
   Future<Map<String, dynamic>> thread(String userId, {int? limit}) async =>
       map(await get('thread', {
         'uid': userId,
@@ -1380,6 +1386,12 @@ class RasanayApi {
 
   Future<Map<String, dynamic>> reactMessage(String messageId, String emoji) async =>
       map(await send('reactMessage', {'id': messageId, 'emoji': emoji}));
+
+  Future<void> editMessage(String messageId, String text) async =>
+      send('editMessage', {'id': messageId, 'text': text});
+
+  Future<void> deleteMessageForMe(String messageId) async =>
+      send('deleteMessageForMe', {'id': messageId});
 
   Future<void> deleteMessage(String messageId) async {
     await send('deleteMessage', {'id': messageId});

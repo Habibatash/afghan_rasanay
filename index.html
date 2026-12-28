@@ -606,6 +606,17 @@ button:active,a:active,[role="button"]:active{transform:scale(.985);filter:brigh
 :root[data-theme="dim"] .nawa-notes-error,:root[data-theme="lights-out"] .nawa-notes-error{color:#FF9C94}
 :root[data-theme="dim"] .toast{background:rgba(21,32,43,.94)!important;border-color:rgba(177,190,201,.22)!important}:root[data-theme="dim"] .toast :is(.toast-message,button){color:#F4F7FA!important}
 
+/* X-Chat DM polish */
+.dm-unread-dot{display:inline-block;flex:0 0 7px;width:7px;height:7px;margin-inline:5px;background:#1d9bf0;border-radius:50%;align-self:center}
+.dm-chat-more,.dm-message-more{min-width:30px;min-height:30px;padding:2px 7px;font-size:19px;line-height:1}
+.dm-pinned-banner{display:flex;align-items:center;gap:9px;padding:9px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+.dm-pin-icon{font-size:18px;color:var(--brand)}
+.dm-pinned-banner>div{flex:1;min-width:0}
+.dm-pinned-banner b{display:block;font-size:11px;color:var(--muted)}
+.dm-pin-text{font-size:13px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dm-edited-tag{display:inline-block;margin-inline-start:5px;font-size:10px;color:var(--muted)}
+.dm-direct-message{user-select:text;-webkit-user-select:text}
+.dm-message-more{margin-inline-start:2px}
 </style>
 
 <style id="nawa-responsive-hardening">
@@ -1145,6 +1156,11 @@ Object.assign(I18N.fa,{historyHub:'تاریخچه',historyBookmarks:'نشانک�
 Object.assign(I18N.en,{historyHub:'History',historyBookmarks:'Bookmarks',historyLikes:'Likes',historyWatched:'Watched Videos',historyRead:'Read Articles/Posts',historyNoLikes:'You have not liked any posts yet.',historyNoWatched:'You have not watched any videos yet.',historyNoRead:'You have not read any articles or posts yet.',historyNoBookmarks:'You have not bookmarked any posts yet.'});
 Object.assign(I18N.ar,{historyHub:'السجل',historyBookmarks:'الإشارات المرجعية',historyLikes:'الإعجابات',historyWatched:'الفيديوهات التي تمت مشاهدتها',historyRead:'المقالات والمنشورات المقروءة',historyNoLikes:'لم تسجل إعجابك بأي منشور بعد.',historyNoWatched:'لم تشاهد أي فيديو بعد.',historyNoRead:'لم تقرأ أي مقال أو منشور بعد.',historyNoBookmarks:'لم تحفظ أي منشور بعد.'});
 Object.assign(I18N.ur,{historyHub:'تاریخچہ',historyBookmarks:'محفوظ شدہ',historyLikes:'پسندیدگیاں',historyWatched:'دیکھی گئی ویڈیوز',historyRead:'پڑھے گئے مضامین / پوسٹس',historyNoLikes:'آپ نے ابھی تک کوئی پوسٹ پسند نہیں کی۔',historyNoWatched:'آپ نے ابھی تک کوئی ویڈیو نہیں دیکھی۔',historyNoRead:'آپ نے ابھی تک کوئی مضمون یا پوسٹ نہیں پڑھی۔',historyNoBookmarks:'آپ نے ابھی تک کوئی پوسٹ محفوظ نہیں کی۔'});
+Object.assign(I18N.ps,{dmEdit:'پیغام سمول',dmEdited:'سم شوی',dmDeleteForMe:'یوازې زما لپاره حذف',dmDeleteMessage:'پیغام حذفول',dmPin:'پیغام سنجاقول',dmUnpin:'د پیغام سنجاق لرې کول',dmCopyText:'متن کاپي کول',dmMarkRead:'د لوستل شوي په توګه نښه',dmMarkUnread:'د نه لوستل شوي په توګه نښه',dmPinnedMessage:'سنجاق شوی پیغام',dmEditPrompt:'د پیغام متن سم کړئ',dmDeleteConfirm:'دا پیغام حذف کړئ؟',dmDeleteForMeConfirm:'دا پیغام یوازې له خپلو خبرو حذف کړئ؟',dmTextCopied:'متن کاپي شو',dmMessageUpdated:'پیغام سم شو',dmMessageDeletedForMe:'پیغام یوازې ستاسې له خبرو حذف شو',dmMessagePinned:'پیغام سنجاق شو',dmMessageUnpinned:'د پیغام سنجاق لرې شو'});
+Object.assign(I18N.fa,{dmEdit:'ویرایش پیام',dmEdited:'ویرایش‌شده',dmDeleteForMe:'حذف فقط برای من',dmDeleteMessage:'حذف پیام',dmPin:'سنجاق کردن پیام',dmUnpin:'برداشتن سنجاق پیام',dmCopyText:'کپی متن',dmMarkRead:'علامت‌گذاری به‌عنوان خوانده‌شده',dmMarkUnread:'علامت‌گذاری به‌عنوان خوانده‌نشده',dmPinnedMessage:'پیام سنجاق‌شده',dmEditPrompt:'متن پیام را ویرایش کنید',dmDeleteConfirm:'این پیام حذف شود؟',dmDeleteForMeConfirm:'این پیام فقط از گفتگوی شما حذف شود؟',dmTextCopied:'متن کپی شد',dmMessageUpdated:'پیام ویرایش شد',dmMessageDeletedForMe:'پیام فقط برای شما حذف شد',dmMessagePinned:'پیام سنجاق شد',dmMessageUnpinned:'سنجاق پیام برداشته شد'});
+Object.assign(I18N.en,{dmEdit:'Edit message',dmEdited:'Edited',dmDeleteForMe:'Delete for me',dmDeleteMessage:'Delete message',dmPin:'Pin message',dmUnpin:'Unpin message',dmCopyText:'Copy text',dmMarkRead:'Mark as read',dmMarkUnread:'Mark as unread',dmPinnedMessage:'Pinned message',dmEditPrompt:'Edit message text',dmDeleteConfirm:'Delete this message?',dmDeleteForMeConfirm:'Delete this message only for you?',dmTextCopied:'Text copied',dmMessageUpdated:'Message updated',dmMessageDeletedForMe:'Message deleted for you',dmMessagePinned:'Message pinned',dmMessageUnpinned:'Message unpinned'});
+Object.assign(I18N.ar,{dmEdit:'تعديل الرسالة',dmEdited:'تم التعديل',dmDeleteForMe:'حذف من أجلي',dmDeleteMessage:'حذف الرسالة',dmPin:'تثبيت الرسالة',dmUnpin:'إلغاء تثبيت الرسالة',dmCopyText:'نسخ النص',dmMarkRead:'تحديد كمقروء',dmMarkUnread:'تحديد كغير مقروء',dmPinnedMessage:'رسالة مثبتة',dmEditPrompt:'تعديل نص الرسالة',dmDeleteConfirm:'هل تريد حذف هذه الرسالة؟',dmDeleteForMeConfirm:'هل تريد حذف الرسالة من محادثتك فقط؟',dmTextCopied:'تم نسخ النص',dmMessageUpdated:'تم تعديل الرسالة',dmMessageDeletedForMe:'تم حذف الرسالة من محادثتك فقط',dmMessagePinned:'تم تثبيت الرسالة',dmMessageUnpinned:'تم إلغاء تثبيت الرسالة'});
+Object.assign(I18N.ur,{dmEdit:'پیغام میں ترمیم کریں',dmEdited:'ترمیم شدہ',dmDeleteForMe:'صرف میرے لیے حذف کریں',dmDeleteMessage:'پیغام حذف کریں',dmPin:'پیغام پن کریں',dmUnpin:'پیغام سے پن ہٹائیں',dmCopyText:'متن کاپی کریں',dmMarkRead:'پڑھا ہوا نشان زد کریں',dmMarkUnread:'ان پڑھ نشان زد کریں',dmPinnedMessage:'پن کیا گیا پیغام',dmEditPrompt:'پیغام کا متن تبدیل کریں',dmDeleteConfirm:'کیا یہ پیغام حذف کریں؟',dmDeleteForMeConfirm:'کیا یہ پیغام صرف آپ کی گفتگو سے حذف کریں؟',dmTextCopied:'متن کاپی ہو گیا',dmMessageUpdated:'پیغام میں ترمیم ہو گئی',dmMessageDeletedForMe:'پیغام صرف آپ کی گفتگو سے حذف ہوا',dmMessagePinned:'پیغام پن ہو گیا',dmMessageUnpinned:'پیغام سے پن ہٹا دیا گیا'});
 function activeI18nLanguage(){var lang=(document.documentElement.lang||'ps').toLowerCase();return lang==='prs'?'fa':(I18N[lang]?lang:'ps')}
 function t(key){var lang=activeI18nLanguage();return (I18N[lang]&&I18N[lang][key])||(I18N.ps&&I18N.ps[key])||String(key)}
 i18n=new Proxy({}, {get:function(_,key){return typeof key==='string'?t(key):undefined},set:function(){return true}});
@@ -1394,6 +1410,10 @@ var api={
  unreadCounts:function(){return call("unreadCounts")},
  chats:function(){return call("chats")},
  thread:function(uid){return call("thread",{uid:uid})},
+ setDmThreadRead:function(uid,unread){return call("setDmThreadRead",null,{uid:uid,unread:!!unread})},
+ pinDmMessage:function(uid,messageId,pinned){return call("pinDmMessage",null,{uid:uid,message_id:messageId,pinned:!!pinned})},
+ editMessage:function(id,text){return call("editMessage",null,{id:id,text:text})},
+ deleteMessageForMe:function(id){return call("deleteMessageForMe",null,{id:id})},
  deleteMessage:function(id){return call("deleteMessage",null,{id:id})},
  send:function(uid,text,reply_to_id){var d={uid:uid,text:text};if(reply_to_id)d.reply_to_id=reply_to_id;return call("send",null,d)},
  reactMessage:function(id,emoji){return call("reactMessage",null,{id:id,emoji:emoji})},
@@ -1973,11 +1993,51 @@ function commentH(r){
  var bodyHtml=r.hidden?'<div class="hint">'+i18n.hiddenReply+(r.can_reveal?' <button class="fol" data-act="reveal-reply" data-id="'+esc(r.id)+'">'+i18n.revealReply+'</button>':'')+'</div>':'<div class="txt" dir="auto" style="margin:3px 0 0;cursor:default">'+richText(r.text)+'</div>';
  return '<div class="rowi comment-row '+(r.parent_id?'nested':'')+'" data-id="'+esc(r.id)+'">'+av(r.user)+'<div><div class="who"><b data-act="user" data-h="'+esc(r.user.h)+'">'+esc(r.user.n)+'</b>'+ver(r.user)+'<small>'+bidiHandle(r.user.h)+' <span class="sep">·</span> <span class="time-rel">'+ago(r.t)+'</span>'+(r.edited?' <span class="sep">·</span> <span class="time-rel">سم شوی</span>':'')+'</small></div>'+bodyHtml+'<div class="comment-actions"><button class="fol" data-act="reply-comment" data-id="'+esc(r.id)+'" data-h="'+esc(r.user.h)+'">ځواب</button>'+(r.can_hide&&!r.hidden?'<button class="fol" data-act="hide-reply" data-id="'+esc(r.id)+'">'+i18n.hideReply+'</button>':'')+(r.mine?'<button class="fol" data-act="delete-comment" data-id="'+esc(r.id)+'">حذف</button>':'<button class="fol" data-act="report" data-type="comment" data-target-id="'+esc(r.id)+'">راپور</button>')+'</div></div></div>';
 }
+function openDmMessageMenu(anchor){
+ var id=String(anchor&&anchor.dataset.id||''),bubble=anchor&&anchor.closest('.dm-direct-message');
+ if(!id||!bubble)return;
+ var mine=bubble.dataset.mine==='1',canEdit=bubble.dataset.canEdit==='1';
+ var pinned=String(S.dmPinnedMessage&&S.dmPinnedMessage.id||'')===id,base='data-id="'+esc(id)+'"';
+ var html='<button type="button" class="fol" data-act="dm-message-reply" '+base+'>'+esc(i18n.reply)+'</button>'+
+  '<button type="button" class="fol" data-act="dm-message-copy" '+base+' data-text="'+esc(bubble.dataset.text||'')+'">'+esc(i18n.dmCopyText)+'</button>'+
+  '<button type="button" class="fol" data-act="dm-message-pin" '+base+'>'+esc(pinned?i18n.dmUnpin:i18n.dmPin)+'</button>'+
+  (mine&&canEdit?'<button type="button" class="fol" data-act="dm-message-edit" '+base+' data-text="'+esc(bubble.dataset.text||'')+'">'+esc(i18n.dmEdit)+'</button>':'')+
+  '<button type="button" class="fol" data-act="dm-message-delete-me" '+base+'>'+esc(i18n.dmDeleteForMe)+'</button>'+
+  (mine?'<button type="button" class="fol danger" data-act="dm-message-delete" '+base+'>'+esc(i18n.dmDeleteMessage)+'</button>':'');
+ openMenu(anchor,html);
+}
+(function(){
+ var timer=null,node=null,startX=0,startY=0;
+ function clear(){if(timer)clearTimeout(timer);timer=null;node=null}
+ document.addEventListener('pointerdown',function(e){
+  var bubble=e.target.closest&&e.target.closest('.dm-direct-message');
+  if(!bubble||e.target.closest('.dm-message-more'))return;
+  clear();node=bubble;startX=e.clientX;startY=e.clientY;
+  timer=setTimeout(function(){if(node&&node.isConnected)openDmMessageMenu(node)},520);
+ },true);
+ document.addEventListener('pointermove',function(e){
+  if(node&&(Math.abs(e.clientX-startX)>12||Math.abs(e.clientY-startY)>12))clear();
+ },true);
+ document.addEventListener('pointerup',clear,true);
+ document.addEventListener('pointercancel',clear,true);
+ document.addEventListener('contextmenu',function(e){
+  var bubble=e.target.closest&&e.target.closest('.dm-direct-message');
+  if(!bubble)return;
+  e.preventDefault();clear();openDmMessageMenu(bubble);
+ },true);
+})();
+function openDmChatMenu(anchor){
+ var uid=String(anchor&&anchor.dataset.id||'');if(!uid)return;
+ var unread=anchor.dataset.unread==='1';
+ openMenu(anchor,'<button type="button" class="fol" data-act="dm-chat-state" data-id="'+esc(uid)+'" data-unread="'+(unread?'0':'1')+'">'+esc(unread?i18n.dmMarkRead:i18n.dmMarkUnread)+'</button>');
+}
 function messageBubble(m){
  var rep=m.reply_to?'<div class="hint" style="border-inline-start:2px solid var(--brand);padding-inline-start:6px;margin-bottom:4px">ځواب: '+esc(m.reply_to.text||'')+'</div>':'';
  var rxs=(m.reactions&&m.reactions.length)?'<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">'+m.reactions.map(function(r){return '<button type="button" class="fol" style="padding:2px 6px;font-size:12px" data-act="dm-react-pick" data-id="'+esc(m.id)+'" data-emoji="'+esc(r.emoji)+'">'+esc(r.emoji)+' '+fa(r.count)+'</button>'}).join('')+'</div>':'';
  var rbtn='<button class="fol" data-act="dm-reply" data-id="'+esc(m.id)+'" data-txt="'+esc((m.text||'').slice(0,80))+'">ځواب</button><button class="fol" data-act="dm-react" data-id="'+esc(m.id)+'">❤️</button>';
- return '<div class="bub '+(m.mine?'me':'th')+'" data-id="'+esc(m.id)+'">'+rep+'<div class="bub-txt">'+esc(m.text)+'</div>'+rxs+'<div class="bub-meta">'+rbtn+(m.mine?'<span class="seen" style="margin:0">'+(m.seen?'لیدل شوی':'لېږل شوی')+'</span><button class="fol" data-act="delete-message" data-id="'+esc(m.id)+'">حذف</button>':'<button class="fol" data-act="report" data-type="message" data-target-id="'+esc(m.id)+'">راپور</button>')+'</div></div>';
+ var edited=m.edited?'<small class="dm-edited-tag">'+esc(i18n.dmEdited)+'</small>':'';
+ var more='<button type="button" class="fol dm-message-more" data-act="dm-message-menu" data-id="'+esc(m.id)+'" aria-label="'+esc(i18n.moreOptions)+'">⋯</button>';
+ return '<div class="bub dm-direct-message '+(m.mine?'me':'th')+'" data-id="'+esc(m.id)+'" data-mine="'+(m.mine?'1':'0')+'" data-can-edit="'+(m.can_edit?'1':'0')+'" data-text="'+esc(m.text||'')+'">'+rep+'<div class="bub-txt">'+esc(m.text)+'</div>'+edited+rxs+'<div class="bub-meta">'+rbtn+(m.mine?'<span class="seen" style="margin:0">'+(m.seen?'لیدل شوی':'لېږل شوی')+'</span>':'<button class="fol" data-act="report" data-type="message" data-target-id="'+esc(m.id)+'">راپور</button>')+more+'</div></div>';
 }
 
 function localHistoryStorageKey(){var user=S.me||{},id=String(user.id||user.uid||user.h||user.handle||'').trim().toLowerCase();return id?'nawa.local.history.v1.'+encodeURIComponent(id):null}
@@ -2654,12 +2714,14 @@ var V={
     S.dmSecurity={identity:identity,status:security};
    }catch(e){S.dmSecurity=null}
    api.unreadCounts().then(updateNavBadges).catch(function(){});
+   S.dmPinnedMessage=t.pinned_message||null;
    var lockLabel=security&&security.enabled?'🔒 کوډول فعال':'🔓 خوندي چټ';
+   var pinnedBanner=S.dmPinnedMessage?'<div class="dm-pinned-banner"><span class="dm-pin-icon">⌖</span><div><b>'+esc(i18n.dmPinnedMessage)+'</b><div class="dm-pin-text">'+esc(S.dmPinnedMessage.text||'')+'</div></div><button type="button" class="fol" data-act="dm-message-unpin" data-id="'+esc(S.dmPinnedMessage.id)+'" aria-label="'+esc(i18n.dmUnpin)+'">×</button></div>':'';
    return hdr('<button class="back-btn" data-act="back" aria-label="شاته">→</button><span>'+esc(t.user.n)+'</span>'+ver(t.user)+'<small>'+bidiHandle(t.user.h)+'</small><span style="margin-inline-start:auto"></span>'+
     '<button class="fol" data-act="dm-security" data-id="'+esc(t.user.id)+'">'+lockLabel+'</button>'+
     '<button class="fol" data-act="block-user" data-id="'+esc(t.user.id)+'">بلاک</button>')+
-    (security&&security.enabled?'<div class="hint" style="padding:6px 12px">نوي متن پیغامونه د پای تر پای کوډولو سره لېږل کېږي.</div>':'')+
-    '<div class="thread">'+t.msgs.map(messageBubble).join('')+'</div><div class="send"><input class="in" id="m" maxlength="1000" placeholder="پیغام ولیکئ" aria-label="پیغام"><button class="btn" data-act="send">لېږل</button></div>';
+    (security&&security.enabled?'<div class="hint" style="padding:6px 12px">نوي پیغامونه د پای تر پای کوډولو سره لېږل کېږي.</div>':'')+
+    pinnedBanner+'<div class="thread">'+t.msgs.map(messageBubble).join('')+'</div><div class="send"><input class="in" id="m" maxlength="1000" placeholder="پیغام ولیکئ" aria-label="پیغام"><button class="btn" data-act="send">لېږل</button></div>';
   }
   var c=await api.chats();
   var list=c.map(function(x){
@@ -2667,7 +2729,7 @@ var V={
     return '<div class="rowi" data-act="group-chat" data-id="'+esc(x.id)+'"><div class="av">👥</div><div><div class="who"><b>'+esc(x.title)+'</b>'+(x.unread?'<span class="count-badge">'+fmtBadge(x.unread)+'</span>':'')+'</div><small>'+esc(x.last||fa(x.member_count)+' غړي')+'</small></div></div>';
    }
    var u=x.user||{};
-   return '<div class="rowi" data-act="chat" data-id="'+esc(u.id)+'">'+av(u)+'<div><div class="who"><b>'+esc(u.n)+'</b>'+ver(u)+'<small>'+bidiHandle(u.h)+'</small>'+(x.unread?'<span class="count-badge">'+fmtBadge(x.unread)+'</span>':'')+'</div><small style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.last)+'</small></div></div>';
+   return '<div class="rowi" data-act="chat" data-id="'+esc(u.id)+'">'+av(u)+'<div><div class="who"><b>'+esc(u.n)+'</b>'+ver(u)+'<small>'+bidiHandle(u.h)+'</small></div><small style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.last)+'</small></div>'+(x.unread?'<span class="dm-unread-dot" aria-label="'+esc(i18n.unread)+'"></span>':'')+'<button type="button" class="fol dm-chat-more" data-act="dm-chat-menu" data-id="'+esc(u.id)+'" data-unread="'+(x.unread?'1':'0')+'" aria-label="'+esc(i18n.moreOptions)+'">⋯</button></div>';
   }).join('');
   return hdr('پیغامونه')+'<div style="display:flex;justify-content:flex-end;padding:8px 12px"><button class="fol primary" data-act="group-create">نوی ګروپي چټ</button></div>'+
    (list||'<div class="empty">لا هېڅ پیغام نشته.</div>');
@@ -4471,6 +4533,38 @@ async function act(el,e){
 
   if(a==='reply-comment'){S.replyTo=S.replyTo===el.dataset.id?null:el.dataset.id;var cmt=$('#c');if(cmt){cmt.placeholder=S.replyTo?'د @'+(el.dataset.h||'')+' تبصرې ته ځواب ولیکئ':'خپله تبصره ولیکئ';cmt.focus()}var hint=$('#reply-hint');if(hint)hint.textContent=S.replyTo?'د ځواب لغوه کولو لپاره پر همدې تڼۍ بیا کلیک وکړئ.':'';return}
   if(a==='pin-post'){closePop();showToast(el.dataset.pinned!=='1'?'پوسټ پروفایل ته پین شو':'پین لرې شو');try{await api.pinPost(el.dataset.id,el.dataset.pinned!=='1')}catch(e){showToast(e.message);return}return render()}
+  if(a==='dm-chat-menu'){e.preventDefault();e.stopPropagation();openDmChatMenu(el);return}
+  if(a==='dm-chat-state'){
+   try{await api.setDmThreadRead(el.dataset.id,el.dataset.unread==='1');closePop();return render()}
+   catch(dmReadError){closePop();showToast(dmReadError.message);return}
+  }
+  if(a==='dm-message-menu'){e.preventDefault();e.stopPropagation();openDmMessageMenu(el);return}
+  if(a==='dm-message-reply'){window._dmReplyId=el.dataset.id;closePop();var replyInput=$('#m');if(replyInput){replyInput.placeholder='ځواب: '+el.dataset.id;replyInput.focus()}return}
+  if(a==='dm-message-copy'){
+   var copyValue=el.dataset.text||'',copied=false;
+   try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(copyValue);copied=true}}catch(copyError){}
+   if(!copied){var temp=document.createElement('textarea');temp.value=copyValue;temp.style.position='fixed';temp.style.opacity='0';document.body.appendChild(temp);temp.select();try{copied=document.execCommand('copy')}catch(copyFallbackError){}temp.remove()}
+   closePop();showToast(i18n.dmTextCopied);return
+  }
+  if(a==='dm-message-edit'){
+   var editBubble=Array.from(document.querySelectorAll('.dm-direct-message')).find(function(node){return node.dataset.id===String(el.dataset.id||'')}),editText=editBubble?editBubble.dataset.text||'':'';
+   var changed=prompt(i18n.dmEditPrompt,editText);if(changed===null||!changed.trim()||changed===editText)return;
+   try{await api.editMessage(el.dataset.id,changed.trim());closePop();return render()}catch(editDmError){closePop();showToast(editDmError.message);return}
+  }
+  if(a==='dm-message-delete-me'){
+   if(!confirm(i18n.dmDeleteForMeConfirm))return;
+   try{await api.deleteMessageForMe(el.dataset.id);closePop();showToast(i18n.dmMessageDeletedForMe);return render()}catch(deleteForMeError){closePop();showToast(deleteForMeError.message);return}
+  }
+  if(a==='dm-message-delete'){
+   if(!confirm(i18n.dmDeleteConfirm))return;
+   try{await api.deleteMessage(el.dataset.id);closePop();return render()}catch(deleteDmError){closePop();showToast(deleteDmError.message);return}
+  }
+  if(a==='dm-message-pin'||a==='dm-message-unpin'){
+   var shouldPin=a==='dm-message-pin'&&String(S.dmPinnedMessage&&S.dmPinnedMessage.id||'')!==String(el.dataset.id||'');
+   if(a==='dm-message-unpin')shouldPin=false;
+   try{await api.pinDmMessage(S.chat,el.dataset.id,shouldPin);closePop();showToast(shouldPin?i18n.dmMessagePinned:i18n.dmMessageUnpinned);return render()}
+   catch(pinDmError){closePop();showToast(pinDmError.message);return}
+  }
   if(a==='chat'){S.chat=el.dataset.id;S.groupChat=null;return render()}
   if(a==='group-chat'){S.groupChat=el.dataset.id;S.chat=null;S.groupReplyTo=null;return render()}
   if(a==='back-group'){S.groupChat=null;S.groupReplyTo=null;return render()}

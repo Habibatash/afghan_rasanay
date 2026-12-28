@@ -11,7 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
-import 'app_utils.dart' show AppLanguage, formatCompactRelativeTime;
+import 'app_utils.dart' show AppLanguage, formatCompactRelativeTime, tr;
 import 'dm_features.dart' show DmPinLockScreen;
 import 'disk_image_cache.dart';
 import 'group_dm.dart';
@@ -19,10 +19,12 @@ import 'group_dm.dart';
 const Color _chatBlue = Color(0xFF1D9BF0);
 const FlutterSecureStorage _chatSecureStorage = FlutterSecureStorage();
 
-String _chatText(String ps, String fa, String en) {
+String _chatText(String ps, String fa, String en, {String? ar, String? ur}) {
   final language = AppLanguage.current;
   if (language == 'en') return en;
   if (language == 'fa' || language == 'prs') return fa;
+  if (language == 'ar') return ar ?? en;
+  if (language == 'ur') return ur ?? en;
   return ps;
 }
 
@@ -589,6 +591,22 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
     );
   }
 
+  Future<void> _setDmReadState(Map<String, dynamic> chat, {required bool unread}) async {
+    final peerId = _chatStr(_chatMap(chat['user'])['id']);
+    if (peerId.isEmpty) return;
+    try {
+      await widget.api.setDmThreadRead(peerId, unread: unread);
+      await _loadChats();
+      _showNotice(unread
+          ? _chatText('خبرې نالولوستل شوې وټاکل شوې.', 'گفتگو خوانده‌نشده علامت خورد.', 'Conversation marked unread.',
+              ar: 'تم تحديد المحادثة كغير مقروءة.', ur: 'گفتگو کو ان پڑھ نشان زد کر دیا گیا۔')
+          : _chatText('خبرې لوستل شوې وټاکل شوې.', 'گفتگو خوانده‌شده وټاکل شوه.', 'Conversation marked read.',
+              ar: 'تم تحديد المحادثة كمقروءة.', ur: 'گفتگو کو پڑھا ہوا نشان زد کر دیا گیا۔'));
+    } catch (error) {
+      _showNotice(error.toString());
+    }
+  }
+
   Widget _chatRow(Map<String, dynamic> chat) {
     final isGroup = _chatStr(chat['type']) == 'group';
     final user = _chatMap(chat['user']);
@@ -663,10 +681,28 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
                 if (unread)
                   const DecoratedBox(
                     decoration: BoxDecoration(color: _chatBlue, shape: BoxShape.circle),
-                    child: SizedBox(width: 8, height: 8),
+                    child: SizedBox(width: 7, height: 7),
                   ),
               ],
             ),
+            if (!isGroup)
+              PopupMenuButton<String>(
+                tooltip: _chatText('د خبرو انتخابونه', 'گزینه‌های گفتگو', 'Conversation actions',
+                    ar: 'خيارات المحادثة', ur: 'گفتگو کے اختیارات'),
+                padding: EdgeInsets.zero,
+                iconSize: 19,
+                onSelected: (value) => _setDmReadState(chat, unread: value == 'unread'),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: unread ? 'read' : 'unread',
+                    child: Text(unread
+                        ? _chatText('د لوستل شوي په توګه نښه', 'علامت‌گذاری به‌عنوان خوانده‌شده', 'Mark as read',
+                            ar: 'تحديد كمقروء', ur: 'پڑھا ہوا نشان زد کریں')
+                        : _chatText('د نه لوستل شوي په توګه نښه', 'علامت‌گذاری به‌عنوان خوانده‌نشده', 'Mark as unread',
+                            ar: 'تحديد كغير مقروء', ur: 'ان پڑھ نشان زد کریں')),
+                  ),
+                ],
+              ),
           ],
         ),
       ),

@@ -18910,6 +18910,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   final text = TextEditingController();
   Timer? timer;
   List<dynamic> messages = [];
+  Map<String, dynamic> pinnedMessage = <String, dynamic>{};
   Map<String, dynamic>? replyToMsg;
   bool sending = false;
   bool readBadgeSynced = false;
@@ -19079,7 +19080,12 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         }
         fresh = decodedMessages;
       }
-      if (mounted) setState(() { messages = fresh; error = null; _loadedOnce = true; });
+      if (mounted) setState(() {
+        messages = fresh;
+        pinnedMessage = Map<String, dynamic>.from(obj(data['pinned_message']));
+        error = null;
+        _loadedOnce = true;
+      });
       if (!readBadgeSynced && widget.onRead != null) {
         readBadgeSynced = true;
         await widget.onRead!();
@@ -19231,6 +19237,97 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _editDmMessage(Map<String, dynamic> message) async {
+    final controller = TextEditingController(text: txt(message['text']));
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Edit message')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 5,
+          maxLength: 1000,
+          decoration: InputDecoration(hintText: tr('Edit message text')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('لغوه'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: Text(tr('خوندي کول'))),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || updated == null || updated.isEmpty || updated == txt(message['text'])) return;
+    try {
+      await widget.api.editMessage(txt(message['id']), updated);
+      await load();
+      if (mounted) showAppSnackBar(context, tr('Message updated'));
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _confirmDmDelete(Map<String, dynamic> message, {required bool forMe}) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(tr(forMe ? 'Delete this message only for you?' : 'Delete this message?')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Delete message'))),
+        ],
+      ),
+    );
+    if (!mounted || ok != true) return;
+    try {
+      if (forMe) {
+        await widget.api.deleteMessageForMe(txt(message['id']));
+      } else {
+        await widget.api.deleteMessage(txt(message['id']));
+      }
+      await load();
+      if (forMe && mounted) showAppSnackBar(context, tr('Message deleted for you'));
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    }
+  }
+
+  Future<void> _showMessageActions(Map<String, dynamic> message) async {
+    final mine = yes(message['mine']);
+    final canEdit = yes(message['can_edit']);
+    final isPinned = txt(pinnedMessage['id']) == txt(message['id']);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(leading: const Icon(Icons.reply_rounded), title: Text(tr('ځواب')),
+            onTap: () => Navigator.pop(ctx, 'reply')),
+          ListTile(leading: const Icon(Icons.emoji_emotions_outlined), title: Text(tr('غبرګون ❤️')),
+            onTap: () => Navigator.pop(ctx, 'react')),
+          ListTile(leading: const Icon(Icons.content_copy_rounded), title: Text(tr('Copy text')),
+            onTap: () => Navigator.pop(ctx, 'copy')),
+          ListTile(leading: Icon(isPinned ? Icons.push_pin : Icons.push_pin_outlined),
+            title: Text(tr(isPinned ? 'Unpin message' : 'Pin message')),
+            onTap: () => Navigator.pop(ctx, 'pin')),
+          if (canEdit)
+            ListTile(leading: const Icon(Icons.edit_outlined), title: Text(tr('Edit message')),
+              onTap: () => Navigator.pop(ctx, 'edit')),
+          ListTile(leading: const Icon(Icons.delete_outline_rounded), title: Text(tr('Delete for me')),
+            onTap: () => Navigator.pop(ctx, 'delete_for_me')),
+          if (mine)
+            ListTile(leading: const Icon(Icons.delete_forever_outlined), title: Text(tr('Delete message')),
+              onTap: () => Navigator.pop(ctx, 'delete')),
+          if (!mine)
+            ListTile(leading: const Icon(Icons.flag_outlined), title: Text(tr('د پیغام راپور')),
+              onTap: () => Navigator.pop(ctx, 'report')),
+        ],
+      )),
+    );
+    if (action != null) await _messageAction(message, action);
+  }
+
   Future<void> _messageAction(Map<String, dynamic> message, String action) async {
     if (action == 'reply') {
       setState(() => replyToMsg = message);
@@ -19240,29 +19337,40 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       await _showReactionPicker(message);
       return;
     }
+    if (action == 'copy') {
+      final value = txt(message['text']);
+      if (value.isEmpty) return;
+      await Clipboard.setData(ClipboardData(text: value));
+      if (mounted) showAppSnackBar(context, tr('Text copied'));
+      return;
+    }
+    if (action == 'edit') {
+      if (!yes(message['can_edit'])) return;
+      await _editDmMessage(message);
+      return;
+    }
+    if (action == 'delete_for_me') {
+      await _confirmDmDelete(message, forMe: true);
+      return;
+    }
     if (action == 'delete') {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          content: const Text('دا پیغام له خبرو اترو څخه حذف کړئ؟'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
-          ],
-        ),
-      );
-      if (!mounted || ok != true) return;
+      if (!yes(message['mine'])) return;
+      await _confirmDmDelete(message, forMe: false);
+      return;
+    }
+    if (action == 'pin') {
+      final isPinned = txt(pinnedMessage['id']) == txt(message['id']);
       try {
-        await widget.api.deleteMessage(txt(message['id']));
+        await widget.api.pinDmMessage(txt(widget.user['id']), txt(message['id']), pinned: !isPinned);
         await load();
+        if (mounted) showAppSnackBar(context, tr(isPinned ? 'Message unpinned' : 'Message pinned'));
       } catch (e) {
         if (mounted) showAppSnackBar(context, '$e');
       }
-    } else if (action == 'report') {
-      await reportMessage(txt(message['id']));
+      return;
     }
+    if (action == 'report') await reportMessage(txt(message['id']));
   }
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) timer?.cancel();
@@ -19337,6 +19445,30 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
           child: Text('نوي پیغامونه د پای تر پای کوډولو سره لېږل کېږي.',
             style: Theme.of(context).textTheme.bodySmall),
         ),
+      if (pinnedMessage.isNotEmpty)
+        Material(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 7, 6, 7),
+            child: Row(children: [
+              const Icon(Icons.push_pin_rounded, size: 16, color: brand),
+              const SizedBox(width: 8),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('Pinned message'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                Text(txt(pinnedMessage['text']), maxLines: 2, softWrap: true,
+                  overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+              ])),
+              IconButton(tooltip: tr('Unpin message'), visualDensity: VisualDensity.compact,
+                onPressed: () async {
+                  try {
+                    await widget.api.pinDmMessage(txt(widget.user['id']), txt(pinnedMessage['id']), pinned: false);
+                    await load();
+                  } catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
+                },
+                icon: const Icon(Icons.close_rounded, size: 18)),
+            ]),
+          ),
+        ),
       Expanded(
         child: (_loadedOnce && messages.isEmpty && error == null) ? _dmIntro() : ListView.builder(
           padding: const EdgeInsets.all(12),
@@ -19346,7 +19478,9 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             final mine = yes(m['mine']);
             return Align(
               alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-              child: Container(
+              child: GestureDetector(
+                onLongPress: () => _showMessageActions(m),
+                child: Container(
                 constraints: const BoxConstraints(maxWidth: 310),
                 margin: const EdgeInsets.symmetric(vertical: 4),
                 padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
@@ -19408,6 +19542,12 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                               ],
                             ),
                           ],
+                          if (yes(m['edited']))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(tr('Edited'),
+                                style: TextStyle(fontSize: 10.5, color: Theme.of(context).hintColor)),
+                            ),
                           if (mine)
                             Icon(yes(m['seen']) ? Icons.done_all : Icons.done,
                               size: 14, color: yes(m['seen']) ? verifiedBlue : Colors.grey),
@@ -19419,10 +19559,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                       iconSize: 18,
                       onSelected: (action) => _messageAction(m, action),
                       itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'reply', child: Text('ځواب')),
-                        const PopupMenuItem(value: 'react', child: Text('غبرګون ❤️')),
+                        PopupMenuItem(value: 'reply', child: Text(tr('ځواب'))),
+                        PopupMenuItem(value: 'react', child: Text(tr('غبرګون ❤️'))),
+                        PopupMenuItem(value: 'copy', child: Text(tr('Copy text'))),
+                        PopupMenuItem(value: 'pin', child: Text(tr(txt(pinnedMessage['id']) == txt(m['id']) ? 'Unpin message' : 'Pin message'))),
+                        if (yes(m['can_edit']))
+                          PopupMenuItem(value: 'edit', child: Text(tr('Edit message'))),
+                        PopupMenuItem(value: 'delete_for_me', child: Text(tr('Delete for me'))),
                         if (mine)
-                          const PopupMenuItem(value: 'delete', child: Text('زما پیغام حذفول'))
+                          PopupMenuItem(value: 'delete', child: Text(tr('Delete message')))
                         else
                           const PopupMenuItem(value: 'report', child: Text('د پیغام راپور')),
                       ],
@@ -19430,7 +19575,8 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-            );
+            ),
+          );
           },
         ),
       ),

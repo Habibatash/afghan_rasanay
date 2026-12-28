@@ -3639,7 +3639,34 @@ function safeCreateTable($createSql): bool {
     }
     return false;
 }
-/** Widens a VARCHAR column that is too short for Cloudinary/Google URLs. Never throws. */
+
+
+/** Per-user DM state for read markers, pinned messages, and delete-for-me. */
+function ensureDmMessageExtras($strict=false): bool {
+    static $ready = null;
+    if ($ready === true) return true;
+    $prefs = safeCreateTable("CREATE TABLE IF NOT EXISTS dm_thread_preferences (
+        user_id INT UNSIGNED NOT NULL,
+        peer_id INT UNSIGNED NOT NULL,
+        pinned_message_id INT UNSIGNED NULL,
+        last_read_message_id INT UNSIGNED NOT NULL DEFAULT 0,
+        unread_override TINYINT(1) NOT NULL DEFAULT 0,
+        updated BIGINT NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, peer_id),
+        KEY idx_dm_thread_peer (peer_id)
+    )");
+    $deleted = safeCreateTable("CREATE TABLE IF NOT EXISTS dm_user_deleted_messages (
+        user_id INT UNSIGNED NOT NULL,
+        message_id INT UNSIGNED NOT NULL,
+        created BIGINT NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, message_id),
+        KEY idx_dm_user_deleted_message (message_id)
+    )");
+    $edited = safeAddColumn('messages', 'edited', 'TINYINT(1) NOT NULL DEFAULT 0');
+    $ready = $prefs && $deleted && $edited;
+    if (!$ready && $strict) fail('د پیغامونو نوې ځانګړنې اوس نه شي فعالېدای؛ بیا هڅه وکړئ.', 503);
+    return $ready;
+}/** Widens a VARCHAR column that is too short for Cloudinary/Google URLs. Never throws. */
 
 function ensureOrganizationAffiliationTables($strict=false): bool {
     static $state=null;
@@ -7450,7 +7477,13 @@ try {
         // Opening the Chats tab clears the tab badge (markMessagesRead) without sending read receipts.
         $seenAt = 0;
         try { $seenAt = (int)q('SELECT messages_seen_at FROM users WHERE id=?', [$meId])->fetchColumn(); } catch (Throwable $ignored) {}
-        $messages=(int)q('SELECT COUNT(*) FROM messages m WHERE m.to_id=? AND m.created>? AND m.read_at IS NULL AND m.is_deleted=0 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id))',[$meId,$seenAt])->fetchColumn();
+        $dmExtrasReady = ensureDmMessageExtras(false);
+        if ($dmExtrasReady) {
+            $messages=(int)q('SELECT COUNT(*) FROM messages m WHERE m.to_id=? AND m.created>? AND m.read_at IS NULL AND m.is_deleted=0 AND m.id>COALESCE((SELECT s.last_read_message_id FROM dm_thread_preferences s WHERE s.user_id=m.to_id AND s.peer_id=m.from_id LIMIT 1),0) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id))',[$meId,$seenAt])->fetchColumn();
+            $messages += (int)q('SELECT COUNT(*) FROM dm_thread_preferences s WHERE s.user_id=? AND s.unread_override=1 AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.from_id=s.peer_id AND m.to_id=s.user_id AND m.created>? AND m.read_at IS NULL AND m.is_deleted=0 AND m.id>s.last_read_message_id)',[$meId,$seenAt])->fetchColumn();
+        } else {
+            $messages=(int)q('SELECT COUNT(*) FROM messages m WHERE m.to_id=? AND m.created>? AND m.read_at IS NULL AND m.is_deleted=0 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=m.from_id AND b.blocked_id=m.to_id) OR (b.blocker_id=m.to_id AND b.blocked_id=m.from_id))',[$meId,$seenAt])->fetchColumn();
+        }
         out(['notifications'=>$notifs,'messages'=>$messages]);
     }
 
@@ -7827,14 +7860,38 @@ try {
 
     case 'chats': {
         $meId = need();
-        $rows = q('SELECT m.text, m.created, IF(m.from_id = :me, m.to_id, m.from_id) AS other
-                   FROM messages m
-                   WHERE m.id IN (SELECT MAX(id) FROM messages WHERE from_id = :me OR to_id = :me GROUP BY IF(from_id = :me, to_id, from_id))
-                   ORDER BY m.created DESC', ['me' => $meId])->fetchAll();
+        $dmExtrasReady = ensureDmMessageExtras(false);
+        if ($dmExtrasReady) {
+            $rows = q('SELECT m.text, m.created, IF(m.from_id = :me, m.to_id, m.from_id) AS other
+                       FROM messages m
+                       WHERE m.id IN (
+                           SELECT MAX(m2.id) FROM messages m2
+                           WHERE (m2.from_id = :me OR m2.to_id = :me)
+                             AND NOT EXISTS(SELECT 1 FROM dm_user_deleted_messages dx WHERE dx.user_id=:me AND dx.message_id=m2.id)
+                           GROUP BY IF(m2.from_id = :me, m2.to_id, m2.from_id)
+                       )
+                       ORDER BY m.created DESC', ['me' => $meId])->fetchAll();
+        } else {
+            $rows = q('SELECT m.text, m.created, IF(m.from_id = :me, m.to_id, m.from_id) AS other
+                       FROM messages m
+                       WHERE m.id IN (SELECT MAX(id) FROM messages WHERE from_id = :me OR to_id = :me GROUP BY IF(from_id = :me, to_id, from_id))
+                       ORDER BY m.created DESC', ['me' => $meId])->fetchAll();
+        }
         $res = [];
         foreach ($rows as $r) {
-            $u = getUser($r['other']);
-            if ($u && empty($u['_restricted']) && !isBlockedPair($meId, (int)$r['other'])) { $unread=(int)q('SELECT COUNT(*) FROM messages WHERE from_id=? AND to_id=? AND read_at IS NULL AND is_deleted=0',[(int)$r['other'],$meId])->fetchColumn(); $res[]=['user'=>$u,'last'=>$r['text'],'t'=>(int)$r['created'],'unread'=>$unread]; }
+            $otherId = (int)$r['other'];
+            $u = getUser($otherId);
+            if ($u && empty($u['_restricted']) && !isBlockedPair($meId, $otherId)) {
+                if ($dmExtrasReady) {
+                    $state = q('SELECT pinned_message_id,last_read_message_id,unread_override FROM dm_thread_preferences WHERE user_id=? AND peer_id=? LIMIT 1',[$meId,$otherId])->fetch() ?: [];
+                    $unread = (int)q('SELECT COUNT(*) FROM messages WHERE from_id=? AND to_id=? AND read_at IS NULL AND is_deleted=0 AND id>?',[$otherId,$meId,(int)($state['last_read_message_id']??0)])->fetchColumn();
+                    if (!empty($state['unread_override']) && $unread < 1) $unread = 1;
+                    $res[]=['user'=>$u,'last'=>$r['text'],'t'=>(int)$r['created'],'unread'=>$unread,'pinned_message_id'=>!empty($state['pinned_message_id'])?(string)$state['pinned_message_id']:null];
+                } else {
+                    $unread=(int)q('SELECT COUNT(*) FROM messages WHERE from_id=? AND to_id=? AND read_at IS NULL AND is_deleted=0',[$otherId,$meId])->fetchColumn();
+                    $res[]=['user'=>$u,'last'=>$r['text'],'t'=>(int)$r['created'],'unread'=>$unread];
+                }
+            }
         }
         if (ensureGroupDmTables(false)) {
             try {
@@ -7855,20 +7912,32 @@ try {
         $o = filter_var(isset($_GET['uid']) ? $_GET['uid'] : null, FILTER_VALIDATE_INT);
         $u = $o ? getUser($o) : null;
         if (!$u || !empty($u['_restricted']) || isBlockedPair($meId, $o)) fail('دا خبرې نه شي پرانیستل کېدای', 404);
+        $dmExtrasReady = ensureDmMessageExtras(false);
         $readReceipts = (int)q('SELECT read_receipts FROM users WHERE id=?', [$meId])->fetchColumn();
         if ($readReceipts === 1) {
             q('UPDATE messages SET read_at=? WHERE from_id=? AND to_id=? AND read_at IS NULL', [now(),$o,$meId]);
         }
-        // Polling clients may ask for only the most recent N messages (1..200) to save bandwidth and hosting quota.
+        if ($dmExtrasReady) {
+            $lastIncoming = (int)q('SELECT COALESCE(MAX(id),0) FROM messages WHERE from_id=? AND to_id=? AND is_deleted=0',[$o,$meId])->fetchColumn();
+            q('INSERT INTO dm_thread_preferences (user_id,peer_id,last_read_message_id,unread_override,updated) VALUES (?,?,?,0,?)
+               ON DUPLICATE KEY UPDATE last_read_message_id=GREATEST(last_read_message_id,VALUES(last_read_message_id)),unread_override=0,updated=VALUES(updated)',
+              [$meId,$o,$lastIncoming,now()]);
+        }
         $threadLimit = isset($_GET['limit']) ? max(1, min(200, (int)$_GET['limit'])) : 200;
+        $deletedForMe = $dmExtrasReady
+            ? ' AND NOT EXISTS(SELECT 1 FROM dm_user_deleted_messages dx WHERE dx.user_id=:viewer AND dx.message_id=m.id)'
+            : '';
+        $editedSelect = $dmExtrasReady ? 'm.edited' : '0 AS edited';
         try {
-            $rows = q('SELECT id, from_id, text, audio_url, audio_duration, read_at, is_deleted, reply_to_id FROM messages
-                       WHERE (from_id = :me AND to_id = :o) OR (from_id = :o AND to_id = :me)
-                       ORDER BY id DESC LIMIT ' . $threadLimit, ['me' => $meId, 'o' => $o])->fetchAll();
+            $rows = q('SELECT m.id,m.from_id,m.text,m.audio_url,m.audio_duration,m.read_at,m.is_deleted,m.reply_to_id,m.created,' . $editedSelect . '
+                       FROM messages m
+                       WHERE ((m.from_id=:me AND m.to_id=:o) OR (m.from_id=:o AND m.to_id=:me))' . $deletedForMe . '
+                       ORDER BY m.id DESC LIMIT ' . $threadLimit, ['me' => $meId, 'o' => $o, 'viewer' => $meId])->fetchAll();
         } catch (Throwable $e) {
-            $rows = q('SELECT id, from_id, text, audio_url, audio_duration, read_at, is_deleted FROM messages
-                       WHERE (from_id = :me AND to_id = :o) OR (from_id = :o AND to_id = :me)
-                       ORDER BY id DESC LIMIT ' . $threadLimit, ['me' => $meId, 'o' => $o])->fetchAll();
+            $rows = q('SELECT m.id,m.from_id,m.text,m.audio_url,m.audio_duration,m.read_at,m.is_deleted,m.created,' . $editedSelect . '
+                       FROM messages m
+                       WHERE ((m.from_id=:me AND m.to_id=:o) OR (m.from_id=:o AND m.to_id=:me))' . $deletedForMe . '
+                       ORDER BY m.id DESC LIMIT ' . $threadLimit, ['me' => $meId, 'o' => $o, 'viewer' => $meId])->fetchAll();
         }
         $msgIds = array_map(static function($r){ return (int)$r['id']; }, $rows);
         $byId = [];
@@ -7884,6 +7953,25 @@ try {
                 }
             } catch (Throwable $ignored) {}
         }
+        $pinnedMessage = null;
+        if ($dmExtrasReady) {
+            $state = q('SELECT pinned_message_id FROM dm_thread_preferences WHERE user_id=? AND peer_id=? LIMIT 1',[$meId,$o])->fetch() ?: [];
+            $pinnedId = (int)($state['pinned_message_id'] ?? 0);
+            if ($pinnedId > 0) {
+                $pinnedRow = q('SELECT m.id,m.from_id,m.text,m.is_deleted FROM messages m
+                                WHERE m.id=? AND ((m.from_id=? AND m.to_id=?) OR (m.from_id=? AND m.to_id=?))
+                                  AND NOT EXISTS(SELECT 1 FROM dm_user_deleted_messages dx WHERE dx.user_id=? AND dx.message_id=m.id) LIMIT 1',
+                                [$pinnedId,$meId,$o,$o,$meId,$meId])->fetch();
+                if ($pinnedRow) {
+                    $wireText = (string)($pinnedRow['text'] ?? '');
+                    $pinnedMessage = [
+                        'id'=>(string)$pinnedRow['id'],
+                        'text'=>!empty($pinnedRow['is_deleted'])?'دا پیغام حذف شوی دی':(strpos($wireText,'E2EE1:')===0?'🔒 خوندي پیغام':$wireText),
+                        'mine'=>(int)$pinnedRow['from_id']===$meId,
+                    ];
+                }
+            }
+        }
         $msgs = [];
         foreach (array_reverse($rows) as $r) {
             $mid = (int)$r['id'];
@@ -7893,17 +7981,88 @@ try {
                 'text' => (int)$byId[$repId]['is_deleted'] ? 'دا پیغام حذف شوی دی' : (string)$byId[$repId]['text'],
                 'mine' => ((int)$byId[$repId]['from_id']) === $meId,
             ] : null;
+            $created = (int)($r['created'] ?? 0);
+            $mine = (int)$r['from_id'] === $meId;
+            $wireText = (string)($r['text'] ?? '');
+            $canEdit = $dmExtrasReady && $mine && empty($r['is_deleted']) && empty($r['audio_url']) &&
+                $created > 0 && $created <= now() && (now() - $created) <= 900000 &&
+                strpos($wireText,'E2EE1:') !== 0;
             $msgs[] = [
-                'id'=>(string)$r['id'],'mine'=>((int)$r['from_id'])===$meId,
-                'text'=>(int)$r['is_deleted']?'دا پیغام حذف شوی دی':$r['text'],
+                'id'=>(string)$r['id'],'mine'=>$mine,
+                'text'=>(int)$r['is_deleted']?'دا پیغام حذف شوی دی':$wireText,
                 'audio_url'=>(int)$r['is_deleted'] ? null : ($r['audio_url'] ?: null),
                 'audio_duration'=>(int)$r['is_deleted'] ? null : ($r['audio_duration'] !== null ? (int)$r['audio_duration'] : null),
                 'seen'=>((int)$r['from_id']===$meId && !empty($r['read_at'])),
+                'created'=>$created,'edited'=>!empty($r['edited']),'can_edit'=>$canEdit,
+                'pinned'=>$pinnedMessage && (string)$pinnedMessage['id']===(string)$r['id'],
                 'reply_to'=>$rep,
                 'reactions'=>$rxByMsg[$mid] ?? new stdClass(),
             ];
         }
-        out(['user'=>$u,'msgs'=>$msgs]);
+        out(['user'=>$u,'msgs'=>$msgs,'pinned_message'=>$pinnedMessage]);
+    }
+
+    case 'setDmThreadRead': {
+        $meId = need(); $b = body();
+        $peerId = filter_var($b['uid'] ?? null,FILTER_VALIDATE_INT);
+        if (!$peerId || $peerId === $meId || isBlockedPair($meId,$peerId) ||
+            !q('SELECT 1 FROM messages WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) LIMIT 1',[$meId,$peerId,$peerId,$meId])->fetchColumn()) fail('خبرې ونه موندل شوې.',404);
+        ensureDmMessageExtras(true);
+        $unread = filter_var($b['unread'] ?? false,FILTER_VALIDATE_BOOLEAN);
+        if ($unread) {
+            q('INSERT INTO dm_thread_preferences (user_id,peer_id,unread_override,updated) VALUES (?,?,1,?)
+               ON DUPLICATE KEY UPDATE unread_override=1,updated=VALUES(updated)',[$meId,$peerId,now()]);
+        } else {
+            $readReceipts = (int)q('SELECT read_receipts FROM users WHERE id=?',[$meId])->fetchColumn();
+            if ($readReceipts === 1) q('UPDATE messages SET read_at=? WHERE from_id=? AND to_id=? AND read_at IS NULL',[now(),$peerId,$meId]);
+            $lastIncoming = (int)q('SELECT COALESCE(MAX(id),0) FROM messages WHERE from_id=? AND to_id=? AND is_deleted=0',[$peerId,$meId])->fetchColumn();
+            q('INSERT INTO dm_thread_preferences (user_id,peer_id,last_read_message_id,unread_override,updated) VALUES (?,?,?,0,?)
+               ON DUPLICATE KEY UPDATE last_read_message_id=GREATEST(last_read_message_id,VALUES(last_read_message_id)),unread_override=0,updated=VALUES(updated)',
+              [$meId,$peerId,$lastIncoming,now()]);
+        }
+        out(['saved'=>true,'unread'=>$unread]);
+    }
+
+    case 'pinDmMessage': {
+        $meId = need(); $b = body();
+        $peerId = filter_var($b['uid'] ?? null,FILTER_VALIDATE_INT);
+        $messageId = filter_var($b['message_id'] ?? null,FILTER_VALIDATE_INT);
+        $pin = filter_var($b['pinned'] ?? true,FILTER_VALIDATE_BOOLEAN);
+        if (!$peerId || $peerId === $meId || isBlockedPair($meId,$peerId)) fail('خبرې ونه موندل شوې.',404);
+        ensureDmMessageExtras(true);
+        if ($pin && (!$messageId || !q('SELECT 1 FROM messages WHERE id=? AND is_deleted=0 AND ((from_id=? AND to_id=?) OR (from_id=? AND to_id=?)) LIMIT 1',[$messageId,$meId,$peerId,$peerId,$meId])->fetchColumn())) fail('پیغام ونه موندل شو.',404);
+        $pinId=$pin?$messageId:null;
+        q('INSERT INTO dm_thread_preferences (user_id,peer_id,pinned_message_id,updated) VALUES (?,?,?,?),(?,?,?,?)
+           ON DUPLICATE KEY UPDATE pinned_message_id=VALUES(pinned_message_id),updated=VALUES(updated)',
+          [$meId,$peerId,$pinId,now(),$peerId,$meId,$pinId,now()]);
+        out(['saved'=>true,'pinned'=>$pin]);
+    }
+
+    case 'editMessage': {
+        $meId=need(); $b=body(); $id=filter_var($b['id']??null,FILTER_VALIDATE_INT);
+        $text=isset($b['text'])&&is_string($b['text'])?trim($b['text']):'';
+        if(!$id)fail('پیغام ونه موندل شو.',404);
+        ensureDmMessageExtras(true);
+        $row=q('SELECT from_id,text,created,audio_url,is_deleted FROM messages WHERE id=? LIMIT 1',[$id])->fetch();
+        if(!$row)fail('پیغام ونه موندل شو.',404);
+        if((int)$row['from_id']!==$meId)fail('یوازې خپل پیغام سمولی شئ.',403);
+        $age=now()-(int)($row['created']??0);
+        if(!empty($row['is_deleted'])||!empty($row['audio_url'])||empty($row['created'])||$age<0||$age>900000||strpos((string)$row['text'],'E2EE1:')===0) fail('پیغام یوازې د لېږلو تر ۱۵ دقیقو پورې سمول کېدای شي.',403);
+        $text=validText($text,1,1000,'پیغام ناسم دی');
+        moderateUserText($meId,$text,true);
+        q('UPDATE messages SET text=?,edited=1 WHERE id=? AND from_id=? AND is_deleted=0',[$text,$id,$meId]);
+        out(['saved'=>true,'edited'=>true]);
+    }
+
+    case 'deleteMessageForMe': {
+        $meId=need(); $b=body(); $id=filter_var($b['id']??null,FILTER_VALIDATE_INT);
+        if(!$id)fail('پیغام ونه موندل شو.',404);
+        ensureDmMessageExtras(true);
+        $row=q('SELECT from_id,to_id FROM messages WHERE id=? LIMIT 1',[$id])->fetch();
+        if(!$row||((int)$row['from_id']!==$meId&&(int)$row['to_id']!==$meId))fail('پیغام ونه موندل شو.',404);
+        q('INSERT IGNORE INTO dm_user_deleted_messages (user_id,message_id,created) VALUES (?,?,?)',[$meId,$id,now()]);
+        q('UPDATE dm_thread_preferences SET pinned_message_id=NULL,updated=? WHERE user_id=? AND pinned_message_id=?',[now(),$meId,$id]);
+        out(['deleted'=>true,'for_me'=>true]);
     }
 
     case 'dmCall': {
@@ -8099,7 +8258,7 @@ try {
     }
 
     case 'deleteMessage': {
-        $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('پیغام ونه موندل شو',404);$r=q('SELECT from_id FROM messages WHERE id=?',[$id])->fetch();if(!$r)fail('پیغام ونه موندل شو',404);if((int)$r['from_id']!==$meId)fail('یوازې خپل لېږل شوی پیغام حذفولی شئ',403);q("UPDATE messages SET is_deleted=1,text='' WHERE id=? AND from_id=?",[$id,$meId]);out(['deleted'=>true]);
+        $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('پیغام ونه موندل شو',404);$r=q('SELECT from_id FROM messages WHERE id=?',[$id])->fetch();if(!$r)fail('پیغام ونه موندل شو',404);if((int)$r['from_id']!==$meId)fail('یوازې خپل لېږل شوی پیغام حذفولی شئ',403);q("UPDATE messages SET is_deleted=1,text='' WHERE id=? AND from_id=?",[$id,$meId]);try{ensureDmMessageExtras(false);q('UPDATE dm_thread_preferences SET pinned_message_id=NULL,updated=? WHERE pinned_message_id=?',[now(),$id]);}catch(Throwable $ignored){}out(['deleted'=>true]);
     }
 
     case 'getPost': {

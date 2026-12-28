@@ -11,7 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
-import 'app_utils.dart' show AppLanguage, formatCompactRelativeTime, tr;
+import 'app_utils.dart' show AppLanguage, formatCompactRelativeTime;
 import 'dm_features.dart' show DmPinLockScreen;
 import 'disk_image_cache.dart';
 import 'group_dm.dart';

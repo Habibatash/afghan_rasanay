@@ -8,6 +8,8 @@ $GLOBALS['feedSmokeViewer']=0;$GLOBALS['feedSmokeNow']=1760000000000;$_GET=['inc
 function db():PDO{return $GLOBALS['feedSmokePdo'];}
 function q($sql,$args=[]):PDOStatement{
  $sql=trim((string)$sql);
+ if(!empty($GLOBALS['feedSmokeFailUnionOnce'])&&strpos($sql,'SELECT post_id, MAX(activity_t)')===0){$GLOBALS['feedSmokeFailUnionOnce']=false;throw new PDOException('fixture union query failure');}
+ if(!empty($GLOBALS['feedSmokeFailPostsOnce'])&&strpos($sql,'FROM posts p JOIN users u')!==false){$GLOBALS['feedSmokeFailPostsOnce']=false;throw new PDOException('fixture posts hydration failure');}
  if(preg_match('/^SHOW TABLES$/i',$sql))return db()->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
  if(stripos($sql,'SHOW COLUMNS FROM ')===0){$table=trim(substr($sql,18),' '.chr(96));return db()->query('PRAGMA table_info("'.$table.'")');}
  $st=db()->prepare($sql);$st->execute($args);return $st;
@@ -48,8 +50,9 @@ createFixture($mode==='full');$n=0;
 if($mode==='full'){
  $GLOBALS['feedSmokeViewer']=0;$guest=feedUnionPage(0,'fy',null,20);assertFeed(count($guest['items'])>0,'Guest feed empty');$n++;
  $GLOBALS['feedSmokeViewer']=2;$logged=feedUnionPage(2,'fy',null,20);assertFeed(count($logged['items'])>0,'Logged feed empty');$n++;
+ $GLOBALS['feedSmokeFailUnionOnce']=true;$fallbackPage=feedUnionPage(2,'fy',null,20);assertFeed(count($fallbackPage['items'])>0,'Feed wrapper did not recover from strict SQL failure');$n++;
  $page=feedUnionPage(2,'fy',null,15);assertFeed(count($page['items'])>0,'feedPage page empty');$n++;
- $reels=posts('p.video_path IS NOT NULL',[],40,true,false);assertFeed(count($reels)>0&&($reels[0]['video']??null)==='/videos/post.mp4','Reels result missing');$n++;
+ $GLOBALS['feedSmokeFailPostsOnce']=true;$reels=posts('p.video_path IS NOT NULL',[],40,true,false);assertFeed(count($reels)>0&&($reels[0]['video']??null)==='/videos/post.mp4','Reels did not recover through minimal posts fallback');$n++;
  $profile=feedUnionPage(2,'profile',null,50,1);assertFeed(count($profile['items'])>0&&(int)$profile['items'][0]['user']['id']===1,'Other profile feed missing');$n++;
  assertFeed(feedProfilePostCount(1,2)>0,'Other profile post count missing');$n++;assertFeed(feedActiveFollowersCount(1)>0,'Active followers count missing');$n++;
  $null=$reels[0];assertFeed($null['video_duration']===null&&$null['reply_policy']===null&&$null['pinned']===false&&$null['views']===0,'Nullable optional columns defaults failed');$n++;

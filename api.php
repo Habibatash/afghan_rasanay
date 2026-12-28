@@ -3005,8 +3005,8 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
     try {
         $rows = q($sql, $args)->fetchAll();
     } catch (Throwable $e) {
-        schemaLogThrowable('posts SQL execution', $e);
-        throw $e;
+        schemaLogThrowable('posts SQL execution; retrying with schema-compatible minimal query', $e);
+        return postsMinimalFallback($where, $args, $limit, $excludeMuted, $pinnedFirst, $includeFaded);
     }
     $ids = array_map(function($r){ return (int)$r['id']; }, $rows);
     $imagesByPost = [];
@@ -7237,7 +7237,7 @@ try {
             $mediaTerms = [];
             if (schemaColumnExists('posts','img')) $mediaTerms[] = 'p.img IS NOT NULL';
             if (schemaColumnExists('posts','video_path')) $mediaTerms[] = 'p.video_path IS NOT NULL';
-            if (feedHasTableColumns('post_images', ['post_id','image_path'])) $mediaTerms[] = 'EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)';
+            if (feedHasTableColumns('post_images', ['post_id'])) $mediaTerms[] = 'EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)';
             if (!$mediaTerms) out(['items'=>[]]);
             out(['items' => posts('(p.user_id = :uid AND (' . implode(' OR ', $mediaTerms) . '))', ['uid' => $id], 50, false, false, true)]);
         }

@@ -9216,61 +9216,62 @@ class _Avatar extends StatelessWidget {
     final organizationAvatar = tier == 'gold' || tier == 'gray';
     final name = txt(user['n'], 'ر');
     final initial = name.isEmpty ? 'ر' : name.substring(0, 1);
+    final radius = organizationAvatar ? size * .2 : size / 2;
 
-    final Widget avatar = organizationAvatar
-        ? ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              width: size,
-              height: size,
-              child: url.isEmpty
-                  ? Container(
-                      color: brand.withOpacity(.13),
-                      alignment: Alignment.center,
-                      child: Text(
-                        initial,
-                        style: TextStyle(
-                          color: brand,
-                          fontWeight: FontWeight.bold,
-                          fontSize: size * .42,
-                        ),
-                      ),
-                    )
-                  : DiskCachedImage(
-                      url,
-                      width: size,
-                      height: size,
-                      fit: BoxFit.cover,
-                    ),
-            ),
-          )
-        : CircleAvatar(
-            radius: size / 2,
-            backgroundColor: brand.withOpacity(.13),
-            backgroundImage: url.isEmpty ? null : diskCachedImageProvider(url),
-            child: url.isEmpty
-                ? Text(
+    final Widget avatar = ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: url.isEmpty
+            ? Container(
+                color: brand.withOpacity(.13),
+                alignment: Alignment.center,
+                child: Text(
+                  initial,
+                  style: TextStyle(
+                    color: brand,
+                    fontWeight: FontWeight.bold,
+                    fontSize: size * .42,
+                  ),
+                ),
+              )
+            : DiskCachedImage(
+                url,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  color: brand.withOpacity(.13),
+                  alignment: Alignment.center,
+                  child: Text(
                     initial,
                     style: TextStyle(
                       color: brand,
                       fontWeight: FontWeight.bold,
                       fontSize: size * .42,
                     ),
-                  )
-                : null,
-          );
+                  ),
+                ),
+              ),
+      ),
+    );
 
     if (url.isEmpty) return avatar;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => PhotoViewerPage(api: api, paths: [avatarPath]),
-          ),
-        );
-      },
-      child: avatar,
+    return Semantics(
+      button: true,
+      label: tr('د پروفایل انځور بشپړسکرین کتل'),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => PhotoViewerPage(api: api, paths: [avatarPath]),
+            ),
+          );
+        },
+        child: avatar,
+      ),
     );
   }
 }
@@ -15075,8 +15076,25 @@ class _ProfilePageState extends State<ProfilePage> {
           values = RasanayApi.list(obj(profile['user'])['organization_affiliates']);
         } else {
           try {
-            final result = await widget.api.profileTab(cleanHandle, tab);
-            values = RasanayApi.list(result['items']);
+            final serverTab = tab == 'videos' ? 'media' : tab;
+            final result = await widget.api.profileTab(cleanHandle, serverTab);
+            final tabItems = RasanayApi.list(result['items']);
+            if (tab == 'videos') {
+              values = tabItems.where((raw) {
+                final item = obj(raw);
+                return txt(item['video'], txt(item['video_path'])).isNotEmpty;
+              }).toList();
+            } else if (tab == 'media') {
+              values = tabItems.where((raw) {
+                final item = obj(raw);
+                final isVideo = txt(item['video'], txt(item['video_path'])).isNotEmpty;
+                final hasImage = txt(item['img']).isNotEmpty ||
+                    RasanayApi.list(item['images']).any((value) => txt(value).isNotEmpty);
+                return !isVideo && hasImage;
+              }).toList();
+            } else {
+              values = tabItems;
+            }
             _tabLoadError = null;
           } catch (e) {
             if (tab == 'jobs') {
@@ -15949,6 +15967,9 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     final counts = obj(data!['counts']);
     final own = yes(data!['isMe']);
+    final squareAvatar = const {'gold', 'gray'}.contains(
+      txt(user['verified_tier']).trim().toLowerCase(),
+    );
     final locked = yes(data!['locked']);
     final restricted = yes(user['_restricted']) && !own;
     final following = yes(data!['following']);
@@ -15959,7 +15980,8 @@ class _ProfilePageState extends State<ProfilePage> {
       'posts': 'پوسټونه',
       'replies': 'ځوابونه',
       'reposts': 'بیاپوسټونه',
-      'media': 'رسنۍ / ویډیوګانې',
+      'media': _nawaUi('انځورونه', 'تصاویر', 'Photos'),
+      'videos': _nawaUi('ویډیوګانې', 'ویدیوها', 'Videos'),
       if (!locked && yes(user['organization_account']) &&
           const {'gold', 'gray'}.contains(txt(user['organization_tier'], txt(user['verified_tier']))))
         'affiliates': tr('وابسته غړي'),
@@ -16145,7 +16167,8 @@ class _ProfilePageState extends State<ProfilePage> {
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         color: _xTimelineBackground(context),
-                        shape: BoxShape.circle,
+                        shape: squareAvatar ? BoxShape.rectangle : BoxShape.circle,
+                        borderRadius: squareAvatar ? BorderRadius.circular(20) : null,
                         border: Border.all(
                           color: Theme.of(context).colorScheme.outlineVariant,
                           width: 1,
@@ -16158,7 +16181,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         clipBehavior: Clip.none,
                         children: [
                           ClipRRect(
-                            borderRadius: const {'gold', 'gray'}.contains(txt(user['verified_tier']))
+                            borderRadius: squareAvatar
                                 ? BorderRadius.circular(16)
                                 : BorderRadius.circular(50),
                             child: SizedBox(
@@ -16491,8 +16514,10 @@ class _ProfilePageState extends State<ProfilePage> {
                                   : entry.key == 'reposts'
                                       ? Icons.repeat_rounded
                                       : entry.key == 'media'
-                                          ? Icons.movie_outlined
-                                          : entry.key == 'affiliates'
+                                          ? Icons.photo_library_outlined
+                                          : entry.key == 'videos'
+                                              ? Icons.play_circle_outline_rounded
+                                              : entry.key == 'affiliates'
                                               ? Icons.groups_outlined
                                               : entry.key == 'jobs'
                                                   ? (isActiveTab ? Icons.work : Icons.work_outline)
@@ -16608,7 +16633,13 @@ class _ProfilePageState extends State<ProfilePage> {
               )
             else if (posts.isEmpty)
               SliverToBoxAdapter(child: _EmptyPanel(
-                tab == 'affiliates' ? tr('د سازمان تایید شوي فعال وابسته غړي نشته.') : 'لا پوسټ نشته.',
+                tab == 'affiliates'
+                    ? tr('د سازمان تایید شوي فعال وابسته غړي نشته.')
+                    : tab == 'videos'
+                        ? _nawaUi('لا ویډیو نشته.', 'هنوز ویدیویی وجود ندارد.', 'No videos yet.')
+                        : tab == 'media'
+                            ? _nawaUi('لا انځور نشته.', 'هنوز تصویری وجود ندارد.', 'No photos yet.')
+                            : 'لا پوسټ نشته.',
               ))
             else if (tab == 'affiliates')
               SliverList(
@@ -16627,6 +16658,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     final chipLabel = roleLabel.isNotEmpty ? roleLabel : txt(affiliate['bio']);
                     final isOrganization = yes(affiliate['organization_affiliated']) ||
                         yes(affiliate['organization_account']);
+                    final squareAffiliateAvatar = const {'gold', 'gray'}.contains(
+                      txt(affiliate['verified_tier']).trim().toLowerCase(),
+                    );
                     return Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
                       child: Material(
@@ -16648,13 +16682,21 @@ class _ProfilePageState extends State<ProfilePage> {
                                   height: 54,
                                   padding: const EdgeInsets.all(2),
                                   decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
+                                    shape: squareAffiliateAvatar
+                                        ? BoxShape.rectangle
+                                        : BoxShape.circle,
+                                    borderRadius: squareAffiliateAvatar
+                                        ? BorderRadius.circular(13)
+                                        : null,
                                     border: Border.all(
                                       color: Theme.of(context).colorScheme.outlineVariant,
                                       width: 1.2,
                                     ),
                                   ),
-                                  child: ClipOval(
+                                  child: ClipRRect(
+                                    borderRadius: squareAffiliateAvatar
+                                        ? BorderRadius.circular(11)
+                                        : BorderRadius.circular(50),
                                     child: SizedBox(
                                       width: 48,
                                       height: 48,
@@ -16811,6 +16853,166 @@ class _ProfilePageState extends State<ProfilePage> {
                   childCount: posts.length + (yes(user['can_manage_organization']) ? 1 : 0),
                 ),
               )
+            else if (tab == 'videos')
+              SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final videoPost = obj(posts[index]);
+                    final videoPath = txt(videoPost['video'], txt(videoPost['video_path']));
+                    final poster = videoPosterSource(videoPost) ??
+                        cloudinaryPoster(widget.api.videoUrl(videoPath)) ??
+                        txt(videoPost['thumbnail'], txt(videoPost['video_thumbnail']));
+                    final duration = numOf(videoPost['video_duration'] ?? videoPost['duration']);
+                    final durationLabel = duration > 0
+                        ? '${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}'
+                        : tr('ویډیو');
+                    final caption = txt(
+                      videoPost['text'],
+                      txt(videoPost['caption'], tr('ویډیو')),
+                    ).trim();
+                    final created = videoPost['t'] ?? videoPost['created'];
+                    return InkWell(
+                      onTap: () {
+                        final videos = posts.map(obj).toList();
+                        Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => VideoSwipePlayerPage(
+                            api: widget.api,
+                            posts: videos,
+                            startIndex: index,
+                            me: widget.me,
+                            onLogin: widget.onLogin,
+                            onProfile: widget.onProfile,
+                          ),
+                        ));
+                      },
+                      child: Container(
+                        padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 10),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: _xTimelineDivider(context), width: .6),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                width: 132,
+                                height: 78,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (poster.isNotEmpty)
+                                      DiskCachedImage(
+                                        widget.api.imageUrl(poster),
+                                        fit: BoxFit.cover,
+                                      )
+                                    else
+                                      ColoredBox(
+                                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                                        child: const Icon(
+                                          Icons.play_circle_outline_rounded,
+                                          color: Colors.white70,
+                                          size: 34,
+                                        ),
+                                      ),
+                                    const Center(
+                                      child: Icon(
+                                        Icons.play_circle_outline_rounded,
+                                        color: Colors.white,
+                                        size: 30,
+                                        shadows: [Shadow(color: Colors.black87, blurRadius: 9)],
+                                      ),
+                                    ),
+                                    Positioned(
+                                      right: 5,
+                                      bottom: 5,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withOpacity(.78),
+                                          borderRadius: BorderRadius.circular(5),
+                                        ),
+                                        child: Text(
+                                          durationLabel,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    caption.isEmpty ? tr('ویډیو') : caption,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      height: 1.35,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 9),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.visibility_outlined,
+                                        size: 14,
+                                        color: Theme.of(context).hintColor,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        shortCount(videoPost['views']),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Theme.of(context).hintColor,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        width: 3,
+                                        height: 3,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: Theme.of(context).hintColor,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          relativeTime(created),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Theme.of(context).hintColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                  childCount: posts.length,
+                ),
+              )
             else if (tab == 'media')
               SliverPadding(
                 padding: const EdgeInsets.all(2),
@@ -16885,8 +17087,6 @@ class _ProfilePageState extends State<ProfilePage> {
                                 ? DiskCachedImage(
                                     widget.api.imageUrl(thumbnail),
                                     fit: BoxFit.cover,
-                                    loadingBuilder: (context, child, progress) =>
-                                        progress == null ? child : const SizedBox.expand(),
                                     errorBuilder: (_, __, ___) => const SizedBox.expand(),
                                   )
                                 : Center(

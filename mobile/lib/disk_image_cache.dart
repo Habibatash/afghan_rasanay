@@ -244,21 +244,70 @@ class DiskCachedImage extends StatelessWidget {
       width: width,
       height: height,
       fit: fit,
+      gaplessPlayback: true,
       errorBuilder: errorBuilder,
       loadingBuilder: loadingBuilder,
       frameBuilder: loadingBuilder != null ? null : (context, child, frame, sync) {
         if (sync || frame != null) {
           return AnimatedOpacity(
-            opacity: frame == null ? 0 : 1,
-            duration: const Duration(milliseconds: 160),
+            opacity: sync || frame != null ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
             child: child,
           );
         }
-        return ColoredBox(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.35),
-          child: SizedBox(width: width, height: height),
+        return _DiskImageShimmer(width: width, height: height);
+      },
+    );
+  }
+}
+
+class _DiskImageShimmer extends StatefulWidget {
+  const _DiskImageShimmer({this.width, this.height});
+
+  final double? width;
+  final double? height;
+
+  @override
+  State<_DiskImageShimmer> createState() => _DiskImageShimmerState();
+}
+
+class _DiskImageShimmerState extends State<_DiskImageShimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1350),
+  )..repeat();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final base = scheme.surfaceContainerHighest.withOpacity(
+      Theme.of(context).brightness == Brightness.dark ? .38 : .48,
+    );
+    final highlight = scheme.onSurface.withOpacity(.055);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final shift = -1.5 + (_controller.value * 3);
+        return Container(
+          width: widget.width,
+          height: widget.height,
+          decoration: BoxDecoration(
+            color: base,
+            gradient: LinearGradient(
+              begin: Alignment(shift, -.4),
+              end: Alignment(shift + 1.2, .4),
+              colors: [base, highlight, base],
+            ),
+          ),
         );
       },
     );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 }

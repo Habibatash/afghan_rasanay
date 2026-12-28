@@ -1517,12 +1517,19 @@ function uploadPublicMediaWithFallback($filePath,$mime,$extension,$resourceType,
     foreach($providers as $provider) {
         if (!$provider['enabled']) continue;
         $reason=null;
-        if ($provider['type']==='cloudinary') {
-            $url=cloudinaryUploadFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
-        } elseif ($provider['type']==='imagekit') {
-            $url=imagekitUploadPublicFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
-        } else {
-            $url=publitioUploadPublicFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
+        try {
+            if ($provider['type']==='cloudinary') {
+                $url=cloudinaryUploadFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
+            } elseif ($provider['type']==='imagekit') {
+                $url=imagekitUploadPublicFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
+            } else {
+                $url=publitioUploadPublicFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
+            }
+        } catch (Throwable $providerError) {
+            // Treat transport/runtime exceptions exactly like provider HTTP failures and continue.
+            $url=null;
+            $reason='Provider upload raised an internal exception.';
+            error_log('[afghan-rasanay] '.$provider['name'].' public upload raised an exception; trying next configured provider.');
         }
         if (is_string($url) && $url!=='') {
             if ($attempted) error_log('[afghan-rasanay] Public media upload succeeded on fallback provider: '.$provider['name'].'.');

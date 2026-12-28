@@ -29,9 +29,10 @@ $checks = [
     'provider order is Cloudinary then ImageKit then Publitio' =>
         strpos($chain, "'name'=>'Cloudinary'") < strpos($chain, "'name'=>'ImageKit'") &&
         strpos($chain, "'name'=>'ImageKit'") < strpos($chain, "'name'=>'Publitio'"),
-    'every configured provider is attempted after a failed upload' =>
+    'every configured provider is attempted after HTTP or runtime failure' =>
         strpos($chain, 'foreach($providers as $provider)') !== false &&
-        strpos($chain, 'continue;') !== false,
+        strpos($chain, 'continue;') !== false &&
+        strpos($chain, 'catch (Throwable $providerError)') !== false,
     'no delete API is called by the fallback chain' =>
         strpos($chain, 'deleteStored') === false &&
         strpos($chain, 'Destroy') === false &&

@@ -34,6 +34,7 @@ function len($value): int {
 function optimizeMediaUrl($v,$maxWidth=1080){return $v;}
 function safeAddColumn($table,$column,$definition):void{}
 function fail($message,$status=400):void{throw new RuntimeException((string)$message,(int)$status);}
+function throttle($key,$limit,$seconds):void{}
 function mediaPublicUrl($v){return $v;}
 function parentalFilter($v){return $v;}
 function attachCommunityNotes($v){return $v;}
@@ -54,7 +55,8 @@ $specs=[
  ['feedUnionFallbackPage','feedUnionPage'],['feedUnionPage','parseFeedTopics'],['ensurePollTables','attachPollDataToPosts'],
  ['attachPollDataToPosts','pollSummaryForPost'],['pollSummaryForPost','createPostPoll'],
  ['createPostPoll','recordPollVote'],['recordPollVote','pollResultsForPost'],
- ['pollResultsForPost','ensureGroupDmTables'],['postOne','nawaSaveTopic']
+ ['pollResultsForPost','submitPollVote'],['submitPollVote','getVisiblePollResults'],
+ ['getVisiblePollResults','ensureGroupDmTables'],['postOne','nawaSaveTopic']
 ];
 $chunks=[];foreach($specs as [$fn,$next])$chunks[]=extractFeedFn($source,$fn,$next);eval(implode("\n",$chunks));
 function assertFeed(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
@@ -95,21 +97,23 @@ function createFixture(bool $full):void{
 createFixture(in_array($mode,['full','poll'],true));$n=0;
 if($mode==='poll'){
  $GLOBALS['feedSmokeViewer']=2;
- $pollPostId=1001;
+ $pollPostId=2001;
+ q('INSERT INTO posts (id,user_id,text,created,img,video_path,video_duration,reply_policy,location_name,tagged_user_ids,content_disclosure,alt_text,edited,is_pinned,quote_post_id,views,sponsored_shadow) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+   [$pollPostId,1,'ایا د نوا له سرعت څخه راضي یاست؟',now(),null,null,null,null,null,null,null,null,0,0,null,0,0]);
  createPostPoll($pollPostId,['هو','نه'],3600);
  $firstFeed=feedUnionPage(2,'fy',null,50);
  $firstPost=null;foreach($firstFeed['items'] as $item)if((string)$item['id']===(string)$pollPostId){$firstPost=$item;break;}
- assertFeed(is_array($firstPost)&&is_array($firstPost['poll']??null),'Feed did not attach the new poll payload');$n++;
+ assertFeed(is_array($firstPost)&&is_array($firstPost['poll']??null),'Feed did not attach the newly-created poll post');$n++;
  $before=$firstPost['poll'];
  assertFeed(count($before['options'])===2&&$before['total_votes']===0&&$before['closed']===false&&$before['ends_at']>now(),'Poll options or expiration were not saved');$n++;
  $optionId=(int)$before['options'][0]['id'];
- $voted=recordPollVote($pollPostId,$optionId,2);
- assertFeed($voted['total_votes']===1&&$voted['voted_option_id']===(string)$optionId&&$voted['my_vote']===(string)$optionId,'pollVote helper omitted the viewer vote');$n++;
- $results=pollResultsForPost($pollPostId,2);
- assertFeed($results['total_votes']===1&&$results['options'][0]['percent']===100,'pollResults counts or percentages are incorrect');$n++;
+ $voted=submitPollVote(2,$pollPostId,$optionId);
+ assertFeed($voted['total_votes']===1&&$voted['voted_option_id']===(string)$optionId&&$voted['my_vote']===(string)$optionId,'pollVote endpoint helper did not save the viewer vote');$n++;
+ $results=getVisiblePollResults($pollPostId,2);
+ assertFeed($results['total_votes']===1&&$results['options'][0]['percent']===100,'pollResults endpoint helper returned incorrect counts/percentages');$n++;
  $afterFeed=feedUnionPage(2,'fy',null,50);
  $afterPost=null;foreach($afterFeed['items'] as $item)if((string)$item['id']===(string)$pollPostId){$afterPost=$item;break;}
- assertFeed(is_array($afterPost)&&$afterPost['poll']['total_votes']===1&&$afterPost['poll']['options'][0]['percent']===100,'Feed did not include new vote results');$n++;
+ assertFeed(is_array($afterPost)&&$afterPost['poll']['total_votes']===1&&$afterPost['poll']['options'][0]['percent']===100,'Feed did not include updated vote results');$n++;
  $detail=postOne($pollPostId);
  assertFeed(is_array($detail)&&$detail['poll']['my_vote']===(string)$optionId,'Post detail did not attach poll results');$n++;
  echo "POLL positional runtime smoke passed ($n assertions).\n";

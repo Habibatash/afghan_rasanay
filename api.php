@@ -2493,6 +2493,20 @@ function recordPollVote($postId,$optionId,$viewerId):array {
     return pollSummaryForPost($postId,$viewerId);
 }
 function pollResultsForPost($postId,$viewerId=null):array {ensurePollTables(true);return pollSummaryForPost((int)$postId,$viewerId);}
+function submitPollVote(int $viewerId,int $postId,int $optionId): array {
+    if($viewerId<1||$postId<1||$optionId<1)fail('د رایې معلومات ناسم دي.');
+    ensurePollTables(true);
+    $visiblePost=postOne($postId);
+    if(!$visiblePost||empty($visiblePost['poll']))fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
+    throttle('poll-vote:'.$viewerId,30,60);
+    return recordPollVote($postId,$optionId,$viewerId);
+}
+function getVisiblePollResults(int $postId,int $viewerId=0): array {
+    if($postId<1)fail('د نظرپوښتنې شمېره ناسمه ده.');
+    $post=postOne($postId);
+    if(!$post||empty($post['poll']))fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
+    return pollResultsForPost($postId,$viewerId);
+}
 
 
 /* ---------- Group direct messages: lazy compatible schema ---------- */
@@ -6754,19 +6768,13 @@ try {
         $postId=filter_var($b['post_id']??null,FILTER_VALIDATE_INT);
         $optionId=filter_var($b['option_id']??null,FILTER_VALIDATE_INT);
         if(!$postId||!$optionId)fail('د رایې معلومات ناسم دي.');
-        ensurePollTables(true);
-        $visiblePost=postOne((int)$postId);
-        if(!$visiblePost||empty($visiblePost['poll']))fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
-        throttle('poll-vote:'.$meId,30,60);
-        out(['poll'=>recordPollVote((int)$postId,(int)$optionId,$meId)]);
+        out(['poll'=>submitPollVote($meId,(int)$postId,(int)$optionId)]);
     }
 
     case 'pollResults': {
         $postId=filter_var($_GET['id']??null,FILTER_VALIDATE_INT);
         if(!$postId)fail('د نظرپوښتنې شمېره ناسمه ده.');
-        $post=postOne((int)$postId);
-        if(!$post||empty($post['poll']))fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
-        out(['poll'=>pollResultsForPost((int)$postId,me())]);
+        out(['poll'=>getVisiblePollResults((int)$postId,me())]);
     }
 
     case 'react': {

@@ -51,6 +51,7 @@ import 'notifications_service.dart';
 import 'gallery_media_saver.dart';
 import 'x_pages.dart';
 import 'settings_extra.dart';
+import 'legal_webview.dart';
 import 'permissions_service.dart';
 import 'chat_experience.dart';
 import 'nawa_innovations.dart';
@@ -3327,10 +3328,8 @@ class _AuthPageState extends State<AuthPage> {
       '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   Future<void> _openLegal(String path) async {
-    final url = Uri.parse('https://nawaaf.com/$path?lang=${AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current}');
-    if (!await openWebLink(url) && mounted) {
-      showAppSnackBar(context, _nawaAuthText('دا لینک نه پرانیستل کېږي.', 'این پیوند باز نمی‌شود.', 'This link could not be opened.'));
-    }
+    if (!mounted) return;
+    await openNawaResourceLink(context, path);
   }
 
   Future<void> submit() async {
@@ -19560,32 +19559,13 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 }
 Future<void> openNawaResourceLink(BuildContext context, String path) async {
-  final cleanPath = path.replaceFirst(RegExp(r'^/+'), '');
-  final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
-  final uri = Uri.https('nawaaf.com', cleanPath, {'lang': language});
-  Object? lastFailure;
-  for (final mode in <LaunchMode>[
-    LaunchMode.externalApplication,
-    LaunchMode.inAppBrowserView,
-    LaunchMode.platformDefault,
-  ]) {
-    try {
-      if (await launchUrl(uri, mode: mode)) return;
-      lastFailure = 'launchUrl returned false (${mode.name})';
-    } catch (error) {
-      lastFailure = error;
-    }
-  }
-  if (context.mounted) {
-    final details = lastFailure?.toString() ?? tr('نامعلومه تېروتنه');
-    showAppSnackBar(
-      context,
-      '${tr('د لینک پرانیستل ونه شول')}: ${uri.toString()} — $details',
-      duration: const Duration(seconds: 8),
-      isError: true,
-      preserveMessage: true,
-    );
-  }
+  final uri = nawaLegalPageUri(path, language: AppLanguage.current);
+  final title = tr(nawaLegalPageTitle(path));
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => NawaLegalWebViewPage(uri: uri, title: title),
+    ),
+  );
 }
 
 Future<bool> openWebLink(Uri uri) async {
@@ -21386,7 +21366,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _legalTile('د ټولنې اصول', 'community-rules.html'),
           _legalTile('د حساب حذف او غیرفعالول', 'account-deletion.html'),
           // Legal details are consolidated in the published terms page.
-          _legalTile('قانوني معلومات', 'terms.html'),
+          _legalTile('قانوني معلومات', 'legal-notices.html'),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             leading: const Icon(Icons.code_outlined),

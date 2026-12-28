@@ -18,11 +18,37 @@
 <link rel="canonical" href="https://nawaaf.com/help.html">
 <meta property="og:url" content="https://nawaaf.com/help.html">
 <meta property="og:image" content="https://nawaaf.com/assets/icon-512.png">
+<script id="nawa-legal-language">(function(){const supported=['ps','fa','en','ar','ur'];const raw=(new URLSearchParams(location.search).get('lang')||document.documentElement.lang||'ps').toLowerCase();const value=raw.split('-')[0];const lang=value==='prs'?'fa':(supported.includes(value)?value:'ps');document.documentElement.lang=lang;document.documentElement.dir=lang==='en'?'ltr':'rtl';})();</script>
+<style id="nawa-legal-x-style">
+:root{color-scheme:light dark;--bg:#fff;--surface:#fff;--line:#eff3f4;--text:#0f1419;--muted:#536471;--blue:#1d9bf0;--blue2:#1d9bf0}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--surface:#16181c;--line:#2f3336;--text:#e7e9ea;--muted:#a0a4a8;--blue:#1d9bf0;--blue2:#1d9bf0}}
+html{scroll-behavior:smooth}body{background:var(--bg)!important;color:var(--text)!important;padding:18px 14px 46px!important;text-align:start;line-height:1.8!important}
+.wrap{max-width:780px!important}.top{align-items:center;margin:4px 0 18px!important}.brand,.hero h1,.card h2{color:var(--text)!important}.sub,.hero p,.foot{color:var(--muted)!important}
+.hero{background:var(--surface)!important;border:1px solid var(--line)!important;border-radius:20px!important;padding:22px!important;box-shadow:none!important}.hero h1{font-size:clamp(24px,5vw,34px)!important}.hero p{font-size:14px}
+.card,.legal-meta{background:var(--surface)!important;border:1px solid var(--line)!important;border-radius:18px!important;padding:18px!important;box-shadow:none!important}.card p,.card li{color:var(--muted)!important}.card a,.legal-nav a{color:var(--blue2)!important}
+.btn{background:var(--blue)!important;color:#fff!important;border:1px solid var(--blue)!important;cursor:pointer}.btn.alt{background:transparent!important;color:var(--text)!important;border-color:var(--line)!important}
+.legal-meta{margin:12px 0 18px}.legal-meta-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}.effective-date{margin:0;display:grid;gap:2px}.effective-date strong{color:var(--text);font-size:13px}.effective-date time{color:var(--muted);font-size:13px}
+.legal-tools{display:flex;flex-wrap:wrap;gap:8px}.legal-tools button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}.legal-tools button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.legal-toc{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.legal-toc summary{color:var(--text);font-weight:700;cursor:pointer;list-style-position:inside}.legal-toc ol{margin:10px 0 0;padding-inline-start:24px}.legal-toc li{margin:5px 0;color:var(--muted)}.legal-toc a{color:var(--blue2);text-decoration:none}.legal-toc a:hover{text-decoration:underline}
+.legal-status{margin:8px 0 0;color:var(--muted);font-size:12px}.legal-nav{display:flex;flex-wrap:wrap;justify-content:flex-start!important;gap:10px 16px;margin:18px 0 8px}.legal-nav a{font-weight:600}
+a,button{-webkit-tap-highlight-color:transparent}html[dir=ltr] body{text-align:left}
+@media(max-width:520px){.hero{padding:18px!important}.card,.legal-meta{padding:15px!important}.legal-meta-head{align-items:flex-start}.legal-tools{width:100%}.legal-tools button{flex:1 1 auto}}
+@media print{body{background:#fff!important;color:#000!important;padding:0!important}.top,.actions,.legal-meta,.legal-nav{display:none!important}.hero,.card{background:#fff!important;border:0!important;padding:8px 0!important}.card p,.card li,.hero p{color:#222!important}a{color:#000!important;text-decoration:none!important}}
+</style>
 </head>
 <body>
 <main class="wrap">
 <header class="top"><img class="logo" src="/assets/nawa_logo.png" alt="د نوا نښه"><div><div class="brand">نوا · Nawa</div><span class="sub">د مرستې مرکز</span></div></header>
 <section class="hero"><h1>له نوا څخه په اسانه ګټه واخلئ</h1><p>دلته د حساب، پوسټونو، پیغامونو، محرمیت او د انټرنېټ د مصرف په اړه لنډې لارښوونې موندلای شئ.</p><div class="actions"><a class="btn" href="/#home">نوا ته ستنېدل</a><a class="btn alt" href="/#settings">امستنې پرانیستل</a></div></section>
+<section class="legal-meta" aria-label="Legal page tools">
+<div class="legal-meta-head">
+<p class="effective-date"><strong>د نافذېدو نېټه / Effective date</strong><time datetime="2026-12-28">۲۸ دسمبر ۲۰۲۶ / 28 December 2026</time></p>
+<div class="legal-tools"><button class="primary" type="button" id="legal-share">شریکول / Share</button><button type="button" id="legal-print">چاپ / Print</button></div>
+</div>
+<details class="legal-toc"><summary>د منځپانګې لړلیک / Table of contents</summary><ol id="legal-toc-items"></ol></details>
+<p class="legal-status" id="legal-status" aria-live="polite"></p>
+</section>
+
 <section class="card"><h2>حساب او امنیت</h2><ul><li>د حساب نوم، کارن‌نوم او برېښنالیک د <b>امستنې → ستاسې حساب</b> له لارې بدل کړئ.</li><li>د پټنوم د بدلولو لپاره اوسنی پټنوم ته اړتیا ده؛ د هېر شوي پټنوم لاره د ننوتلو پر پاڼه شته.</li><li>د فعالو ناستو له برخې څخه نااشنا وسیله وباسئ. د ټولو نورو وسیلو د ایستلو اختیار هم شته.</li><li>د Passkey او دوه‌پړاويز امنیت اختیارونه یوازې په هغو وسیلو/حسابونو کې وکاروئ چې ملاتړ یې کوي.</li></ul></section>
 <section class="card"><h2>پوسټونه، انځورونه او ویډیو</h2><ul><li>د کور له پاڼې پوسټ ولیکئ؛ د پوسټ د جوړولو په برخه کې انځور، ویډیو او نظرپوښتنه ورزیاتولای شئ.</li><li>د هر پوسټ د درې‌ټکو مېنو له لارې راپور، لینک کاپي یا نور شته اقدامات ترسره کړئ.</li><li>د ویډیو د کم انټرنېټ مصرف لپاره <span class="tag">Data Saver</span> فعال کړئ او کیفیت اتومات یا کم‌حجم وټاکئ.</li></ul></section>
 <section class="card"><h2>محرمیت او خونديتوب</h2><ul><li>شخصي حساب، د پیغامونو اجازه، د لټون له لارې موندل کېدل او د عکس ټګ کول د محرمیت له امستنو کنټرولېږي.</li><li>د یو حساب د خاموشولو یا بلاک کولو اختیار د هغه د پروفایل مېنو کې دی.</li><li>خاموشې کلمې په فیډ کې د هغو متنونو لرونکي پوسټونه پټوي. د ویب نسخه کې دا لېست یوازې په هماغه براوزر او وسیله کې خوندي کېږي.</li><li>د حساب د معلوماتو صادرولو، غیرفعالولو او حذفولو اختیارونه د حساب د امستنو په برخه کې دي. د حذفولو له تایید مخکې متن په دقت ولولئ.</li></ul></section>
@@ -30,7 +56,19 @@
 <section class="card"><h2>د انټرنېټ او زېرمه ستونزې</h2><ul><li>که فیډ نه تازه کېږي، د شبکې اړیکه وګورئ او د تازه کولو تڼۍ وکاروئ.</li><li>که زېرمه پاکوئ، د ویب Data/Storage پاڼه یوازې د عامه رسنیو موقتي cache پاکوي؛ دا کار د حساب او پیغامونو د حذف لپاره نه دی.</li><li>د نصب شوې PWA نوې نسخه د تازه‌کولو خبرتیا له لارې فعاله کړئ. د آفلاین حالت لپاره د کور پاڼې د عامه شیل cache ساتل کېږي.</li></ul></section>
 <section class="card"><h2>مرسته او راپور</h2><p>د تخنیکي ستونزې د راپور لپاره په اپ کې د ستونزې اړوند پوسټ/حساب/پیغام د راپور اختیار وکاروئ. د خپل حساب پاسورډ یا تایید کوډ له بل چا سره مه شریکوئ.</p><p>د محرمیت، شرایطو، کوکیز او اصولو تفصیلي مسودې په پورته «قانوني اسناد او اصول» برخه کې وګورئ.</p></section>
 <section class="card"><h2>قانوني اسناد او اصول</h2><ul><li><a href="/privacy.html">د محرمیت تګلاره (Privacy Policy)</a></li><li><a href="/terms.html">د کارولو شرایط (Terms of Service)</a></li><li><a href="/cookies.html">د کوکیز او محلي زېرمې تګلاره (Cookies)</a></li><li><a href="/community-rules.html">د ټولنې اصول (Community Rules)</a></li><li><a href="/account-deletion.html">د حساب حذفولو لارښود (Account Deletion)</a></li></ul></section>
+<nav class="legal-nav" aria-label="Legal pages"><a href="/help.html">مرسته / Help</a><a href="/legal-notices.html">قانوني معلومات / Legal Notices</a><a href="/terms.html">شرایط</a><a href="/privacy.html">محرمیت</a><a href="/cookies.html">کوکیز</a><a href="/community-rules.html">د ټولنې اصول</a><a href="/account-deletion.html">حساب حذفول</a></nav>
 <footer class="foot">© Nawa · نوا · اړیکه: <a href="mailto:support@nawaaf.com">support@nawaaf.com</a></footer>
 </main>
+<script id="nawa-legal-page-tools">(function(){
+const list=document.getElementById('legal-toc-items');const toc=document.querySelector('.legal-toc');const status=document.getElementById('legal-status');const headings=Array.from(document.querySelectorAll('main h2'));
+headings.forEach((heading,index)=>{const id=heading.id||('legal-section-'+(index+1));heading.id=id;const li=document.createElement('li');const a=document.createElement('a');a.href='#'+id;a.textContent=heading.textContent.trim();li.appendChild(a);list.appendChild(li);});
+if(!headings.length&&toc)toc.hidden=true;
+document.getElementById('legal-share').addEventListener('click',async()=>{const url=location.href;try{if(navigator.share){await navigator.share({title:document.title,text:document.title,url});return;}}catch(error){if(error&&error.name==='AbortError')return;}
+let copied=false;try{if(navigator.clipboard&&isSecureContext){await navigator.clipboard.writeText(url);copied=true;}}catch(_){}
+if(!copied){const input=document.createElement('textarea');input.value=url;input.setAttribute('readonly','');input.style.position='fixed';input.style.opacity='0';document.body.appendChild(input);input.select();try{copied=document.execCommand('copy');}catch(_){}input.remove();}
+status.textContent=copied?'د پاڼې لینک کاپي شو / Page link copied':'Share is unavailable on this device.';
+});
+document.getElementById('legal-print').addEventListener('click',()=>window.print());
+})();</script>
 </body>
 </html>

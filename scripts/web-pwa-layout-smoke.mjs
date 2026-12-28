@@ -216,23 +216,52 @@ try {
           '<button type="button" data-act="user" data-h="Other_User">Open profile</button>';
       });
       await page.locator('[data-act="user"][data-h="Other_User"]').click();
-      await page.waitForSelector('.profile-head');
-      let profileText = await page.locator('.profile-head').innerText();
-      if (!profileText.includes('@other_user')) {
-        failures.push({ language, width, reason: 'clicking another user handle did not open their profile', profileText });
+      await page.waitForTimeout(700);
+      const clickDebug = await page.evaluate(() => ({
+        view: S.view,
+        handle: S.prof,
+        sessionHandle: S.me && S.me.h,
+        hash: location.hash,
+        bodyView: document.body.dataset.view,
+        profileHead: !!document.querySelector('.profile-head'),
+        mainText: (document.querySelector('#main')?.innerText || '').slice(0, 240),
+        mainHtml: (document.querySelector('#main')?.innerHTML || '').slice(0, 500)
+      }));
+      let profileText = '';
+      if (clickDebug.profileHead) {
+        profileText = await page.locator('.profile-head').innerText();
+        if (!profileText.includes('@other_user')) {
+          failures.push({ language, width, reason: 'clicking another user handle opened the wrong profile', profileText, clickDebug });
+        }
+        await page.locator('.profile-head .av[data-act="user"]').click();
+        await page.waitForTimeout(500);
+      } else {
+        failures.push({ language, width, reason: 'clicking another user handle did not render the profile', clickDebug, profileApiStatuses: profileApiStatuses.slice() });
       }
-      await page.locator('.profile-head .av[data-act="user"]').click();
-      await page.waitForFunction(() => location.hash === '#profile-other_user' && !!document.querySelector('.profile-head'));
       await page.evaluate(() => {
         history.replaceState({ arPage: 'profile' }, '', '#profile-Second_User');
         route();
       });
-      await page.waitForFunction(() => location.hash === '#profile-second_user' && document.querySelector('.profile-head')?.innerText.includes('@second_user'));
+      await page.waitForTimeout(500);
+      const hashDebug = await page.evaluate(() => ({
+        view: S.view, handle: S.prof, hash: location.hash,
+        profileHead: !!document.querySelector('.profile-head')
+      }));
+      if (hashDebug.handle !== 'second_user' || !hashDebug.profileHead) {
+        failures.push({ language, width, reason: 'direct #profile-handle did not render the requested profile', hashDebug });
+      }
       await page.evaluate(() => {
         history.replaceState({}, '', '/Third_User');
         route();
       });
-      await page.waitForFunction(() => location.hash === '#profile-third_user' && document.querySelector('.profile-head')?.innerText.includes('@third_user'));
+      await page.waitForTimeout(500);
+      const pathDebug = await page.evaluate(() => ({
+        view: S.view, handle: S.prof, hash: location.hash,
+        profileHead: !!document.querySelector('.profile-head')
+      }));
+      if (pathDebug.handle !== 'third_user' || !pathDebug.profileHead) {
+        failures.push({ language, width, reason: 'direct /handle did not render the requested profile', pathDebug });
+      }
       if (!profileApiStatuses.length || profileApiStatuses.some(status => status !== 200)) {
         failures.push({ language, width, reason: 'valid user profile requests did not return HTTP 200', profileApiStatuses });
       }

@@ -5189,7 +5189,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
         _activePlayer = player;
         muted = true;
         speed = 1;
-        unawaited(player.setVolume(0));
+        if (player != null) unawaited(player.setVolume(0));
       });
     }
   }
@@ -23803,7 +23803,7 @@ class _DataPersonalizationSheetState extends State<DataPersonalizationSheet> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(_verificationUi('شخصي اعلانونه', 'تبلیغات شخصی‌سازی‌شده', 'Personalized ads', 'الإعلانات المخصصة', 'ذاتی نوعیت کے اشتہارات')),
                 subtitle: Text(_verificationUi('د اعلانونو د اړوندتیا لپاره د حساب د کارونې معلومات وکاروئ.', 'از اطلاعات استفاده از حساب برای مرتبط‌تر کردن تبلیغات استفاده شود.', 'Use account activity to make ads more relevant.', 'استخدم نشاط الحساب لجعل الإعلانات أكثر صلة.', 'اشتہارات کو زیادہ متعلقہ بنانے کے لیے اکاؤنٹ کی سرگرمی استعمال کریں۔')),
-                value: yes(values['personalized_ads'] ?? values['personalization'], true),
+                value: yes(values['personalized_ads'] ?? values['personalization'] ?? true),
                 onChanged: saving ? null : (v) => setState(() { values['personalized_ads'] = v; values['personalization'] = v; }),
               ),
               const Divider(height: 12),
@@ -23819,7 +23819,7 @@ class _DataPersonalizationSheetState extends State<DataPersonalizationSheet> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(_verificationUi('د کاپي شوو لینکونو د تعقیب پارامترونه لرې کول', 'حذف پارامترهای ردیابی از پیوندهای کپی‌شده', 'Strip tracking parameters from copied links', 'إزالة معلمات التتبع من الروابط المنسوخة', 'کاپی کیے گئے لنکس سے ٹریکنگ پیرامیٹرز ہٹائیں')),
                 subtitle: Text(_verificationUi('د شریکولو پر مهال UTM او ورته تعقیبي پارامترونه پاکوي.', 'هنگام اشتراک، پارامترهای رهگیری مانند UTM را حذف می‌کند.', 'Remove UTM and similar tracking parameters when sharing links.', 'يزيل معلمات التتبع مثل UTM عند مشاركة الروابط.', 'لنکس شیئر کرتے وقت UTM اور اسی طرح کے ٹریکنگ پیرامیٹرز ہٹاتا ہے۔')),
-                value: yes(values['strip_share_tracking_params'], true),
+                value: yes(values['strip_share_tracking_params'] ?? true),
                 onChanged: saving ? null : (v) => setState(() => values['strip_share_tracking_params'] = v),
               ),
               const SizedBox(height: 14),
@@ -23827,7 +23827,7 @@ class _DataPersonalizationSheetState extends State<DataPersonalizationSheet> {
                 onPressed: saving ? null : () async {
                   setState(() => saving = true);
                   try {
-                    values['personalization'] = yes(values['personalized_ads'], true);
+                    values['personalization'] = yes(values['personalized_ads'] ?? true);
                     await widget.api.saveSettings(values);
                     if (context.mounted) {
                       showAppSnackBar(context, _verificationUi('امستنې خوندي شوې.', 'تنظیمات ذخیره شد.', 'Preferences saved.', 'تم حفظ التفضيلات.', 'ترجیحات محفوظ ہو گئیں۔'));
@@ -23883,13 +23883,6 @@ class VerificationPlanSelector extends StatelessWidget {
     }
     return _verificationUi('۱٬۰۰۰ افغانۍ / میاشت', '۱٬۰۰۰ افغانی / ماه', 'AFN 1,000 / month', '١٬٠٠٠ أفغاني / شهرياً', '۱،۰۰۰ افغانی / ماہ');
   }
-
-  String _tierTitle(String tier) => switch (tier) {
-    'gold' => _verificationUi('طلايي · سازمان', 'طلایی · سازمان', 'Gold · Organization', 'ذهبي · مؤسسة', 'گولڈ · ادارہ'),
-    'gray' => _verificationUi('خړ · دولتي او رسمي', 'خاکستری · دولتی و رسمی', 'Gray · Government & official', 'رمادي · حكومي ورسمي', 'گرے · سرکاری و سرکاری اہلکار'),
-    'growth' => _verificationUi('وده · جوړوونکي', 'رشد · سازندگان', 'Growth · Creators', 'النمو · المبدعون', 'گروتھ · تخلیق کار'),
-    _ => _verificationUi('آبي · شخصي', 'آبی · فردی', 'Blue · Individual', 'أزرق · فردي', 'بلیو · انفرادی'),
-  };
 
   List<String> get _features => switch (selectedTier) {
     'gold' => [
@@ -24265,7 +24258,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
               const SizedBox(width:8),
               Expanded(child:Text(eligible
                 ? _verificationUi('لومړني شرایط پوره دي؛ عاید د پالیسۍ ارزونې تابع دی.','شرایط اولیه تکمیل است؛ درآمد تابع بررسی سیاست‌هاست.','Initial checks are met; monetization remains subject to policy review.','تم استيفاء الشروط الأولية؛ وتبقى الأرباح خاضعة لمراجعة السياسات.','ابتدائی شرائط پوری ہیں؛ مونیٹائزیشن پالیسی جانچ سے مشروط ہے۔')
-                : _verificationUi('د وړتیا موارد وګورئ؛ وروستۍ پرېکړه سرور کوي.','موارد واجد شرایط بودن را بررسی کنید؛ تصمیم نهایی با سرور است.','Review eligibility items; the server makes the final decision.','راجع عناصر الأهلية؛ الخادم يتخذ القرار النهائي.','اہلیت کے نکات دیکھیں؛ حتمی فیصلہ سرور کرتا ہے۔')),
+                : _verificationUi('د وړتیا موارد وګورئ؛ وروستۍ پرېکړه سرور کوي.','موارد واجد شرایط بودن را بررسی کنید؛ تصمیم نهایی با سرور است.','Review eligibility items; the server makes the final decision.','راجع عناصر الأهلية؛ الخادم يتخذ القرار النهائي.','اہلیت کے نکات دیکھیں؛ حتمی فیصلہ سرور کرتا ہے۔'))),
             ]),
             if(checks.isNotEmpty)...[
               const SizedBox(height:8),

@@ -775,7 +775,7 @@ class _AccountLocationReportSheetState extends State<AccountLocationReportSheet>
       app.showAppSnackBar(
         context,
         _t('راپور ثبت شو. د غوښتنې شمېره: ', 'گزارش ثبت شد. شماره درخواست: ', 'Report submitted. Reference: ', 'تم إرسال البلاغ. رقم المرجع: ', 'رپورٹ جمع ہو گئی۔ حوالہ: ') +
-            app.txt(response['request_id']),
+            (response['request_id']?.toString() ?? ''),
       );
     } catch (error) {
       if (mounted) app.showAppSnackBar(context, '$error');

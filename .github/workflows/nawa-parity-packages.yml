@@ -24,6 +24,7 @@ on:
       - ".well-known/**"
       - "mobile/**"
       - "scripts/web-pwa-layout-smoke.mjs"
+      - "scripts/media-provider-fallback-smoke.php"
       - ".github/workflows/nawa-parity-packages.yml"
   workflow_dispatch:
 

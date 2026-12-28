@@ -2756,10 +2756,19 @@ function communityCanModerate($communityId, $userId) {
 }
 
 function nawaFadeSql($alias='p') {
-    static $ok=null;
-    if($ok===null){try{$ok=schemaTableExists('nawa_fading')&&schemaColumnExists('nawa_fading','user_id')&&schemaColumnExists('nawa_fading','hide_before')&&schemaColumnExists('nawa_fading','days');}catch(Throwable $e){$ok=false;}}
-    if(!$ok||!schemaIdentifierOk($alias))return '';
-    $me=(int)me();$now=(int)now();
+    if (!schemaIdentifierOk($alias)) return '';
+    // Fading is a signed-in viewer preference; never apply account fade rows to guests.
+    $me = (int)me();
+    if ($me < 1) return '';
+    static $ok = null;
+    if ($ok === null) {
+        try {
+            $ok = schemaTableExists('nawa_fading') && schemaColumnExists('nawa_fading','user_id') &&
+                schemaColumnExists('nawa_fading','hide_before') && schemaColumnExists('nawa_fading','days');
+        } catch (Throwable $e) { $ok = false; }
+    }
+    if (!$ok) return '';
+    $now = (int)now();
     return " AND NOT EXISTS(SELECT 1 FROM nawa_fading nf WHERE nf.user_id=$alias.user_id AND nf.user_id<>$me AND ($alias.created<nf.hide_before OR (nf.days>0 AND $alias.created<$now-$nf.days*86400000)))";
 }
 
@@ -2769,13 +2778,110 @@ function nawaPlaces() {
     return $out;
 }
 
+function postsMinimalFallback($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false, $includeFaded = false) {
+    $viewerId = (int)me();
+    $where = is_string($where) && trim($where) !== '' ? trim($where) : '1=1';
+    $args = is_array($args) ? $args : [];
+    $textField = feedDirectColumnExists('posts','text','p') ? 'p.text' : "''";
+    $createdField = feedDirectColumnExists('posts','created','p') ? 'p.created' : '0';
+    $handleField = feedDirectColumnExists('users','handle','u') ? 'u.handle' : 'CAST(u.id AS CHAR)';
+    $nameField = feedDirectColumnExists('users','name','u') ? 'u.name' : $handleField;
+    $imageField = feedDirectColumnExists('posts','img','p') ? 'p.img' : 'NULL';
+    $videoField = feedDirectColumnExists('posts','video_path','p') ? 'p.video_path' : 'NULL';
+    $durationField = feedDirectColumnExists('posts','video_duration','p') ? 'p.video_duration' : 'NULL';
+    $quoteField = feedDirectColumnExists('posts','quote_post_id','p') ? 'p.quote_post_id' : 'NULL';
+    $pinnedField = feedDirectColumnExists('posts','is_pinned','p') ? 'p.is_pinned' : '0';
+    $filters = ['(' . $where . ')'];
+    if (feedDirectColumnExists('users','account_status','u')) $filters[] = "(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')";
+    if (feedDirectColumnExists('users','deactivated_at','u')) $filters[] = 'u.deactivated_at IS NULL';
+    if (feedDirectColumnExists('users','private_account','u')) {
+        if ($viewerId > 0) {
+            $filters[] = '(COALESCE(u.private_account,0)=0 OR u.id=:minimal_viewer_private)';
+            $args['minimal_viewer_private'] = $viewerId;
+        } else $filters[] = 'COALESCE(u.private_account,0)=0';
+    }
+    if (feedDirectColumnExists('posts','sponsored_shadow','p')) $filters[] = 'COALESCE(p.sponsored_shadow,0)=0';
+    if (feedDirectTableColumnsAvailable('reports','rr',['target_type','target_id','status','reporter_id'])) {
+        $filters[] = "NOT EXISTS(SELECT 1 FROM reports rr WHERE rr.target_type='post' AND rr.target_id=p.id AND rr.status='open' GROUP BY rr.target_id HAVING COUNT(DISTINCT rr.reporter_id)>=3)";
+    }
+    if ($viewerId > 0 && feedDirectTableColumnsAvailable('user_blocks','ub',['blocker_id','blocked_id'])) {
+        $filters[] = 'NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=:minimal_block_a AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=:minimal_block_b))';
+        $args['minimal_block_a'] = $viewerId;
+        $args['minimal_block_b'] = $viewerId;
+    }
+    if ($viewerId > 0 && $excludeMuted && feedDirectTableColumnsAvailable('user_mutes','um',['muter_id','muted_id'])) {
+        $filters[] = 'NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=:minimal_mute_viewer AND um.muted_id=u.id)';
+        $args['minimal_mute_viewer'] = $viewerId;
+    }
+    if (!$includeFaded && $viewerId > 0) {
+        $fade = nawaFadeSql('p');
+        if ($fade !== '') $filters[] = preg_replace('/^\s*AND\s+/i','',$fade);
+    }
+    if ($viewerId > 0 && !$includeFaded && (string)($_GET['include_muted'] ?? '') !== '1' &&
+        feedDirectTableColumnsAvailable('muted_words','mw',['user_id','word'])) {
+        $filters[] = "NOT EXISTS(SELECT 1 FROM muted_words mw WHERE mw.user_id=:minimal_muted_words AND LOCATE(BINARY LOWER(mw.word),BINARY LOWER(COALESCE(p.text,'')))>0)";
+        $args['minimal_muted_words'] = $viewerId;
+    }
+    if ($viewerId > 0) {
+        $parental = preg_replace('/^\s*AND\s+/i','',(string)parentalPostVisibilitySql($viewerId));
+        if (is_string($parental) && trim($parental) !== '') $filters[] = $parental;
+    }
+    $orderCreated = $createdField === '0' ? 'p.id' : 'p.created';
+    $order = $pinnedFirst && feedDirectColumnExists('posts','is_pinned','p')
+        ? 'p.is_pinned DESC,' . $orderCreated . ' DESC,p.id DESC'
+        : $orderCreated . ' DESC,p.id DESC';
+    $limit = max(1,min(100,(int)$limit));
+    $sql = "SELECT p.id,p.user_id AS author,$textField AS text,$createdField AS created,$imageField AS img,$videoField AS video_path,$durationField AS video_duration,$quoteField AS quote_post_id,$pinnedField AS is_pinned,u.id AS author_id,$handleField AS handle,$nameField AS name
+            FROM posts p JOIN users u ON u.id=p.user_id
+            WHERE " . implode(' AND ', $filters) . "
+            ORDER BY $order LIMIT " . $limit;
+    try {
+        $rows = q($sql,$args)->fetchAll();
+        $items = [];
+        foreach ($rows as $row) {
+            $id = (int)($row['id'] ?? 0);
+            if ($id < 1) continue;
+            $authorId = (int)($row['author_id'] ?? $row['author'] ?? 0);
+            $image = !empty($row['img']) ? (function_exists('optimizeMediaUrl') ? optimizeMediaUrl($row['img']) : $row['img']) : null;
+            $video = !empty($row['video_path']) ? (function_exists('mediaPublicUrl') ? mediaPublicUrl($row['video_path']) : $row['video_path']) : null;
+            $items[] = [
+                'id'=>(string)$id,
+                'user'=>[
+                    'id'=>$authorId,'handle'=>(string)($row['handle'] ?? $authorId),
+                    'name'=>(string)($row['name'] ?? $row['handle'] ?? $authorId),
+                    'bio'=>'','verified'=>false,'verified_tier'=>'none','avatar'=>null,
+                    'cover'=>null,'website'=>'','location'=>'','private'=>false,
+                    'private_account'=>false,'role'=>'user','created'=>0,'country'=>''
+                ],
+                'text'=>(string)($row['text'] ?? ''),'t'=>(int)($row['created'] ?? 0),
+                'img'=>$image,'images'=>$image ? [$image] : [],
+                'video'=>$video,'video_duration'=>isset($row['video_duration']) ? (int)$row['video_duration'] : null,
+                'reply_policy'=>null,'location_name'=>null,'tagged_user_ids'=>[],
+                'content_disclosure'=>null,'alt_text'=>[],'edited'=>false,
+                'pinned'=>(bool)($row['is_pinned'] ?? false),'quote'=>null,
+                'likes'=>0,'rts'=>0,'cm'=>0,'quotes'=>0,'views'=>0,
+                'reposted_by'=>null,'original_creator'=>null,'liked'=>false,'rted'=>false,'bm'=>false,
+                'mine'=>($authorId===$viewerId)
+            ];
+        }
+        if (!$items) error_log('[afghan-rasanay] Minimal posts JOIN users fallback query returned no rows.');
+        return $items;
+    } catch (Throwable $e) {
+        error_log('[afghan-rasanay] Minimal posts JOIN users fallback query failed.');
+        return [];
+    }
+}
+
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false, $includeFaded = false) {
     $meId = me();
     if (!schemaTableExists('posts') || !schemaColumnExists('posts','id') ||
         !schemaColumnExists('posts','user_id') || !schemaColumnExists('posts','text') ||
         !schemaColumnExists('posts','created') || !schemaTableExists('users') ||
         !schemaColumnExists('users','id') || !schemaColumnExists('users','handle') ||
-        !schemaColumnExists('users','name')) return [];
+        !schemaColumnExists('users','name')) {
+        error_log('[afghan-rasanay] Core feed schema metadata could not be confirmed; using minimal posts JOIN users query.');
+        return postsMinimalFallback($where,$args,$limit,$excludeMuted,$pinnedFirst,$includeFaded);
+    }
     $hasLikesTable = schemaTableExists('likes') && schemaColumnExists('likes','post_id') && schemaColumnExists('likes','user_id');
     $hasRepostsTable = schemaTableExists('reposts') && schemaColumnExists('reposts','post_id') && schemaColumnExists('reposts','user_id');
     $hasCommentsTable = schemaTableExists('comments') && schemaColumnExists('comments','post_id') && schemaColumnExists('comments','user_id');
@@ -2801,6 +2907,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
     $editedField = feedOptionalColumnSql('posts','edited','p','0');
     $pinnedField = feedOptionalColumnSql('posts','is_pinned','p','0');
     $quotePostIdField = feedOptionalColumnSql('posts','quote_post_id','p','NULL');
+    $quoteCountPostIdField = feedOptionalColumnSql('posts','quote_post_id','qp','NULL');
     $postImageField = feedOptionalColumnSql('posts','img','p','NULL');
     $postVideoPathField = feedOptionalColumnSql('posts','video_path','p','NULL');
     $quoteImageField = feedOptionalColumnSql('posts','img','q','NULL');
@@ -2868,7 +2975,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
                    $likeCountSql AS lk,
                    $repostCountSql AS rt,
                    $commentCountSql AS cm,
-                   (SELECT COUNT(*) FROM posts qp WHERE $quotePostIdField=p.id) AS qt,
+                   (SELECT COUNT(*) FROM posts qp WHERE $quoteCountPostIdField=p.id) AS qt,
                    $likedSql AS liked,
                    $repostedSql AS rted,
                    $bookmarkedSql AS bm
@@ -2882,7 +2989,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         try {
             ensureBatchBSchema();
             if (schemaTableExists('muted_words') && schemaColumnExists('muted_words','user_id') && schemaColumnExists('muted_words','word')) {
-                $sql=str_replace(" ORDER BY $order LIMIT "," AND NOT EXISTS(SELECT 1 FROM muted_words mw WHERE mw.user_id=:viewer_muted_words AND LOCATE(mw.word COLLATE utf8mb4_unicode_ci,LOWER(COALESCE(p.text,'')) COLLATE utf8mb4_unicode_ci)>0) ORDER BY $order LIMIT ",$sql);
+                $sql=str_replace(" ORDER BY $order LIMIT "," AND NOT EXISTS(SELECT 1 FROM muted_words mw WHERE mw.user_id=:viewer_muted_words AND LOCATE(BINARY LOWER(mw.word),BINARY LOWER(COALESCE(p.text,'')))>0) ORDER BY $order LIMIT ",$sql);
                 $args['viewer_muted_words']=$meId;
             }
         } catch(Throwable $e) { error_log('[afghan-rasanay] Muted-word filter skipped.'); }
@@ -3120,7 +3227,7 @@ function feedUnionPageStrict($meId, $tab, $cursorRaw = null, $limit = 20, $profi
         !schemaColumnExists('posts','created') || !schemaColumnExists('posts','text') ||
         !schemaColumnExists('users','id') || !schemaColumnExists('users','handle') ||
         !schemaColumnExists('users','name')) {
-        return ['items'=>[], 'next_cursor'=>null, 'has_more'=>false];
+        throw new RuntimeException('Core feed schema metadata unavailable; use the minimal posts/users fallback.');
     }
     publishDueScheduledPosts();
 
@@ -3542,20 +3649,67 @@ function schemaIdentifierOk($name): bool {
     return is_string($name) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $name) === 1;
 }
 function schemaTableExists($table): bool {
+    static $cache = [];
     if (!schemaIdentifierOk($table)) return false;
+    $key = strtolower($table);
+    if (array_key_exists($key, $cache)) return $cache[$key];
+    $exists = false;
     try {
-        return (bool) q('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? LIMIT 1', [$table])->fetchColumn();
-    } catch (Throwable $e) { return false; }
+        $exists = (bool) q('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? LIMIT 1', [$table])->fetchColumn();
+    } catch (Throwable $e) {
+        // Restricted shared-host users may not have access to information_schema.
+    }
+    if (!$exists) {
+        try {
+            $found = q('SHOW TABLES LIKE ?', [$table])->fetchColumn();
+            $exists = is_string($found) && strcasecmp($found, $table) === 0;
+        } catch (Throwable $e) {
+            error_log('[afghan-rasanay] Table schema lookup unavailable for ' . $table . '.');
+        }
+    }
+    $cache[$key] = $exists;
+    return $exists;
 }
 function schemaColumnExists($table, $column): bool {
     static $cache = [];
     if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column)) return false;
     $key = strtolower($table . '.' . $column);
     if (array_key_exists($key, $cache)) return $cache[$key];
+    $exists = false;
     try {
-        $cache[$key] = (bool) q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? LIMIT 1', [$table, $column])->fetchColumn();
-    } catch (Throwable $e) { $cache[$key] = false; }
-    return $cache[$key];
+        $exists = (bool) q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? LIMIT 1', [$table, $column])->fetchColumn();
+    } catch (Throwable $e) {
+        // Fall through to SHOW COLUMNS; this is supported on constrained MySQL hosting.
+    }
+    if (!$exists) {
+        try {
+            $found = q('SHOW COLUMNS FROM `' . $table . '` LIKE ?', [$column])->fetchColumn();
+            $exists = is_string($found) && strcasecmp($found, $column) === 0;
+        } catch (Throwable $e) {
+            error_log('[afghan-rasanay] Column schema lookup unavailable for ' . $table . '.' . $column . '.');
+        }
+    }
+    $cache[$key] = $exists;
+    return $exists;
+}
+function feedDirectColumnExists($table, $column, $alias): bool {
+    if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column) || !schemaIdentifierOk($alias)) return false;
+    try {
+        q('SELECT `' . $alias . '`.`' . $column . '` FROM `' . $table . '` `' . $alias . '` LIMIT 0');
+        return true;
+    } catch (Throwable $e) { return false; }
+}
+function feedDirectTableColumnsAvailable($table, $alias, $columns): bool {
+    if (!schemaIdentifierOk($table) || !schemaIdentifierOk($alias) || !is_array($columns) || !$columns) return false;
+    $select = [];
+    foreach ($columns as $column) {
+        if (!schemaIdentifierOk($column)) return false;
+        $select[] = '`' . $alias . '`.`' . $column . '`';
+    }
+    try {
+        q('SELECT ' . implode(',', $select) . ' FROM `' . $table . '` `' . $alias . '` LIMIT 0');
+        return true;
+    } catch (Throwable $e) { return false; }
 }
 function feedOptionalColumnSql($table, $column, $alias, $fallback = 'NULL') {
     if (!schemaIdentifierOk($alias)) return $fallback;

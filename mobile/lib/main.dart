@@ -9163,38 +9163,70 @@ class _Avatar extends StatelessWidget {
   final RasanayApi api;
   final Map<String, dynamic> user;
   final double size;
+
   @override
   Widget build(BuildContext context) {
-    final url = api.imageUrl(txt(user['avatar']));
-    final tier = txt(user['verified_tier']);
+    final avatarPath = txt(user['avatar']);
+    final url = api.imageUrl(avatarPath);
+    final tier = txt(user['verified_tier']).trim().toLowerCase();
     final organizationAvatar = tier == 'gold' || tier == 'gray';
-    if (organizationAvatar) {
-      final initial = txt(user['n'], 'ر').isEmpty ? 'ر' : txt(user['n'], 'ر').substring(0, 1);
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: url.isEmpty
-              ? Container(
-                  color: brand.withOpacity(.13),
-                  alignment: Alignment.center,
-                  child: Text(initial, style: TextStyle(color: brand, fontWeight: FontWeight.bold, fontSize: size * .42)),
-                )
-              : DiskCachedImage(url, width: size, height: size, fit: BoxFit.cover),
-        ),
-      );
-    }
-    return CircleAvatar(
-      radius: size / 2,
-      backgroundColor: brand.withOpacity(.13),
-      backgroundImage: url.isEmpty ? null : diskCachedImageProvider(url),
-      child: url.isEmpty
-          ? Text(
-              txt(user['n'], 'ر').isEmpty ? 'ر' : txt(user['n'], 'ر').substring(0, 1),
-              style: TextStyle(color: brand, fontWeight: FontWeight.bold, fontSize: size * .42),
-            )
-          : null,
+    final name = txt(user['n'], 'ر');
+    final initial = name.isEmpty ? 'ر' : name.substring(0, 1);
+
+    final Widget avatar = organizationAvatar
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: url.isEmpty
+                  ? Container(
+                      color: brand.withOpacity(.13),
+                      alignment: Alignment.center,
+                      child: Text(
+                        initial,
+                        style: TextStyle(
+                          color: brand,
+                          fontWeight: FontWeight.bold,
+                          fontSize: size * .42,
+                        ),
+                      ),
+                    )
+                  : DiskCachedImage(
+                      url,
+                      width: size,
+                      height: size,
+                      fit: BoxFit.cover,
+                    ),
+            ),
+          )
+        : CircleAvatar(
+            radius: size / 2,
+            backgroundColor: brand.withOpacity(.13),
+            backgroundImage: url.isEmpty ? null : diskCachedImageProvider(url),
+            child: url.isEmpty
+                ? Text(
+                    initial,
+                    style: TextStyle(
+                      color: brand,
+                      fontWeight: FontWeight.bold,
+                      fontSize: size * .42,
+                    ),
+                  )
+                : null,
+          );
+
+    if (url.isEmpty) return avatar;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PhotoViewerPage(api: api, paths: [avatarPath]),
+          ),
+        );
+      },
+      child: avatar,
     );
   }
 }
@@ -16407,6 +16439,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: tabs.entries.map((entry) {
+                          final isActiveTab = tab == entry.key;
                           final iconData = entry.key == 'posts'
                               ? Icons.article_outlined
                               : entry.key == 'replies'
@@ -16418,9 +16451,8 @@ class _ProfilePageState extends State<ProfilePage> {
                                           : entry.key == 'affiliates'
                                               ? Icons.groups_outlined
                                               : entry.key == 'jobs'
-                                                  ? Icons.work_outline
+                                                  ? (isActiveTab ? Icons.work : Icons.work_outline)
                                                   : Icons.favorite_border_rounded;
-                          final isActiveTab = tab == entry.key;
                           return InkWell(
                             borderRadius: BorderRadius.circular(12),
                             onTap: () async {
@@ -16454,18 +16486,20 @@ class _ProfilePageState extends State<ProfilePage> {
                                               ? verifiedBlue
                                               : Theme.of(context).hintColor,
                                         ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          entry.value,
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          overflow: TextOverflow.visible,
-                                          style: TextStyle(
-                                            color: Theme.of(context).colorScheme.onSurface,
-                                            fontWeight: isActiveTab ? FontWeight.w800 : FontWeight.w600,
-                                            fontSize: 13.5,
+                                        if (isActiveTab) ...[
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            entry.value,
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            overflow: TextOverflow.visible,
+                                            style: TextStyle(
+                                              color: Theme.of(context).colorScheme.onSurface,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 13.5,
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ],
                                     ),
                                     const SizedBox(height: 7),
@@ -16524,7 +16558,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           label: Text(tr('دنده خپره کړئ')),
                         ),
                       ),
-                    _EmptyPanel(tr('لا دنده نشته.')),
+                    _EmptyPanel(tr('No jobs yet')),
                   ],
                 ),
               )

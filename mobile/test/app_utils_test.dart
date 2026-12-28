@@ -15,7 +15,7 @@ void main() {
         'https://res.cloudinary.com/demo/video/upload/v1700000000/team/clip.mp4';
     expect(
       cloudinaryPoster(video),
-      'https://res.cloudinary.com/demo/video/upload/so_1,f_jpg,q_auto,w_480/v1700000000/team/clip.jpg',
+      'https://res.cloudinary.com/demo/video/upload/so_0,f_jpg,q_auto,w_720/v1700000000/team/clip.jpg',
     );
     expect(
       videoPosterSource({

@@ -819,7 +819,8 @@ function userJ($r) {
     ];
 }
 function getUser($id) {
-    $r = q('SELECT * FROM users WHERE id = ? AND deactivated_at IS NULL', [(int) $id])->fetch();
+    $inactiveFilter = schemaColumnExists('users', 'deactivated_at') ? ' AND deactivated_at IS NULL' : '';
+    $r = q('SELECT * FROM users WHERE id = ?' . $inactiveFilter, [(int) $id])->fetch();
     return $r ? userJ($r) : null;
 }
 function isMutedBy($viewer, $target) {
@@ -2867,7 +2868,7 @@ function postsMinimalFallback($where, $args = [], $limit = 50, $excludeMuted = f
         if (!$items) error_log('[afghan-rasanay] Minimal posts JOIN users fallback query returned no rows.');
         return $items;
     } catch (Throwable $e) {
-        error_log('[afghan-rasanay] Minimal posts JOIN users fallback query failed.');
+        schemaLogThrowable('Minimal posts JOIN users fallback query', $e);
         return [];
     }
 }
@@ -2893,9 +2894,9 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             . (schemaColumnExists('users','deactivated_at') ? ' AND cu_cnt.deactivated_at IS NULL' : '')
             . (schemaColumnExists('users','account_status') ? " AND (cu_cnt.account_status='active' OR cu_cnt.account_status IS NULL OR cu_cnt.account_status='')" : '') . ')'
         : '0';
-    $likedSql = $hasLikesTable ? 'EXISTS(SELECT 1 FROM likes WHERE post_id=p.id AND user_id=:viewer)' : '0';
-    $repostedSql = $hasRepostsTable ? 'EXISTS(SELECT 1 FROM reposts WHERE post_id=p.id AND user_id=:viewer)' : '0';
-    $bookmarkedSql = $hasBookmarksTable ? 'EXISTS(SELECT 1 FROM bookmarks WHERE post_id=p.id AND user_id=:viewer)' : '0';
+    $likedSql = $hasLikesTable ? 'EXISTS(SELECT 1 FROM likes WHERE post_id=p.id AND user_id=:viewer_like)' : '0';
+    $repostedSql = $hasRepostsTable ? 'EXISTS(SELECT 1 FROM reposts WHERE post_id=p.id AND user_id=:viewer_repost)' : '0';
+    $bookmarkedSql = $hasBookmarksTable ? 'EXISTS(SELECT 1 FROM bookmarks WHERE post_id=p.id AND user_id=:viewer_bookmark)' : '0';
     $videoDurationField = feedOptionalColumnSql('posts','video_duration','p','NULL');
     $quoteVideoDurationField = feedOptionalColumnSql('posts','video_duration','q','NULL');
     $viewsField = schemaColumnExists('posts','views') ? 'p.views' : '0';
@@ -2907,7 +2908,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
     $editedField = feedOptionalColumnSql('posts','edited','p','0');
     $pinnedField = feedOptionalColumnSql('posts','is_pinned','p','0');
     $quotePostIdField = feedOptionalColumnSql('posts','quote_post_id','p','NULL');
-    $quoteCountPostIdField = feedOptionalColumnSql('posts','quote_post_id','qp','NULL');
+    $quoteCountPostIdField = schemaColumnExists('posts','quote_post_id') ? 'qp.quote_post_id' : '0';
     $postImageField = feedOptionalColumnSql('posts','img','p','NULL');
     $postVideoPathField = feedOptionalColumnSql('posts','video_path','p','NULL');
     $quoteImageField = feedOptionalColumnSql('posts','img','q','NULL');
@@ -2994,11 +2995,19 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
             }
         } catch(Throwable $e) { error_log('[afghan-rasanay] Muted-word filter skipped.'); }
     }
-    if ($hasLikesTable || $hasRepostsTable || $hasBookmarksTable) $args['viewer']=$meId;
+    if ($hasLikesTable) $args['viewer_like'] = $meId;
+    if ($hasRepostsTable) $args['viewer_repost'] = $meId;
+    if ($hasBookmarksTable) $args['viewer_bookmark'] = $meId;
     if($hasPrivate){$args['viewer_private']=$meId;$args['viewer_quote_private']=$meId;if($hasFollows){$args['viewer_follow']=$meId;$args['viewer_quote_follow']=$meId;}}
     if($hasBlocks){$args['viewer_block_a']=$meId;$args['viewer_block_b']=$meId;$args['viewer_quote_block_a']=$meId;$args['viewer_quote_block_b']=$meId;}
     if($hasUserMutes)$args['viewer_mute']=$meId;
-    $rows = q($sql, $args)->fetchAll();
+    feedAssertNamedBindings($sql, $args, 'posts');
+    try {
+        $rows = q($sql, $args)->fetchAll();
+    } catch (Throwable $e) {
+        schemaLogThrowable('posts SQL execution', $e);
+        throw $e;
+    }
     $ids = array_map(function($r){ return (int)$r['id']; }, $rows);
     $imagesByPost = [];
     if ($ids && schemaTableExists('post_images') && schemaColumnExists('post_images','post_id') && schemaColumnExists('post_images','image_path')) {
@@ -3374,6 +3383,7 @@ function feedUnionPageStrict($meId, $tab, $cursorRaw = null, $limit = 20, $profi
             GROUP BY post_id $having
             ORDER BY is_pinned_sort DESC, sort_t DESC, post_id DESC
             LIMIT " . ((int)$limit + 1);
+    feedAssertNamedBindings($sql, $args, 'feedUnionPageStrict');
     $rows = q($sql, $args)->fetchAll();
     $more = count($rows) > $limit;
     if ($more) array_pop($rows);
@@ -3471,11 +3481,16 @@ function feedUnionFallbackPage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=
     return ['items'=>array_values($items),'next_cursor'=>$next,'has_more'=>$more];
 }
 function feedUnionPage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null){
-    try{return feedUnionPageStrict($meId,$tab,$cursorRaw,$limit,$profileUid);}
-    catch(Throwable $e){
-        error_log('[afghan-rasanay] Feed union query unavailable; using post fallback.');
-        try{return feedUnionFallbackPage($meId,$tab,$cursorRaw,$limit,$profileUid);}
-        catch(Throwable $fallbackError){error_log('[afghan-rasanay] Feed fallback failed.');return ['items'=>[],'next_cursor'=>null,'has_more'=>false];}
+    try {
+        return feedUnionPageStrict($meId,$tab,$cursorRaw,$limit,$profileUid);
+    } catch (Throwable $e) {
+        schemaLogThrowable('feedUnionPageStrict; trying compatibility fallback', $e);
+        try {
+            return feedUnionFallbackPage($meId,$tab,$cursorRaw,$limit,$profileUid);
+        } catch (Throwable $fallbackError) {
+            schemaLogThrowable('feedUnionFallbackPage', $fallbackError);
+            return ['items'=>[],'next_cursor'=>null,'has_more'=>false];
+        }
     }
 }
 function parseFeedTopics() {
@@ -3648,52 +3663,131 @@ function schemaReady($set = null): bool {
 function schemaIdentifierOk($name): bool {
     return is_string($name) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $name) === 1;
 }
+function schemaLogThrowable($context, Throwable $e): void {
+    error_log('[afghan-rasanay] ' . (string)$context . ' failed: ' . get_class($e) . ' at ' . $e->getFile() . ':' . $e->getLine());
+}
 function schemaTableExists($table): bool {
-    static $cache = [];
+    static $cache = null;
     if (!schemaIdentifierOk($table)) return false;
-    $key = strtolower($table);
-    if (array_key_exists($key, $cache)) return $cache[$key];
-    $exists = false;
-    try {
-        $exists = (bool) q('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? LIMIT 1', [$table])->fetchColumn();
-    } catch (Throwable $e) {
-        // Restricted shared-host users may not have access to information_schema.
-    }
-    if (!$exists) {
+    if ($cache === null) {
+        $cache = [];
+        $loaded = false;
         try {
-            $tableLike = str_replace(['\\', '_', '%'], ['\\\\', '\\_', '\\%'], $table);
-            $found = q('SHOW TABLES LIKE ?', [$tableLike])->fetchColumn();
-            $exists = is_string($found) && strcasecmp($found, $table) === 0;
-        } catch (Throwable $e) {
-            error_log('[afghan-rasanay] Table schema lookup unavailable for ' . $table . '.');
+            $names = q('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($names as $name) if (is_string($name) && $name !== '') $cache[strtolower($name)] = true;
+            $loaded = true;
+        } catch (Throwable $showError) {
+            try {
+                $names = q('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($names as $name) if (is_string($name) && $name !== '') $cache[strtolower($name)] = true;
+                $loaded = true;
+            } catch (Throwable $fallbackError) {
+                schemaLogThrowable('Table metadata lookup (SHOW TABLES and information_schema fallback)', $fallbackError);
+            }
         }
+        if (!$loaded) $cache = [];
     }
-    $cache[$key] = $exists;
-    return $exists;
+    return isset($cache[strtolower($table)]);
 }
 function schemaColumnExists($table, $column): bool {
     static $cache = [];
     if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column)) return false;
-    $key = strtolower($table . '.' . $column);
-    if (array_key_exists($key, $cache)) return $cache[$key];
-    $exists = false;
-    try {
-        $exists = (bool) q('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? LIMIT 1', [$table, $column])->fetchColumn();
-    } catch (Throwable $e) {
-        // Fall through to SHOW COLUMNS; this is supported on constrained MySQL hosting.
-    }
-    if (!$exists) {
-        try {
-            $columnLike = str_replace(['\\', '_', '%'], ['\\\\', '\\_', '\\%'], $column);
-            $found = q('SHOW COLUMNS FROM `' . $table . '` LIKE ?', [$columnLike])->fetchColumn();
-            $exists = is_string($found) && strcasecmp($found, $column) === 0;
-        } catch (Throwable $e) {
-            error_log('[afghan-rasanay] Column schema lookup unavailable for ' . $table . '.' . $column . '.');
+    $tableKey = strtolower($table);
+    $columnKey = strtolower($column);
+    if (!array_key_exists($tableKey, $cache)) {
+        $columns = [];
+        if (schemaTableExists($table)) {
+            $loaded = false;
+            try {
+                $rows = q('SHOW COLUMNS FROM ' . chr(96) . $table . chr(96))->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($rows as $row) {
+                    $name = $row['Field'] ?? $row['field'] ?? $row['name'] ?? null;
+                    if (!is_string($name) && is_array($row)) $name = array_values($row)[0] ?? null;
+                    if (is_string($name) && $name !== '') $columns[strtolower($name)] = true;
+                }
+                $loaded = true;
+            } catch (Throwable $showError) {
+                try {
+                    $tableLiteral = str_replace("'", "''", $table);
+                    $rows = q("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $tableLiteral . "'")->fetchAll(PDO::FETCH_COLUMN);
+                    foreach ($rows as $name) if (is_string($name) && $name !== '') $columns[strtolower($name)] = true;
+                    $loaded = true;
+                } catch (Throwable $fallbackError) {
+                    schemaLogThrowable('Column metadata lookup for ' . $table . ' (SHOW COLUMNS and information_schema fallback)', $fallbackError);
+                }
+            }
+            if (!$loaded) $columns = [];
         }
+        $cache[$tableKey] = $columns;
     }
-    $cache[$key] = $exists;
-    return $exists;
+    return isset($cache[$tableKey][$columnKey]);
 }
+function feedHasTableColumns($table, $columns): bool {
+    if (!is_array($columns) || !$columns || !schemaTableExists($table)) return false;
+    foreach ($columns as $column) if (!schemaColumnExists($table, $column)) return false;
+    return true;
+}
+function feedIsBlockedPairSafe($a, $b): bool {
+    return feedHasTableColumns('user_blocks', ['blocker_id','blocked_id']) ? isBlockedPair($a, $b) : false;
+}
+function feedAssertNamedBindings($sql, $args, $context): void {
+    if (!is_string($sql) || !is_array($args)) throw new InvalidArgumentException('Invalid SQL bind arguments in ' . (string)$context . '.');
+    preg_match_all('/(?<!:):([A-Za-z_][A-Za-z0-9_]*)/', $sql, $matches);
+    $names = $matches[1] ?? [];
+    $required = array_values(array_unique($names));
+    $provided = [];
+    $hasPositional = false;
+    foreach ($args as $key => $value) {
+        if (is_int($key)) { $hasPositional = true; continue; }
+        $provided[ltrim((string)$key, ':')] = true;
+    }
+    if ($required && $hasPositional) throw new LogicException('Mixed positional and named parameters in ' . (string)$context . '.');
+    $missing = array_values(array_diff($required, array_keys($provided)));
+    $extra = array_values(array_diff(array_keys($provided), $required));
+    $counts = array_count_values($names);
+    $reused = [];
+    foreach ($counts as $name => $count) if ($count > 1) $reused[] = $name;
+    if ($missing || $extra || $reused) {
+        throw new LogicException('SQL bind mismatch in ' . (string)$context .
+            '; missing=' . implode(',', $missing) . '; extra=' . implode(',', $extra) . '; reused=' . implode(',', $reused));
+    }
+}
+function feedProfilePostCount($profileId, $viewerId): int {
+    if (!feedHasTableColumns('posts', ['id','user_id']) || !feedHasTableColumns('users', ['id'])) return 0;
+    $filters = ['p.user_id = ?'];
+    $params = [(int)$profileId];
+    if (schemaColumnExists('posts','sponsored_shadow')) $filters[] = 'COALESCE(p.sponsored_shadow,0)=0';
+    if (schemaColumnExists('users','deactivated_at')) $filters[] = 'u.deactivated_at IS NULL';
+    if (schemaColumnExists('users','account_status')) $filters[] = "(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')";
+    $hasFollows = feedHasTableColumns('follows', ['follower_id','followee_id']);
+    if (schemaColumnExists('users','private_account')) {
+        $privacy = '(COALESCE(u.private_account,0)=0 OR u.id=?';
+        $params[] = (int)$viewerId;
+        if ($hasFollows) { $privacy .= ' OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id=? AND vf.followee_id=u.id)'; $params[] = (int)$viewerId; }
+        $filters[] = $privacy . ')';
+    }
+    if (feedHasTableColumns('user_blocks', ['blocker_id','blocked_id'])) {
+        $filters[] = 'NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))';
+        $params[] = (int)$viewerId; $params[] = (int)$viewerId;
+    }
+    if (feedHasTableColumns('reports', ['target_type','target_id','status','reporter_id'])) {
+        $filters[] = "NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type='post' AND r_hide.target_id=p.id AND r_hide.status='open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id)>=3)";
+    }
+    $parental = preg_replace('/^\s*AND\s+/i', '', (string)parentalPostVisibilitySql((int)$viewerId));
+    if (is_string($parental) && trim($parental) !== '') $filters[] = $parental;
+    return (int)q('SELECT COUNT(*) FROM posts p JOIN users u ON u.id=p.user_id WHERE ' . implode(' AND ', $filters), $params)->fetchColumn();
+}
+function feedActiveFollowersCount($profileId): int {
+    if (!feedHasTableColumns('follows', ['follower_id','followee_id']) ||
+        !feedHasTableColumns('user_sessions', ['user_id','last_seen']) ||
+        !feedHasTableColumns('users', ['id'])) return 0;
+    $filters = ['f.followee_id=?','us.last_seen>=?'];
+    $params = [(int)$profileId, now() - 86400000];
+    if (schemaColumnExists('users','deactivated_at')) $filters[] = 'au.deactivated_at IS NULL';
+    if (schemaColumnExists('users','account_status')) $filters[] = "(au.account_status='active' OR au.account_status IS NULL OR au.account_status='')";
+    return (int)q('SELECT COUNT(DISTINCT f.follower_id) FROM follows f JOIN user_sessions us ON us.user_id=f.follower_id JOIN users au ON au.id=f.follower_id WHERE ' . implode(' AND ', $filters), $params)->fetchColumn();
+}
+
 function feedDirectColumnExists($table, $column, $alias): bool {
     if (!schemaIdentifierOk($table) || !schemaIdentifierOk($column) || !schemaIdentifierOk($alias)) return false;
     try {
@@ -5656,7 +5750,9 @@ try {
 
     case 'reels': {
         $meId = need(true);
-        $items = posts('p.video_path IS NOT NULL', [], 40, true, false);
+        $items = schemaColumnExists('posts', 'video_path')
+            ? posts('p.video_path IS NOT NULL', [], 40, true, false)
+            : [];
         out(['items'=>$items, 'max_video_seconds'=>MAX_VIDEO_SECONDS, 'verified_max_video_seconds'=>VERIFIED_MAX_VIDEO_SECONDS, 'max_video_bytes'=>hostVideoLimitBytes()]);
     }
 
@@ -7048,14 +7144,17 @@ try {
         ensureBatchBSchema();
         $meId = me();
         $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
-        $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
+        $userInactiveFilter = schemaColumnExists('users', 'deactivated_at') ? ' AND deactivated_at IS NULL' : '';
+        $r = q('SELECT * FROM users WHERE handle = ?' . $userInactiveFilter, [$h])->fetch();
         if (!$r) fail('دا حساب شتون نه لري یا غیرفعال شوی دی.', 404);
         $id = (int) $r['id'];
-        if (isBlockedPair($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
-        $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
-        $requested = (bool) q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, $id])->fetchColumn();
-        $privateLocked = ((int) $r['private_account'] === 1 && !$following && $id !== $meId);
-        $status = (string)($r['account_status'] ?? 'active');
+        if (feedIsBlockedPairSafe($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
+        $following = feedHasTableColumns('follows', ['follower_id','followee_id'])
+            ? (bool)q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn() : false;
+        $requested = feedHasTableColumns('follow_requests', ['requester_id','target_id'])
+            ? (bool)q('SELECT 1 FROM follow_requests WHERE requester_id = ? AND target_id = ?', [$meId, $id])->fetchColumn() : false;
+        $privateLocked = schemaColumnExists('users','private_account') && (int)($r['private_account'] ?? 0) === 1 && !$following && $id !== $meId;
+        $status = schemaColumnExists('users','account_status') ? (string)($r['account_status'] ?? 'active') : 'active';
         $isRestrictedTarget = ($status !== 'active' && $id !== $meId);
         $uOut = userJ($r);
         if ($isRestrictedTarget) {
@@ -7073,27 +7172,19 @@ try {
                 'posts' => [],
             ]);
         }
-        $c = function ($sql, $params = null) use ($id) { return (int) q($sql, $params === null ? [$id] : $params)->fetchColumn(); };
-        $parentalVisibilitySql = parentalPostVisibilitySql($meId);
-        $visiblePostCount = $privateLocked ? 0 : $c(
-            "SELECT COUNT(*) FROM posts p JOIN users u ON u.id=p.user_id
-             WHERE p.user_id = ? AND COALESCE(p.sponsored_shadow,0)=0 AND u.deactivated_at IS NULL
-               AND (u.account_status = 'active' OR u.account_status IS NULL OR u.account_status = '')
-               AND (u.private_account = 0 OR u.id = ? OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id = ? AND vf.followee_id = u.id))
-               AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = ?))
-               AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type = 'post' AND r_hide.target_id = p.id AND r_hide.status = 'open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id) >= 3)" . $parentalVisibilitySql,
-            [$id, $meId, $meId, $meId, $meId]
-        );
+        $visiblePostCount = $privateLocked ? 0 : feedProfilePostCount($id, $meId);
         $postsPage = $privateLocked
             ? ['items'=>[], 'next_cursor'=>null, 'has_more'=>false]
             : feedUnionPage($meId, 'profile', null, 50, $id);
         out([
             'user' => $uOut,
             'counts' => [
-                'followers' => $c('SELECT COUNT(*) FROM follows WHERE followee_id = ?'),
-                'following' => $c('SELECT COUNT(*) FROM follows WHERE follower_id = ?'),
+                'followers' => feedHasTableColumns('follows', ['follower_id','followee_id'])
+                    ? (int)q('SELECT COUNT(*) FROM follows WHERE followee_id = ?', [$id])->fetchColumn() : 0,
+                'following' => feedHasTableColumns('follows', ['follower_id','followee_id'])
+                    ? (int)q('SELECT COUNT(*) FROM follows WHERE follower_id = ?', [$id])->fetchColumn() : 0,
                 'posts' => $visiblePostCount,
-                'active_followers_24h' => (int)q('SELECT COUNT(DISTINCT f.follower_id) FROM follows f JOIN user_sessions us ON us.user_id=f.follower_id JOIN users au ON au.id=f.follower_id WHERE f.followee_id=? AND us.last_seen>=? AND au.deactivated_at IS NULL AND (au.account_status=\'active\' OR au.account_status IS NULL OR au.account_status=\'\')',[$id,now()-86400000])->fetchColumn(),
+                'active_followers_24h' => feedActiveFollowersCount($id),
             ],
             'isMe' => $id === $meId,
             'following' => $following,
@@ -7110,14 +7201,16 @@ try {
         $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
         $tab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'posts';
         if (!in_array($tab, ['posts', 'replies', 'reposts', 'media', 'likes', 'jobs'], true)) fail('د پروفایل برخه ناسمه ده');
-        $r = q('SELECT * FROM users WHERE handle = ? AND deactivated_at IS NULL', [$h])->fetch();
+        $userInactiveFilter = schemaColumnExists('users', 'deactivated_at') ? ' AND deactivated_at IS NULL' : '';
+        $r = q('SELECT * FROM users WHERE handle = ?' . $userInactiveFilter, [$h])->fetch();
         if (!$r) fail('دا حساب شتون نه لري یا غیرفعال شوی دی.', 404);
         $id = (int) $r['id'];
-        if (isBlockedPair($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
-        $status = (string)($r['account_status'] ?? 'active');
+        if (feedIsBlockedPairSafe($meId, $id)) fail('دا پروفایل نه شي پرانیستل کېدای', 404);
+        $status = schemaColumnExists('users','account_status') ? (string)($r['account_status'] ?? 'active') : 'active';
         if ($status !== 'active' && $id !== $meId) out(['items' => [], 'restricted' => true]);
-        $following = (bool) q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn();
-        $privateLocked = ((int) $r['private_account'] === 1 && !$following && $id !== $meId);
+        $following = feedHasTableColumns('follows', ['follower_id','followee_id'])
+            ? (bool)q('SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?', [$meId, $id])->fetchColumn() : false;
+        $privateLocked = schemaColumnExists('users','private_account') && (int)($r['private_account'] ?? 0) === 1 && !$following && $id !== $meId;
         if ($privateLocked) out(['items' => [], 'locked' => true]);
         if ($tab === 'jobs') {
             $profileUser = userJ($r);
@@ -7133,24 +7226,38 @@ try {
         }
         if ($tab === 'likes') {
             if ($id !== $meId) fail('خوښ شوي پوسټونه یوازې د حساب مالک ته ښکاري', 403);
+            if (!feedHasTableColumns('likes', ['post_id','user_id'])) out(['items'=>[]]);
             out(['items' => posts('p.id IN (SELECT post_id FROM likes WHERE user_id = :lu)', ['lu' => $id], 50)]);
         }
         if ($tab === 'reposts') {
+            if (!feedHasTableColumns('reposts', ['post_id','user_id'])) out(['items'=>[]]);
             out(['items' => posts('p.id IN (SELECT post_id FROM reposts WHERE user_id = :ru)', ['ru' => $id], 50, false, false, true)]);
         }
         if ($tab === 'media') {
-            out(['items' => posts('(p.user_id = :uid AND (p.img IS NOT NULL OR p.video_path IS NOT NULL OR EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)))', ['uid' => $id], 50, false, false, true)]);
+            $mediaTerms = [];
+            if (schemaColumnExists('posts','img')) $mediaTerms[] = 'p.img IS NOT NULL';
+            if (schemaColumnExists('posts','video_path')) $mediaTerms[] = 'p.video_path IS NOT NULL';
+            if (feedHasTableColumns('post_images', ['post_id','image_path'])) $mediaTerms[] = 'EXISTS(SELECT 1 FROM post_images pi WHERE pi.post_id = p.id)';
+            if (!$mediaTerms) out(['items'=>[]]);
+            out(['items' => posts('(p.user_id = :uid AND (' . implode(' OR ', $mediaTerms) . '))', ['uid' => $id], 50, false, false, true)]);
         }
         if ($tab === 'replies') {
-            $rows = q("SELECT c.id, c.post_id, c.text, c.created, c.edited, p.text AS post_text, pu.handle AS reply_to_handle, pu.name AS reply_to_name
-                       FROM comments c
-                       JOIN posts p ON p.id = c.post_id
-                       JOIN users pu ON pu.id = p.user_id
-                       WHERE c.user_id = ?
-                         AND pu.deactivated_at IS NULL
-                         AND (pu.account_status = 'active' OR pu.account_status IS NULL OR pu.account_status = '')
-                         AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id = ? AND b.blocked_id = pu.id) OR (b.blocker_id = pu.id AND b.blocked_id = ?))
-                       ORDER BY c.created DESC, c.id DESC LIMIT 50", [$id, $meId, $meId])->fetchAll();
+            if (!feedHasTableColumns('comments', ['id','post_id','user_id','text','created']) ||
+                !feedHasTableColumns('posts', ['id','user_id','text']) ||
+                !feedHasTableColumns('users', ['id','handle','name'])) out(['items'=>[]]);
+            $replyFilters = ['c.user_id = ?']; $replyArgs = [$id];
+            if (schemaColumnExists('users','deactivated_at')) $replyFilters[] = 'pu.deactivated_at IS NULL';
+            if (schemaColumnExists('users','account_status')) $replyFilters[] = "(pu.account_status='active' OR pu.account_status IS NULL OR pu.account_status='')";
+            if (feedHasTableColumns('user_blocks', ['blocker_id','blocked_id'])) {
+                $replyFilters[] = 'NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id = ? AND b.blocked_id = pu.id) OR (b.blocker_id = pu.id AND b.blocked_id = ?))';
+                $replyArgs[] = $meId; $replyArgs[] = $meId;
+            }
+            $replyEdited = feedOptionalColumnSql('comments','edited','c','0');
+            $rows = q("SELECT c.id, c.post_id, c.text, c.created, $replyEdited AS edited, p.text AS post_text,
+                              pu.handle AS reply_to_handle, pu.name AS reply_to_name
+                       FROM comments c JOIN posts p ON p.id = c.post_id JOIN users pu ON pu.id = p.user_id
+                       WHERE " . implode(' AND ', $replyFilters) . "
+                       ORDER BY c.created DESC, c.id DESC LIMIT 50", $replyArgs)->fetchAll();
             $parentById = [];
             if ($rows) {
                 $pids = array_values(array_unique(array_map(function($row){ return (int)$row['post_id']; }, $rows)));

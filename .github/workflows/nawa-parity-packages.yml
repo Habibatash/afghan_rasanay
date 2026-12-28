@@ -44,6 +44,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
+          extensions: pdo_sqlite
           coverage: none
 
       - name: Run PHP syntax checks
@@ -51,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           php -l api.php
+          php scripts/feed-runtime-smoke.php
           php scripts/feed-schema-compat-smoke.php
           php scripts/media-provider-fallback-smoke.php
           php scripts/fcm-push-smoke.php
@@ -89,7 +91,7 @@ jobs:
           cp help.html privacy.html terms.html cookies.html community-rules.html account-deletion.html "$OUT/"
           cp -a assets backend .well-known "$OUT/"
           cp uploads/.htaccess "$OUT/uploads/.htaccess"
-          if find "$OUT" \( -type d -name 'private_uploads' -o -type f \( -name 'config.php' -o -name '*.jks' -o -name '*.keystore' -o -name 'google-services.json' -o -iname '*service-account*.json' \) \) -print -quit | grep -q .; then
+          if find "$OUT" \( -type d -name 'private_uploads' -o -type f \( -name 'config.php' -o -name '*.jks' -o -name '*.keystore' -o -name 'google-services.json' -o -iname '*service-account*.json' -o -name '.env' \) \) -print -quit | grep -q .; then
             echo "Protected configuration, Firebase config, private uploads, or signing material found." >&2
             exit 1
           fi
@@ -108,7 +110,7 @@ jobs:
           PY
           (cd "$OUT" && zip -q -r ../nawa-htdocs-deployment.zip .)
           unzip -t package-out/nawa-htdocs-deployment.zip
-          if unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -E '(^htdocs/|(^|/)(config[.]php|private_uploads|google-services[.]json)(/|$)|[.](jks|keystore)$|(^|/)[^/]*service-account[^/]*[.]json$)'; then
+          if unzip -Z1 package-out/nawa-htdocs-deployment.zip | grep -E '(^htdocs/|(^|/)(config[.]php|private_uploads|google-services[.]json|[.]env)(/|$)|[.](jks|keystore)$|(^|/)[^/]*service-account[^/]*[.]json$)'; then
             echo "Forbidden wrapper or protected path found in ZIP." >&2
             exit 1
           fi

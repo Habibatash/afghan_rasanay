@@ -1339,6 +1339,204 @@ function cloudinaryUploadFile($filePath, $mime, $extension, $resourceType, $fold
     }
     return $secureUrl;
 }
+
+/*
+ * Public media provider fallback.
+ * Cloudinary remains primary, followed by ImageKit and Publitio.
+ * ImageKit/Publitio credentials are read ONLY from private config.php constants.
+ * The fallback path never calls any provider deletion API; previously stored assets remain untouched.
+ */
+function imagekitConfig() {
+    $names = ['IMAGEKIT_URL_ENDPOINT','IMAGEKIT_PUBLIC_KEY','IMAGEKIT_PRIVATE_KEY'];
+    $values = [];
+    foreach ($names as $name) {
+        if (!defined($name)) return null;
+        $value = constant($name);
+        if (!is_string($value) || trim($value) === '') return null;
+        $values[$name] = trim($value);
+    }
+    $endpoint = rtrim($values['IMAGEKIT_URL_ENDPOINT'], '/');
+    $parts = parse_url($endpoint);
+    if (!is_array($parts) ||
+        strtolower((string)($parts['scheme'] ?? '')) !== 'https' ||
+        empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) ||
+        isset($parts['query']) || isset($parts['fragment']) ||
+        !preg_match('/^[A-Za-z0-9._-]+$/D', (string)$parts['host']) ||
+        !preg_match('/^public_[A-Za-z0-9_-]+$/D', $values['IMAGEKIT_PUBLIC_KEY']) ||
+        !preg_match('/^private_[A-Za-z0-9_-]+$/D', $values['IMAGEKIT_PRIVATE_KEY'])) return null;
+    return [
+        'url_endpoint'=>$endpoint,
+        'url_host'=>strtolower((string)$parts['host']),
+        'url_path'=>rtrim((string)($parts['path'] ?? ''), '/'),
+        'public_key'=>$values['IMAGEKIT_PUBLIC_KEY'],
+        'private_key'=>$values['IMAGEKIT_PRIVATE_KEY'],
+    ];
+}
+function publitioConfig() {
+    $names = ['PUBLITIO_API_KEY','PUBLITIO_API_SECRET'];
+    $values = [];
+    foreach ($names as $name) {
+        if (!defined($name)) return null;
+        $value = constant($name);
+        if (!is_string($value) || trim($value) === '') return null;
+        $values[$name] = trim($value);
+    }
+    if (!preg_match('/^[A-Za-z0-9_-]{8,200}$/D', $values['PUBLITIO_API_KEY']) ||
+        strlen($values['PUBLITIO_API_SECRET']) < 8) return null;
+    return ['api_key'=>$values['PUBLITIO_API_KEY'],'api_secret'=>$values['PUBLITIO_API_SECRET']];
+}
+function mediaProviderCurlOptions($timeout) {
+    return [
+        CURLOPT_RETURNTRANSFER=>true,
+        CURLOPT_CONNECTTIMEOUT=>10,
+        CURLOPT_TIMEOUT=>(int)$timeout,
+        CURLOPT_NOSIGNAL=>true,
+        CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,
+        CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
+        CURLOPT_REDIR_PROTOCOLS=>CURLPROTO_HTTPS,
+        CURLOPT_FOLLOWLOCATION=>false,
+        CURLOPT_SSL_VERIFYPEER=>true,
+        CURLOPT_SSL_VERIFYHOST=>2,
+        CURLOPT_HTTPHEADER=>['Accept: application/json'],
+    ];
+}
+function imagekitUploadPublicFile($filePath,$mime,$extension,$resourceType,$folder,&$failureReason=null) {
+    $failureReason=null;
+    $config=imagekitConfig();
+    if (!$config || !function_exists('curl_init') || !class_exists('CURLFile') || !is_file($filePath)) {
+        $failureReason='ImageKit is not configured or cURL upload support is unavailable.';
+        return null;
+    }
+    if (!in_array($resourceType,['image','video'],true) ||
+        !preg_match('/^[a-z0-9]{2,8}$/D',strtolower((string)$extension)) ||
+        !preg_match('/^[A-Za-z0-9_-]{1,64}$/D',(string)$folder)) {
+        $failureReason='Unsupported ImageKit media parameters.';
+        return null;
+    }
+    $fileName='nawa_asset_'.bin2hex(random_bytes(12)).'.'.strtolower($extension);
+    $curl=curl_init('https://upload.imagekit.io/api/v1/files/upload');
+    if (!$curl) { $failureReason='ImageKit upload connection could not be initialized.'; return null; }
+    $fields=[
+        'file'=>new CURLFile($filePath,(string)$mime,$fileName),
+        'fileName'=>$fileName,
+        'folder'=>'/'.$folder,
+        'useUniqueFileName'=>'true',
+        'overwriteFile'=>'false',
+    ];
+    $options=mediaProviderCurlOptions($resourceType==='video'?180:60);
+    $options[CURLOPT_POST]=true;
+    $options[CURLOPT_POSTFIELDS]=$fields;
+    $options[CURLOPT_HTTPAUTH]=CURLAUTH_BASIC;
+    $options[CURLOPT_USERPWD]=$config['private_key'].':';
+    curl_setopt_array($curl,$options);
+    $response=curl_exec($curl);
+    $status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    $decoded=is_string($response)?json_decode($response,true):null;
+    $url=is_array($decoded)?(string)($decoded['url']??($decoded['result']['url']??'')):'';
+    $parts=$url!==''?parse_url($url):false;
+    $path=is_array($parts)?(string)($parts['path']??''):'';
+    $basePath=$config['url_path'];
+    $pathMatches=$basePath==='' || $path===$basePath || strpos($path,$basePath.'/')===0;
+    if ($response===false || $status<200 || $status>=300 || !is_array($parts) ||
+        strtolower((string)($parts['scheme']??''))!=='https' ||
+        strtolower((string)($parts['host']??''))!==$config['url_host'] ||
+        !$pathMatches || strpos($path,'..')!==false) {
+        $failureReason='ImageKit upload failed (HTTP '.$status.').';
+        error_log('[afghan-rasanay] ImageKit public upload unavailable (HTTP '.$status.'); trying next provider.');
+        return null;
+    }
+    return $url;
+}
+function publitioUploadPublicFile($filePath,$mime,$extension,$resourceType,$folder,&$failureReason=null) {
+    $failureReason=null;
+    $config=publitioConfig();
+    if (!$config || !function_exists('curl_init') || !class_exists('CURLFile') || !is_file($filePath)) {
+        $failureReason='Publitio is not configured or cURL upload support is unavailable.';
+        return null;
+    }
+    if (!in_array($resourceType,['image','video'],true) ||
+        !preg_match('/^[a-z0-9]{2,8}$/D',strtolower((string)$extension))) {
+        $failureReason='Unsupported Publitio media parameters.';
+        return null;
+    }
+    $timestamp=(string)time();
+    $nonce=(string)random_int(10000000,99999999);
+    // Publitio legacy v1 signature: SHA1(timestamp + nonce + API secret).
+    $signature=sha1($timestamp.$nonce.$config['api_secret']);
+    $query=http_build_query([
+        'api_key'=>$config['api_key'],
+        'api_timestamp'=>$timestamp,
+        'api_nonce'=>$nonce,
+        'api_signature'=>$signature,
+    ],'','&',PHP_QUERY_RFC3986);
+    $curl=curl_init('https://api.publito.com/v1/files/create?'.$query);
+    if (!$curl) { $failureReason='Publitio upload connection could not be initialized.'; return null; }
+    $safeTitle='nawa_asset_'.bin2hex(random_bytes(12));
+    $fields=[
+        'file'=>new CURLFile($filePath,(string)$mime,$safeTitle.'.'.strtolower($extension)),
+        'title'=>$safeTitle,
+        'public_id'=>$safeTitle,
+        'privacy'=>'1',
+        'skip_filename'=>'true',
+    ];
+    $options=mediaProviderCurlOptions($resourceType==='video'?180:60);
+    $options[CURLOPT_POST]=true;
+    $options[CURLOPT_POSTFIELDS]=$fields;
+    curl_setopt_array($curl,$options);
+    $response=curl_exec($curl);
+    $status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    $decoded=is_string($response)?json_decode($response,true):null;
+    $url=is_array($decoded)?(string)($decoded['url_preview']??($decoded['url_stream']??($decoded['url_short']??''))):'';
+    $parts=$url!==''?parse_url($url):false;
+    $path=is_array($parts)?(string)($parts['path']??''):'';
+    if ($response===false || $status<200 || $status>=300 || !is_array($parts) ||
+        strtolower((string)($parts['scheme']??''))!=='https' ||
+        strtolower((string)($parts['host']??''))!=='media.publit.io' ||
+        strpos($path,'/file/')!==0 || strpos($path,'..')!==false) {
+        $failureReason='Publitio upload failed (HTTP '.$status.').';
+        error_log('[afghan-rasanay] Publitio public upload unavailable (HTTP '.$status.').');
+        return null;
+    }
+    return $url;
+}
+function uploadPublicMediaWithFallback($filePath,$mime,$extension,$resourceType,$folder='afghan_rasanay',&$failureReason=null) {
+    $failureReason=null;
+    if (!in_array($resourceType,['image','video'],true) ||
+        !is_string($filePath) || !is_file($filePath) || !is_string($mime) || trim($mime)==='') {
+        $failureReason='Invalid public media upload input.';
+        return null;
+    }
+    $providers=[
+        ['name'=>'Cloudinary','enabled'=>(bool)cloudinaryConfig(),'type'=>'cloudinary'],
+        ['name'=>'ImageKit','enabled'=>(bool)imagekitConfig(),'type'=>'imagekit'],
+        ['name'=>'Publitio','enabled'=>(bool)publitioConfig(),'type'=>'publitio'],
+    ];
+    $attempted=[];
+    foreach($providers as $provider) {
+        if (!$provider['enabled']) continue;
+        $reason=null;
+        if ($provider['type']==='cloudinary') {
+            $url=cloudinaryUploadFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
+        } elseif ($provider['type']==='imagekit') {
+            $url=imagekitUploadPublicFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
+        } else {
+            $url=publitioUploadPublicFile($filePath,$mime,$extension,$resourceType,$folder,$reason);
+        }
+        if (is_string($url) && $url!=='') {
+            if ($attempted) error_log('[afghan-rasanay] Public media upload succeeded on fallback provider: '.$provider['name'].'.');
+            return $url;
+        }
+        $attempted[]=$provider['name'];
+        error_log('[afghan-rasanay] '.$provider['name'].' public upload failed; trying the next configured provider.');
+    }
+    $failureReason=$attempted
+        ? 'All configured public media storage providers are currently unavailable.'
+        : 'No public media storage provider is configured.';
+    return null;
+}
+
 function cloudinaryUploadPrivateImage($filePath, $namePrefix = 'verify_') {
     $config = cloudinaryConfig();
     if (!$config || !function_exists('curl_init') || !class_exists('CURLFile') || !is_file($filePath)) return null;
@@ -1639,8 +1837,9 @@ function saveImgBinary($bin, $maxSide = 1200) {
     $jpeg = ob_get_clean();
     imagedestroy($im);
     if (!$encoded || !is_string($jpeg) || $jpeg === '') fail('انځور نه شو پروسس کېدای', 500);
-    if (!cloudinaryConfig() || !function_exists('curl_init') || !class_exists('CURLFile')) {
-        fail('د انځور بهرنی Cloudinary ذخیره فعاله نه ده؛ اپلوډ ونه شو.', 503);
+    if ((!cloudinaryConfig() && !imagekitConfig() && !publitioConfig()) ||
+        !function_exists('curl_init') || !class_exists('CURLFile')) {
+        fail('د عامو رسنیزو فایلونو د ذخیرې خدمتونه نه دي تنظیم شوي.', 503);
     }
     $temporary = @tempnam(sys_get_temp_dir(), 'ar_img_');
     if ($temporary === false || @file_put_contents($temporary, $jpeg, LOCK_EX) === false) {
@@ -1651,11 +1850,11 @@ function saveImgBinary($bin, $maxSide = 1200) {
     $cloudUrl = null;
     try {
         checkMediaNsfw($temporary, 'image/jpeg');
-        $cloudUrl = cloudinaryUploadFile($temporary, 'image/jpeg', 'jpg', 'image');
+        $cloudUrl = uploadPublicMediaWithFallback($temporary, 'image/jpeg', 'jpg', 'image', 'afghan_rasanay');
     } finally {
         @unlink($temporary);
     }
-    if ($cloudUrl === null) fail('د انځور بهرني Cloudinary ذخیرې ته اپلوډ ناکام شو؛ بیا هڅه وکړئ.', 503);
+    if ($cloudUrl === null) fail('د انځور اپلوډ اوس مهال ناکام شو؛ بیا هڅه وکړئ.', 503);
     return $cloudUrl;
 }
 function validText($value, $min, $max, $message) {
@@ -5300,7 +5499,9 @@ try {
         $meId = need();
         requireCurrentTerms($meId);
         $cfg = cloudinaryConfig();
-        if (!$cfg) fail('د ویډیو لپاره بهرنی Cloudinary ذخیره فعاله نه ده.', 503);
+        if (!$cfg) {
+            out(['configured'=>false,'max_bytes'=>hostVideoLimitBytes(),'fallback'=>true]);
+        }
         if (session_status() !== PHP_SESSION_ACTIVE) fail('د اپلوډ امنیتي ناسته فعاله نه ده.', 503);
         $ts = time();
         $folder = 'afghan_rasanay_videos';
@@ -5415,8 +5616,8 @@ try {
         if ($maxVideoSecs !== null && $duration > $maxVideoSecs) {
             fail($uploadTier !== 'none' ? 'د تایید شوي حساب لپاره د ویډیو اعظمي موده ۱۰ دقیقې ده.' : 'د ویډیو اعظمي موده ۳ دقیقې ده.');
         }
-        $videoPath = cloudinaryUploadFile($tmp, $mime, $extension, 'video');
-        if ($videoPath === null) fail('د ویډیو بهرني Cloudinary ذخیرې ته اپلوډ ناکام شو؛ بیا هڅه وکړئ.', 503);
+        $videoPath = uploadPublicMediaWithFallback($tmp, $mime, $extension, 'video', 'afghan_rasanay_videos');
+        if ($videoPath === null) fail('د ویډیو اپلوډ اوس مهال ناکام شو؛ بیا هڅه وکړئ.', 503);
         try {
             db()->beginTransaction();
             $rp = in_array($_POST['reply_policy'] ?? '', ['everyone','following','verified','mentioned'], true) ? $_POST['reply_policy'] : 'everyone';
@@ -9739,7 +9940,7 @@ try {
             $mime = class_exists('finfo') ? ((new finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: 'video/mp4') : 'video/mp4';
             if (strpos($mime, 'video/') !== 0 && $mime !== 'application/octet-stream' && $mime !== 'application/mp4') fail('د فایل ډول د ویډیو سره سمون نه لري');
             $cloudinaryError = null;
-            $cloudVid = cloudinaryUploadFile($tmp, $mime, $ext, 'video', 'afghan_rasanay', $cloudinaryError);
+            $cloudVid = uploadPublicMediaWithFallback($tmp, $mime, $ext, 'video', 'afghan_rasanay', $cloudinaryError);
             if ($cloudVid === null) {
                 $detail = trim((string)$cloudinaryError);
                 fail('د اعلان ویډیو اپلوډ ناکام شو: ' . ($detail !== '' ? $detail : 'Cloudinary د ویډیو اپلوډ ونه مانه.'), 503);

@@ -49,6 +49,7 @@ jobs:
           set -euo pipefail
           php -l api.php
           php scripts/feed-schema-compat-smoke.php
+          php scripts/media-provider-fallback-smoke.php
           find backend -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
 
       - name: Check JavaScript syntax

@@ -581,7 +581,7 @@ function userJ($r) {
         'verified_at'=>'NULL', 'id_verified'=>'0', 'id_verification_opt_in'=>'0',
         'verification_review_status'=>"'approved'", 'verification_review_requested_at'=>'NULL',
         'verification_review_reason'=>"''", 'organization_id'=>'NULL', 'badge_source'=>"'none'",
-        'is_spokesperson'=>'0', 'role'=>"'user'", 'created'=>'0', 'country'=>"''",
+        'is_spokesperson'=>'0', 'role'=>"'user'", 'created'=>'0', 'country'=>"''", 'region'=>"''", 'region'=>"''",
         'google_connected'=>'0', 'automated_account'=>'0', 'parody_account'=>'0',
         'account_label'=>"'none'", 'location_display_mode'=>"'country'",
         'account_status'=>"'active'", 'deactivated_at'=>'NULL'
@@ -762,6 +762,32 @@ function userJ($r) {
             foreach ($affiliateRows as $affiliateRow) $publicOrganizationAffiliates[] = userJ($affiliateRow);
         } catch (Throwable $ignored) { $publicOrganizationAffiliates = []; }
     }
+    $accountRegion = trim((string)($r['region'] ?? ''));
+    if ($accountRegion === '') {
+        $countryKey = strtolower(trim((string)($r['country'] ?? '')));
+        $countryRegions = [
+            'afghanistan'=>'Asia','pakistan'=>'Asia','iran'=>'Asia','india'=>'Asia','bangladesh'=>'Asia','nepal'=>'Asia','sri lanka'=>'Asia','china'=>'Asia','japan'=>'Asia','south korea'=>'Asia','north korea'=>'Asia','indonesia'=>'Asia','malaysia'=>'Asia','singapore'=>'Asia','thailand'=>'Asia','vietnam'=>'Asia','philippines'=>'Asia','saudi arabia'=>'Asia','united arab emirates'=>'Asia','qatar'=>'Asia','kuwait'=>'Asia','iraq'=>'Asia','syria'=>'Asia','lebanon'=>'Asia','israel'=>'Asia','jordan'=>'Asia','turkey'=>'Europe / Asia',
+            'united states'=>'North America','usa'=>'North America','canada'=>'North America','mexico'=>'North America','greenland'=>'North America','cuba'=>'Caribbean','haiti'=>'Caribbean','jamaica'=>'Caribbean',
+            'brazil'=>'South America','argentina'=>'South America','chile'=>'South America','colombia'=>'South America','peru'=>'South America','venezuela'=>'South America','ecuador'=>'South America','bolivia'=>'South America','uruguay'=>'South America','paraguay'=>'South America',
+            'united kingdom'=>'Europe','uk'=>'Europe','france'=>'Europe','germany'=>'Europe','italy'=>'Europe','spain'=>'Europe','portugal'=>'Europe','netherlands'=>'Europe','belgium'=>'Europe','switzerland'=>'Europe','austria'=>'Europe','poland'=>'Europe','sweden'=>'Europe','norway'=>'Europe','denmark'=>'Europe','finland'=>'Europe','greece'=>'Europe','ukraine'=>'Europe','ireland'=>'Europe','romania'=>'Europe','czech republic'=>'Europe','russia'=>'Europe / Asia',
+            'nigeria'=>'Africa','egypt'=>'Africa','south africa'=>'Africa','kenya'=>'Africa','ethiopia'=>'Africa','ghana'=>'Africa','morocco'=>'Africa','algeria'=>'Africa','tunisia'=>'Africa','tanzania'=>'Africa','uganda'=>'Africa','senegal'=>'Africa','sudan'=>'Africa',
+            'australia'=>'Oceania','new zealand'=>'Oceania','fiji'=>'Oceania','papua new guinea'=>'Oceania'
+        ];
+        $accountRegion = $countryRegions[$countryKey] ?? '';
+    }
+    $accountRegion = trim((string)($r['region'] ?? ''));
+    if ($accountRegion === '') {
+        $countryKey = strtolower(trim((string)($r['country'] ?? '')));
+        $countryRegions = [
+            'afghanistan'=>'Asia','af'=>'Asia','pakistan'=>'Asia','pk'=>'Asia','iran'=>'Asia','ir'=>'Asia','india'=>'Asia','in'=>'Asia','bangladesh'=>'Asia','nepal'=>'Asia','sri lanka'=>'Asia','china'=>'Asia','japan'=>'Asia','south korea'=>'Asia','north korea'=>'Asia','indonesia'=>'Asia','malaysia'=>'Asia','singapore'=>'Asia','thailand'=>'Asia','vietnam'=>'Asia','philippines'=>'Asia','saudi arabia'=>'Asia','united arab emirates'=>'Asia','qatar'=>'Asia','kuwait'=>'Asia','iraq'=>'Asia','syria'=>'Asia','lebanon'=>'Asia','israel'=>'Asia','jordan'=>'Asia','turkey'=>'Europe / Asia',
+            'united states'=>'North America','united states of america'=>'North America','us'=>'North America','usa'=>'North America','ca'=>'North America','canada'=>'North America','mexico'=>'North America','greenland'=>'North America','cuba'=>'Caribbean','haiti'=>'Caribbean','jamaica'=>'Caribbean',
+            'brazil'=>'South America','argentina'=>'South America','chile'=>'South America','colombia'=>'South America','peru'=>'South America','venezuela'=>'South America','ecuador'=>'South America','bolivia'=>'South America','uruguay'=>'South America','paraguay'=>'South America',
+            'united kingdom'=>'Europe','uk'=>'Europe','gb'=>'Europe','france'=>'Europe','germany'=>'Europe','de'=>'Europe','italy'=>'Europe','spain'=>'Europe','portugal'=>'Europe','netherlands'=>'Europe','belgium'=>'Europe','switzerland'=>'Europe','austria'=>'Europe','poland'=>'Europe','sweden'=>'Europe','norway'=>'Europe','denmark'=>'Europe','finland'=>'Europe','greece'=>'Europe','ukraine'=>'Europe','ireland'=>'Europe','romania'=>'Europe','czech republic'=>'Europe','russia'=>'Europe / Asia',
+            'nigeria'=>'Africa','egypt'=>'Africa','south africa'=>'Africa','kenya'=>'Africa','ethiopia'=>'Africa','ghana'=>'Africa','morocco'=>'Africa','algeria'=>'Africa','tunisia'=>'Africa','tanzania'=>'Africa','uganda'=>'Africa','senegal'=>'Africa','sudan'=>'Africa',
+            'australia'=>'Oceania','au'=>'Oceania','new zealand'=>'Oceania','fiji'=>'Oceania','papua new guinea'=>'Oceania'
+        ];
+        $accountRegion = $countryRegions[$countryKey] ?? '';
+    }
     return [
         'id' => (string) $r['id'],
         'h' => $r['handle'],
@@ -775,6 +801,8 @@ function userJ($r) {
         'location' => isset($r['location']) ? $r['location'] : '',
         'created' => isset($r['created']) ? (int)$r['created'] : null,
         'country' => trim((string)($r['country'] ?? '')) !== '' ? (string)$r['country'] : '',
+        'region' => $accountRegion,
+        'region' => $accountRegion,
         'location_display_mode' => in_array((string)($r['location_display_mode'] ?? 'country'), ['country','region'], true) ? (string)($r['location_display_mode'] ?? 'country') : 'country',
         'account_label' => in_array((string)($r['account_label'] ?? 'none'), ['none','parody','commentary','fan'], true) ? (string)($r['account_label'] ?? 'none') : 'none',
         'private' => isset($r['private_account']) ? (int) $r['private_account'] : 0,
@@ -4519,7 +4547,7 @@ $POSTS = ['fadeSet','exCreate','exEdit','exStatus','exReport','exDelete',
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','editMessage','deleteMessageForMe','pinDmMessage','setDmThreadRead','markMessagesRead'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','editMessage','deleteMessageForMe','pinDmMessage','setDmThreadRead','markMessagesRead','submitContactRequest'
 ];
 
 function ensureHotQueryIndexes(): void {
@@ -8439,10 +8467,10 @@ try {
                 notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar, automated_account, parody_account
                 FROM users WHERE id = ?', [$meId])->fetch();
         // Privacy preferences stored on users. The columns are added once on first use if the live database does not have them yet.
-        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country', 'protect_videos' => 0, 'mark_media_sensitive' => 0, 'account_label' => 'none'];
+        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country', 'protect_videos' => 0, 'mark_media_sensitive' => 0, 'account_label' => 'none', 'approximate_location_trends' => 0, 'strip_share_tracking_params' => 1];
         for ($privacyTry = 0; $privacyTry < 2; $privacyTry++) {
             try {
-                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode, protect_videos, mark_media_sensitive, account_label FROM users WHERE id = ?', [$meId])->fetch();
+                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode, protect_videos, mark_media_sensitive, account_label, approximate_location_trends, strip_share_tracking_params FROM users WHERE id = ?', [$meId])->fetch();
                 if ($privacyRow) {
                     $privacyExtra['sync_contacts'] = (int)($privacyRow['sync_contacts'] ?? 0) ? 1 : 0;
                     if (in_array((string)($privacyRow['photo_tagging'] ?? ''), ['everyone', 'following', 'off'], true)) $privacyExtra['photo_tagging'] = (string)$privacyRow['photo_tagging'];
@@ -8450,11 +8478,13 @@ try {
                     $privacyExtra['protect_videos'] = (int)($privacyRow['protect_videos'] ?? 0) ? 1 : 0;
                     $privacyExtra['mark_media_sensitive'] = (int)($privacyRow['mark_media_sensitive'] ?? 0) ? 1 : 0;
                     if (in_array((string)($privacyRow['account_label'] ?? ''), ['none','parody','commentary','fan'], true)) $privacyExtra['account_label'] = (string)$privacyRow['account_label'];
+                    $privacyExtra['approximate_location_trends'] = (int)($privacyRow['approximate_location_trends'] ?? 0) ? 1 : 0;
+                    $privacyExtra['strip_share_tracking_params'] = array_key_exists('strip_share_tracking_params', $privacyRow) ? ((int)$privacyRow['strip_share_tracking_params'] ? 1 : 0) : 1;
                 }
                 break;
             } catch (PDOException $privacyErr) {
                 if ($privacyTry > 0 || (string)$privacyErr->getCode() !== '42S22') break;
-                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'", 'protect_videos' => "TINYINT(1) NOT NULL DEFAULT 0", 'mark_media_sensitive' => "TINYINT(1) NOT NULL DEFAULT 0", 'account_label' => "VARCHAR(16) NOT NULL DEFAULT 'none'"] as $privacyCol => $privacyDef) {
+                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'", 'protect_videos' => "TINYINT(1) NOT NULL DEFAULT 0", 'mark_media_sensitive' => "TINYINT(1) NOT NULL DEFAULT 0", 'account_label' => "VARCHAR(16) NOT NULL DEFAULT 'none'", 'approximate_location_trends' => "TINYINT(1) NOT NULL DEFAULT 0", 'strip_share_tracking_params' => "TINYINT(1) NOT NULL DEFAULT 1"] as $privacyCol => $privacyDef) {
                     try { q("ALTER TABLE users ADD COLUMN $privacyCol $privacyDef"); } catch (PDOException $privacyIgnored) {}
                 }
             }
@@ -8496,6 +8526,9 @@ try {
             'photo_tagging' => $privacyExtra['photo_tagging'],
             'location_display_mode' => $privacyExtra['location_display_mode'],
             'account_label' => $privacyExtra['account_label'],
+            'personalized_ads' => (int)($r['personalization'] ?? 1),
+            'approximate_location_trends' => $privacyExtra['approximate_location_trends'],
+            'strip_share_tracking_params' => $privacyExtra['strip_share_tracking_params'],
         ]);
     }
 
@@ -8524,7 +8557,7 @@ try {
         $emailDiscovery = $readBool($b,'discoverable_by_email',$currentPrefs['discoverable_by_email'] ?? 1);
         $phoneDiscovery = $readBool($b,'discoverable_by_phone',$currentPrefs['discoverable_by_phone'] ?? 0);
         $sharing = $readBool($b,'data_sharing',$currentPrefs['data_sharing'] ?? 0);
-        $personal = $readBool($b,'personalization',$currentPrefs['personalization'] ?? 1);
+        $personal = $readBool($b,'personalized_ads',$readBool($b,'personalization',$currentPrefs['personalization'] ?? 1));
         $receipts = $readBool($b,'read_receipts',$currentPrefs['read_receipts'] ?? 1);
         $debugLogs = $readBool($b,'chat_debug_logs',$currentPrefs['chat_debug_logs'] ?? 0);
         $automatedAccount = $readBool($b,'automated_account',$currentPrefs['automated_account'] ?? 0);
@@ -8541,26 +8574,31 @@ try {
         if (!$contentLanguages) $contentLanguages = ['ps'];
         $contentLanguagesJson = json_encode($contentLanguages, JSON_UNESCAPED_UNICODE);
         // Privacy preferences stored on users. The columns are added once on first use if the live database does not have them yet.
-        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country', 'protect_videos' => 0, 'mark_media_sensitive' => 0];
+        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country', 'protect_videos' => 0, 'mark_media_sensitive' => 0, 'account_label' => 'none', 'approximate_location_trends' => 0, 'strip_share_tracking_params' => 1];
         for ($privacyTry = 0; $privacyTry < 2; $privacyTry++) {
             try {
-                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode, protect_videos, mark_media_sensitive FROM users WHERE id = ?', [$meId])->fetch();
+                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode, protect_videos, mark_media_sensitive, account_label, approximate_location_trends, strip_share_tracking_params FROM users WHERE id = ?', [$meId])->fetch();
                 if ($privacyRow) {
                     $privacyExtra['sync_contacts'] = (int)($privacyRow['sync_contacts'] ?? 0) ? 1 : 0;
                     if (in_array((string)($privacyRow['photo_tagging'] ?? ''), ['everyone', 'following', 'off'], true)) $privacyExtra['photo_tagging'] = (string)$privacyRow['photo_tagging'];
                     if (in_array((string)($privacyRow['location_display_mode'] ?? ''), ['country', 'region'], true)) $privacyExtra['location_display_mode'] = (string)$privacyRow['location_display_mode'];
                     $privacyExtra['protect_videos'] = (int)($privacyRow['protect_videos'] ?? 0) ? 1 : 0;
                     $privacyExtra['mark_media_sensitive'] = (int)($privacyRow['mark_media_sensitive'] ?? 0) ? 1 : 0;
+                    if (in_array((string)($privacyRow['account_label'] ?? ''), ['none','parody','commentary','fan'], true)) $privacyExtra['account_label'] = (string)$privacyRow['account_label'];
+                    $privacyExtra['approximate_location_trends'] = (int)($privacyRow['approximate_location_trends'] ?? 0) ? 1 : 0;
+                    $privacyExtra['strip_share_tracking_params'] = array_key_exists('strip_share_tracking_params', $privacyRow) ? ((int)$privacyRow['strip_share_tracking_params'] ? 1 : 0) : 1;
                 }
                 break;
             } catch (PDOException $privacyErr) {
                 if ($privacyTry > 0 || (string)$privacyErr->getCode() !== '42S22') break;
-                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'", 'protect_videos' => "TINYINT(1) NOT NULL DEFAULT 0", 'mark_media_sensitive' => "TINYINT(1) NOT NULL DEFAULT 0"] as $privacyCol => $privacyDef) {
+                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'", 'protect_videos' => "TINYINT(1) NOT NULL DEFAULT 0", 'mark_media_sensitive' => "TINYINT(1) NOT NULL DEFAULT 0", 'account_label' => "VARCHAR(16) NOT NULL DEFAULT 'none'", 'approximate_location_trends' => "TINYINT(1) NOT NULL DEFAULT 0", 'strip_share_tracking_params' => "TINYINT(1) NOT NULL DEFAULT 1"] as $privacyCol => $privacyDef) {
                     try { q("ALTER TABLE users ADD COLUMN $privacyCol $privacyDef"); } catch (PDOException $privacyIgnored) {}
                 }
             }
         }
         $syncContacts = $readBool($b, 'sync_contacts', $privacyExtra['sync_contacts']);
+        $approximateLocationTrends = $readBool($b, 'approximate_location_trends', $privacyExtra['approximate_location_trends']);
+        $stripShareTrackingParams = $readBool($b, 'strip_share_tracking_params', $privacyExtra['strip_share_tracking_params']);
         $photoTagging = isset($b['photo_tagging']) && is_string($b['photo_tagging']) ? $b['photo_tagging'] : $privacyExtra['photo_tagging'];
         if (!in_array($photoTagging, ['everyone', 'following', 'off'], true)) fail('د انځور نښه کولو انتخاب ناسم دی');
         $locationDisplayMode = isset($b['location_display_mode']) && is_string($b['location_display_mode']) ? $b['location_display_mode'] : $privacyExtra['location_display_mode'];
@@ -8574,11 +8612,64 @@ try {
            $emailDiscovery,$phoneDiscovery,$sharing,$personal,$receipts,$quality,$debugLogs,$automatedAccount,$parodyAccount,
            $filterValues['unfollowed'],$filterValues['not_following_back'],$filterValues['new_accounts'],$filterValues['default_avatar'],$filterValues['unconfirmed_email'],$filterValues['unconfirmed_phone'],$contentLanguagesJson,$meId]);
         try {
-            q('UPDATE users SET sync_contacts=?, photo_tagging=?, location_display_mode=?, account_label=? WHERE id=?', [$syncContacts, $photoTagging, $locationDisplayMode, $accountLabel, $meId]);
+            q('UPDATE users SET sync_contacts=?, photo_tagging=?, location_display_mode=?, account_label=?, approximate_location_trends=?, strip_share_tracking_params=? WHERE id=?', [$syncContacts, $photoTagging, $locationDisplayMode, $accountLabel, $approximateLocationTrends, $stripShareTrackingParams, $meId]);
         } catch (PDOException $privacySaveErr) {
             if ((string)$privacySaveErr->getCode() !== '42S22') throw $privacySaveErr;
         }
         out(['saved' => true]);
+    }
+
+    case 'submitContactRequest': {
+        $b = body();
+        $accountId = me() ?: null;
+        if ($accountId) throttle('contact-request:' . $accountId, 5, 3600);
+        else throttle('contact-request-ip:' . hash('sha256', ip()), 5, 3600);
+        $category = s($b['category'] ?? '');
+        $allowed = ['account_access','privacy_question','data_deletion','organization_request','location_accuracy'];
+        if (!in_array($category, $allowed, true)) fail('د غوښتنې ډول ناسم دی');
+        $email = strtolower(trim(s($b['contact_email'] ?? '')));
+        if ($email !== '' && (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL))) fail('برېښنالیک ناسم دی');
+        $details = isset($b['details']) && is_string($b['details']) ? trim($b['details']) : '';
+        if (len($details) < 5 || len($details) > 4000) fail('وضاحت باید ۵ تر ۴۰۰۰ تورو وي');
+        $reason = s($b['reason'] ?? '');
+        $countryRegion = isset($b['country_region']) && is_string($b['country_region'])
+            ? trim($b['country_region']) : '';
+        if (strlen($countryRegion) > 100) fail('هېواد یا سیمه ناسم دي');
+        if ($category === 'location_accuracy' && !in_array($reason, ['wrong_country_region','vpn_proxy'], true)) fail('د راپور دلیل وټاکئ');
+        $inquiry = [
+            'handle' => substr(s($b['handle'] ?? ''), 0, 40),
+            'organization' => substr(s($b['organization'] ?? ''), 0, 160),
+            'website' => substr(s($b['website'] ?? ''), 0, 300),
+            'subject' => substr(s($b['subject'] ?? ''), 0, 160),
+            'reason' => $reason,
+            'country_region' => $countryRegion,
+            'details' => $details,
+            'contact_email' => $email,
+        ];
+        if ($category === 'account_access' && $inquiry['handle'] === '' && $email === '') fail('د حساب کارن نوم یا اړیکه برېښنالیک ولیکئ');
+        if ($category === 'organization_request' && ($inquiry['organization'] === '' || $email === '')) fail('د سازمان نوم او برېښنالیک ولیکئ');
+        if ($category === 'data_deletion' && $email === '') fail('د اړیکې برېښنالیک ولیکئ');
+        if ($category === 'location_accuracy' && $countryRegion === '') fail('هېواد یا سیمه وټاکئ');
+        q("CREATE TABLE IF NOT EXISTS nawa_contact_requests (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            user_id BIGINT UNSIGNED NULL,
+            category VARCHAR(32) NOT NULL,
+            contact_email VARCHAR(254) NOT NULL DEFAULT '',
+            country_region VARCHAR(100) NOT NULL DEFAULT '',
+            request_data LONGTEXT NOT NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'open',
+            created BIGINT NOT NULL,
+            INDEX idx_nawa_contact_status_created (status,created),
+            INDEX idx_nawa_contact_user_created (user_id,created)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $json = json_encode($inquiry, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        q("INSERT INTO nawa_contact_requests (user_id,category,contact_email,country_region,request_data,status,created) VALUES (?,?,?,?,?,'open',?)",
+            [$accountId, $category, $email, $countryRegion, $json, now()]);
+        $requestId = (string)db()->lastInsertId();
+        if ($accountId) {
+            try { audit((int)$accountId, 'contact_request_submitted', 'contact_request', (int)$requestId, $category); } catch (Throwable $ignored) {}
+        }
+        out(['submitted'=>true,'request_id'=>$requestId,'status'=>'open']);
     }
 
     case 'accountData': {
@@ -8671,6 +8762,26 @@ try {
             throw $e;
         }
         out(['saved' => true, 'user' => getUser($meId), 'email_set' => $email !== null]);
+    }
+
+    case 'handleSuggestions': {
+        $meId = need();
+        throttle('handle-suggestions:' . $meId, 30, 600);
+        $requested = strtolower(s($_GET['handle'] ?? ''));
+        $base = preg_replace('/[^a-z0-9_]/', '', $requested);
+        if (strlen($base) < 3) fail('کارن نوم لږ تر لږه ۳ توري وي');
+        $currentHandle = strtolower((string)q('SELECT handle FROM users WHERE id=?',[$meId])->fetchColumn());
+        $suggestions = [];
+        for ($n = 1; $n <= 999 && count($suggestions) < 3; $n++) {
+            $suffix = (string)$n;
+            $candidate = substr($base, 0, 20 - strlen($suffix)) . $suffix;
+            if (strlen($candidate) < 3 || $candidate === $currentHandle || in_array($candidate, $suggestions, true)) continue;
+            if (!q('SELECT 1 FROM users WHERE LOWER(handle)=LOWER(?) LIMIT 1',[$candidate])->fetchColumn()) {
+                $suggestions[] = $candidate;
+            }
+        }
+        if (count($suggestions) !== 3) fail('اوس مهال درې موجود بدیلونه ونه موندل شول؛ بل نوم وازمویئ.', 409);
+        out(['suggestions'=>$suggestions]);
     }
 
     case 'changePassword': {
@@ -9363,7 +9474,7 @@ try {
         $links=implode("\n",$validLinks);
         $organizationCategories=['organization','government_organization','multilateral_organization'];
         $isOrganizationCategory=in_array($category,$organizationCategories,true);
-        if ($tier !== 'blue') {
+        if ($tier === 'gold' || in_array($category, ['government_organization','multilateral_organization'], true)) {
             if ($organizationEmail==='' || !filter_var($organizationEmail,FILTER_VALIDATE_EMAIL)) fail('د سازمان رسمي برېښنالیک ولیکئ');
             if ($websiteUrl==='' || !validProfileWebsiteUrl($websiteUrl)) fail('د سازمان رسمي وېبپاڼه په سم HTTP/HTTPS لینک ولیکئ');
             $websiteHost=strtolower(rtrim((string)(parse_url($websiteUrl,PHP_URL_HOST)?:''),'.'));
@@ -9381,7 +9492,7 @@ try {
         // Validate all private evidence before consuming the attempt counters.
         if ($tier !== 'blue' && empty($b['id_image'])) fail('د تادیه شوې نښې لپاره د استازي پېژندپاڼه اړینه ده');
         if ($idVerificationOptIn && empty($b['id_image'])) fail('د هویت د تایید لپاره د پېژندپاڼې انځور اړین دی.');
-        if ($tier !== 'blue' && empty($b['payment_receipt'])) fail('د Gold/Gray تایید لپاره د تازه بانکي تادیې رسید اړین دی');
+        if ($tier === 'gold' && empty($b['payment_receipt'])) fail('د Gold تایید لپاره د تازه بانکي تادیې رسید اړین دی');
         if ($tier !== 'blue' && empty($b['authority_document'])) fail('د استازي د واک یا صلاحیت سند اړین دی');
         if ($tier === 'gold' && $category === 'organization' && empty($b['registration_document'])) fail('د سازمان رسمي ثبت یا جواز سند اړین دی');
         if ($tier === 'gray' && in_array($category,['government_organization','multilateral_organization'],true) && empty($b['registration_document'])) fail('د ادارې رسمي ثبت یا جواز سند اړین دی');
@@ -9406,7 +9517,7 @@ try {
         }
         try {
             if (!empty($b['id_image'])) $file=privateImage($b['id_image'], 'verify_');
-            if ($tier !== 'blue') $receipt=privateImage($b['payment_receipt'], 'receipt_');
+            if ($tier === 'gold') $receipt=privateImage($b['payment_receipt'], 'receipt_');
             if (!empty($b['registration_document'])) $registrationFile=privateImage($b['registration_document'], 'registration_');
             if (!empty($b['authority_document'])) $authorityFile=privateImage($b['authority_document'], 'authority_');
         } catch (Throwable $uploadError) {
@@ -9417,15 +9528,15 @@ try {
         // Only a fully validated request consumes the per-user 3 / 24h and per-IP counters.
         throttleRecord($verificationThrottleKey);
         throttleRecord($verificationIpThrottleKey);
-        $amount = $tier === 'gold' ? ($period === 'year' ? 12000 : 1000) : ($tier === 'gray' ? ($period === 'year' ? 6000 : 500) : 0);
+        $amount = $tier === 'gold' ? ($period === 'year' ? 12000 : 1000) : 0;
         try {
-            q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,organization_email,website_url,parent_organization_id,parent_organization_handle,registration_document,authority_document,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='blue'?'not_required':'pending',$file,$organizationEmail?:null,$websiteUrl?:null,$parentOrganizationId,$parentHandle?:null,$registrationFile,$authorityFile,now(),now()]);
+            q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,organization_email,website_url,parent_organization_id,parent_organization_handle,registration_document,authority_document,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='gold'?'pending':'not_required',$file,$organizationEmail?:null,$websiteUrl?:null,$parentOrganizationId,$parentHandle?:null,$registrationFile,$authorityFile,now(),now()]);
         } catch (Throwable $e) {
             foreach ([$file,$receipt,$registrationFile,$authorityFile] as $storedFile) if ($storedFile) deletePrivateImage($storedFile);
             throw $e;
         }
         q('UPDATE users SET id_verification_opt_in=?,id_verified=0 WHERE id=?',[$idVerificationOptIn?1:0,$meId]);
-        nawaStaffNotify('verification'); out(['submitted'=>true,'status'=>'pending','tier'=>$tier,'amount_afn'=>$amount,'payment_status'=>$tier==='blue'?'not_required':'pending','id_verification_opt_in'=>$idVerificationOptIn?1:0]);
+        nawaStaffNotify('verification'); out(['submitted'=>true,'status'=>'pending','tier'=>$tier,'amount_afn'=>$amount,'payment_status'=>$tier==='gold'?'pending':'not_required','id_verification_opt_in'=>$idVerificationOptIn?1:0]);
     }
 
     case 'myAppeal': {

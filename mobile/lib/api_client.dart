@@ -1412,6 +1412,34 @@ class RasanayApi {
     await send('saveSettings', settings);
   }
 
+  Future<Map<String, dynamic>> submitContactRequest({
+    required String category,
+    required String details,
+    String contactEmail = '',
+    String countryRegion = '',
+    String reason = '',
+    String handle = '',
+    String organization = '',
+    String website = '',
+    String subject = '',
+  }) async => map(await send('submitContactRequest', {
+    'category': category,
+    'details': details,
+    'contact_email': contactEmail,
+    'country_region': countryRegion,
+    'reason': reason,
+    'handle': handle,
+    'organization': organization,
+    'website': website,
+    'subject': subject,
+  }));
+
+  Future<List<String>> handleSuggestions(String handle) async {
+    final response = await get('handleSuggestions', {'handle': handle});
+    final values = map(response)['suggestions'];
+    return values is List ? values.map((value) => value.toString()).where((value) => value.isNotEmpty).take(3).toList() : <String>[];
+  }
+
   Future<Map<String, dynamic>> accountData(String password) async =>
       map(await send('accountData', {'password': password}));
 

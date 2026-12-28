@@ -681,10 +681,167 @@ class _AboutAccountPageState extends State<AboutAccountPage> {
             label: app.tr('د کارن نوم بدلونونه'),
             value: app.localizeDigits(changeCount.toString()),
           ),
+          const SizedBox(height: 8),
+          Card(
+            elevation: 0,
+            child: ListTile(
+              leading: const Icon(Icons.flag_outlined),
+              title: app.Text(app.tr('Report a problem')),
+              subtitle: app.Text(app.tr('د هېواد یا سیمې د ناسم ښودلو راپور ورکړئ.')),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                showDragHandle: true,
+                builder: (_) => AccountLocationReportSheet(
+                  api: widget.api,
+                  initialCountry: country,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+class AccountLocationReportSheet extends StatefulWidget {
+  const AccountLocationReportSheet({super.key, required this.api, this.initialCountry = ''});
+  final RasanayApi api;
+  final String initialCountry;
+  @override State<AccountLocationReportSheet> createState() => _AccountLocationReportSheetState();
+}
+
+class _AccountLocationReportSheetState extends State<AccountLocationReportSheet> {
+  String reason = 'wrong_country_region';
+  late String countryRegion;
+  final details = TextEditingController();
+  bool sending = false;
+
+  String _t(String ps, String fa, String en, String ar, String ur) {
+    switch (app.AppLanguage.current) {
+      case 'fa': return fa;
+      case 'en': return en;
+      case 'ar': return ar;
+      case 'ur': return ur;
+      default: return ps;
+    }
+  }
+
+  List<DropdownMenuItem<String>> _regions() {
+    final choices = <String, List<String>>{
+      'Afghanistan': ['Afghanistan','Pakistan','Iran','India','United States','United Kingdom','Germany','Turkey','Other'],
+    };
+    final values = choices['Afghanistan']!;
+    return values.map((v) {
+      final label = switch (v) {
+        'Afghanistan' => _t('افغانستان','افغانستان','Afghanistan','أفغانستان','افغانستان'),
+        'Pakistan' => _t('پاکستان','پاکستان','Pakistan','باكستان','پاکستان'),
+        'Iran' => _t('ایران','ایران','Iran','إيران','ایران'),
+        'India' => _t('هند','هند','India','الهند','بھارت'),
+        'United States' => _t('متحده ایالات','ایالات متحده','United States','الولايات المتحدة','امریکہ'),
+        'United Kingdom' => _t('بریتانیا','بریتانیا','United Kingdom','المملكة المتحدة','برطانیہ'),
+        'Germany' => _t('جرمني','آلمان','Germany','ألمانيا','جرمنی'),
+        'Turkey' => _t('ترکیه','ترکیه','Türkiye','تركيا','ترکیہ'),
+        _ => _t('نور','سایر','Other','أخرى','دیگر'),
+      };
+      return DropdownMenuItem(value: v, child: Text(label));
+    }).toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    const allowed = ['Afghanistan','Pakistan','Iran','India','United States','United Kingdom','Germany','Turkey','Other'];
+    countryRegion = allowed.contains(widget.initialCountry) ? widget.initialCountry : 'Afghanistan';
+  }
+
+  Future<void> _submit() async {
+    if (sending) return;
+    setState(() => sending = true);
+    try {
+      final response = await widget.api.submitContactRequest(
+        category: 'location_accuracy',
+        reason: reason,
+        countryRegion: countryRegion,
+        details: details.text.trim().isEmpty
+            ? _t('د حساب د موقعیت د کره‌والي د بیا کتنې غوښتنه.', 'لطفاً دقت مکان حساب مرا بررسی کنید.', 'Please review the location accuracy on my account.', 'يرجى مراجعة دقة الموقع في حسابي.', 'براہ کرم میرے اکاؤنٹ کے مقام کی درستگی کا جائزہ لیں۔')
+            : details.text.trim(),
+      );
+      if (!mounted) return;
+      Navigator.pop(context);
+      app.showAppSnackBar(
+        context,
+        _t('راپور ثبت شو. د غوښتنې شمېره: ', 'گزارش ثبت شد. شماره درخواست: ', 'Report submitted. Reference: ', 'تم إرسال البلاغ. رقم المرجع: ', 'رپورٹ جمع ہو گئی۔ حوالہ: ') +
+            app.txt(response['request_id']),
+      );
+    } catch (error) {
+      if (mounted) app.showAppSnackBar(context, '$error');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    details.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(18, 8, 18, MediaQuery.viewInsetsOf(context).bottom + 20),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text(_t('د ځای د معلوماتو راپور', 'گزارش اطلاعات مکان', 'Report a location problem', 'الإبلاغ عن مشكلة في الموقع', 'مقام کی معلومات میں مسئلہ رپورٹ کریں'),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          RadioListTile<String>(
+            contentPadding: EdgeInsets.zero,
+            value: 'wrong_country_region',
+            groupValue: reason,
+            onChanged: sending ? null : (v) => setState(() => reason = v ?? reason),
+            title: Text(_t('زما هېواد/سیمه ناسمه ده', 'کشور/منطقه من اشتباه است', 'My country/region is wrong', 'بلدي/منطقتي غير صحيحة', 'میرا ملک/علاقہ غلط ہے')),
+          ),
+          RadioListTile<String>(
+            contentPadding: EdgeInsets.zero,
+            value: 'vpn_proxy',
+            groupValue: reason,
+            onChanged: sending ? null : (v) => setState(() => reason = v ?? reason),
+            title: Text(_t('په ناسم ډول د VPN/Proxy په توګه نښه شوی یم', 'به اشتباه به‌عنوان VPN/Proxy شناسایی شده‌ام', 'Incorrectly flagged as VPN/proxy', 'تم تصنيفي خطأً كـ VPN/Proxy', 'مجھے غلطی سے VPN/Proxy کے طور پر نشان زد کیا گیا ہے')),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: countryRegion,
+            decoration: InputDecoration(labelText: _t('سم هېواد یا سیمه وټاکئ', 'کشور یا منطقه درست را انتخاب کنید', 'Select the correct country/region', 'اختر البلد/المنطقة الصحيحة', 'درست ملک/علاقہ منتخب کریں')),
+            items: _regions(),
+            onChanged: sending ? null : (v) { if (v != null) setState(() => countryRegion = v); },
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: details,
+            minLines: 2,
+            maxLines: 4,
+            maxLength: 1000,
+            decoration: InputDecoration(
+              labelText: _t('نور معلومات (اختیاري)', 'جزئیات بیشتر (اختیاری)', 'Additional details (optional)', 'تفاصيل إضافية (اختياري)', 'مزید تفصیل (اختیاری)'),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: sending ? null : _submit,
+            child: sending
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(_t('راپور ولېږئ', 'ارسال گزارش', 'Submit report', 'إرسال البلاغ', 'رپورٹ جمع کریں')),
+          ),
+        ]),
+      ),
+    ),
+  );
 }
 
 class _AccountInfoRow extends StatelessWidget {

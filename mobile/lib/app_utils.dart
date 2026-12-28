@@ -1927,6 +1927,8 @@ const Map<String, Map<String, String>> _extraTranslations = {
   "دا وسیله به له حسابه ونه وځي.": {"ps":"دا وسیله به له حسابه ونه وځي.","fa":"این دستگاه از حساب خارج نخواهد شد.","en":"This device will stay signed in.","ar":"سيبقى هذا الجهاز مسجلاً للدخول.","ur":"یہ ڈیوائس لاگ اِن رہے گی۔"},
   "د ننوتلو نېټه: ": {"ps":"د ننوتلو نېټه: ","fa":"تاریخ ورود: ","en":"Login date: ","ar":"تاريخ تسجيل الدخول: ","ur":"لاگ اِن کی تاریخ: "},
   "د حساب د تایید لپاره پټنوم": {"ps":"د حساب د تایید لپاره پټنوم","fa":"گذرواژه برای تأیید حساب","en":"Password to confirm account","ar":"كلمة المرور لتأكيد الحساب","ur":"اکاؤنٹ کی تصدیق کے لیے پاس ورڈ"},
+  "Report a problem": {"ps":"ستونزه راپور کړئ","fa":"گزارش مشکل","en":"Report a problem","ar":"الإبلاغ عن مشكلة","ur":"مسئلہ رپورٹ کریں"},
+  "د هېواد یا سیمې د ناسم ښودلو راپور ورکړئ.": {"ps":"د هېواد یا سیمې د ناسم ښودلو راپور ورکړئ.","fa":"گزارش نمایش نادرست کشور یا منطقه.","en":"Report an incorrect country or region display.","ar":"الإبلاغ عن عرض غير صحيح للبلد أو المنطقة.","ur":"ملک یا علاقے کے غلط دکھائے جانے کی رپورٹ کریں۔"},
 };
 
 const Map<String, Map<String, String>> _arUrTranslations = {
@@ -3730,13 +3732,15 @@ String? cloudinaryPoster(String? url) {
   final m = _cloudVideo.firstMatch(url ?? '');
   if (m == null) return null;
   final path = m[2]!.replaceFirst(RegExp(r'\.\w+(\?.*)?$'), '');
-  return '${m[1]}so_1,f_jpg,q_auto,w_480/$path.jpg';
+  // First-frame JPEG poster loads independently from the stream.
+  return '${m[1]}so_0,f_jpg,q_auto,w_720/$path.jpg';
 }
 
 Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
   final m = _cloudVideo.firstMatch(uri.toString());
   if (m == null || !RegExp(r'^v\d+/').hasMatch(m[2]!)) return uri;
-  final transformation = mobileData ? 'f_mp4,q_auto:eco,w_720' : 'q_auto';
+  // Small adaptive first segments and automatic codec selection improve startup.
+  const transformation = 'f_auto,q_auto:eco,vc_auto,w_720';
   return Uri.parse('${m[1]}$transformation/${m[2]}');
 }
 

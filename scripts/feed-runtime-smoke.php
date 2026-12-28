@@ -94,7 +94,7 @@ if($mode==='full'){
  assertFeed(count(array_filter($logged['items'],static function($p){return $p['video_duration']===null;}))>=16,'NULL video_duration not preserved');$n++;
  assertFeed(count(array_filter($logged['items'],static function($p){return $p['edited']===false;}))>=6,'NULL edited did not map to false');$n++;
  assertFeed(count(array_filter($logged['items'],static function($p){return $p['pinned']===true;}))===4,'Pinned 0/1 values not preserved');$n++;
- assertFeed($reels[0]['video']==='https://res.cloudinary.com/nawa/video/upload/v1/post-3.mp4','Cloudinary URL changed');$n++;
+ foreach($reels as $videoPost)assertFeed(preg_match('~^https://res\\.cloudinary\\.com/nawa/video/upload/v1/post-[0-9]+\\.mp4$~',(string)($videoPost['video']??''))===1,'Cloudinary video URL was changed or lost');$n++;
  $profile=feedUnionPage(2,'profile',null,50,1);assertFeed(count($profile['items'])===24&&(int)$profile['items'][0]['user']['id']===1,'Other user profile failed');$n++;
  assertFeed(feedProfilePostCount(1,2)===24,'Profile post count incorrect');$n++;
  assertFeed(feedActiveFollowersCount(1)>0,'Active followers count failed');$n++;

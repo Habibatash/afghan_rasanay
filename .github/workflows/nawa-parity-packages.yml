@@ -27,6 +27,8 @@ on:
       - "scripts/media-provider-fallback-smoke.php"
       - "scripts/fcm-push-smoke.php"
       - "scripts/feed-visibility-smoke.php"
+      - "scripts/feed-runtime-smoke.php"
+      - "scripts/feed-schema-compat-smoke.php"
       - ".github/workflows/nawa-parity-packages.yml"
   workflow_dispatch:
 

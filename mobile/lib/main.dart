@@ -4419,6 +4419,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     visible = next;
     if (!visible) {
       manualPlay = false;
+      _pendingPlay = false;
       final player = controller;
       if (player != null && (player.value.isPlaying || _playRequested)) _requestPause(player);
     } else {
@@ -4598,10 +4599,12 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       }
       _retrying = false;
       widget.onControllerChanged?.call(player);
-      if (_pendingPlay) {
-        _pendingPlay = false;
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      final appResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+      if (_pendingPlay && visible && appResumed) {
         _requestPlay(player);
       } else {
+        // The first tap remains queued until this card is visible again.
         _syncPlayback();
       }
       if (mounted) setState(() {});
@@ -4613,7 +4616,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         widget.onControllerChanged?.call(null);
         await source.dispose();
       }
-      _pendingPlay = false;
+      // Preserve _pendingPlay/manualPlay so a first tap survives a transient
+      // mobile-data initialization failure and starts on the automatic retry.
       _playRequested = false;
       if (mounted && version == loadVersion) {
         if (!_automaticRetryUsed) {
@@ -4626,6 +4630,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
           });
         } else {
           _retrying = false;
+          _pendingPlay = false;
+          manualPlay = false;
           setState(() => failed = true);
         }
       }
@@ -7999,9 +8005,73 @@ class _PostCardState extends State<PostCard> {
     }
   }
 
+  Map<String, dynamic> _normalizedPoll(dynamic raw) {
+    dynamic decoded = RasanayApi.decodeResponse(raw);
+    if (decoded is Map && decoded['poll'] != null) decoded = decoded['poll'];
+    final value = Map<String, dynamic>.from(RasanayApi.map(decoded));
+    if (value.isEmpty) return const <String, dynamic>{};
+
+    dynamic rawOptions = RasanayApi.decodeResponse(value['options']);
+    if (rawOptions is Map) rawOptions = rawOptions.values.toList();
+    if (rawOptions is! List || rawOptions.isEmpty) {
+      return const <String, dynamic>{};
+    }
+
+    final options = <Map<String, dynamic>>[];
+    var summedVotes = 0;
+    for (final rawOption in rawOptions) {
+      final option = Map<String, dynamic>.from(RasanayApi.map(rawOption));
+      if (option.isEmpty && rawOption is String && rawOption.trim().isNotEmpty) {
+        options.add(<String, dynamic>{
+          'id': '',
+          'text': rawOption.trim(),
+          'votes': 0,
+          'percent': 0,
+        });
+        continue;
+      }
+      if (option.isEmpty) continue;
+      option['id'] = txt(option['id'], txt(option['option_id']));
+      option['text'] = txt(option['text'], txt(option['option_text']));
+      final votes = RasanayApi.integer(option['votes'] ?? option['vote_count']);
+      option['votes'] = votes;
+      summedVotes += votes;
+      options.add(option);
+    }
+    if (options.isEmpty) return const <String, dynamic>{};
+
+    var totalVotes = RasanayApi.integer(value['total_votes'] ?? value['totalVotes']);
+    if (totalVotes < summedVotes) totalVotes = summedVotes;
+    for (final option in options) {
+      final votes = RasanayApi.integer(option['votes']);
+      option['percent'] = totalVotes > 0
+          ? (100 * votes / totalVotes).round().clamp(0, 100)
+          : 0;
+    }
+
+    final endsAt = RasanayApi.integer(value['ends_at'] ?? value['end_at']);
+    final endsAtMs = endsAt > 0 && endsAt < 10000000000 ? endsAt * 1000 : endsAt;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    value['options'] = options;
+    value['total_votes'] = totalVotes;
+    value['image'] = txt(value['image'], txt(value['image_path']));
+    if (endsAtMs > 0) {
+      value['ends_at'] = endsAtMs;
+      value['remaining_ms'] = (endsAtMs - nowMs).clamp(0, 1 << 62);
+    }
+    value['closed'] = yes(value['closed']) || (endsAtMs > 0 && endsAtMs <= nowMs);
+    final myVote = value['my_vote'] ?? value['voted_option_id'];
+    if (myVote != null && txt(myVote).isNotEmpty) {
+      value['my_vote'] = txt(myVote);
+      value['voted_option_id'] = txt(myVote);
+    }
+    return value;
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = obj(post['user']);
+    final poll = _normalizedPoll(post['poll'] ?? post['poll_data']);
     final sponsorUntil = numOf(post['sponsored_until']).toInt();
     if (yes(post['sponsored']) && sponsorUntil > 0 &&
         DateTime.now().millisecondsSinceEpoch >= sponsorUntil) {
@@ -8042,7 +8112,7 @@ class _PostCardState extends State<PostCard> {
           sponsorImages.isEmpty &&
           videoPath.isEmpty &&
           link.isEmpty &&
-          post['poll'] is! Map) {
+          poll.isEmpty) {
         return const SizedBox.shrink();
       }
       final normalizedLink = link.isEmpty || link.startsWith('https://') || link.startsWith('http://')
@@ -8160,9 +8230,9 @@ class _PostCardState extends State<PostCard> {
                 ),
               ),
             ],
-            if (post['poll'] is Map) PollWidget(
+            if (poll.isNotEmpty) PollWidget(
               api: widget.api, postId: txt(post['id']),
-              poll: obj(post['poll']), signedIn: widget.me != null,
+              poll: poll, signedIn: widget.me != null,
               onLogin: widget.onLogin,
             ),
             CommunityNotes(api: widget.api, post: post, signedIn: widget.me != null),
@@ -8312,6 +8382,13 @@ class _PostCardState extends State<PostCard> {
               padding: const EdgeInsets.only(top: 9),
               child: _PhotoGrid(api: widget.api, paths: pics.take(4).toList(), postId: txt(post['id'])),
             ),
+          if (poll.isNotEmpty) PollWidget(
+            api: widget.api,
+            postId: txt(post['id']),
+            poll: poll,
+            signedIn: widget.me != null,
+            onLogin: widget.onLogin,
+          ),
           const SizedBox(height: 7),
           Row(children: [
             Expanded(child: _PostAction(icon: Icons.chat_bubble_outline_rounded, value: post['cm'], onTap: widget.onOpen)),
@@ -19130,12 +19207,14 @@ Future<void> openNawaResourceLink(BuildContext context, String path) async {
   final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
   final uri = Uri.https('nawaaf.com', cleanPath, {'lang': language});
   var opened = false;
+  // The app owns verified nawaaf.com links; custom tabs avoid routing a legal
+  // page back into Nawa. Fall back to an external browser when unavailable.
   try {
-    opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
   } catch (_) {}
   if (!opened && context.mounted) {
     try {
-      opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {}
   }
   if (!opened && context.mounted) {

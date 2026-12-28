@@ -1,9 +1,19 @@
-import 'app_utils.dart' show Text, tr, showAppSnackBar, AppLanguage, localizeDigits;
+import 'app_utils.dart' show Text, showAppSnackBar, AppLanguage, localizeDigits;
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
 import 'api_client.dart';
 import 'disk_image_cache.dart';
+
+String _pollUi(String ps, String fa, String en, String ar, String ur) {
+  switch (AppLanguage.current) {
+    case 'fa': return fa;
+    case 'en': return en;
+    case 'ar': return ar;
+    case 'ur': return ur;
+    default: return ps;
+  }
+}
 
 class PollWidget extends StatefulWidget {
   const PollWidget({
@@ -67,19 +77,27 @@ class _PollWidgetState extends State<PollWidget> {
 
   String get _remainingLabel {
     final remaining = _remainingMs;
-    if (remaining <= 0) return tr('پای ته رسېدلې');
+    if (remaining <= 0) {
+      return _pollUi('پای ته رسېدلې', 'پایان یافته', 'Closed', 'انتهى', 'ختم ہو گیا');
+    }
     final duration = Duration(milliseconds: remaining);
+    final left = _pollUi('پاتې', 'باقی', 'left', 'متبقية', 'باقی');
     if (duration.inDays > 0) {
-      return '${localizeDigits('${duration.inDays}')} ${tr('ورځې پاتې')}';
+      return '${localizeDigits('${duration.inDays}')} ${_pollUi('ورځې', 'روز', 'days', 'أيام', 'دن')} $left';
     }
     if (duration.inHours > 0) {
       final minutes = duration.inMinutes.remainder(60);
-      return '${localizeDigits('${duration.inHours}')} ${tr('ساعت')} ${localizeDigits('$minutes')} ${tr('دقیقې پاتې')}';
+      final hoursLabel = _pollUi('ساعت', 'ساعت', 'hr', 'ساعة', 'گھنٹے');
+      final minutesLabel = _pollUi('دقیقې', 'دقیقه', 'min', 'دقيقة', 'منٹ');
+      final hours = '${localizeDigits('${duration.inHours}')} $hoursLabel';
+      return minutes > 0
+          ? '$hours ${localizeDigits('$minutes')} $minutesLabel $left'
+          : '$hours $left';
     }
     if (duration.inMinutes > 0) {
-      return '${localizeDigits('${duration.inMinutes}')} ${tr('دقیقې پاتې')}';
+      return '${localizeDigits('${duration.inMinutes}')} ${_pollUi('دقیقې', 'دقیقه', 'min', 'دقيقة', 'منٹ')} $left';
     }
-    return '${localizeDigits('${duration.inSeconds.clamp(1, 59)}')} ${tr('ثانیې پاتې')}';
+    return '${localizeDigits('${duration.inSeconds.clamp(1, 59)}')} ${_pollUi('ثانیې', 'ثانیه', 'sec', 'ثانية', 'سیکنڈ')} $left';
   }
 
   String? get _myVoteId {
@@ -164,8 +182,8 @@ class _PollWidgetState extends State<PollWidget> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('نظرپوښتنه',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          Text(_pollUi('نظرپوښتنه', 'نظرسنجی', 'Poll', 'استطلاع', 'رائے شماری'),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
           const SizedBox(height: 9),
           if (RasanayApi.str(poll['image']).isNotEmpty) ...[
             ClipRRect(
@@ -186,6 +204,13 @@ class _PollWidgetState extends State<PollWidget> {
             final votes = RasanayApi.integer(option['votes']);
             final percent = RasanayApi.integer(option['percent']).clamp(0, 100);
             final selected = _myVoteId == id;
+            final votesLabel = _pollUi(
+              votes == 1 ? 'رایه' : 'رایې',
+              'رأی',
+              votes == 1 ? 'vote' : 'votes',
+              'تصويت',
+              'ووٹ',
+            );
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: InkWell(
@@ -206,9 +231,7 @@ class _PollWidgetState extends State<PollWidget> {
                         Expanded(child: Text(RasanayApi.str(option['text']),
                           style: const TextStyle(fontWeight: FontWeight.w600))),
                         Text(
-                          AppLanguage.current == 'en'
-                              ? '${localizeDigits('$percent')}% · ${localizeDigits('$votes')} ${votes == 1 ? 'vote' : 'votes'}'
-                              : '${localizeDigits('$percent')}٪ · ${localizeDigits('$votes')} ${votes == 1 ? 'رایه' : 'رایې'}',
+                          '${localizeDigits('$percent')}% · ${localizeDigits('$votes')} $votesLabel',
                         ),
                       ]),
                       const SizedBox(height: 7),
@@ -231,10 +254,19 @@ class _PollWidgetState extends State<PollWidget> {
             );
           }),
           Row(children: [
-            Expanded(child: Text('$total ${tr('رایې')}',
-              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))),
-            Text(tr(closed ? 'پای ته رسېدلې' : (voted ? 'ستاسې رایه ثبت شوه' : 'د رایې ورکولو لپاره انتخاب وټاکئ')),
-              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+            Expanded(child: Text(
+              '${localizeDigits('$total')} ${_pollUi('رایې', 'رأی', 'votes', 'تصويت', 'ووٹ')}',
+              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+            )),
+            Flexible(child: Text(
+              closed
+                  ? _pollUi('پای ته رسېدلې', 'پایان یافته', 'Closed', 'انتهى', 'ختم ہو گیا')
+                  : voted
+                      ? _pollUi('ستاسې رایه ثبت شوه', 'رأی شما ثبت شد', 'Your vote was submitted', 'تم تسجيل تصويتك', 'آپ کا ووٹ درج ہو گیا')
+                      : _pollUi('د رایې ورکولو لپاره انتخاب وټاکئ', 'برای رأی دادن یک گزینه انتخاب کنید', 'Choose an option to vote', 'اختر خياراً للتصويت', 'ووٹ دینے کے لیے ایک اختیار منتخب کریں'),
+              textAlign: TextAlign.end,
+              style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+            )),
           ]),
           const SizedBox(height: 4),
           Align(

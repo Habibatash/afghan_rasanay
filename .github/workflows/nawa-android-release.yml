@@ -540,7 +540,7 @@ jobs:
 
       - name: د تحلیل د خطا کرښې چاپول
         if: failure()
-        working-directory: mobile-build
+        working-directory: mobile
         run: |
           echo "د Dart د ۳۱۵۱ کرښې شاوخوا کوډ:"
           nl -ba lib/main.dart | sed -n '3155,3185p'

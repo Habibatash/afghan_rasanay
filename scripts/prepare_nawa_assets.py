@@ -4,7 +4,14 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_NAMES = ("157512.jpg", "nawa_logo.jpg", "1797311860995.jpg")
+SOURCE_NAMES = (
+    "mobile/assets/images/nawa_logo.png",
+    "assets/nawa_logo.png",
+    "mobile/assets/icon.png",
+    "157512.jpg",
+    "nawa_logo.jpg",
+    "1797311860995.jpg",
+)
 source = next((ROOT / name for name in SOURCE_NAMES if (ROOT / name).is_file()), None)
 if source is None:
     raise SystemExit("Nawa source logo is missing from the repository root.")

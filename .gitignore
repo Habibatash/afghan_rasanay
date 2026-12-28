@@ -1,9 +1,11 @@
 # Private deployment and Firebase configuration. Never commit these files.
 /config.php
 /mobile/android/app/google-services.json
+**/google-services.json
 /private_uploads/
 /private/fcm-service-account.json
 /private/*service-account*.json
+**/*service-account*.json
 
 # Signing credentials and generated local key material.
 *.jks

@@ -15547,6 +15547,17 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _showProfileAboutSheet(Map<String, dynamic> user) async {
+    final region = txt(user['country'], txt(user['region'], txt(user['location'])));
+    final connectionRaw = txt(
+      user['connected_via'],
+      txt(user['client_platform'], txt(user['platform'],
+        txt(user['last_platform'], txt(user['source_platform'])))),
+    ).toLowerCase();
+    final connectedVia = connectionRaw.contains('android')
+        ? tr('Android')
+        : (connectionRaw.contains('web') || connectionRaw.contains('browser'))
+            ? tr('Web')
+            : tr('ناڅرګند');
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -15579,19 +15590,29 @@ class _ProfilePageState extends State<ProfilePage> {
             ListTile(
               dense: true, contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.public_outlined),
-              title: Text(tr('حساب په دې هېواد کې مېشت دی')),
-              subtitle: Text(tr(txt(user['country'], tr('نامعلوم')))),
+              title: Text(tr('هېواد / سیمه')),
+              subtitle: Text(region.isEmpty ? tr('نامعلوم') : tr(region)),
               trailing: IconButton(
-                tooltip: tr('یوازې د حساب هېواد ښکاري، دقیق اوسنی ځای نه.'),
+                tooltip: tr('د سیمې معلومات د حساب په ثبت شوو هېواد/سیمې معلوماتو ولاړ دي؛ ژوندی GPS یا دقیق کورنی ادرس نه ښيي.'),
                 icon: const Icon(Icons.info_outline_rounded),
                 onPressed: () => showDialog<void>(
                   context: sheetContext,
                   builder: (dialogContext) => AlertDialog(
-                    title: Text(tr('حساب په دې هېواد کې مېشت دی')),
-                    content: Text(tr('دا هېواد د حساب د جوړېدو یا د کارن له خوا ورکړل شوي معلوماتو له مخې ښودل کېږي؛ دا د اوسني دقیق ځای یا کور پته نه ده.')),
+                    title: Text(tr('هېواد / سیمه')),
+                    content: Text(tr('د سیمې معلومات د حساب په ثبت شوو هېواد/سیمې معلوماتو ولاړ دي؛ ژوندی GPS یا دقیق کورنی ادرس نه ښيي.')),
                     actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('تړل')))],
                   ),
                 ),
+              ),
+            ),
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.devices_outlined),
+              title: Text(tr('Connected via')),
+              subtitle: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(connectedVia),
               ),
             ),
             Builder(builder: (context) {
@@ -15647,8 +15668,19 @@ class _ProfilePageState extends State<ProfilePage> {
                   ListTile(
                     dense: true, contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.apartment_outlined, color: Color(0xFFD4AF37)),
-                    title: Text(isStaff ? tr('د نوا کارکوونکی') : tr('وابستگی سازمانی رابطه کاری یا عضویت را نشان می‌دهد؛ این به‌تنهایی تأیید هویت شخصی نیست.')),
-                    subtitle: Text([if (orgName.isNotEmpty) orgName, if (orgHandle.isNotEmpty) '@$orgHandle'].join(' · ')),
+                    title: Text(isStaff ? tr('د نوا کارکوونکی') : tr('له سازمان سره تړلی حساب')),
+                    subtitle: Text(orgHandle.isNotEmpty ? '@$orgHandle' : orgName),
+                    trailing: !isStaff && orgHandle.isNotEmpty
+                        ? const Icon(Icons.chevron_right_rounded)
+                        : null,
+                    onTap: !isStaff && orgHandle.isNotEmpty
+                        ? () {
+                            Navigator.pop(sheetContext);
+                            widget.onProfile(
+                              orgHandle.replaceFirst(RegExp(r'^@+'), ''),
+                            );
+                          }
+                        : null,
                   ),
                 if (automation || parody || privateAccount || spokesperson || isStaff) ...[
                   const Divider(height: 22),
@@ -22530,6 +22562,209 @@ class _BlockListsPageState extends State<BlockListsPage> {
 }
 
 
+
+class VerificationPlanSelector extends StatelessWidget {
+  const VerificationPlanSelector({
+    super.key,
+    required this.selectedTier,
+    required this.selectedPeriod,
+    required this.onTierChanged,
+    required this.onPeriodChanged,
+  });
+
+  final String selectedTier;
+  final String selectedPeriod;
+  final ValueChanged<String> onTierChanged;
+  final ValueChanged<String> onPeriodChanged;
+
+  String get _monthlyPrice => switch (selectedTier) {
+    'gold' => '۱٬۰۰۰ افغانۍ / میاشت',
+    'gray' => '۵۰۰ افغانۍ / میاشت',
+    'boost' => '۱٬۰۰۰ افغانۍ / ۳۰ ورځې',
+    _ => 'وړیا',
+  };
+
+  String get _annualPrice => switch (selectedTier) {
+    'gold' => '۱۲٬۰۰۰ افغانۍ / کال',
+    'gray' => '۶٬۰۰۰ افغانۍ / کال',
+    'boost' => 'کلنی پلان نشته',
+    _ => 'وړیا',
+  };
+
+  String get _annualDetail => selectedTier == 'boost'
+      ? 'کلنی پلان نشته'
+      : '۰٪ سپما';
+
+  List<String> get _features => switch (selectedTier) {
+    'gold' => const [
+      'رسمي سازماني طلایي نښه',
+      'تر ۲۵٬۰۰۰ تورو پوسټونه',
+      'تر ۱۰ دقیقو ویډیو',
+      'د ویډیو ډاونلوډ او لږ اعلانونه',
+      'د سازمان وابسته غړي اداره کول',
+    ],
+    'gray' => const [
+      'رسمي دولتي یا څو اړخیزه خړه نښه',
+      'تر ۲۵٬۰۰۰ تورو پوسټونه',
+      'تر ۱۰ دقیقو ویډیو',
+      'د ویډیو ډاونلوډ او لږ اعلانونه',
+      'د سازمان وابسته غړي اداره کول',
+    ],
+    'boost' => const [
+      '۳۰ ورځې د پوسټ سپانسر',
+      'د افغانستان مخاطبین',
+      'بانکي رسید او د ادارې لاسي تایید',
+    ],
+    _ => const [
+      'وړیا آبي نښه د ادارې له ارزونې وروسته',
+      'تر ۲۵٬۰۰۰ تورو پوسټونه',
+      'تر ۱۰ دقیقو ویډیو',
+    ],
+  };
+
+  Widget _periodCard(
+    BuildContext context, {
+    required String period,
+    required String price,
+    required String detail,
+    required bool enabled,
+  }) {
+    final selected = selectedPeriod == period;
+    final accent = Theme.of(context).colorScheme.primary;
+    return Expanded(
+      child: Opacity(
+        opacity: enabled ? 1 : .5,
+        child: InkWell(
+          onTap: enabled ? () => onPeriodChanged(period) : null,
+          borderRadius: BorderRadius.circular(15),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 106),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: selected
+                  ? accent.withOpacity(.09)
+                  : Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                color: selected ? accent : Theme.of(context).dividerColor,
+                width: selected ? 1.6 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(
+                    child: Text(
+                      tr(period == 'month' ? 'میاشتنی' : 'کلنی'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  if (selected)
+                    Icon(Icons.check_circle_rounded, size: 18, color: accent),
+                ]),
+                const SizedBox(height: 8),
+                Text(
+                  tr(price),
+                  softWrap: true,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  tr(detail),
+                  softWrap: true,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).hintColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        tr('پلان وټاکئ'),
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 9),
+      SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment<String>(value: 'blue', label: Text(tr('آبي'))),
+            ButtonSegment<String>(value: 'gold', label: Text(tr('طلایي'))),
+            ButtonSegment<String>(value: 'gray', label: Text(tr('خړ'))),
+            ButtonSegment<String>(value: 'boost', label: Text(tr('Boost'))),
+          ],
+          selected: <String>{selectedTier},
+          onSelectionChanged: (values) {
+            if (values.isNotEmpty) onTierChanged(values.first);
+          },
+        ),
+      ),
+      const SizedBox(height: 12),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _periodCard(
+            context,
+            period: 'month',
+            price: _monthlyPrice,
+            detail: selectedTier == 'boost' ? '۳۰ ورځې' : 'موجوده محلي بیه',
+            enabled: true,
+          ),
+          const SizedBox(width: 9),
+          _periodCard(
+            context,
+            period: 'year',
+            price: _annualPrice,
+            detail: _annualDetail,
+            enabled: selectedTier != 'boost',
+          ),
+        ],
+      ),
+      const SizedBox(height: 15),
+      Text(
+        tr('د پلان ځانګړنې'),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 5),
+      ..._features.map((feature) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(
+              Icons.check_circle_rounded,
+              size: 18,
+              color: Color(0xFF1D9BF0),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                tr(feature),
+                softWrap: true,
+                style: const TextStyle(fontSize: 13, height: 1.35),
+              ),
+            ),
+          ],
+        ),
+      )),
+    ],
+  );
+}
+
 class VerificationHubPage extends StatefulWidget {
   const VerificationHubPage({super.key, required this.api, required this.user});
   final RasanayApi api;
@@ -22540,21 +22775,28 @@ class VerificationHubPage extends StatefulWidget {
 
 class _VerificationHubPageState extends State<VerificationHubPage> {
   dynamic status;
+  String selectedTier = 'blue';
+  String selectedPeriod = 'month';
 
   @override
   void initState() {
     super.initState();
+    final activeTier = txt(widget.user['verified_tier']).toLowerCase();
+    if (const {'blue', 'gold', 'gray'}.contains(activeTier)) {
+      selectedTier = activeTier;
+    }
     widget.api.verificationStatus().then((value) {
       if (mounted) setState(() => status = value);
     }).catchError((_) {});
   }
 
-  void _request(String tier, String category) {
+  void _request(String tier, String category, {String period = 'month'}) {
     Navigator.push(context, MaterialPageRoute(
       builder: (_) => VerificationPage(
         api: widget.api,
         initialTier: tier,
         initialCategory: category,
+        initialPeriod: period,
       ),
     ));
   }
@@ -22608,54 +22850,6 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
       if (mounted) showAppSnackBar(context, '$error');
     }
   }
-
-  Widget _planCard({
-    required String title,
-    required String price,
-    required String description,
-    required Color color,
-    required bool active,
-    required VoidCallback onPressed,
-  }) => Container(
-    width: 238,
-    margin: const EdgeInsetsDirectional.only(end: 10),
-    padding: const EdgeInsets.all(13),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(16),
-      color: color.withOpacity(.06),
-      border: Border.all(
-        color: active ? color : Theme.of(context).dividerColor,
-        width: active ? 2 : 1,
-      ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          Expanded(child: Text(title,
-            style: TextStyle(fontWeight: FontWeight.w800, color: color))),
-          Icon(
-            active ? Icons.check_circle_rounded : Icons.lock_outline_rounded,
-            size: 18,
-            color: active ? Colors.green : Theme.of(context).hintColor,
-          ),
-        ]),
-        const SizedBox(height: 4),
-        Text(price, style: const TextStyle(fontWeight: FontWeight.w800)),
-        const SizedBox(height: 7),
-        Expanded(child: Text(description,
-          style: TextStyle(fontSize: 11.5, height: 1.4,
-            color: Theme.of(context).hintColor))),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.tonal(
-            onPressed: onPressed,
-            child: Text(active ? 'اوسنی پلان' : 'د غوښتنې فورم'),
-          ),
-        ),
-      ],
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -22726,83 +22920,48 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
             ),
           ),
           const SizedBox(height: 16),
-          const Text('درې واړه د تایید پلانونه',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 218,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                _planCard(
-                  title: 'Blue · آبي',
-                  price: 'وړیا',
-                  description: 'د خبریالانو، مسلکي کسانو او عامه شخصیتونو د هویت تایید؛ د شرایطو او ثبوت له ارزونې وروسته.',
-                  color: blueColor,
-                  active: verified && tier == 'blue',
-                  onPressed: () => _request('blue', 'journalist'),
-                ),
-                _planCard(
-                  title: 'Gold · طلایي',
-                  price: '۱٬۰۰۰ AFN / میاشت\n۱۲٬۰۰۰ AFN / کال',
-                  description: 'یوازې د رسمي شرکتونو او رسنیو د اصلي سازمان حساب لپاره؛ د ثبت سند، د استازي سند او رسید اړین دي.',
-                  color: goldColor,
-                  active: gold,
-                  onPressed: () => _request('gold', 'organization'),
-                ),
-                _planCard(
-                  title: 'Gray · خړ',
-                  price: '۵۰۰ AFN / میاشت\n۶٬۰۰۰ AFN / کال',
-                  description: 'د دولتي او څو اړخیزو رسمي ادارو او چارواکو لپاره؛ رسمي اسناد او رسید اړین دي.',
-                  color: grayColor,
-                  active: gray,
-                  onPressed: () => _request('gray', 'government_organization'),
-                ),
-              ],
-            ),
+          VerificationPlanSelector(
+            selectedTier: selectedTier,
+            selectedPeriod: selectedPeriod,
+            onTierChanged: (value) => setState(() {
+              selectedTier = value;
+              if (value == 'boost') selectedPeriod = 'month';
+            }),
+            onPeriodChanged: (value) => setState(() => selectedPeriod = value),
           ),
+          const SizedBox(height: 14),
+          if (selectedTier == 'boost')
+            Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  tr('د پوسټ Boost د هر پوسټ له مېنو څخه غوښتل کېږي؛ رسید اپلوډ او د ادارې لاسي تایید اړین دي.'),
+                  softWrap: true,
+                  style: TextStyle(
+                    color: Theme.of(context).hintColor,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => _request(
+                  selectedTier,
+                  selectedTier == 'gold'
+                      ? 'organization'
+                      : selectedTier == 'gray'
+                          ? 'government_organization'
+                          : 'journalist',
+                  period: selectedPeriod,
+                ),
+                child: Text(tr('د پلان غوښتنه')),
+              ),
+            ),
           const SizedBox(height: 18),
-          const Text('د امتیازاتو پرتله',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columns: const [
-                DataColumn(label: Text('امتیاز')),
-                DataColumn(label: Text('Blue')),
-                DataColumn(label: Text('Gold')),
-                DataColumn(label: Text('Gray')),
-              ],
-              rows: const [
-                DataRow(cells: [
-                  DataCell(Text('تر ۲۵٬۰۰۰ توري')),
-                  DataCell(Text('✓')), DataCell(Text('✓')), DataCell(Text('✓')),
-                ]),
-                DataRow(cells: [
-                  DataCell(Text('تر ۱۰ دقیقو ویډیو')),
-                  DataCell(Text('✓')), DataCell(Text('✓')), DataCell(Text('✓')),
-                ]),
-                DataRow(cells: [
-                  DataCell(Text('د ویډیو ډاونلوډ')),
-                  DataCell(Text('—')), DataCell(Text('✓')), DataCell(Text('✓')),
-                ]),
-                DataRow(cells: [
-                  DataCell(Text('کم اعلانونه')),
-                  DataCell(Text('—')), DataCell(Text('✓')), DataCell(Text('✓')),
-                ]),
-                DataRow(cells: [
-                  DataCell(Text('د سازمان وابسته غړي*')),
-                  DataCell(Text('—')), DataCell(Text('✓')), DataCell(Text('✓')),
-                ]),
-              ],
-            ),
-          ),
-          Text(
-            '* وابسته غړي د تایید شوي Gold/Gray سازمان د مالک یا مجاز مدیر لپاره دي. د سازمان Sponsor Employee Blue نښه د شخصي تایید نښه نه بدلوي. Gold او Gray د فیډ اعلانونه کموي، ټول اعلانونه نه بندوي.',
-            style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor),
-          ),
-          const SizedBox(height: 16),
           const Text('عاید، ملاتړ او سازماني مدیریت',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           OutlinedButton.icon(
@@ -22940,10 +23099,12 @@ class VerificationPage extends StatefulWidget {
     required this.api,
     this.initialTier = 'blue',
     this.initialCategory = 'journalist',
+    this.initialPeriod = 'month',
   });
   final RasanayApi api;
   final String initialTier;
   final String initialCategory;
+  final String initialPeriod;
   @override
   State<VerificationPage> createState() => _VerificationPageState();
 }
@@ -22974,6 +23135,7 @@ class _VerificationPageState extends State<VerificationPage> {
     super.initState();
     category = widget.initialCategory;
     tier = widget.initialTier;
+    period = widget.initialPeriod;
     widget.api.verificationStatus().then((v) {
       if (mounted) setState(() => status = v);
     }).catchError((_) {});
@@ -23101,77 +23263,23 @@ class _VerificationPageState extends State<VerificationPage> {
     }
   }
 
-  void _showBadgeComparison() {
-    final rows = <List<String>>[
-      ['تر ۲۵،۰۰۰ تورو پوسټونه', 'هو', 'هو', 'هو'],
-      ['تر ۱۰ دقیقو ویډیو', 'هو', 'هو', 'هو'],
-      ['د ویډیو ډاونلوډ', 'نه', 'هو', 'هو'],
-      ['کم اعلانونه', 'نه', 'هو', 'هو'],
-      ['د نوا ځانګړنو جوړول', 'نه', 'هو', 'هو'],
-    ];
-    Widget cell(String value, {bool heading = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-      child: Text(tr(value), textAlign: TextAlign.center,
-        style: TextStyle(fontWeight: heading ? FontWeight.w800 : FontWeight.w500, fontSize: 12)),
-    );
-    showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
-      title: Text(tr('د نښو د ګټو پرتله')),
-      content: SingleChildScrollView(child: Table(
-        columnWidths: const {0: FlexColumnWidth(1.55), 1: FlexColumnWidth(.8), 2: FlexColumnWidth(.8), 3: FlexColumnWidth(.8)},
-        border: TableBorder(horizontalInside: BorderSide(color: Theme.of(context).dividerColor)),
-        children: [
-          TableRow(children: [cell('ځانګړنه', heading: true), cell('آبي', heading: true), cell('طلایي', heading: true), cell('خړه', heading: true)]),
-          ...rows.map((row) => TableRow(children: row.map((value) => cell(value)).toList())),
-        ],
-      )),
-      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('تړل')))],
-    ));
-  }
-
-  Widget _plan(String id, String name, String price, String note, String description) => Card(
-    elevation: 0,
-    margin: const EdgeInsets.only(bottom: 12),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: tier == id ? const Color(0xFF1D9BF0) : Theme.of(context).dividerColor),
-    ),
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(16),
-      title: Text('${tr(name)}\n${tr(price)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-      subtitle: Text('${tr(note)}\n\n${tr(description)}\n\n${tr('د هویت او وابستګۍ نښې جلا دي')}'),
-      trailing: Icon(Icons.verified, color: id == 'gold' ? const Color(0xFFE0A100) : id == 'gray' ? const Color(0xFF71767B) : const Color(0xFF1D9BF0)),
-      onTap: busy ? null : () => setState(() {
-        tier = id;
-        if (id == 'gray') category = 'government_official';
-        if (id == 'gold') category = 'organization';
-      }),
-    ),
-  );
-
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('پریمیم')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('خپل پلان وټاکئ',
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 9),
-      Text(tr('د نوا آبي نښه اوس وړیا ده او د ادارې له ارزونې وروسته ورکول کېږي؛ د X آبي نښه د فعال ګډون له شرایطو سره تړلې ده.'),
-        style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
-      const SizedBox(height: 6),
-      Text(tr('د Gold/Gray تادیه د رسید له لارې یو ځل تاییدېږي؛ اتومات تمدید نشته او د مودې په پای کې نوی لاسي رسید اړین دی.'),
-        style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
-      const SizedBox(height: 6),
-      Text(tr('د ټولو فعالو بلوټیکونو ګډې اسانتیاوې: تر ۲۵،۰۰۰ تورو پوسټونه، تر ۱۰ دقیقو ویډیو، د ځوابونو لومړیتوب او د پوسټونو Bookmark Folders. د Gold/Gray حسابونه د ویډیو ډاونلوډ هم لري.'),
-        style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
-      const SizedBox(height: 8),
-      Align(alignment: AlignmentDirectional.centerStart, child: OutlinedButton.icon(
-        onPressed: _showBadgeComparison,
-        icon: const Icon(Icons.compare_arrows_rounded),
-        label: Text(tr('د نښو ګټې پرتله کړئ')),
-      )),
-      const SizedBox(height: 12),
-      _plan('blue', 'آبي نښه', 'وړیا', 'د ادارې له تایید وروسته', 'د آبي نښې پېژندنه'),
-      _plan('gold', 'طلایي نښه', '۱۰۰۰ افغانۍ / میاشت', '۱۲۰۰۰ افغانۍ / کال', 'د طلایي نښې پېژندنه'),
-      _plan('gray', 'خړه نښه', '۵۰۰ افغانۍ / میاشت', '۶۰۰۰ افغانۍ / کال', 'د خړې نښې پېژندنه'),
+      VerificationPlanSelector(
+        selectedTier: tier,
+        selectedPeriod: period,
+        onTierChanged: (value) => setState(() {
+          tier = value;
+          if (value == 'gold') category = 'organization';
+          if (value == 'gray') category = 'government_official';
+          if (value == 'blue') category = 'journalist';
+          if (value == 'boost') period = 'month';
+        }),
+        onPeriodChanged: (value) => setState(() => period = value),
+      ),
+      const SizedBox(height: 14),
+      if (tier != 'boost') ...[
       if (status != null)
         Container(
           padding: const EdgeInsets.all(12),
@@ -23231,18 +23339,6 @@ class _VerificationPageState extends State<VerificationPage> {
         const _BankPaymentCard(),
         const SizedBox(height: 12),
       ],
-      DropdownButtonFormField<String>(
-        value: tier,
-        decoration: InputDecoration(labelText: tr('د تایید نښه او بیه')),
-        items: [
-          DropdownMenuItem(value: 'blue', child: Text(tr('آبي — وړیا (د ادارې تایید)'))),
-          if (category == 'organization')
-            DropdownMenuItem(value: 'gold', child: Text(tr('طلایي — ۱۰۰۰ افغانۍ / میاشت یا ۱۲۰۰۰ / کال'))),
-          if (const {'government_official','government_organization','multilateral_organization','multilateral_official'}.contains(category))
-            DropdownMenuItem(value: 'gray', child: Text(tr('خړه — ۵۰۰ افغانۍ / میاشت یا ۶۰۰۰ / کال'))),
-        ],
-        onChanged: busy ? null : (v) => setState(() => tier = v ?? 'blue'),
-      ),
       if (tier != 'blue') ...[
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -23267,15 +23363,6 @@ class _VerificationPageState extends State<VerificationPage> {
           ),
           if (registrationDocument != null) SizedBox(height: 100, child: Image.memory(cachedPreviewBytes(registrationDocument!), fit: BoxFit.contain)),
         ],
-        DropdownButtonFormField<String>(
-          value: period,
-          decoration: InputDecoration(labelText: tr('د تادیې موده')),
-          items: const [
-            DropdownMenuItem(value: 'month', child: Text('میاشتنی')),
-            DropdownMenuItem(value: 'year', child: Text('کلنی')),
-          ],
-          onChanged: busy ? null : (v) => setState(() => period = v ?? 'month'),
-        ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: busy ? null : pickPaymentReceipt,
@@ -23362,6 +23449,22 @@ class _VerificationPageState extends State<VerificationPage> {
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
             : const Text('غوښتنه ولېږئ'),
       ),
+      ],
+      if (tier == 'boost')
+        Card(
+          elevation: 0,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              tr('د پوسټ Boost د هر پوسټ له مېنو څخه غوښتل کېږي؛ رسید اپلوډ او د ادارې لاسي تایید اړین دي.'),
+              softWrap: true,
+              style: TextStyle(
+                color: Theme.of(context).hintColor,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ),
     ]),
   );
 

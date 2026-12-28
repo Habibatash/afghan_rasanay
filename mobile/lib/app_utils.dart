@@ -320,6 +320,41 @@ const Map<String, Map<String, String>> _translations = {
   'تر تایید وروسته به نوي پیغامونه کوډ شي؛ زاړه پیغامونه نه کوډ کېږي.': {'en': 'New messages will be encrypted after verification; older messages will not be encrypted.'},
   'غبرګون ❤️': {'en': 'React ❤️'},
   'د هغو کسانو خبرتیاوې بندول چې:': {'en': 'Mute notifications from:'},
+  'خړ': {'ps': 'خړ', 'fa': 'خاکستری', 'en': 'Gray', 'ar': 'رمادي', 'ur': 'سرمئی'},
+  'Boost': {'ps': 'وده', 'fa': 'بوست', 'en': 'Boost', 'ar': 'تعزيز', 'ur': 'بوسٹ'},
+  'پلان وټاکئ': {'ps': 'پلان وټاکئ', 'fa': 'انتخاب طرح', 'en': 'Choose a plan', 'ar': 'اختر خطة', 'ur': 'پلان منتخب کریں'},
+  'د پلان ځانګړنې': {'ps': 'د پلان ځانګړنې', 'fa': 'ویژگی‌های طرح', 'en': 'Plan features', 'ar': 'مزايا الخطة', 'ur': 'پلان کی خصوصیات'},
+  'د پلان غوښتنه': {'ps': 'د پلان غوښتنه', 'fa': 'درخواست طرح', 'en': 'Request this plan', 'ar': 'طلب هذه الخطة', 'ur': 'اس پلان کی درخواست'},
+  'موجوده محلي بیه': {'ps': 'موجوده محلي بیه', 'fa': 'قیمت محلی فعلی', 'en': 'Current local price', 'ar': 'السعر المحلي الحالي', 'ur': 'موجودہ مقامی قیمت'},
+  '۰٪ سپما': {'ps': '۰٪ سپما', 'fa': '۰٪ صرفه‌جویی', 'en': '0% savings', 'ar': 'توفير ٠٪', 'ur': '۰٪ بچت'},
+  'کلنی پلان نشته': {'ps': 'کلنی پلان نشته', 'fa': 'طرح سالانه ندارد', 'en': 'No annual plan', 'ar': 'لا توجد خطة سنوية', 'ur': 'سالانہ پلان دستیاب نہیں'},
+  '۳۰ ورځې': {'ps': '۳۰ ورځې', 'fa': '۳۰ روز', 'en': '30 days', 'ar': '٣٠ يوماً', 'ur': '۳۰ دن'},
+  'رسمي سازماني طلایي نښه': {'ps': 'رسمي سازماني طلایي نښه', 'fa': 'نشان طلایی رسمی سازمانی', 'en': 'Official organizational Gold badge', 'ar': 'شارة ذهبية مؤسسية رسمية', 'ur': 'سرکاری تنظیمی گولڈ بیج'},
+  'تر ۲۵٬۰۰۰ تورو پوسټونه': {'ps': 'تر ۲۵٬۰۰۰ تورو پوسټونه', 'fa': 'پست تا ۲۵٬۰۰۰ نویسه', 'en': 'Posts up to 25,000 characters', 'ar': 'منشورات حتى ٢٥٬٠٠٠ حرف', 'ur': '۲۵٬۰۰۰ حروف تک پوسٹس'},
+  'د ویډیو ډاونلوډ او لږ اعلانونه': {'ps': 'د ویډیو ډاونلوډ او لږ اعلانونه', 'fa': 'دانلود ویدیو و تبلیغات کمتر', 'en': 'Video downloads and fewer ads', 'ar': 'تنزيل الفيديو وإعلانات أقل', 'ur': 'ویڈیو ڈاؤن لوڈ اور کم اشتہارات'},
+  'د سازمان وابسته غړي اداره کول': {'ps': 'د سازمان وابسته غړي اداره کول', 'fa': 'مدیریت اعضای وابسته سازمان', 'en': 'Manage affiliated organization members', 'ar': 'إدارة أعضاء المؤسسة المنتسبين', 'ur': 'تنظیم سے وابستہ اراکین کا انتظام'},
+  'رسمي دولتي یا څو اړخیزه خړه نښه': {'ps': 'رسمي دولتي یا څو اړخیزه خړه نښه', 'fa': 'نشان خاکستری رسمی دولتی یا چندجانبه', 'en': 'Official government or multilateral Gray badge', 'ar': 'شارة رمادية حكومية أو متعددة الأطراف رسمية', 'ur': 'سرکاری یا کثیرالجہتی گرے بیج'},
+  '۳۰ ورځې د پوسټ سپانسر': {'ps': '۳۰ ورځې د پوسټ سپانسر', 'fa': 'حمایت از پست به مدت ۳۰ روز', 'en': 'Promote a post for 30 days', 'ar': 'ترويج منشور لمدة ٣٠ يوماً', 'ur': '۳۰ دن کے لیے پوسٹ کی تشہیر'},
+  'د افغانستان مخاطبین': {'ps': 'د افغانستان مخاطبین', 'fa': 'مخاطبان افغانستان', 'en': 'Audience in Afghanistan', 'ar': 'الجمهور في أفغانستان', 'ur': 'افغانستان کے سامعین'},
+  'بانکي رسید او د ادارې لاسي تایید': {'ps': 'بانکي رسید او د ادارې لاسي تایید', 'fa': 'رسید بانکی و تأیید دستی اداره', 'en': 'Bank receipt and manual admin approval', 'ar': 'إيصال مصرفي وموافقة إدارية يدوية', 'ur': 'بینک رسید اور منتظم کی دستی منظوری'},
+  'وړیا آبي نښه د ادارې له ارزونې وروسته': {'ps': 'وړیا آبي نښه د ادارې له ارزونې وروسته', 'fa': 'نشان آبی رایگان پس از بررسی اداره', 'en': 'Free Blue badge after admin review', 'ar': 'شارة زرقاء مجانية بعد مراجعة الإدارة', 'ur': 'انتظامیہ کے جائزے کے بعد مفت بلیو بیج'},
+  'د پوسټ Boost د هر پوسټ له مېنو څخه غوښتل کېږي؛ رسید اپلوډ او د ادارې لاسي تایید اړین دي.': {'ps': 'د پوسټ Boost د هر پوسټ له مېنو څخه غوښتل کېږي؛ رسید اپلوډ او د ادارې لاسي تایید اړین دي.', 'fa': 'درخواست Boost هر پست از منوی همان پست انجام می‌شود؛ بارگذاری رسید و تأیید دستی اداره لازم است.', 'en': 'Request post Boost from that post’s menu; upload a receipt for manual admin approval.', 'ar': 'يُطلب تعزيز المنشور من قائمته؛ يلزم رفع الإيصال وموافقة الإدارة يدوياً.', 'ur': 'پوسٹ کے مینو سے Boost کی درخواست دیں؛ رسید اپ لوڈ کریں، منظوری منتظم دستی طور پر دے گا۔'},
+  'د سیمې معلومات د حساب په ثبت شوو هېواد/سیمې معلوماتو ولاړ دي؛ ژوندی GPS یا دقیق کورنی ادرس نه ښيي.': {'ps': 'د سیمې معلومات د حساب په ثبت شوو هېواد/سیمې معلوماتو ولاړ دي؛ ژوندی GPS یا دقیق کورنی ادرس نه ښيي.', 'fa': 'اطلاعات منطقه بر اساس کشور یا منطقه ثبت‌شده در حساب است؛ موقعیت زنده GPS یا نشانی دقیق خانه نیست.', 'en': 'The region comes from the country or region saved on the account. It is not live GPS or an exact home address.', 'ar': 'تُحدَّد المنطقة من البلد أو المنطقة المحفوظة في الحساب، وليست موقع GPS مباشراً أو عنوان منزل دقيقاً.', 'ur': 'علاقہ اکاؤنٹ میں محفوظ ملک یا علاقے کی معلومات سے لیا جاتا ہے؛ یہ لائیو GPS یا گھر کا درست پتہ نہیں۔'},
+  'Connected via': {'ps': 'وصل شوی د', 'fa': 'متصل از طریق', 'en': 'Connected via', 'ar': 'متصل عبر', 'ur': 'منسلک بذریعہ'},
+  'Android': {'ps': 'Android', 'fa': 'اندروید', 'en': 'Android', 'ar': 'أندرويد', 'ur': 'اینڈرائیڈ'},
+  'Web': {'ps': 'Web', 'fa': 'وب', 'en': 'Web', 'ar': 'الويب', 'ur': 'ویب'},
+  'ناڅرګند': {'ps': 'ناڅرګند', 'fa': 'نامشخص', 'en': 'Unknown', 'ar': 'غير معروف', 'ur': 'نامعلوم'},
+  'له سازمان سره تړلی حساب': {'ps': 'له سازمان سره تړلی حساب', 'fa': 'حساب وابسته به سازمان', 'en': 'Affiliated with organization', 'ar': 'مرتبط بالمؤسسة', 'ur': 'ادارے سے وابستہ اکاؤنٹ'},
+  'خړ تایید': {'ps': 'خړ تایید', 'fa': 'تأیید خاکستری', 'en': 'Gray verification', 'ar': 'توثيق رمادي', 'ur': 'گرے تصدیق'},
+  'د عامه هویت او مسلکي فعالیت شواهد د ادارې له خوا ارزول شوي.': {'ps': 'د عامه هویت او مسلکي فعالیت شواهد د ادارې له خوا ارزول شوي.', 'fa': 'شواهد هویت عمومی و فعالیت حرفه‌ای توسط اداره بررسی شده‌اند.', 'en': 'Public identity and professional-activity evidence was reviewed by the team.', 'ar': 'راجَع الفريق أدلة الهوية العامة والنشاط المهني.', 'ur': 'عوامی شناخت اور پیشہ ورانہ سرگرمی کے شواہد انتظامیہ نے جانچے ہیں۔'},
+  'د سازمان د ثبت او د استازي اسناد ارزول شوي.': {'ps': 'د سازمان د ثبت او د استازي اسناد ارزول شوي.', 'fa': 'مدارک ثبت سازمان و نماینده بررسی شده‌اند.', 'en': 'The organization registration and representative documents were reviewed.', 'ar': 'تمت مراجعة تسجيل المؤسسة ووثائق ممثلها.', 'ur': 'ادارے کی رجسٹریشن اور نمائندے کی دستاویزات کا جائزہ لیا گیا۔'},
+  'رسمي دولتي یا څو اړخیز حساب د ادارې له خوا تایید شوی.': {'ps': 'رسمي دولتي یا څو اړخیز حساب د ادارې له خوا تایید شوی.', 'fa': 'حساب رسمی دولتی یا چندجانبه توسط اداره تأیید شده است.', 'en': 'An official government or multilateral account reviewed by the team.', 'ar': 'حساب حكومي أو متعدد الأطراف رسمي راجعته الإدارة.', 'ur': 'سرکاری یا کثیرالجہتی اکاؤنٹ کی انتظامیہ نے تصدیق کی ہے۔'},
+  'د هویت د تایید حالت': {'ps': 'د هویت د تایید حالت', 'fa': 'وضعیت تأیید هویت', 'en': 'ID verification status', 'ar': 'حالة التحقق من الهوية', 'ur': 'شناخت کی تصدیق کی حالت'},
+  'د هویت تایید شوی نه دی': {'ps': 'د هویت تایید شوی نه دی', 'fa': 'هویت تأیید نشده است', 'en': 'ID not verified', 'ar': 'لم يتم التحقق من الهوية', 'ur': 'شناخت کی تصدیق نہیں ہوئی'},
+  '۱٬۰۰۰ افغانۍ / میاشت': {'ps': '۱٬۰۰۰ افغانۍ / میاشت', 'fa': '۱٬۰۰۰ افغانی / ماه', 'en': 'AFN 1,000 / month', 'ar': '١٬٠٠٠ أفغاني / شهر', 'ur': '۱٬۰۰۰ افغانی / ماہ'},
+  '۱۲٬۰۰۰ افغانۍ / کال': {'ps': '۱۲٬۰۰۰ افغانۍ / کال', 'fa': '۱۲٬۰۰۰ افغانی / سال', 'en': 'AFN 12,000 / year', 'ar': '١٢٬٠٠٠ أفغاني / سنة', 'ur': '۱۲٬۰۰۰ افغانی / سال'},
+  '۶٬۰۰۰ افغانۍ / کال': {'ps': '۶٬۰۰۰ افغانۍ / کال', 'fa': '۶٬۰۰۰ افغانی / سال', 'en': 'AFN 6,000 / year', 'ar': '٦٬٠٠٠ أفغاني / سنة', 'ur': '۶٬۰۰۰ افغانی / سال'},
+  '۱٬۰۰۰ افغانۍ / ۳۰ ورځې': {'ps': '۱٬۰۰۰ افغانۍ / ۳۰ ورځې', 'fa': '۱٬۰۰۰ افغانی / ۳۰ روز', 'en': 'AFN 1,000 / 30 days', 'ar': '١٬٠٠٠ أفغاني / ٣٠ يوماً', 'ur': '۱٬۰۰۰ افغانی / ۳۰ دن'},
   'د دې حساب په اړه': {'en': 'About this account', 'fa': 'درباره این حساب', 'ar': 'حول هذا الحساب', 'ur': 'اس اکاؤنٹ کے بارے میں'},
   'د حساب د شالید او تایید جزییات وګورئ': {'en': 'View account history and verification details', 'fa': 'مشاهده جزئیات پیشینه و تأیید حساب', 'ar': 'عرض سجل الحساب وتفاصيل التحقق', 'ur': 'اکاؤنٹ کی تاریخ اور تصدیق کی تفصیلات دیکھیں'},
   'حساب په دې هېواد کې مېشت دی': {'en': 'Account based in', 'fa': 'حساب در این کشور مستقر است', 'ar': 'الحساب مقره في', 'ur': 'اکاؤنٹ کا مرکز'},
@@ -613,7 +648,7 @@ const Map<String, Map<String, String>> _translations = {
   'د نوا نوې ځانګړنې': {'fa': 'ویژگی‌های تازه نوا', 'en': 'New Nawa features'},
   'د حساب په اړه': {'fa': 'درباره این حساب', 'en': 'About this account'},
   'حساب کله جوړ شوی': {'fa': 'تاریخ پیوستن', 'en': 'Joined'},
-  'هېواد / سیمه': {'fa': 'کشور / منطقه', 'en': 'Country / region'},
+  'هېواد / سیمه': {'fa': 'کشور / منطقه', 'en': 'Country / region', 'ar': 'البلد / المنطقة', 'ur': 'ملک / علاقہ'},
   'د تایید نېټه': {'fa': 'تاریخ تأیید', 'en': 'Verification date'},
   'د کارن نوم بدلونونه': {'fa': 'تعداد تغییر نام کاربری', 'en': 'Username changes'},
   'معلومات نه دي ورکړل شوي': {'fa': 'اطلاعات ارائه نشده است', 'en': 'Not provided'},
@@ -1107,7 +1142,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'پریمیم': {'fa': 'پریمیوم', 'en': 'Premium'},
   'خپل پلان وټاکئ': {'fa': 'طرح خود را انتخاب کنید', 'en': 'Choose your plan'},
   'آبي نښه': {'fa': 'نشان آبی', 'en': 'Blue checkmark', 'ar': 'علامة التحقق الزرقاء', 'ur': 'نیلا تصدیقی نشان'},
-  'وړیا': {'fa': 'رایگان', 'en': 'Free'},
+  'وړیا': {'fa': 'رایگان', 'en': 'Free', 'ar': 'مجاني', 'ur': 'مفت'},
   '۵۰۰ افغانۍ / میاشت': {'fa': '۵۰۰ افغانی / ماه', 'en': 'AFN 500 / month', 'ar': '٥٠٠ أفغاني / شهر', 'ur': '۵۰۰ افغانی / ماہ'},
   'د ادارې له تایید وروسته': {'fa': 'پس از تأیید اداره', 'en': 'After admin approval'},
   '۱۲۰۰۰ افغانۍ / کال · رسنۍ او خبریالان': {'fa': '۱۲٬۰۰۰ افغانی / سال · رسانه‌ها و خبرنگاران', 'en': 'AFN 12,000 / year · Media and journalists'},
@@ -1398,9 +1433,9 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'ایا د @': {'fa': 'آیا حساب @', 'en': 'Delete account @'},
   ' حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.': {'fa': ' و اطلاعات مربوط به آن حذف شود؟ این کار برگشت‌ناپذیر است.', 'en': ' and its related data? This cannot be undone.'},
   'حساب او اړوند معلومات حذف کړئ؟ دا کار بېرته نه راګرځي.': {'fa': 'حساب و اطلاعات مربوط به آن حذف شود؟ این کار برگشت‌ناپذیر است.', 'en': 'and its related data? This cannot be undone.'},
-  'آبي تایید': {'fa': 'نشان آبی', 'en': 'Blue verification'},
-  'طلایي تایید': {'fa': 'نشان طلایی', 'en': 'Gold verification'},
-  'خړه تایید': {'fa': 'نشان خاکستری', 'en': 'Gray verification'},
+  'آبي تایید': {'fa': 'نشان آبی', 'en': 'Blue verification', 'ar': 'توثيق أزرق', 'ur': 'بلیو تصدیق'},
+  'طلایي تایید': {'fa': 'نشان طلایی', 'en': 'Gold verification', 'ar': 'توثيق ذهبي', 'ur': 'گولڈ تصدیق'},
+  'خړه تایید': {'fa': 'نشان خاکستری', 'en': 'Gray verification', 'ar': 'توثيق رمادي', 'ur': 'گرے تصدیق'},
   'د نوا کارکوونکی': {'fa': 'کارمند نوا', 'en': 'Nawa staff', 'ar': 'موظف في نوا', 'ur': 'نوا کا عملہ'},
   'د تایید شوي سازمان غړی': {'fa': 'عضو سازمان تأییدشده', 'en': 'Verified organization member'},
   'د سازمان غړی: ': {'fa': 'عضو سازمان: ', 'en': 'Organization member: '},
@@ -1435,8 +1470,8 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'د جوړوونکي عاید یوازې د ۱۸ کلونو او پورته عمر لپاره دی.': {'fa': 'درآمدزایی سازندگان فقط برای افراد ۱۸ سال و بالاتر است.', 'en': 'Creator monetization is available only to people aged 18 or older.', 'ar': 'تحقيق الدخل للمبدعين متاح فقط لمن يبلغون 18 عاماً فأكثر.', 'ur': 'کریئیٹر مونیٹائزیشن صرف 18 سال یا اس سے زیادہ عمر والوں کے لیے ہے۔'},
   'د زېږېدو نېټه نه ده ثبت شوې؛ د عمر شرط نه شي تاییدېدای.': {'fa': 'تاریخ تولد ثبت نشده است؛ شرط سنی قابل تأیید نیست.', 'en': 'Date of birth is not on file, so the age requirement cannot be verified.', 'ar': 'تاريخ الميلاد غير مسجل، لذلك لا يمكن التحقق من شرط العمر.', 'ur': 'تاریخ پیدائش درج نہیں، اس لیے عمر کی شرط کی تصدیق نہیں ہو سکتی۔'},
   'د عاید شرایط لا نه دي پوره': {'fa': 'شرایط درآمد هنوز تکمیل نشده است', 'en': 'Creator eligibility requirements are not met yet', 'ar': 'لم تُستوفَ شروط تحقيق الدخل بعد', 'ur': 'کریئیٹر اہلیت کی شرائط ابھی پوری نہیں ہوئیں'},
-  'میاشتنی': {'fa': 'ماهانه', 'en': 'Monthly'},
-  'کلنی': {'fa': 'سالانه', 'en': 'Yearly'},
+  'میاشتنی': {'fa': 'ماهانه', 'en': 'Monthly', 'ar': 'شهري', 'ur': 'ماہانہ'},
+  'کلنی': {'fa': 'سالانه', 'en': 'Annual', 'ar': 'سنوي', 'ur': 'سالانہ'},
   'د بانک د تادیې رسید وټاکئ': {'fa': 'رسید پرداخت بانکی را انتخاب کنید', 'en': 'Choose bank payment receipt'},
   'د Gold/Gray تایید لپاره د تادیې رسید ورزیات کړئ.': {'fa': 'برای تأیید Gold/Gray رسید پرداخت را اضافه کنید.', 'en': 'Upload a payment receipt for Gold/Gray verification.'},
   'د Gold/Gray تایید لپاره د بانکي تادیې رسید اړین دی.': {'fa': 'برای تأیید Gold/Gray رسید پرداخت بانکی الزامی است.', 'en': 'A bank receipt is required for Gold/Gray verification.'},
@@ -2704,6 +2739,7 @@ class VerifiedName extends StatelessWidget {
         parentOrganizationName: (user['organization_parent_name'] ?? user['parentOrganizationName'] ?? '').toString(),
         parentOrganizationHandle: (user['organization_parent_handle'] ?? user['parentOrganizationHandle'] ?? '').toString(),
         verifiedSince: _verifiedTimestamp(user['verified_since'] ?? user['verifiedSince']),
+        badgeReason: (user['verified_reason'] ?? user['badge_reason'] ?? user['verification_reason'] ?? '').toString(),
         badgeExpiresAt: _verifiedTimestamp(user['badge_expires_at'] ?? user['verified_until'] ?? user['badgeExpiresAt']),
         idVerified: _verifiedBool(user['id_verified'] ?? user['idVerified']),
         isSpokesperson: _verifiedBool(user['is_spokesperson'] ?? user['isSpokesperson']),
@@ -2730,6 +2766,7 @@ class VerifiedName extends StatelessWidget {
     this.parentOrganizationName = '',
     this.parentOrganizationHandle = '',
     this.verifiedSince = 0,
+    this.badgeReason = '',
     this.badgeExpiresAt = 0,
     this.idVerified = false,
     this.isSpokesperson = false,
@@ -2751,6 +2788,7 @@ class VerifiedName extends StatelessWidget {
   final String parentOrganizationName;
   final String parentOrganizationHandle;
   final int verifiedSince;
+  final String badgeReason;
   final int badgeExpiresAt;
   final bool idVerified;
   final bool isSpokesperson;
@@ -2813,17 +2851,25 @@ class VerifiedName extends StatelessWidget {
             Builder(builder: (badgeContext) {
               final isOrganizationTier = verifiedTier == 'gold';
               final isPublicSectorTier = verifiedTier == 'gray';
-              final verifiedReason = isAffiliatedBrand && parentOrganizationHandle.isNotEmpty
+              final badgeTitle = isOrganizationTier
+                  ? tr('طلایي تایید')
+                  : isPublicSectorTier
+                      ? tr('خړ تایید')
+                      : tr('آبي تایید');
+              final fallbackReason = isAffiliatedBrand && parentOrganizationHandle.isNotEmpty
                   ? tr('د دې سازمان فرعي برانډ؛ له ') + '@' + parentOrganizationHandle
                   : miniBadge == 'organization'
                       ? (parentOrganizationHandle.isNotEmpty
                           ? tr('له سازمان سره تړلی حساب: ') + '@' + parentOrganizationHandle
                           : tr('له سازمان سره تړلی حساب: ') + organizationName)
                       : isOrganizationTier
-                          ? tr('رسمي سازماني حساب')
+                          ? tr('د سازمان د ثبت او د استازي اسناد ارزول شوي.')
                           : isPublicSectorTier
-                              ? tr('رسمي دولتي یا څو اړخیز حساب')
-                              : tr('د هویت اسناد تایید شوي');
+                              ? tr('رسمي دولتي یا څو اړخیز حساب د ادارې له خوا تایید شوی.')
+                              : tr('د عامه هویت او مسلکي فعالیت شواهد د ادارې له خوا ارزول شوي.');
+              final verifiedReason = badgeReason.trim().isNotEmpty
+                  ? badgeReason.trim()
+                  : fallbackReason;
               return Tooltip(
                 message: tr('تایید شوی حساب'),
                 child: InkWell(
@@ -2833,6 +2879,11 @@ class VerifiedName extends StatelessWidget {
                       context: badgeContext,
                       showDragHandle: true,
                       isScrollControlled: true,
+                      backgroundColor: Theme.of(badgeContext).brightness == Brightness.dark ? Colors.black : Colors.white,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                      ),
+                      clipBehavior: Clip.antiAlias,
                       builder: (sheetContext) => SafeArea(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -2843,11 +2894,11 @@ class VerifiedName extends StatelessWidget {
                               Row(children: [
                                 Icon(Icons.verified_rounded, color: _tierColor, size: 25),
                                 const SizedBox(width: 9),
-                                Expanded(child: Text(tr('تایید شوی حساب'),
+                                Expanded(child: Text(badgeTitle,
                                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
                               ]),
                               const SizedBox(height: 13),
-                              Text(verifiedReason, style: const TextStyle(fontSize: 14, height: 1.45)),
+                              Text(verifiedReason, softWrap: true, style: const TextStyle(fontSize: 14, height: 1.45)),
                               if (verifiedSince > 0) ...[
                                 const SizedBox(height: 13),
                                 ListTile(
@@ -2874,14 +2925,24 @@ class VerifiedName extends StatelessWidget {
                                   )),
                                 ),
                               ],
-                              if (idVerified) ...[
-                                const SizedBox(height: 3),
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: const Icon(Icons.badge_outlined, color: Color(0xFF1D9BF0)),
-                                  title: Text(tr('د هویت تایید شوی')),
+                              const SizedBox(height: 3),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(
+                                  idVerified
+                                      ? Icons.verified_user_outlined
+                                      : Icons.info_outline_rounded,
+                                  color: idVerified
+                                      ? const Color(0xFF1D9BF0)
+                                      : Theme.of(sheetContext).hintColor,
                                 ),
-                              ],
+                                title: Text(tr('د هویت د تایید حالت')),
+                                subtitle: Text(
+                                  idVerified
+                                      ? tr('د هویت تایید شوی')
+                                      : tr('د هویت تایید شوی نه دی'),
+                                ),
+                              ),
                             ],
                           ),
                         ),

@@ -50,7 +50,7 @@ $specs=[
  ['feedUnionFallbackPage','feedUnionPage'],['feedUnionPage','parseFeedTopics'],['ensurePollTables','attachPollDataToPosts'],
  ['attachPollDataToPosts','pollSummaryForPost'],['pollSummaryForPost','createPostPoll'],
  ['createPostPoll','recordPollVote'],['recordPollVote','pollResultsForPost'],
- ['pollResultsForPost','ensureGroupDmTables']
+ ['pollResultsForPost','ensureGroupDmTables'],['postOne','nawaSaveTopic']
 ];
 $chunks=[];foreach($specs as [$fn,$next])$chunks[]=extractFeedFn($source,$fn,$next);eval(implode("\n",$chunks));
 function assertFeed(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}

@@ -3331,7 +3331,7 @@ function normalizeProfileHandle(handle){
 function goProfile(handle){
  var clean=normalizeProfileHandle(handle);
  if(!/^[a-z0-9_]{3,20}$/.test(clean))return;
- S.prof=clean;S.profTab='posts';S.chat=null;S.edit=false;S.img=null;
+ S.prof=clean;S.profTab='posts';S.view='profile';S.chat=null;S.edit=false;S.img=null;
  var target='#profile-'+encodeURIComponent(clean);
  try{history.pushState({arPage:'profile',arProfile:clean},'',target)}catch(e){location.hash=target;}
  render();

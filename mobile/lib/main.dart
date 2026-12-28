@@ -2668,7 +2668,7 @@ class _AppShellState extends State<AppShell> {
                 page
               else
                 Padding(
-                  padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+                  padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 80),
                   child: MediaQuery.removePadding(context: context, removeBottom: true, child: page),
                 ),
           ]))),
@@ -2694,15 +2694,10 @@ class _AppShellState extends State<AppShell> {
             offset: show ? Offset.zero : const Offset(0, 1),
             child: AnimatedOpacity(duration: const Duration(milliseconds: 220), opacity: show ? 1 : 0, child: child),
           ),
-          child: ClipRect(child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? Colors.black.withOpacity(.72) : Colors.white.withOpacity(.78),
-            border: Border(top: BorderSide(color: Theme.of(context).dividerColor, width: .5)),
-          ),
-          child: SafeArea(
+          child: ClipRect(
+            child: Container(
+              color: Colors.transparent,
+              child: SafeArea(
           top: false,
           minimum: const EdgeInsets.only(bottom: 4),
           child: Column(
@@ -2919,7 +2914,7 @@ class _AppShellState extends State<AppShell> {
             ),
           ],
         ),
-        ))))),
+        )))),
       ),
     );
   }
@@ -7090,7 +7085,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                 child: Padding(padding: EdgeInsets.all(22),
                   child: Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))),
               ),
-            SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom)),
+            SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 80)),
             ],
           ],
         ),
@@ -19289,19 +19284,28 @@ Future<void> openNawaResourceLink(BuildContext context, String path) async {
   final cleanPath = path.replaceFirst(RegExp(r'^/+'), '');
   final language = AppLanguage.current == 'prs' ? 'fa' : AppLanguage.current;
   final uri = Uri.https('nawaaf.com', cleanPath, {'lang': language});
-  var opened = false;
-  // The app owns verified nawaaf.com links; custom tabs avoid routing a legal
-  // page back into Nawa. Fall back to an external browser when unavailable.
-  try {
-    opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
-  } catch (_) {}
-  if (!opened && context.mounted) {
+  Object? lastFailure;
+  for (final mode in <LaunchMode>[
+    LaunchMode.externalApplication,
+    LaunchMode.inAppBrowserView,
+    LaunchMode.platformDefault,
+  ]) {
     try {
-      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+      if (await launchUrl(uri, mode: mode)) return;
+      lastFailure = 'launchUrl returned false (${mode.name})';
+    } catch (error) {
+      lastFailure = error;
+    }
   }
-  if (!opened && context.mounted) {
-    showAppSnackBar(context, 'د لینک پرانیستل ونه شول.');
+  if (context.mounted) {
+    final details = lastFailure?.toString() ?? tr('نامعلومه تېروتنه');
+    showAppSnackBar(
+      context,
+      '${tr('د لینک پرانیستل ونه شول')}: ${uri.toString()} — $details',
+      duration: const Duration(seconds: 8),
+      isError: true,
+      preserveMessage: true,
+    );
   }
 }
 

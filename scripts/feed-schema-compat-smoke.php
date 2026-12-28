@@ -11,7 +11,7 @@ $checks=[
  'unbound column metadata fallback'=>strpos($c,'information_schema.COLUMNS')!==false,
  'qp quote count alias or zero'=>strpos($p,"'qp.quote_post_id' : '0'")!==false,
  'separate viewer placeholders'=>strpos($p,':viewer_like')!==false&&strpos($p,':viewer_repost')!==false&&strpos($p,':viewer_bookmark')!==false,
- 'posts retries with minimal query after SQL error'=>strpos($p,'return postsMinimalFallback($where, $args, $limit, $excludeMuted, $pinnedFirst, $includeFaded)')!==false,
+ 'posts preserves original binds for minimal fallback'=>strpos($p,'$fallbackArgs = $args')!==false&&strpos($p,'return postsMinimalFallback($where, $fallbackArgs, $limit, $excludeMuted, $pinnedFirst, $includeFaded)')!==false,
  'posts and feed parameter validation'=>strpos($p,'feedAssertNamedBindings(')!==false&&strpos($f,'feedAssertNamedBindings(')!==false,
  'no forced utf8mb4 collation'=>stripos($p,'COLLATE utf8mb4_unicode_ci')===false,
  'dynamic profile count'=>strpos($source,'feedProfilePostCount($id, $meId)')!==false&&strpos($source,'feedActiveFollowersCount($id)')!==false,

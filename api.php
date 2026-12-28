@@ -2875,6 +2875,8 @@ function postsMinimalFallback($where, $args = [], $limit = 50, $excludeMuted = f
 
 function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false, $includeFaded = false) {
     $meId = me();
+    $args = is_array($args) ? $args : [];
+    $fallbackArgs = $args;
     if (!schemaTableExists('posts') || !schemaColumnExists('posts','id') ||
         !schemaColumnExists('posts','user_id') || !schemaColumnExists('posts','text') ||
         !schemaColumnExists('posts','created') || !schemaTableExists('users') ||
@@ -3006,7 +3008,7 @@ function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFi
         $rows = q($sql, $args)->fetchAll();
     } catch (Throwable $e) {
         schemaLogThrowable('posts SQL execution; retrying with schema-compatible minimal query', $e);
-        return postsMinimalFallback($where, $args, $limit, $excludeMuted, $pinnedFirst, $includeFaded);
+        return postsMinimalFallback($where, $fallbackArgs, $limit, $excludeMuted, $pinnedFirst, $includeFaded);
     }
     $ids = array_map(function($r){ return (int)$r['id']; }, $rows);
     $imagesByPost = [];

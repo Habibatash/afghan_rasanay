@@ -2779,328 +2779,285 @@ function nawaPlaces() {
     return $out;
 }
 
-function postsMinimalFallback($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false, $includeFaded = false) {
-    $viewerId = (int)me();
-    $where = is_string($where) && trim($where) !== '' ? trim($where) : '1=1';
-    $args = is_array($args) ? $args : [];
-    $textField = feedDirectColumnExists('posts','text','p') ? 'p.text' : "''";
-    $createdField = feedDirectColumnExists('posts','created','p') ? 'p.created' : '0';
-    $handleField = feedDirectColumnExists('users','handle','u') ? 'u.handle' : 'CAST(u.id AS CHAR)';
-    $nameField = feedDirectColumnExists('users','name','u') ? 'u.name' : $handleField;
-    $imageField = feedDirectColumnExists('posts','img','p') ? 'p.img' : 'NULL';
-    $videoField = feedDirectColumnExists('posts','video_path','p') ? 'p.video_path' : 'NULL';
-    $durationField = feedDirectColumnExists('posts','video_duration','p') ? 'p.video_duration' : 'NULL';
-    $quoteField = feedDirectColumnExists('posts','quote_post_id','p') ? 'p.quote_post_id' : 'NULL';
-    $pinnedField = feedDirectColumnExists('posts','is_pinned','p') ? 'p.is_pinned' : '0';
-    $filters = ['(' . $where . ')'];
-    if (feedDirectColumnExists('users','account_status','u')) $filters[] = "(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')";
-    if (feedDirectColumnExists('users','deactivated_at','u')) $filters[] = 'u.deactivated_at IS NULL';
-    if (feedDirectColumnExists('users','private_account','u')) {
-        if ($viewerId > 0) {
-            $filters[] = '(COALESCE(u.private_account,0)=0 OR u.id=:minimal_viewer_private)';
-            $args['minimal_viewer_private'] = $viewerId;
-        } else $filters[] = 'COALESCE(u.private_account,0)=0';
+function feedSimpleColumnExpr($table,$column,$alias,$fallback='NULL'){
+    if(!schemaIdentifierOk($table)||!schemaIdentifierOk($column)||!schemaIdentifierOk($alias))return $fallback;
+    return schemaColumnExists($table,$column)?$alias.'.'.$column:$fallback;
+}
+function feedSimpleCompileWhere($where,$args):array{
+    $where=is_string($where)&&trim($where)!==''?trim($where):'1=1';$args=is_array($args)?$args:[];
+    preg_match_all('/(?<!:):([A-Za-z_][A-Za-z0-9_]*)/',$where,$matches);$named=$matches[1]??[];
+    if($named&&strpos($where,'?')!==false)throw new LogicException('Mixed named and positional placeholders in feed condition.');
+    if($named){
+        $ordered=[];$used=[];
+        $compiled=preg_replace_callback('/(?<!:):([A-Za-z_][A-Za-z0-9_]*)/',function($m)use($args,&$ordered,&$used){
+            $key=$m[1];if(!array_key_exists($key,$args))throw new LogicException('Missing feed bind '.$key);
+            $ordered[]=$args[$key];$used[$key]=true;return '?';
+        },$where);
+        $extra=array_diff(array_map('strval',array_keys($args)),array_keys($used));
+        if($extra)throw new LogicException('Unused feed binds: '.implode(',',$extra));
+        return [$compiled,$ordered];
     }
-    if (feedDirectColumnExists('posts','sponsored_shadow','p')) $filters[] = 'COALESCE(p.sponsored_shadow,0)=0';
-    if (feedDirectTableColumnsAvailable('reports','rr',['target_type','target_id','status','reporter_id'])) {
-        $filters[] = "NOT EXISTS(SELECT 1 FROM reports rr WHERE rr.target_type='post' AND rr.target_id=p.id AND rr.status='open' GROUP BY rr.target_id HAVING COUNT(DISTINCT rr.reporter_id)>=3)";
+    if(strpos($where,':')!==false)throw new LogicException('Unsupported named feed placeholder.');
+    if(substr_count($where,'?')!==count($args))throw new LogicException('Feed positional bind count mismatch.');
+    foreach(array_keys($args) as $key)if(!is_int($key))throw new LogicException('Named bind array supplied to positional feed condition.');
+    return [$where,array_values($args)];
+}
+function feedSimpleSafeMedia($value,$transform):?string{
+    if(!is_string($value)||trim($value)==='')return null;
+    try{if(is_string($transform)&&function_exists($transform)){$result=$transform($value);if(is_string($result)&&trim($result)!=='')return $result;}}
+    catch(Throwable $e){schemaLogThrowable('Feed media transform '.$transform,$e);}
+    return $value;
+}
+function feedSimpleUserPayload(array $row):array{
+    $user=[
+        'id'=>(int)($row['author_id']??$row['author']??0),'handle'=>(string)($row['handle']??''),
+        'name'=>(string)($row['name']??$row['handle']??''),'bio'=>(string)($row['bio']??''),
+        'verified'=>(int)($row['verified']??0),'avatar'=>$row['avatar']??null,'cover'=>$row['cover']??null,
+        'website'=>(string)($row['website']??''),'location'=>(string)($row['location']??''),
+        'private_account'=>(int)($row['private_account']??0),'verified_tier'=>(string)($row['verified_tier']??'none'),
+        'verified_until'=>$row['verified_until']??null,'badge_expires_at'=>$row['badge_expires_at']??null,
+        'organization_id'=>$row['organization_id']??null,'badge_source'=>(string)($row['badge_source']??'none'),
+        'is_spokesperson'=>(int)($row['is_spokesperson']??0),'role'=>(string)($row['role']??'user'),
+        'created'=>(int)($row['author_created']??0),'country'=>(string)($row['country']??''),
+        'account_status'=>(string)($row['account_status']??'active'),'deactivated_at'=>$row['deactivated_at']??null
+    ];
+    try{if(function_exists('userJ')){$resolved=userJ($user);if(is_array($resolved))return $resolved;}}
+    catch(Throwable $e){schemaLogThrowable('Feed userJ hydration; using basic author payload',$e);}
+    return $user+['private'=>!empty($user['private_account']),'organization_account'=>false,
+        'organization_affiliated'=>false,'organization_name'=>'','organization_tier'=>'none',
+        'organization_logo'=>null,'mini_badge'=>null,'_restricted'=>($user['account_status']!=='active')];
+}
+function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$includeFaded,$minimal=false):array{
+    $viewerId=(int)me();[$compiledWhere,$binds]=feedSimpleCompileWhere($where,$args);
+    if(!schemaTableExists('posts')||!schemaTableExists('users')||
+       !schemaColumnExists('posts','id')||!schemaColumnExists('posts','user_id')||
+       !schemaColumnExists('posts','created')||!schemaColumnExists('users','id'))
+        throw new RuntimeException('Required posts/users columns are unavailable.');
+    $postFields=['p.id AS id','p.user_id AS author',
+        feedSimpleColumnExpr('posts','text','p',"''").' AS text','p.created AS created'];
+    $postOptional=[
+        'img'=>['img','NULL'],'video_path'=>['video_path','NULL'],'video_duration'=>['video_duration','NULL'],
+        'edited'=>['edited','0'],'is_pinned'=>['is_pinned','0'],'quote_post_id'=>['quote_post_id','NULL'],
+        'views'=>['views','0'],'reply_policy'=>['reply_policy','NULL'],'location_name'=>['location_name','NULL'],
+        'tagged_user_ids'=>['tagged_user_ids','NULL'],'content_disclosure'=>['content_disclosure','NULL'],
+        'alt_text'=>['alt_text','NULL'],'sponsored_shadow'=>['sponsored_shadow','0']
+    ];
+    foreach($postOptional as $alias=>$spec){
+        if($minimal&&!in_array($alias,['img','video_path','video_duration','edited','is_pinned','quote_post_id','views'],true))
+            $postFields[]=$spec[1].' AS '.$alias;
+        else $postFields[]=feedSimpleColumnExpr('posts',$spec[0],'p',$spec[1]).' AS '.$alias;
     }
-    if ($viewerId > 0 && feedDirectTableColumnsAvailable('user_blocks','ub',['blocker_id','blocked_id'])) {
-        $filters[] = 'NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=:minimal_block_a AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=:minimal_block_b))';
-        $args['minimal_block_a'] = $viewerId;
-        $args['minimal_block_b'] = $viewerId;
+    $userFields=[
+        'u.id AS author_id',
+        feedSimpleColumnExpr('users','handle','u','CAST(u.id AS CHAR)').' AS handle',
+        feedSimpleColumnExpr('users','name','u','CAST(u.id AS CHAR)').' AS name'
+    ];
+    $userOptional=[
+        'bio'=>['bio',"''"],'verified'=>['verified','0'],'avatar'=>['avatar','NULL'],'cover'=>['cover','NULL'],
+        'website'=>['website',"''"],'location'=>['location',"''"],'private_account'=>['private_account','0'],
+        'verified_tier'=>['verified_tier',"'none'"],'verified_until'=>['verified_until','NULL'],
+        'badge_expires_at'=>['badge_expires_at','NULL'],'organization_id'=>['organization_id','NULL'],
+        'badge_source'=>['badge_source',"'none'"],'is_spokesperson'=>['is_spokesperson','0'],
+        'role'=>['role',"'user'"],'created'=>['created','0'],'country'=>['country',"''"],
+        'account_status'=>['account_status',"'active'"],'deactivated_at'=>['deactivated_at','NULL']
+    ];
+    foreach($userOptional as $alias=>$spec)$userFields[]=feedSimpleColumnExpr('users',$spec[0],'u',$spec[1]).' AS '.($alias==='created'?'author_created':$alias);
+    $fetchLimit=min(1000,max((int)$limit+1,max(40,(int)$limit*8)));
+    $order=($pinnedFirst&&schemaColumnExists('posts','is_pinned')?'p.is_pinned DESC,':'').'p.created DESC,p.id DESC';
+    $sql='SELECT '.implode(',',array_merge($postFields,$userFields)).
+        ' FROM posts p INNER JOIN users u ON u.id=p.user_id WHERE ('.$compiledWhere.') ORDER BY '.$order.' LIMIT '.$fetchLimit;
+    try{$rows=q($sql,$binds)->fetchAll();}
+    catch(Throwable $e){
+        schemaLogThrowable('Simple positional posts query',$e);
+        if(!$minimal)return feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$includeFaded,true);
+        throw $e;
     }
-    if ($viewerId > 0 && $excludeMuted && feedDirectTableColumnsAvailable('user_mutes','um',['muter_id','muted_id'])) {
-        $filters[] = 'NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=:minimal_mute_viewer AND um.muted_id=u.id)';
-        $args['minimal_mute_viewer'] = $viewerId;
-    }
-    if (!$includeFaded && $viewerId > 0) {
-        $fade = nawaFadeSql('p');
-        if ($fade !== '') $filters[] = preg_replace('/^\s*AND\s+/i','',$fade);
-    }
-    if ($viewerId > 0 && !$includeFaded && (string)($_GET['include_muted'] ?? '') !== '1' &&
-        feedDirectTableColumnsAvailable('muted_words','mw',['user_id','word'])) {
-        $filters[] = "NOT EXISTS(SELECT 1 FROM muted_words mw WHERE mw.user_id=:minimal_muted_words AND LOCATE(BINARY LOWER(mw.word),BINARY LOWER(COALESCE(p.text,'')))>0)";
-        $args['minimal_muted_words'] = $viewerId;
-    }
-    if ($viewerId > 0) {
-        $parental = preg_replace('/^\s*AND\s+/i','',(string)parentalPostVisibilitySql($viewerId));
-        if (is_string($parental) && trim($parental) !== '') $filters[] = $parental;
-    }
-    $orderCreated = $createdField === '0' ? 'p.id' : 'p.created';
-    $order = $pinnedFirst && feedDirectColumnExists('posts','is_pinned','p')
-        ? 'p.is_pinned DESC,' . $orderCreated . ' DESC,p.id DESC'
-        : $orderCreated . ' DESC,p.id DESC';
-    $limit = max(1,min(100,(int)$limit));
-    $sql = "SELECT p.id,p.user_id AS author,$textField AS text,$createdField AS created,$imageField AS img,$videoField AS video_path,$durationField AS video_duration,$quoteField AS quote_post_id,$pinnedField AS is_pinned,u.id AS author_id,$handleField AS handle,$nameField AS name
-            FROM posts p JOIN users u ON u.id=p.user_id
-            WHERE " . implode(' AND ', $filters) . "
-            ORDER BY $order LIMIT " . $limit;
-    try {
-        $rows = q($sql,$args)->fetchAll();
-        $items = [];
-        foreach ($rows as $row) {
-            $id = (int)($row['id'] ?? 0);
-            if ($id < 1) continue;
-            $authorId = (int)($row['author_id'] ?? $row['author'] ?? 0);
-            $image = !empty($row['img']) ? (function_exists('optimizeMediaUrl') ? optimizeMediaUrl($row['img']) : $row['img']) : null;
-            $video = !empty($row['video_path']) ? (function_exists('mediaPublicUrl') ? mediaPublicUrl($row['video_path']) : $row['video_path']) : null;
-            $items[] = [
-                'id'=>(string)$id,
-                'user'=>[
-                    'id'=>$authorId,'handle'=>(string)($row['handle'] ?? $authorId),
-                    'name'=>(string)($row['name'] ?? $row['handle'] ?? $authorId),
-                    'bio'=>'','verified'=>false,'verified_tier'=>'none','avatar'=>null,
-                    'cover'=>null,'website'=>'','location'=>'','private'=>false,
-                    'private_account'=>false,'role'=>'user','created'=>0,'country'=>''
-                ],
-                'text'=>(string)($row['text'] ?? ''),'t'=>(int)($row['created'] ?? 0),
-                'img'=>$image,'images'=>$image ? [$image] : [],
-                'video'=>$video,'video_duration'=>isset($row['video_duration']) ? (int)$row['video_duration'] : null,
-                'reply_policy'=>null,'location_name'=>null,'tagged_user_ids'=>[],
-                'content_disclosure'=>null,'alt_text'=>[],'edited'=>false,
-                'pinned'=>(bool)($row['is_pinned'] ?? false),'quote'=>null,
-                'likes'=>0,'rts'=>0,'cm'=>0,'quotes'=>0,'views'=>0,
-                'reposted_by'=>null,'original_creator'=>null,'liked'=>false,'rted'=>false,'bm'=>false,
-                'mine'=>($authorId===$viewerId)
-            ];
+    if(!$rows)return [];
+    $followed=[];$blocked=[];$muted=[];$mutedWords=[];
+    if($viewerId>0){
+        if(feedHasTableColumns('follows',['follower_id','followee_id'])){
+            try{foreach(q('SELECT followee_id FROM follows WHERE follower_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $id)$followed[(int)$id]=true;}
+            catch(Throwable $e){schemaLogThrowable('Simple feed follows lookup',$e);}
         }
-        if (!$items) error_log('[afghan-rasanay] Minimal posts JOIN users fallback query returned no rows.');
-        return $items;
-    } catch (Throwable $e) {
-        schemaLogThrowable('Minimal posts JOIN users fallback query', $e);
-        return [];
+        if(feedHasTableColumns('user_blocks',['blocker_id','blocked_id'])){
+            try{
+                foreach(q('SELECT blocked_id FROM user_blocks WHERE blocker_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $id)$blocked[(int)$id]=true;
+                foreach(q('SELECT blocker_id FROM user_blocks WHERE blocked_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $id)$blocked[(int)$id]=true;
+            }catch(Throwable $e){schemaLogThrowable('Simple feed block lookup',$e);}
+        }
+        if($excludeMuted&&feedHasTableColumns('user_mutes',['muter_id','muted_id'])){
+            try{foreach(q('SELECT muted_id FROM user_mutes WHERE muter_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $id)$muted[(int)$id]=true;}
+            catch(Throwable $e){schemaLogThrowable('Simple feed mute lookup',$e);}
+        }
+        if(!$includeFaded&&(string)($_GET['include_muted']??'')!=='1'&&feedHasTableColumns('muted_words',['user_id','word'])){
+            try{foreach(q('SELECT word FROM muted_words WHERE user_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $word)if(is_string($word)&&trim($word)!=='')$mutedWords[]=trim($word);}
+            catch(Throwable $e){schemaLogThrowable('Simple feed muted words lookup',$e);}
+        }
+    }
+    $fading=[];
+    if(!$includeFaded&&$viewerId>0&&feedHasTableColumns('nawa_fading',['user_id','hide_before','days'])){
+        try{foreach(q('SELECT user_id,hide_before,days FROM nawa_fading')->fetchAll() as $r)$fading[(int)$r['user_id']]=$r;}
+        catch(Throwable $e){schemaLogThrowable('Simple feed fading lookup',$e);}
+    }
+    $rawItems=[];
+    foreach($rows as $row){
+        $authorId=(int)($row['author_id']??$row['author']??0);
+        if($authorId<1||!empty($row['deactivated_at']))continue;
+        $status=strtolower(trim((string)($row['account_status']??'active')));
+        if($status!==''&&$status!=='active')continue;
+        if(!empty($row['sponsored_shadow'])||!empty($blocked[$authorId])||!empty($muted[$authorId]))continue;
+        if(!empty($row['private_account'])&&$authorId!==$viewerId&&empty($followed[$authorId]))continue;
+        $text=(string)($row['text']??'');$mutedPost=false;
+        foreach($mutedWords as $word){
+            $found=function_exists('mb_stripos')?mb_stripos($text,$word,0,'UTF-8'):stripos($text,$word);
+            if($found!==false){$mutedPost=true;break;}
+        }
+        if($mutedPost)continue;
+        if(isset($fading[$authorId])&&$authorId!==$viewerId){
+            $fade=$fading[$authorId];$created=(int)($row['created']??0);
+            $hideBefore=(int)($fade['hide_before']??0);$days=max(0,(int)($fade['days']??0));
+            if(($hideBefore>0&&$created<$hideBefore)||($days>0&&$created<((int)now()-$days*86400000)))continue;
+        }
+        $rawItems[]=$row;
+    }
+    if(!$rawItems)return [];
+    $ids=array_values(array_unique(array_map(static function($r){return (int)$r['id'];},$rawItems)));
+    $marks=implode(',',array_fill(0,count($ids),'?'));
+    $reportCounts=[];
+    if(feedHasTableColumns('reports',['target_type','target_id','status','reporter_id'])){
+        try{
+            $reportArgs=array_merge(['post','open'],$ids);
+            foreach(q('SELECT target_id,reporter_id FROM reports WHERE target_type=? AND status=? AND target_id IN ('.$marks.')',$reportArgs)->fetchAll() as $r)
+                $reportCounts[(int)$r['target_id']][(int)$r['reporter_id']]=true;
+        }catch(Throwable $e){schemaLogThrowable('Simple feed report filter',$e);}
+    }
+    $rawItems=array_values(array_filter($rawItems,static function($r)use($reportCounts){return count($reportCounts[(int)$r['id']]??[])<3;}));
+    if(!$rawItems)return [];
+    $ids=array_values(array_unique(array_map(static function($r){return (int)$r['id'];},$rawItems)));
+    $marks=implode(',',array_fill(0,count($ids),'?'));
+    $quoteIds=[];
+    foreach($rawItems as $r){$qid=(int)($r['quote_post_id']??0);if($qid>0)$quoteIds[$qid]=true;}
+    $quoteIds=array_keys($quoteIds);$allMediaIds=array_values(array_unique(array_merge($ids,$quoteIds)));
+    $imageMap=[];$allMediaMarks=implode(',',array_fill(0,count($allMediaIds),'?'));
+    if(feedHasTableColumns('post_images',['post_id','image_path'])){
+        try{
+            $orderImage=schemaColumnExists('post_images','id')?' ORDER BY id':'';
+            foreach(q('SELECT post_id,image_path FROM post_images WHERE post_id IN ('.$allMediaMarks.')'.$orderImage,$allMediaIds)->fetchAll() as $r)$imageMap[(int)$r['post_id']][]=$r['image_path'];
+        }catch(Throwable $e){schemaLogThrowable('Simple feed post images',$e);}
+    }
+    $counts=['likes'=>[],'reposts'=>[],'comments'=>[],'quotes'=>[]];$viewerFlags=['likes'=>[],'reposts'=>[],'bookmarks'=>[]];
+    foreach(['likes'=>'likes','reposts'=>'reposts','comments'=>'comments'] as $kind=>$table){
+        if(!feedHasTableColumns($table,['post_id']))continue;
+        $columns=['post_id'];if(schemaColumnExists($table,'user_id'))$columns[]='user_id';
+        try{
+            foreach(q('SELECT '.implode(',',$columns).' FROM '.$table.' WHERE post_id IN ('.$marks.')',$ids)->fetchAll() as $r){
+                $pid=(int)$r['post_id'];$counts[$kind][$pid]=($counts[$kind][$pid]??0)+1;
+                if($viewerId>0&&(int)($r['user_id']??0)===$viewerId){
+                    if($kind==='likes')$viewerFlags['likes'][$pid]=true;
+                    if($kind==='reposts')$viewerFlags['reposts'][$pid]=true;
+                }
+            }
+        }catch(Throwable $e){schemaLogThrowable('Simple feed '.$table.' stats',$e);}
+    }
+    if($viewerId>0&&feedHasTableColumns('bookmarks',['post_id','user_id'])){
+        try{
+            $bookmarkArgs=array_merge([$viewerId],$ids);
+            foreach(q('SELECT post_id FROM bookmarks WHERE user_id=? AND post_id IN ('.$marks.')',$bookmarkArgs)->fetchAll(PDO::FETCH_COLUMN) as $pid)$viewerFlags['bookmarks'][(int)$pid]=true;
+        }catch(Throwable $e){schemaLogThrowable('Simple feed bookmark state',$e);}
+    }
+    if(schemaColumnExists('posts','quote_post_id')){
+        try{foreach(q('SELECT quote_post_id FROM posts WHERE quote_post_id IN ('.$marks.')',$ids)->fetchAll(PDO::FETCH_COLUMN) as $qid)$counts['quotes'][(int)$qid]=($counts['quotes'][(int)$qid]??0)+1;}
+        catch(Throwable $e){schemaLogThrowable('Simple feed quote counts',$e);}
+    }
+    $quoteMap=[];
+    if($quoteIds){
+        try{
+            $quoteFields=[
+                'q.id AS id','q.user_id AS author',feedSimpleColumnExpr('posts','text','q',"''").' AS text',
+                feedSimpleColumnExpr('posts','img','q','NULL').' AS img',
+                feedSimpleColumnExpr('posts','video_path','q','NULL').' AS video_path',
+                feedSimpleColumnExpr('posts','video_duration','q','NULL').' AS video_duration',
+                'q.created AS created','u.id AS author_id',
+                feedSimpleColumnExpr('users','handle','u','CAST(u.id AS CHAR)').' AS handle',
+                feedSimpleColumnExpr('users','name','u','CAST(u.id AS CHAR)').' AS name',
+                feedSimpleColumnExpr('users','bio','u',"''").' AS bio',
+                feedSimpleColumnExpr('users','verified','u','0').' AS verified',
+                feedSimpleColumnExpr('users','avatar','u','NULL').' AS avatar',
+                feedSimpleColumnExpr('users','cover','u','NULL').' AS cover',
+                feedSimpleColumnExpr('users','website','u',"''").' AS website',
+                feedSimpleColumnExpr('users','location','u',"''").' AS location',
+                feedSimpleColumnExpr('users','private_account','u','0').' AS private_account',
+                feedSimpleColumnExpr('users','verified_tier','u',"'none'").' AS verified_tier',
+                feedSimpleColumnExpr('users','verified_until','u','NULL').' AS verified_until',
+                feedSimpleColumnExpr('users','badge_expires_at','u','NULL').' AS badge_expires_at',
+                feedSimpleColumnExpr('users','organization_id','u','NULL').' AS organization_id',
+                feedSimpleColumnExpr('users','badge_source','u',"'none'").' AS badge_source',
+                feedSimpleColumnExpr('users','is_spokesperson','u','0').' AS is_spokesperson',
+                feedSimpleColumnExpr('users','role','u',"'user'").' AS role',
+                feedSimpleColumnExpr('users','created','u','0').' AS author_created',
+                feedSimpleColumnExpr('users','country','u',"''").' AS country'
+            ];
+            $qm=implode(',',array_fill(0,count($quoteIds),'?'));
+            foreach(q('SELECT '.implode(',',$quoteFields).' FROM posts q LEFT JOIN users u ON u.id=q.user_id WHERE q.id IN ('.$qm.')',$quoteIds)->fetchAll() as $r)$quoteMap[(int)$r['id']]=$r;
+        }catch(Throwable $e){schemaLogThrowable('Simple feed quote hydration',$e);}
+    }
+    $items=[];
+    foreach($rawItems as $r){
+        $id=(int)$r['id'];$img=feedSimpleSafeMedia($r['img']??null,'optimizeMediaUrl');
+        $video=feedSimpleSafeMedia($r['video_path']??null,'mediaPublicUrl');
+        $images=array_map(static function($v){return feedSimpleSafeMedia($v,'optimizeMediaUrl');},$imageMap[$id]??[]);
+        $images=array_values(array_filter($images,static function($v){return is_string($v)&&$v!=='';}));
+        if(!$images&&$img)$images=[$img];
+        $tagged=json_decode((string)($r['tagged_user_ids']??''),true);if(!is_array($tagged))$tagged=[];
+        $disclosure=json_decode((string)($r['content_disclosure']??''),true);if(!is_array($disclosure))$disclosure=null;
+        $alt=json_decode((string)($r['alt_text']??''),true);if(!is_array($alt))$alt=[];
+        $quote=null;$qid=(int)($r['quote_post_id']??0);
+        if($qid>0&&isset($quoteMap[$qid])){
+            $qr=$quoteMap[$qid];$qImg=feedSimpleSafeMedia($qr['img']??null,'optimizeMediaUrl');
+            $quote=['id'=>(string)$qid,'text'=>(string)($qr['text']??''),'img'=>$qImg,
+                'images'=>$imageMap[$qid]??($qImg?[$qImg]:[]),
+                'video'=>feedSimpleSafeMedia($qr['video_path']??null,'mediaPublicUrl'),
+                'video_duration'=>isset($qr['video_duration'])?(int)$qr['video_duration']:null,
+                'user'=>feedSimpleUserPayload($qr)];
+        }elseif($qid>0)$quote=['id'=>(string)$qid,'text'=>'اصلي پوسټ حذف شوی یا نور شتون نه لري.','img'=>null,'user'=>[],'deleted'=>true];
+        $items[]=[
+            'id'=>(string)$id,'user'=>feedSimpleUserPayload($r),'text'=>(string)($r['text']??''),
+            't'=>(int)($r['created']??0),'img'=>$img,'images'=>$images,
+            'reply_policy'=>!empty($r['reply_policy'])?(string)$r['reply_policy']:null,
+            'location_name'=>!empty($r['location_name'])?(string)$r['location_name']:null,
+            'tagged_user_ids'=>$tagged,'content_disclosure'=>$disclosure,'alt_text'=>$alt,
+            'video'=>$video,'video_duration'=>isset($r['video_duration'])?(int)$r['video_duration']:null,
+            'edited'=>!empty($r['edited']),'pinned'=>(bool)($r['is_pinned']??false),'quote'=>$quote,
+            'likes'=>(int)($counts['likes'][$id]??0),'rts'=>(int)($counts['reposts'][$id]??0),
+            'cm'=>(int)($counts['comments'][$id]??0),'quotes'=>(int)($counts['quotes'][$id]??0),
+            'views'=>(int)($r['views']??0),'reposted_by'=>null,'original_creator'=>null,
+            'liked'=>!empty($viewerFlags['likes'][$id]),'rted'=>!empty($viewerFlags['reposts'][$id]),
+            'bm'=>!empty($viewerFlags['bookmarks'][$id]),'mine'=>($viewerId===(int)($r['author']??0))
+        ];
+    }
+    try{if(function_exists('attachCommunityNotes'))$items=attachCommunityNotes($items);}
+    catch(Throwable $e){schemaLogThrowable('Simple feed community notes',$e);}
+    try{if(function_exists('parentalFilter'))$items=parentalFilter($items);}
+    catch(Throwable $e){schemaLogThrowable('Simple feed parental filter',$e);}
+    $items=is_array($items)?array_values($items):[];
+    if(count($items)>(int)$limit)$items=array_slice($items,0,(int)$limit);
+    try{if(function_exists('attachPollDataToPosts'))$items=attachPollDataToPosts($items);}
+    catch(Throwable $e){schemaLogThrowable('Simple feed poll enrichment',$e);}
+    return is_array($items)?array_values($items):[];
+}
+function postsMinimalFallback($where,$args=[],$limit=50,$excludeMuted=false,$pinnedFirst=false,$includeFaded=false){
+    try{return feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$includeFaded,true);}
+    catch(Throwable $e){schemaLogThrowable('postsMinimalFallback positional query',$e);return [];}
+}
+
+function posts($where,$args=[],$limit=50,$excludeMuted=false,$pinnedFirst=false,$includeFaded=false){
+    try{return feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$includeFaded,false);}
+    catch(Throwable $e){
+        schemaLogThrowable('posts simple positional query; using minimal positional fallback',$e);
+        return postsMinimalFallback($where,$args,$limit,$excludeMuted,$pinnedFirst,$includeFaded);
     }
 }
 
-function posts($where, $args = [], $limit = 50, $excludeMuted = false, $pinnedFirst = false, $includeFaded = false) {
-    $meId = me();
-    $args = is_array($args) ? $args : [];
-    $fallbackArgs = $args;
-    if (!schemaTableExists('posts') || !schemaColumnExists('posts','id') ||
-        !schemaColumnExists('posts','user_id') || !schemaColumnExists('posts','text') ||
-        !schemaColumnExists('posts','created') || !schemaTableExists('users') ||
-        !schemaColumnExists('users','id') || !schemaColumnExists('users','handle') ||
-        !schemaColumnExists('users','name')) {
-        error_log('[afghan-rasanay] Core feed schema metadata could not be confirmed; using minimal posts JOIN users query.');
-        return postsMinimalFallback($where,$args,$limit,$excludeMuted,$pinnedFirst,$includeFaded);
-    }
-    $hasLikesTable = schemaTableExists('likes') && schemaColumnExists('likes','post_id') && schemaColumnExists('likes','user_id');
-    $hasRepostsTable = schemaTableExists('reposts') && schemaColumnExists('reposts','post_id') && schemaColumnExists('reposts','user_id');
-    $hasCommentsTable = schemaTableExists('comments') && schemaColumnExists('comments','post_id') && schemaColumnExists('comments','user_id');
-    $hasBookmarksTable = schemaTableExists('bookmarks') && schemaColumnExists('bookmarks','post_id') && schemaColumnExists('bookmarks','user_id');
-    $likeCountSql = $hasLikesTable ? '(SELECT COUNT(*) FROM likes WHERE post_id=p.id)' : '0';
-    $repostCountSql = $hasRepostsTable ? '(SELECT COUNT(*) FROM reposts WHERE post_id=p.id)' : '0';
-    $commentCountSql = $hasCommentsTable
-        ? '(SELECT COUNT(*) FROM comments c_cnt JOIN users cu_cnt ON cu_cnt.id=c_cnt.user_id WHERE c_cnt.post_id=p.id'
-            . (schemaColumnExists('users','deactivated_at') ? ' AND cu_cnt.deactivated_at IS NULL' : '')
-            . (schemaColumnExists('users','account_status') ? " AND (cu_cnt.account_status='active' OR cu_cnt.account_status IS NULL OR cu_cnt.account_status='')" : '') . ')'
-        : '0';
-    $likedSql = $hasLikesTable ? 'EXISTS(SELECT 1 FROM likes WHERE post_id=p.id AND user_id=:viewer_like)' : '0';
-    $repostedSql = $hasRepostsTable ? 'EXISTS(SELECT 1 FROM reposts WHERE post_id=p.id AND user_id=:viewer_repost)' : '0';
-    $bookmarkedSql = $hasBookmarksTable ? 'EXISTS(SELECT 1 FROM bookmarks WHERE post_id=p.id AND user_id=:viewer_bookmark)' : '0';
-    $videoDurationField = feedOptionalColumnSql('posts','video_duration','p','NULL');
-    $quoteVideoDurationField = feedOptionalColumnSql('posts','video_duration','q','NULL');
-    $viewsField = schemaColumnExists('posts','views') ? 'p.views' : '0';
-    $replyPolicyField = feedOptionalColumnSql('posts','reply_policy','p','NULL');
-    $locationNameField = feedOptionalColumnSql('posts','location_name','p','NULL');
-    $taggedUserIdsField = feedOptionalColumnSql('posts','tagged_user_ids','p','NULL');
-    $contentDisclosureField = feedOptionalColumnSql('posts','content_disclosure','p','NULL');
-    $altTextField = feedOptionalColumnSql('posts','alt_text','p','NULL');
-    $editedField = feedOptionalColumnSql('posts','edited','p','0');
-    $pinnedField = feedOptionalColumnSql('posts','is_pinned','p','0');
-    $quotePostIdField = feedOptionalColumnSql('posts','quote_post_id','p','NULL');
-    $quoteCountPostIdField = schemaColumnExists('posts','quote_post_id') ? 'qp.quote_post_id' : '0';
-    $postImageField = feedOptionalColumnSql('posts','img','p','NULL');
-    $postVideoPathField = feedOptionalColumnSql('posts','video_path','p','NULL');
-    $quoteImageField = feedOptionalColumnSql('posts','img','q','NULL');
-    $quoteVideoPathField = feedOptionalColumnSql('posts','video_path','q','NULL');
-    $uBio = feedOptionalColumnSql('users','bio','u',"''");
-    $uVerified = feedOptionalColumnSql('users','verified','u','0');
-    $uAvatar = feedOptionalColumnSql('users','avatar','u','NULL');
-    $uCover = feedOptionalColumnSql('users','cover','u','NULL');
-    $uWebsite = feedOptionalColumnSql('users','website','u',"''");
-    $uLocation = feedOptionalColumnSql('users','location','u',"''");
-    $uPrivate = feedOptionalColumnSql('users','private_account','u','0');
-    $uTier = feedOptionalColumnSql('users','verified_tier','u',"'none'");
-    $uVerifiedUntil = feedOptionalColumnSql('users','verified_until','u','NULL');
-    $uBadgeExpires = feedOptionalColumnSql('users','badge_expires_at','u','NULL');
-    $uOrganization = feedOptionalColumnSql('users','organization_id','u','NULL');
-    $uBadgeSource = feedOptionalColumnSql('users','badge_source','u',"'none'");
-    $uSpokesperson = feedOptionalColumnSql('users','is_spokesperson','u','0');
-    $uRole = feedOptionalColumnSql('users','role','u',"'user'");
-    $uCreated = feedOptionalColumnSql('users','created','u','0');
-    $uCountry = feedOptionalColumnSql('users','country','u',"''");
-    $quBio = feedOptionalColumnSql('users','bio','qu',"''");
-    $quVerified = feedOptionalColumnSql('users','verified','qu','0');
-    $quAvatar = feedOptionalColumnSql('users','avatar','qu','NULL');
-    $quCover = feedOptionalColumnSql('users','cover','qu','NULL');
-    $quWebsite = feedOptionalColumnSql('users','website','qu',"''");
-    $quLocation = feedOptionalColumnSql('users','location','qu',"''");
-    $quPrivate = feedOptionalColumnSql('users','private_account','qu','0');
-    $quTier = feedOptionalColumnSql('users','verified_tier','qu',"'none'");
-    $quVerifiedUntil = feedOptionalColumnSql('users','verified_until','qu','NULL');
-    $quBadgeExpires = feedOptionalColumnSql('users','badge_expires_at','qu','NULL');
-    $quOrganization = feedOptionalColumnSql('users','organization_id','qu','NULL');
-    $quBadgeSource = feedOptionalColumnSql('users','badge_source','qu',"'none'");
-    $quSpokesperson = feedOptionalColumnSql('users','is_spokesperson','qu','0');
-    $quRole = feedOptionalColumnSql('users','role','qu',"'user'");
-    $quCreated = feedOptionalColumnSql('users','created','qu','0');
-    $quCountry = feedOptionalColumnSql('users','country','qu',"''");
-    $hasFollows = schemaTableExists('follows') && schemaColumnExists('follows','follower_id') && schemaColumnExists('follows','followee_id');
-    $hasBlocks = schemaTableExists('user_blocks') && schemaColumnExists('user_blocks','blocker_id') && schemaColumnExists('user_blocks','blocked_id');
-    $hasReports = schemaTableExists('reports') && schemaColumnExists('reports','target_type') && schemaColumnExists('reports','target_id') && schemaColumnExists('reports','status') && schemaColumnExists('reports','reporter_id');
-    $hasPrivate = schemaColumnExists('users','private_account');
-    $hasUserMutes = $excludeMuted && schemaTableExists('user_mutes') && schemaColumnExists('user_mutes','muter_id') && schemaColumnExists('user_mutes','muted_id');
-    $order = $pinnedFirst ? "$pinnedField DESC, p.created DESC, p.id DESC" : 'p.created DESC, p.id DESC';
-    $shadowFilter = schemaColumnExists('posts','sponsored_shadow') ? " AND COALESCE(p.sponsored_shadow,0)=0 " : '';
-    $statusFilter = schemaColumnExists('users','account_status') ? " AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='') " : '';
-    $deactivatedFilter = schemaColumnExists('users','deactivated_at') ? ' AND u.deactivated_at IS NULL ' : '';
-    $privateFilter = $hasPrivate ? (" AND (COALESCE(u.private_account,0)=0 OR u.id=:viewer_private" . ($hasFollows ? " OR EXISTS(SELECT 1 FROM follows vf WHERE vf.follower_id=:viewer_follow AND vf.followee_id=u.id)" : "") . ") ") : '';
-    $blockFilter = $hasBlocks ? " AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=:viewer_block_a AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=:viewer_block_b)) " : '';
-    $quoteDeactivatedFilter = schemaColumnExists('users','deactivated_at') ? ' AND qu.deactivated_at IS NULL ' : '';
-    $quotePrivateFilter = $hasPrivate ? (" AND (COALESCE(qu.private_account,0)=0 OR qu.id=:viewer_quote_private" . ($hasFollows ? " OR EXISTS(SELECT 1 FROM follows qf WHERE qf.follower_id=:viewer_quote_follow AND qf.followee_id=qu.id)" : "") . ") ") : '';
-    $quoteBlockFilter = $hasBlocks ? " AND NOT EXISTS(SELECT 1 FROM user_blocks qbl WHERE (qbl.blocker_id=:viewer_quote_block_a AND qbl.blocked_id=qu.id) OR (qbl.blocker_id=qu.id AND qbl.blocked_id=:viewer_quote_block_b)) " : '';
-    $reportFilter = $hasReports ? " AND NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type='post' AND r_hide.target_id=p.id AND r_hide.status='open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id)>=3) " : '';
-    $muteFilter = $hasUserMutes ? " AND NOT EXISTS(SELECT 1 FROM user_mutes um WHERE um.muter_id=:viewer_mute AND um.muted_id=u.id) " : '';
-    $sql = "SELECT p.id,p.text,$postImageField AS img,$postVideoPathField AS video_path,
-                   $videoDurationField AS video_duration,$replyPolicyField AS reply_policy,$locationNameField AS location_name,
-                   $taggedUserIdsField AS tagged_user_ids,$contentDisclosureField AS content_disclosure,$altTextField AS alt_text,
-                   p.created,$editedField AS edited,$pinnedField AS is_pinned,$quotePostIdField AS quote_post_id,$viewsField AS views,
-                   q.text AS quote_text,$quoteImageField AS quote_img,$quoteVideoPathField AS quote_video_path,$quoteVideoDurationField AS quote_video_duration,q.created AS quote_created,
-                   qu.id AS quote_author,qu.handle AS quote_handle,qu.name AS quote_name,$quBio AS quote_bio,$quVerified AS quote_verified,$quAvatar AS quote_avatar,$quCover AS quote_cover,
-                   $quWebsite AS quote_website,$quLocation AS quote_location,$quPrivate AS quote_private,$quTier AS quote_verified_tier,$quVerifiedUntil AS quote_verified_until,
-                   $quBadgeExpires AS quote_badge_expires_at,$quOrganization AS quote_organization_id,$quBadgeSource AS quote_badge_source,$quSpokesperson AS quote_is_spokesperson,
-                   $quRole AS quote_role,$quCreated AS quote_author_created,$quCountry AS quote_author_country,
-                   u.id AS author,u.handle,u.name,$uBio AS bio,$uVerified AS verified,$uAvatar AS avatar,$uCover AS cover,$uWebsite AS website,$uLocation AS location,
-                   $uPrivate AS private_account,$uTier AS verified_tier,$uVerifiedUntil AS verified_until,$uBadgeExpires AS badge_expires_at,$uOrganization AS organization_id,
-                   $uBadgeSource AS badge_source,$uSpokesperson AS is_spokesperson,$uRole AS role,$uCreated AS author_created,$uCountry AS author_country,
-                   $likeCountSql AS lk,
-                   $repostCountSql AS rt,
-                   $commentCountSql AS cm,
-                   (SELECT COUNT(*) FROM posts qp WHERE $quoteCountPostIdField=p.id) AS qt,
-                   $likedSql AS liked,
-                   $repostedSql AS rted,
-                   $bookmarkedSql AS bm
-             FROM posts p JOIN users u ON u.id=p.user_id
-             LEFT JOIN posts q ON q.id=$quotePostIdField" . nawaFadeSql('q') . "
-             LEFT JOIN users qu ON qu.id=q.user_id $quoteDeactivatedFilter $quotePrivateFilter $quoteBlockFilter
-             WHERE ($where) $shadowFilter " . ($includeFaded ? '' : nawaFadeSql('p')) . "
-               $reportFilter $deactivatedFilter $statusFilter $privateFilter $blockFilter $muteFilter
-             ORDER BY $order LIMIT " . (int)$limit;
-    if ($meId>0 && !$includeFaded && (string)($_GET['include_muted']??'')!=='1') {
-        try {
-            ensureBatchBSchema();
-            if (schemaTableExists('muted_words') && schemaColumnExists('muted_words','user_id') && schemaColumnExists('muted_words','word')) {
-                $sql=str_replace(" ORDER BY $order LIMIT "," AND NOT EXISTS(SELECT 1 FROM muted_words mw WHERE mw.user_id=:viewer_muted_words AND LOCATE(BINARY LOWER(mw.word),BINARY LOWER(COALESCE(p.text,'')))>0) ORDER BY $order LIMIT ",$sql);
-                $args['viewer_muted_words']=$meId;
-            }
-        } catch(Throwable $e) { error_log('[afghan-rasanay] Muted-word filter skipped.'); }
-    }
-    if ($hasLikesTable) $args['viewer_like'] = $meId;
-    if ($hasRepostsTable) $args['viewer_repost'] = $meId;
-    if ($hasBookmarksTable) $args['viewer_bookmark'] = $meId;
-    if($hasPrivate){$args['viewer_private']=$meId;$args['viewer_quote_private']=$meId;if($hasFollows){$args['viewer_follow']=$meId;$args['viewer_quote_follow']=$meId;}}
-    if($hasBlocks){$args['viewer_block_a']=$meId;$args['viewer_block_b']=$meId;$args['viewer_quote_block_a']=$meId;$args['viewer_quote_block_b']=$meId;}
-    if($hasUserMutes)$args['viewer_mute']=$meId;
-    try {
-        feedAssertNamedBindings($sql, $args, 'posts');
-        $rows = q($sql, $args)->fetchAll();
-    } catch (Throwable $e) {
-        schemaLogThrowable('posts SQL execution; retrying with schema-compatible minimal query', $e);
-        return postsMinimalFallback($where, $fallbackArgs, $limit, $excludeMuted, $pinnedFirst, $includeFaded);
-    }
-    $ids = array_map(function($r){ return (int)$r['id']; }, $rows);
-    $imagesByPost = [];
-    if ($ids && schemaTableExists('post_images') && schemaColumnExists('post_images','post_id') && schemaColumnExists('post_images','image_path')) {
-        $marks=implode(',',array_fill(0,count($ids),'?'));$imageOrder=schemaColumnExists('post_images','sort_order')?'sort_order,id':'id';
-        try { foreach(q("SELECT post_id,image_path FROM post_images WHERE post_id IN ($marks) ORDER BY $imageOrder",$ids)->fetchAll() as $im)$imagesByPost[(int)$im['post_id']][]=$im['image_path']; }
-        catch(Throwable $e){error_log('[afghan-rasanay] Post images skipped.');}
-    }
-    // Load media rows for quoted posts so each quote is a complete post payload.
-    $quoteIds = array_values(array_unique(array_filter(array_map(
-        function ($row) { return (int)($row['quote_post_id'] ?? 0); },
-        $rows
-    ))));
-    $quoteImagesByPost = [];
-    if ($quoteIds && schemaTableExists('post_images') && schemaColumnExists('post_images','post_id') && schemaColumnExists('post_images','image_path')) {
-        $quoteMarks=implode(',',array_fill(0,count($quoteIds),'?'));$imageOrder=schemaColumnExists('post_images','sort_order')?'sort_order,id':'id';
-        try { foreach(q("SELECT post_id,image_path FROM post_images WHERE post_id IN ($quoteMarks) ORDER BY $imageOrder",$quoteIds)->fetchAll() as $im)$quoteImagesByPost[(int)$im['post_id']][]=$im['image_path']; }
-        catch(Throwable $e){error_log('[afghan-rasanay] Quote images skipped.');}
-    }
-    $res = [];
-    foreach ($rows as $r) {
-        $author = userJ([
-            'id'=>$r['author'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],
-            'verified'=>$r['verified'],'verified_tier'=>$r['verified_tier'],'verified_until'=>$r['verified_until'],'badge_expires_at'=>$r['badge_expires_at'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],
-            'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account'],
-            'verified_tier'=>$r['verified_tier'],'verified_until'=>$r['verified_until'],
-            'badge_expires_at'=>$r['badge_expires_at'],'organization_id'=>$r['organization_id'],
-            'badge_source'=>$r['badge_source'],'is_spokesperson'=>$r['is_spokesperson'],
-            'role'=>$r['role'],'created'=>$r['author_created'],'country'=>$r['author_country']
-        ]);
-        $imgs = array_map('optimizeMediaUrl', $imagesByPost[(int)$r['id']] ?? []);
-        if (!$imgs && !empty($r['img'])) $imgs = [optimizeMediaUrl($r['img'])];
-        $taggedUserIds = json_decode((string)($r['tagged_user_ids'] ?? ''), true);
-        if (!is_array($taggedUserIds)) $taggedUserIds = [];
-        $taggedUserIds = array_values(array_filter(array_map('intval', $taggedUserIds), function($id) { return $id > 0; }));
-        $contentDisclosure = json_decode((string)($r['content_disclosure'] ?? ''), true);
-        if (!is_array($contentDisclosure)) $contentDisclosure = null;
-        $altText = json_decode((string)($r['alt_text'] ?? ''), true);
-        if (!is_array($altText)) $altText = [];
-        $quoted = null;
-        if (!empty($r['quote_post_id'])) {
-            if (!empty($r['quote_author'])) {
-                $quoteImgs = array_map('optimizeMediaUrl', $quoteImagesByPost[(int)$r['quote_post_id']] ?? []);
-                if (!$quoteImgs && !empty($r['quote_img'])) $quoteImgs = [optimizeMediaUrl($r['quote_img'])];
-                $quoted = [
-                    'id'=>(string)$r['quote_post_id'],
-                    'text'=>(string)$r['quote_text'],
-                    'img'=>!empty($r['quote_img']) ? optimizeMediaUrl($r['quote_img']) : null,
-                    'images'=>$quoteImgs,
-                    'video'=>!empty($r['quote_video_path']) ? mediaPublicUrl($r['quote_video_path']) : null,
-                    'video_duration'=>isset($r['quote_video_duration']) ? (int)$r['quote_video_duration'] : null,
-                    'user'=>userJ([
-                        'id'=>$r['quote_author'],'handle'=>$r['quote_handle'],'name'=>$r['quote_name'],
-                        'bio'=>$r['quote_bio'],'verified'=>$r['quote_verified'],'avatar'=>$r['quote_avatar'],
-                        'cover'=>$r['quote_cover'],'website'=>$r['quote_website'],'location'=>$r['quote_location'],
-                        'private_account'=>$r['quote_private'],'verified_tier'=>$r['quote_verified_tier'],
-                        'verified_until'=>$r['quote_verified_until'],'badge_expires_at'=>$r['quote_badge_expires_at'],
-                        'organization_id'=>$r['quote_organization_id'],'badge_source'=>$r['quote_badge_source'],
-                        'is_spokesperson'=>$r['quote_is_spokesperson'],'role'=>$r['quote_role'],
-                        'created'=>$r['quote_author_created'],'country'=>$r['quote_author_country']
-                    ])
-                ];
-            } else {
-                $quoted = [
-                    'id'=>(string)$r['quote_post_id'],
-                    'text'=>'اصلي پوسټ حذف شوی یا نور شتون نه لري.',
-                    'img'=>null,
-                    'user'=>[],
-                    'deleted'=>true
-                ];
-            }
-        }
-        $res[] = [
-            'id'=>(string)$r['id'], 'user'=>$author, 'text'=>$r['text'], 't'=>(int)$r['created'], 'img'=>!empty($r['img']) ? optimizeMediaUrl($r['img']) : null, 'images'=>$imgs,
-            'reply_policy'=>!empty($r['reply_policy']) ? (string)$r['reply_policy'] : null,
-            'location_name'=>!empty($r['location_name']) ? (string)$r['location_name'] : null,
-            'tagged_user_ids'=>$taggedUserIds,
-            'content_disclosure'=>$contentDisclosure,
-            'alt_text'=>$altText,
-            'video'=>!empty($r['video_path']) ? mediaPublicUrl($r['video_path']) : null, 'video_duration'=>isset($r['video_duration']) ? (int)$r['video_duration'] : null,
-            'edited'=>!empty($r['edited']), 'pinned'=>(bool)$r['is_pinned'], 'quote'=>$quoted,
-            'likes'=>(int)$r['lk'], 'rts'=>(int)$r['rt'], 'cm'=>(int)$r['cm'], 'quotes'=>(int)$r['qt'], 'views'=>(int)$r['views'],
-            'reposted_by'=>null,
-            'original_creator'=>null,
-            'liked'=>(bool)$r['liked'], 'rted'=>(bool)$r['rted'], 'bm'=>(bool)$r['bm'], 'mine'=>((int)$r['author']===$meId)
-        ];
-    }
-    try { $res = parentalFilter(attachCommunityNotes($res)); }
-    catch(Throwable $e){error_log('[afghan-rasanay] Feed context enrichment skipped.');}
-    try { return attachPollDataToPosts($res); }
-    catch(Throwable $e){error_log('[afghan-rasanay] Poll enrichment skipped.');return $res;}
-}
 function registerPostEntities($text, $fromId, $postId) {
     if (preg_match_all('/(?<![\p{L}\p{N}_])#([\p{L}\p{N}_]{1,60})/u', (string)$text, $tags)) {
         foreach (array_unique($tags[1]) as $tag) {
@@ -3232,269 +3189,57 @@ function nawaTopicSql($topic) {
     return "(EXISTS(SELECT 1 FROM nawa_post_topics pt WHERE pt.post_id = p.id AND pt.topic = '$topic') OR (NOT EXISTS(SELECT 1 FROM nawa_post_topics pt2 WHERE pt2.post_id = p.id) AND ($like)))";
 }
 
-function feedUnionPageStrict($meId, $tab, $cursorRaw = null, $limit = 20, $profileUid = null) {
-    if (!schemaTableExists('posts') || !schemaTableExists('users') ||
-        !schemaColumnExists('posts','id') || !schemaColumnExists('posts','user_id') ||
-        !schemaColumnExists('posts','created') || !schemaColumnExists('posts','text') ||
-        !schemaColumnExists('users','id') || !schemaColumnExists('users','handle') ||
-        !schemaColumnExists('users','name')) {
-        throw new RuntimeException('Core feed schema metadata unavailable; use the minimal posts/users fallback.');
-    }
-    publishDueScheduledPosts();
-
-    $ct = null; $cid = null;
-    if ($cursorRaw !== null && $cursorRaw !== '') {
-        if (preg_match('/^(\d+)_(\d+)$/', (string)$cursorRaw, $m)) {
-            $ct = (int)$m[1]; $cid = (int)$m[2];
-        } elseif (filter_var($cursorRaw, FILTER_VALIDATE_INT) && (int)$cursorRaw > 0) {
-            $rowT = q('SELECT created FROM posts WHERE id = ?', [(int)$cursorRaw])->fetchColumn();
-            if ($rowT !== false) { $ct = (int)$rowT; $cid = (int)$cursorRaw; }
-        } else {
-            fail('د پاڼې نښه ناسمه ده');
+function feedSimplePage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null):array{
+    $meId=(int)$meId;$limit=max(1,min(100,(int)$limit));$where='1=1';$args=[];
+    if($profileUid!==null){$where.=' AND p.user_id=?';$args[]=(int)$profileUid;}
+    elseif($tab==='fl'){
+        $authorIds=[$meId];
+        if($meId>0&&feedHasTableColumns('follows',['follower_id','followee_id'])){
+            try{foreach(q('SELECT followee_id FROM follows WHERE follower_id=?',[$meId])->fetchAll(PDO::FETCH_COLUMN) as $id){$id=(int)$id;if($id>0)$authorIds[]=$id;}}
+            catch(Throwable $e){schemaLogThrowable('Simple following feed author lookup',$e);}
         }
-    }
-
-    $hasFollows = schemaTableExists('follows') && schemaColumnExists('follows','follower_id') && schemaColumnExists('follows','followee_id');
-    $hasReposts = schemaTableExists('reposts') && schemaColumnExists('reposts','post_id') && schemaColumnExists('reposts','user_id');
-    $hasRepostCreated = $hasReposts && schemaColumnExists('reposts','created');
-    $hasBlocks = schemaTableExists('user_blocks') && schemaColumnExists('user_blocks','blocker_id') && schemaColumnExists('user_blocks','blocked_id');
-    $hasMutes = schemaTableExists('user_mutes') && schemaColumnExists('user_mutes','muter_id') && schemaColumnExists('user_mutes','muted_id');
-    $hasReports = schemaTableExists('reports') && schemaColumnExists('reports','target_type') &&
-        schemaColumnExists('reports','target_id') && schemaColumnExists('reports','status') && schemaColumnExists('reports','reporter_id');
-    $hasPrivate = schemaColumnExists('users','private_account');
-    $hasDeactivated = schemaColumnExists('users','deactivated_at');
-    $hasAccountStatus = schemaColumnExists('users','account_status');
-    $hasSponsoredShadow = schemaColumnExists('posts','sponsored_shadow');
-    $hasPinned = schemaColumnExists('posts','is_pinned');
-
-    $args = [];
-    $pFilter = '1=1';
-    $rFilter = '1=1';
-    if ($profileUid !== null) {
-        $pFilter = 'p.user_id = :p_uid';
-        $args['p_uid'] = (int)$profileUid;
-        if ($hasReposts) {
-            $rFilter = 'r.user_id = :r_uid';
-            $args['r_uid'] = (int)$profileUid;
-        }
-    } elseif ($tab === 'fl') {
-        if ($hasFollows) {
-            $pFilter = '(p.user_id = :fl_me1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me2))';
-            $args['fl_me1'] = $meId;
-            $args['fl_me2'] = $meId;
-            if ($hasReposts) {
-                $rFilter = '(r.user_id = :fl_me3 OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :fl_me4))';
-                $args['fl_me3'] = $meId;
-                $args['fl_me4'] = $meId;
-            }
-        } else {
-            $pFilter = 'p.user_id = :fl_me1';
-            $args['fl_me1'] = $meId;
-            if ($hasReposts) {
-                $rFilter = 'r.user_id = :fl_me3';
-                $args['fl_me3'] = $meId;
-            }
-        }
-    }
-    if ($profileUid === null && isset($_GET['topic']) && is_string($_GET['topic']) &&
-        ($topicSql = nawaTopicSql($_GET['topic'])) !== null) {
-        $pFilter = "($pFilter) AND $topicSql";
-        if ($hasReposts) $rFilter = "($rFilter) AND $topicSql";
-    }
-    $fade = $profileUid === null ? nawaFadeSql('p') : '';
-    if ($fade !== '') {
-        $pFilter = "($pFilter)$fade";
-        if ($hasReposts) $rFilter = "($rFilter)$fade";
-    }
-    $pinExpr = ($profileUid !== null && $hasPinned) ? 'p.is_pinned' : '0';
-
-    $having = '';
-    if ($ct !== null && $cid !== null) {
-        $having = $profileUid !== null
-            ? ' HAVING (is_pinned_sort = 0 AND (sort_t < :ct OR (sort_t = :ct2 AND post_id < :cid)))'
-            : ' HAVING (sort_t < :ct OR (sort_t = :ct2 AND post_id < :cid))';
-        $args['ct'] = $ct;
-        $args['ct2'] = $ct;
-        $args['cid'] = $cid;
-    }
-
-    $statusU = $hasAccountStatus ? "(u.account_status='active' OR u.account_status IS NULL OR u.account_status='')" : '1=1';
-    $statusRu = $hasAccountStatus ? "(ru.account_status='active' OR ru.account_status IS NULL OR ru.account_status='')" : '1=1';
-    $deactivatedU = $hasDeactivated ? 'u.deactivated_at IS NULL' : '1=1';
-    $deactivatedRu = $hasDeactivated ? 'ru.deactivated_at IS NULL' : '1=1';
-    $shadow = $hasSponsoredShadow ? 'COALESCE(p.sponsored_shadow,0)=0' : '1=1';
-    $report = $hasReports
-        ? "NOT EXISTS(SELECT 1 FROM reports r_hide WHERE r_hide.target_type='post' AND r_hide.target_id=p.id AND r_hide.status='open' GROUP BY r_hide.target_id HAVING COUNT(DISTINCT r_hide.reporter_id)>=3)"
-        : '1=1';
-    $parental = preg_replace('/^\s*AND\s+/i', '', (string)parentalPostVisibilitySql($meId));
-    if (!is_string($parental) || trim($parental) === '') $parental = '1=1';
-
-    $privacy = function($alias,$viewerKey,$followKey,$followAlias) use ($hasPrivate,$hasFollows,$meId,&$args) {
-        if (!$hasPrivate) return '1=1';
-        $args[$viewerKey] = $meId;
-        $follow = '';
-        if ($hasFollows) {
-            $args[$followKey] = $meId;
-            $follow = " OR EXISTS(SELECT 1 FROM follows $followAlias WHERE $followAlias.follower_id=:$followKey AND $followAlias.followee_id=$alias.id)";
-        }
-        return "(COALESCE($alias.private_account,0)=0 OR $alias.id=:$viewerKey$follow)";
-    };
-    $blocked = function($alias,$keyA,$keyB) use ($hasBlocks,$meId,&$args) {
-        if (!$hasBlocks) return '1=1';
-        $args[$keyA] = $meId;
-        $args[$keyB] = $meId;
-        $blockAlias = 'ub_' . $keyA;
-        return "NOT EXISTS(SELECT 1 FROM user_blocks $blockAlias WHERE ($blockAlias.blocker_id=:$keyA AND $blockAlias.blocked_id=$alias.id) OR ($blockAlias.blocker_id=$alias.id AND $blockAlias.blocked_id=:$keyB))";
-    };
-    $muted = function($alias,$key) use ($hasMutes,$profileUid,$meId,&$args) {
-        if (!$hasMutes || $profileUid !== null) return '1=1';
-        $args[$key] = $meId;
-        $muteAlias = 'um_' . $key;
-        return "NOT EXISTS(SELECT 1 FROM user_mutes $muteAlias WHERE $muteAlias.muter_id=:$key AND $muteAlias.muted_id=$alias.id)";
-    };
-
-    $postWhere = implode("\n AND ", [
-        "($pFilter)", $shadow, $deactivatedU, $statusU, $report, $parental,
-        $privacy('u','v_p1','v_f1','vf'),
-        $blocked('u','v_b1a','v_b1b'),
-        $muted('u','v_m1')
-    ]);
-    $segments = [
-        "SELECT p.id AS post_id, p.created AS activity_t, $pinExpr AS pin_sort
-         FROM posts p JOIN users u ON u.id=p.user_id WHERE $postWhere"
-    ];
-
-    if ($hasReposts) {
-        $repostActivity = $hasRepostCreated ? 'r.created' : 'p.created';
-        $repostWhere = implode("\n AND ", [
-            "($rFilter)", $shadow, $deactivatedU, $statusU, $deactivatedRu, $statusRu, $report, $parental,
-            $privacy('u','v_p2','v_f2','vf2'),
-            $blocked('u','v_b2a','v_b2b'),
-            $privacy('ru','v_rp2','v_rf2','rvf'),
-            $blocked('ru','v_rb2a','v_rb2b'),
-            $muted('u','v_m2'),
-            $muted('ru','v_rm2')
-        ]);
-        $segments[] = "SELECT r.post_id AS post_id, $repostActivity AS activity_t, 0 AS pin_sort
-             FROM reposts r JOIN posts p ON p.id=r.post_id
-             JOIN users u ON u.id=p.user_id JOIN users ru ON ru.id=r.user_id WHERE $repostWhere";
-    }
-
-    $sql = "SELECT post_id, MAX(activity_t) AS sort_t, MAX(pin_sort) AS is_pinned_sort
-            FROM (" . implode("\n UNION ALL\n", $segments) . ") fu
-            GROUP BY post_id $having
-            ORDER BY is_pinned_sort DESC, sort_t DESC, post_id DESC
-            LIMIT " . ((int)$limit + 1);
-    feedAssertNamedBindings($sql, $args, 'feedUnionPageStrict');
-    $rows = q($sql, $args)->fetchAll();
-    $more = count($rows) > $limit;
-    if ($more) array_pop($rows);
-    if (!$rows) return ['items'=>[], 'next_cursor'=>null, 'has_more'=>false];
-
-    $ids = array_map(static function($row){ return (int)$row['post_id']; }, $rows);
-    $marks = implode(',', array_fill(0, count($ids), '?'));
-    $namedMarks = [];
-    $namedArgs = [];
-    foreach ($ids as $idx=>$postId) {
-        $key = 'pid_'.$idx;
-        $namedMarks[] = ':'.$key;
-        $namedArgs[$key] = $postId;
-    }
-    $hydrated = posts('p.id IN ('.implode(',', $namedMarks).')', $namedArgs, count($ids), false, false, $profileUid !== null);
-    $byId = [];
-    foreach ($hydrated as $item) $byId[(int)$item['id']] = $item;
-
-    $reposters = [];
-    if ($hasReposts && $profileUid !== null) {
-        $profileUser = getUser((int)$profileUid);
-        $rtRows = q("SELECT post_id FROM reposts WHERE user_id=? AND post_id IN ($marks)", array_merge([(int)$profileUid], $ids))->fetchAll();
-        foreach ($rtRows as $row) $reposters[(int)$row['post_id']] = $profileUser;
-    } elseif ($hasReposts) {
-        $rtWhere = '';
-        $rtArgs = $ids;
-        if ($tab === 'fl') {
-            if ($hasFollows) {
-                $rtWhere = ' AND (r.user_id=? OR r.user_id IN (SELECT followee_id FROM follows WHERE follower_id=?))';
-                $rtArgs[] = $meId;
-                $rtArgs[] = $meId;
-            } else {
-                $rtWhere = ' AND r.user_id=?';
-                $rtArgs[] = $meId;
-            }
-        }
-        if ($hasDeactivated) $rtWhere .= ' AND u.deactivated_at IS NULL';
-        if ($hasBlocks) {
-            $rtWhere .= ' AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=u.id) OR (ub.blocker_id=u.id AND ub.blocked_id=?))';
-            $rtArgs[] = $meId;
-            $rtArgs[] = $meId;
-        }
-        $repostCreated = $hasRepostCreated ? 'r.created' : 'p.created';
-        $rtSql = "SELECT r.post_id, $repostCreated AS created, u.* FROM reposts r
-                  JOIN posts p ON p.id=r.post_id JOIN users u ON u.id=r.user_id
-                  WHERE r.post_id IN ($marks) $rtWhere ORDER BY $repostCreated DESC";
-        foreach (q($rtSql, $rtArgs)->fetchAll() as $row) {
-            $postId = (int)$row['post_id'];
-            if (!isset($reposters[$postId])) {
-                $reposters[$postId] = ['t'=>(int)$row['created'], 'user'=>userJ($row)];
-            }
-        }
-    }
-
-    $items = [];
-    foreach ($rows as $row) {
-        $postId = (int)$row['post_id'];
-        if (!isset($byId[$postId])) continue;
-        $item = $byId[$postId];
-        $sortT = (int)$row['sort_t'];
-        if ($profileUid !== null) {
-            if ((int)$item['user']['id'] !== (int)$profileUid && isset($reposters[$postId])) {
-                $item['reposted_by'] = $reposters[$postId];
-                $item['original_creator'] = $item['user'];
-            }
-        } elseif (isset($reposters[$postId]) && $reposters[$postId]['t'] >= $sortT && $sortT > (int)$item['t']) {
-            $item['reposted_by'] = $reposters[$postId]['user'];
-            $item['original_creator'] = $item['user'];
-        }
-        $item['activity_t'] = $sortT;
-        $items[] = $item;
-    }
-    $last = end($rows);
-    $next = $last ? ($last['sort_t'].'_'.$last['post_id']) : null;
-    return ['items'=>$items,'next_cursor'=>$next,'has_more'=>$more];
-}
-function feedUnionFallbackPage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null){
-    $where='1=1';$args=[];
-    if($profileUid!==null){$where='p.user_id=:fallback_profile_uid';$args['fallback_profile_uid']=(int)$profileUid;}
-    elseif($tab==='fl'&&(int)$meId>0){
-        if(schemaTableExists('follows')&&schemaColumnExists('follows','follower_id')&&schemaColumnExists('follows','followee_id')){$where='(p.user_id=:fallback_feed_me OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id=:fallback_feed_follow))';$args['fallback_feed_me']=(int)$meId;$args['fallback_feed_follow']=(int)$meId;}
-        else{$where='p.user_id=:fallback_feed_me';$args['fallback_feed_me']=(int)$meId;}
+        $authorIds=array_values(array_unique(array_filter($authorIds,static function($id){return (int)$id>0;})));
+        if(!$authorIds)return ['items'=>[],'next_cursor'=>null,'has_more'=>false];
+        $where.=' AND p.user_id IN ('.implode(',',array_fill(0,count($authorIds),'?')).')';
+        foreach($authorIds as $id)$args[]=(int)$id;
     }
     if($cursorRaw!==null&&$cursorRaw!==''){
-        $ct=0;$cid=0;
-        if(preg_match('/^(\\d+)_(\\d+)$/',(string)$cursorRaw,$m)){$ct=(int)$m[1];$cid=(int)$m[2];}
-        elseif(filter_var($cursorRaw,FILTER_VALIDATE_INT)&&(int)$cursorRaw>0){try{$row=q('SELECT created FROM posts WHERE id=? LIMIT 1',[(int)$cursorRaw])->fetchColumn();if($row!==false){$ct=(int)$row;$cid=(int)$cursorRaw;}}catch(Throwable $e){}}
-        else{fail('د پاڼې نښه ناسمه ده');}
-        if($cid>0){$where.=' AND (p.created<:fallback_ct OR (p.created=:fallback_ct2 AND p.id<:fallback_cid))';$args['fallback_ct']=$ct;$args['fallback_ct2']=$ct;$args['fallback_cid']=$cid;}
+        $cursorTime=null;$cursorId=null;
+        if(preg_match('/^(\\d+)_(\\d+)$/',(string)$cursorRaw,$m)){$cursorTime=(int)$m[1];$cursorId=(int)$m[2];}
+        elseif(filter_var($cursorRaw,FILTER_VALIDATE_INT)&&(int)$cursorRaw>0){
+            $cursorId=(int)$cursorRaw;$time=q('SELECT created FROM posts WHERE id=? LIMIT 1',[$cursorId])->fetchColumn();
+            if($time!==false)$cursorTime=(int)$time;
+        }else fail('د پاڼې نښه ناسمه ده');
+        if($cursorTime!==null&&$cursorId!==null&&$cursorId>0){
+            $where.=' AND (p.created<? OR (p.created=? AND p.id<?))';
+            $args[]=$cursorTime;$args[]=$cursorTime;$args[]=$cursorId;
+        }
     }
-    $items=posts($where,$args,(int)$limit+1,false,$profileUid!==null,$profileUid!==null);
-    $more=count($items)>(int)$limit;if($more)array_pop($items);
+    if($profileUid===null&&isset($_GET['topic'])&&is_string($_GET['topic'])){
+        $topic=trim($_GET['topic']);$terms=function_exists('nawaTopicTerms')?nawaTopicTerms():[];
+        if($topic!==''&&isset($terms[$topic])&&is_array($terms[$topic])){
+            $parts=[];foreach($terms[$topic] as $term){$parts[]='p.text LIKE ?';$args[]='%'.$term.'%';}
+            if($parts)$where.=' AND ('.implode(' OR ',$parts).')';
+        }
+    }
+    try{publishDueScheduledPosts();}catch(Throwable $e){schemaLogThrowable('Simple feed publish due scheduled posts',$e);}
+    $items=posts($where,$args,$limit+1,$profileUid===null,$profileUid!==null,$profileUid!==null);
+    $more=count($items)>$limit;if($more)$items=array_slice($items,0,$limit);
     foreach($items as &$item)$item['activity_t']=(int)($item['t']??0);unset($item);
     $last=end($items);$next=$last?((int)($last['t']??0).'_'.(int)$last['id']):null;
     return ['items'=>array_values($items),'next_cursor'=>$next,'has_more'=>$more];
 }
-function feedUnionPage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null){
-    try {
-        return feedUnionPageStrict($meId,$tab,$cursorRaw,$limit,$profileUid);
-    } catch (Throwable $e) {
-        schemaLogThrowable('feedUnionPageStrict; trying compatibility fallback', $e);
-        try {
-            return feedUnionFallbackPage($meId,$tab,$cursorRaw,$limit,$profileUid);
-        } catch (Throwable $fallbackError) {
-            schemaLogThrowable('feedUnionFallbackPage', $fallbackError);
-            return ['items'=>[],'next_cursor'=>null,'has_more'=>false];
-        }
-    }
+function feedUnionPageStrict($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null){
+    return feedSimplePage($meId,$tab,$cursorRaw,$limit,$profileUid);
 }
+function feedUnionFallbackPage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null){
+    return feedSimplePage($meId,$tab,$cursorRaw,$limit,$profileUid);
+}
+function feedUnionPage($meId,$tab,$cursorRaw=null,$limit=20,$profileUid=null){
+    try{return feedSimplePage($meId,$tab,$cursorRaw,$limit,$profileUid);}
+    catch(Throwable $e){schemaLogThrowable('feedUnionPage simple positional query',$e);return ['items'=>[],'next_cursor'=>null,'has_more'=>false];}
+}
+
 function parseFeedTopics() {
     $raw = isset($_GET['topics']) && is_string($_GET['topics']) ? trim($_GET['topics']) : '';
     if ($raw === '') return [];

@@ -510,28 +510,85 @@ class _AccountSwitcherContentState extends State<_AccountSwitcherContent> {
       );
 }
 
-class AboutAccountPage extends StatelessWidget {
+class AboutAccountPage extends StatefulWidget {
   const AboutAccountPage({
     super.key,
+    required this.api,
     required this.user,
     this.calendar = 'gregorian',
   });
 
+  final RasanayApi api;
   final Map<String, dynamic> user;
   final String calendar;
 
   @override
+  State<AboutAccountPage> createState() => _AboutAccountPageState();
+}
+
+class _AboutAccountPageState extends State<AboutAccountPage> {
+  String displayMode = 'country';
+  Map<String, dynamic> settings = {};
+  bool loading = true;
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final supplied = (widget.user['location_display_mode'] ?? '').toString();
+    if (supplied == 'region' || supplied == 'country') displayMode = supplied;
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final value = await widget.api.settings();
+      if (!mounted) return;
+      settings = value;
+      final stored = (value['location_display_mode'] ?? displayMode).toString();
+      setState(() {
+        if (stored == 'region' || stored == 'country') displayMode = stored;
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _saveDisplayMode(String value) async {
+    if (saving || value == displayMode) return;
+    setState(() => saving = true);
+    try {
+      final updated = {...settings, 'location_display_mode': value};
+      await widget.api.saveSettings(updated);
+      if (!mounted) return;
+      settings = updated;
+      setState(() => displayMode = value);
+      app.showAppSnackBar(context, app.tr('د ځای د ښودلو انتخاب خوندي شو.'));
+    } catch (e) {
+      if (mounted) app.showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final user = widget.user;
     final verified = user['v'] == true || user['v'] == 1 || user['v'] == '1';
     final joined = user['created'] ?? user['created_at'] ?? user['joined_at'];
     final verifiedAt = user['verified_at'];
-    final country = (user['country'] ?? user['region'] ?? user['location'] ?? '')
-        .toString()
-        .trim();
+    final country = (user['country'] ?? '').toString().trim();
+    final region = (user['region'] ?? user['continent'] ?? user['location'] ?? '')
+        .toString().trim();
+    final location = displayMode == 'region' ? region : country;
+    final locationLabel = displayMode == 'region'
+        ? app.tr('سیمه / لویه وچه')
+        : app.tr('هېواد');
     final changeCount = user['handle_changes'] ?? user['username_changes'] ?? 0;
 
     return Scaffold(
-      appBar: AppBar(title: const app.Text('د حساب په اړه')),
+      appBar: AppBar(title: app.Text(app.tr('د حساب په اړه'))),
       body: ListView(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
         children: [
@@ -556,28 +613,72 @@ class AboutAccountPage extends StatelessWidget {
           const SizedBox(height: 18),
           _AccountInfoRow(
             icon: Icons.calendar_month_outlined,
-            label: 'حساب کله جوړ شوی',
-            value: app.formatCalendarDate(joined, calendar: calendar),
+            label: app.tr('حساب کله جوړ شوی'),
+            value: app.formatCalendarDate(joined, calendar: widget.calendar),
           ),
           _AccountInfoRow(
             icon: Icons.public_outlined,
-            label: 'هېواد / سیمه',
-            value: country.isEmpty ? 'افغانستان' : country,
+            label: locationLabel,
+            value: location.isEmpty ? app.tr('معلومات نه دي ورکړل شوي') : location,
+          ),
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  app.Text(app.tr('د ځای د ښودلو بڼه'),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: displayMode,
+                    decoration: const InputDecoration(border: OutlineInputBorder()),
+                    items: [
+                      DropdownMenuItem(value: 'country', child: app.Text(app.tr('هېواد'))),
+                      DropdownMenuItem(value: 'region', child: app.Text(app.tr('سیمه / لویه وچه'))),
+                    ],
+                    onChanged: loading || saving ? null : (value) {
+                      if (value != null) _saveDisplayMode(value);
+                    },
+                  ),
+                  if (loading || saving)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                  const SizedBox(height: 9),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.info_outline_rounded, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: app.Text(
+                          app.tr('VPN یا Proxy د موقعیت د کره‌والي اغېزمنولای شي؛ دا معلومات اټکلي کېدای شي.'),
+                          style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12, height: 1.35),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
           _AccountInfoRow(
             icon: verified ? Icons.verified : Icons.verified_outlined,
-            label: 'د تایید حالت',
-            value: verified ? 'تایید شوی' : 'لا تایید شوی نه دی',
+            label: app.tr('د تایید حالت'),
+            value: verified ? app.tr('تایید شوی') : app.tr('لا تایید شوی نه دی'),
           ),
           if (verifiedAt != null)
             _AccountInfoRow(
               icon: Icons.event_available_outlined,
-              label: 'د تایید نېټه',
-              value: app.formatCalendarDate(verifiedAt, calendar: calendar),
+              label: app.tr('د تایید نېټه'),
+              value: app.formatCalendarDate(verifiedAt, calendar: widget.calendar),
             ),
           _AccountInfoRow(
             icon: Icons.edit_outlined,
-            label: 'د کارن نوم بدلونونه',
+            label: app.tr('د کارن نوم بدلونونه'),
             value: app.localizeDigits(changeCount.toString()),
           ),
         ],

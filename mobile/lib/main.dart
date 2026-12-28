@@ -2227,7 +2227,7 @@ class _AppShellState extends State<AppShell> {
 
   // ignore: unused_element
   void _openSessions() {
-    _pushDrawerPage(SessionsPage(api: widget.api, onLogout: widget.onLogout));
+    _pushDrawerPage(SessionsPage(api: widget.api));
   }
 
   // ignore: unused_element
@@ -15834,6 +15834,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   const ['staff', 'moderator', 'admin'].contains(txt(user['role']));
               final automation = yes(user['automated_account']);
               final parody = yes(user['parody_account']);
+              final accountLabel = txt(user['account_label'], 'none');
+              final hasAccountLabel = const {'parody','commentary','fan'}.contains(accountLabel);
+              final accountLabelTitle = accountLabel == 'parody' ? _verificationUi('طنزي حساب','حساب طنز','Parody account','حساب ساخر','پیروڈی اکاؤنٹ') : accountLabel == 'commentary' ? _verificationUi('تبصره‌ییز حساب','حساب تفسیری','Commentary account','حساب تعليق','تبصرہ جاتی اکاؤنٹ') : _verificationUi('د مینه‌والو حساب','حساب هواداری','Fan account','حساب معجبين','فین اکاؤنٹ');
               final privateAccount = yes(user['private']) || yes(user['private_account']);
               final spokesperson = yes(user['is_spokesperson']);
               return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -15884,7 +15887,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           }
                         : null,
                   ),
-                if (automation || parody || privateAccount || spokesperson || isStaff) ...[
+                if (automation || parody || hasAccountLabel || privateAccount || spokesperson || isStaff) ...[
                   const Divider(height: 22),
                   Padding(
                     padding: const EdgeInsetsDirectional.only(bottom: 8),
@@ -15892,6 +15895,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   if (automation) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.smart_toy_outlined), title: Text(tr('اتومات حساب')), subtitle: Text(tr('دا حساب د اتومات خپرونو یا مدیریتي فعالیتونو لپاره کارول کېږي.'))),
                   if (parody) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.theater_comedy_outlined), title: Text(tr('طنزي / مینه‌وال حساب')), subtitle: Text(tr('دا حساب طنزي، تفسیري یا د مینه‌والو له‌خوا چلېدونکی دی؛ له اصلي شخص یا ادارې سره یې مه ګډوئ.'))),
+                  if (hasAccountLabel) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.label_outline_rounded), title: Text(accountLabelTitle), subtitle: Text(tr('دا نښه د حساب ډول څرګندوي؛ د هویت تایید نه دی.'))),
                   if (privateAccount) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.lock_outline_rounded), title: Text(tr('شخصي حساب'))),
                   if (spokesperson) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.record_voice_over_outlined), title: Text(tr('ویاند'))),
                   if (isStaff) ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.business_center_outlined), title: Text(tr('د نوا کارکوونکی')), subtitle: Text(tr('د نوا کارکوونکي نښه یوازې د نوا کاري تړاو ښيي او رنګه تایید نه ورکوي.'))),
@@ -21119,37 +21123,52 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _deactivateAccount() async {
-    final password = await _confirmedPassword('د حساب غیرفعالول');
-    if (password == null || password.isEmpty) return;
-    final phraseController = TextEditingController();
-    final phrase = await showDialog<String>(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(tr('د غیرفعالولو تایید')),
-        content: Column(
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(tr('د غیرفعالولو لپاره DEACTIVATE ولیکئ')),
-            const SizedBox(height: 12),
-            TextField(
-              controller: phraseController,
-              decoration: InputDecoration(labelText: tr('د غیرفعالولو د تایید عبارت')),
+            const Icon(Icons.pause_circle_outline_rounded, color: Colors.red, size: 38),
+            const SizedBox(height: 10),
+            Text(tr('د حساب غیرفعالول'), textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 16),
+            _deactivationSummaryRow(Icons.visibility_off_outlined,
+                _verificationUi('پروفایل او پوسټونه به پټ شي.', 'نمایه و پست‌های شما پنهان می‌شوند.', 'Your profile and posts will be hidden.', 'سيتم إخفاء ملفك الشخصي ومنشوراتك.', 'آپ کی پروفائل اور پوسٹس چھپا دی جائیں گی.')),
+            _deactivationSummaryRow(Icons.alternate_email_rounded,
+                _verificationUi('ستاسې کارن نوم او حساب به د غیرفعالۍ پر مهال ښکاره نه وي.', 'نام کاربری و حساب شما هنگام غیرفعال‌بودن نمایش داده نمی‌شود.', 'Your handle and account will not be visible while deactivated.', 'لن يظهر اسم المستخدم أو الحساب أثناء التعطيل.', 'غیرفعال ہونے کے دوران آپ کا ہینڈل اور اکاؤنٹ نظر نہیں آئے گا۔')),
+            _deactivationSummaryRow(Icons.calendar_month_outlined,
+                _verificationUi('د ننوتلو له لارې په ۳۰ ورځو کې حساب بېرته فعالولای شئ.', 'با ورود دوباره تا ۳۰ روز می‌توانید حساب را فعال کنید.', 'You can reactivate by signing in within 30 days.', 'يمكنك إعادة تفعيل الحساب بتسجيل الدخول خلال ٣٠ يوماً.', 'آپ ۳۰ دن کے اندر دوبارہ لاگ اِن کرکے اکاؤنٹ بحال کر سکتے ہیں۔')),
+            _deactivationSummaryRow(Icons.info_outline_rounded,
+                _verificationUi('له ۳۰ ورځو وروسته د بېرته فعالولو موده پای ته رسېږي.', 'پس از ۳۰ روز، مهلت فعال‌سازی دوباره پایان می‌یابد.', 'After 30 days, the reactivation window expires.', 'بعد ٣٠ يوماً تنتهي مهلة إعادة التفعيل.', '۳۰ دن کے بعد بحالی کی مدت ختم ہو جائے گی۔')),
+            const SizedBox(height: 18),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(50),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => Navigator.pop(sheetContext, true),
+              child: Text(tr('حساب غیرفعالول')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(sheetContext, false),
+              child: Text(tr('لغوه')),
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('لغوه'))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(dialogContext, phraseController.text.trim()),
-            child: Text(tr('تایید')),
-          ),
-        ],
       ),
     );
-    phraseController.dispose();
-    if (phrase != 'DEACTIVATE') return;
+    if (confirmed != true || !mounted) return;
+    final password = await _confirmedPassword('د حساب د تایید لپاره پټنوم');
+    if (password == null || password.isEmpty) return;
     try {
       await widget.api.deactivateAccount(password);
       if (!mounted) return;
@@ -21160,6 +21179,18 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) showAppSnackBar(context, '$e');
     }
   }
+
+  Widget _deactivationSummaryRow(IconData icon, String message) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 20, color: Colors.red),
+            const SizedBox(width: 12),
+            Expanded(child: Text(message, style: const TextStyle(height: 1.35))),
+          ],
+        ),
+      );
 
   Future<void> _exportChatArchive() async {
     try {
@@ -21416,7 +21447,7 @@ class _SettingsPageState extends State<SettingsPage> {
         'امنیت او لاسرسی',
         (_) => [
           _settingsRow(
-            'فعالې ناستې او وسایل',
+            'Apps & Sessions',
             Icons.devices_outlined,
             () => openSheet(SessionsPage(api: widget.api)),
           ),
@@ -21612,6 +21643,7 @@ class _SettingsPageState extends State<SettingsPage> {
               'ستاسو د حساب په اړه',
               Icons.info_outline,
               () => openSheet(AboutAccountPage(
+                api: widget.api,
                 user: widget.me,
                 calendar: AppCalendar.current,
               )),
@@ -22867,6 +22899,80 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
 }
 
 
+class _AccountLabelPicker extends StatefulWidget {
+  const _AccountLabelPicker({required this.api, this.initialValue = 'none'});
+  final RasanayApi api;
+  final String initialValue;
+  @override
+  State<_AccountLabelPicker> createState() => _AccountLabelPickerState();
+}
+class _AccountLabelPickerState extends State<_AccountLabelPicker> {
+  late String selected = widget.initialValue;
+  Map<String, dynamic> settings = {};
+  bool loading = true, saving = false;
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try {
+      final saved = await widget.api.settings();
+      if (!mounted) return;
+      settings = saved;
+      final value = txt(saved['account_label'], widget.initialValue);
+      setState(() {
+        selected = const {'none','parody','commentary','fan'}.contains(value) ? value : 'none';
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+  String _label(String value) => switch (value) {
+    'parody' => _verificationUi('طنزي', 'طنز', 'Parody', 'ساخر', 'پیروڈی'),
+    'commentary' => _verificationUi('تبصره‌ییز', 'تفسیری', 'Commentary', 'تعليق', 'تبصرہ'),
+    'fan' => _verificationUi('مینه‌وال', 'هواداری', 'Fan', 'معجبين', 'فین'),
+    _ => _verificationUi('هېڅ یو', 'هیچ‌کدام', 'None', 'بلا', 'کوئی نہیں'),
+  };
+  Future<void> _save(String value) async {
+    if (saving || value == selected) return;
+    setState(() => saving = true);
+    try {
+      final updated = {...settings, 'account_label': value};
+      await widget.api.saveSettings(updated);
+      if (!mounted) return;
+      settings = updated;
+      setState(() => selected = value);
+      showAppSnackBar(context, _verificationUi('د حساب نښه خوندي شوه.', 'برچسب حساب ذخیره شد.', 'Account label saved.', 'تم حفظ تسمية الحساب.', 'اکاؤنٹ لیبل محفوظ ہو گیا۔'));
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(_verificationUi('د حساب نښه', 'برچسب حساب', 'Account label', 'تسمية الحساب', 'اکاؤنٹ لیبل'),
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
+      Text(_verificationUi('دا نښه د حساب ډول روښانه کوي؛ د هویت تایید نه دی.', 'این برچسب نوع حساب را روشن می‌کند و نشان تأیید هویت نیست.', 'This label clarifies the account type; it is not identity verification.', 'توضح هذه التسمية نوع الحساب ولا تعني توثيق الهوية.', 'یہ لیبل اکاؤنٹ کی نوعیت واضح کرتا ہے، شناخت کی تصدیق نہیں۔'),
+          style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        value: selected,
+        decoration: InputDecoration(
+          border: const OutlineInputBorder(),
+          suffixIcon: loading || saving ? const Padding(
+            padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          ) : null,
+        ),
+        items: ['none','parody','commentary','fan'].map((v) => DropdownMenuItem(value: v, child: Text(_label(v)))).toList(),
+        onChanged: loading || saving ? null : (value) { if (value != null) _save(value); },
+      ),
+    ],
+  );
+}
+
 class AccountInformationPage extends StatelessWidget {
   const AccountInformationPage({
     super.key,
@@ -22893,6 +22999,18 @@ class AccountInformationPage extends StatelessWidget {
     if (yes(user['v']) && tier == 'gray') labels.add('خړه تایید');
     if (yes(user['automated_account'])) labels.add('اتومات حساب');
     if (yes(user['parody_account'])) labels.add('طنزي / مینه‌وال حساب');
+    switch (txt(user['account_label'], 'none')) {
+      case 'parody': if (!yes(user['parody_account'])) labels.add(_verificationUi('طنزي حساب', 'حساب طنز', 'Parody account', 'حساب ساخر', 'پیروڈی اکاؤنٹ')); break;
+      case 'commentary': labels.add(_verificationUi('تبصره‌ییز حساب', 'حساب تفسیری', 'Commentary account', 'حساب تعليق', 'تبصرہ جاتی اکاؤنٹ')); break;
+      case 'fan': labels.add(_verificationUi('د مینه‌والو حساب', 'حساب هواداری', 'Fan account', 'حساب معجبين', 'فین اکاؤنٹ')); break;
+    }
+    switch (txt(user['account_label'], 'none')) {
+      case 'parody':
+        if (!yes(user['parody_account'])) labels.add(_verificationUi('طنزي حساب', 'حساب طنز', 'Parody account', 'حساب ساخر', 'پیروڈی اکاؤنٹ'));
+        break;
+      case 'commentary': labels.add(_verificationUi('تبصره‌ییز حساب', 'حساب تفسیری', 'Commentary account', 'حساب تعليق', 'تبصرہ جاتی اکاؤنٹ')); break;
+      case 'fan': labels.add(_verificationUi('د مینه‌والو حساب', 'حساب هواداری', 'Fan account', 'حساب معجبين', 'فین اکاؤنٹ')); break;
+    }
     if (yes(user['organization_affiliated']) || yes(user['is_affiliated_brand'])) {
       labels.add('سازماني تړاو');
     }
@@ -23096,6 +23214,8 @@ class AccountInformationPage extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          _AccountLabelPicker(api: api, initialValue: txt(user['account_label'], 'none')),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: () => _changePassword(context),
@@ -23360,78 +23480,140 @@ class _FollowRequestsPageState extends State<FollowRequestsPage> {
 }
 
 class SessionsPage extends StatefulWidget {
-  const SessionsPage({super.key, required this.api, this.onLogout});
+  const SessionsPage({super.key, required this.api});
   final RasanayApi api;
-  final Future<void> Function()? onLogout;
   @override
   State<SessionsPage> createState() => _SessionsPageState();
 }
 class _SessionsPageState extends State<SessionsPage> {
   List<dynamic> sessions = [];
-  bool loading = true;
+  bool loading = true, revoking = false;
   @override
   void initState() { super.initState(); load(); }
   Future<void> load() async {
-    try { final values = await widget.api.sessions(); if (mounted) setState(() => sessions = values); }
-    catch (e) { if (mounted) showAppSnackBar(context, '$e'); }
-    finally { if (mounted) setState(() => loading = false); }
+    try {
+      final values = await widget.api.sessions();
+      if (mounted) setState(() => sessions = values);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
   }
-  Future<void> logoutAll() async {
+  Future<void> logoutOtherSessions() async {
+    if (revoking || !sessions.any((v) => !yes(obj(v)['current']))) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('له ټولو وسایلو وتل'),
-        content: const Text('دا کار به په نورو موبایلونو او براوزرونو کې هم ستاسې ناستې بندې کړي.'),
+        title: Text(tr('له نورو ټولو ناستو وتل')),
+        content: Text(tr('نور ټول موبایلونه او براوزرونه به له حسابه ووځي؛ دا وسیله به پرانیستې پاتې شي.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لغوه')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ټولې ناستې بندول')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red, shape: const StadiumBorder()),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('له نورو ټولو ناستو وتل')),
+          ),
         ],
       ),
     );
     if (ok != true) return;
+    setState(() => revoking = true);
     try {
-      await widget.api.logoutAll();
-      await widget.onLogout?.call();
+      await widget.api.logoutOtherSessions();
+      await load();
+      if (mounted) showAppSnackBar(context, tr('نورې ناستې وتلې شوې؛ دا وسیله فعاله پاتې ده.'));
     } catch (e) {
       if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => revoking = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _xTimelineBackground(context),
-    appBar: AppBar(
+  Widget build(BuildContext context) {
+    final current = sessions.map(obj).where((s) => yes(s['current'])).toList();
+    final previous = sessions.map(obj).where((s) => !yes(s['current'])).toList();
+    return Scaffold(
       backgroundColor: _xTimelineBackground(context),
-      surfaceTintColor: Colors.transparent,
-      title: const Text('فعالې ناستې'),
-      actions: [
-        IconButton(
-          tooltip: tr('له ټولو وسایلو وتل'),
-          onPressed: logoutAll,
-          icon: const Icon(Icons.logout_outlined),
-        ),
-      ],
-    ),
-    body: loading ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
-      : ListView.builder(
-          itemCount: sessions.length,
-          itemBuilder: (context, i) {
-            final session = obj(sessions[i]);
-            return ListTile(
-              leading: const Icon(Icons.devices_outlined),
-              title: Text(txt(session['device'], 'وسیله')),
-              subtitle: Text(tr('وروستی فعالیت: ') + relativeTime(session['last_seen'])), 
-              trailing: yes(session['current'])
-                  ? const Chip(label: Text('دا وسیله'))
-                  : IconButton(
-                      tooltip: tr('ناسته بنده کړه'),
-                      onPressed: () async { await widget.api.revokeSession(txt(session['id'])); await load(); },
-                      icon: const Icon(Icons.logout_outlined),
+      appBar: AppBar(
+        backgroundColor: _xTimelineBackground(context),
+        surfaceTintColor: Colors.transparent,
+        title: Text(tr('Apps & Sessions')),
+      ),
+      body: loading
+          ? const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2))
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+              children: [
+                Text(tr('د ننوتلو وسایل او فعالې ناستې'), style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 12),
+                Text(tr('اوسنۍ وسیله'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                if (current.isEmpty)
+                  Card(child: ListTile(leading: const Icon(Icons.devices_outlined), title: Text(tr('اوسنۍ ناسته ونه موندل شوه'))))
+                else
+                  ...current.map((session) => Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const Icon(Icons.phone_android_rounded, color: Color(0xFF1D9BF0)),
+                      title: Text(txt(session['device'], 'وسیله')),
+                      subtitle: Text(
+                        tr('وروستی فعالیت: ') + relativeTime(session['last_seen']) +
+                        '\n' + tr('د ننوتلو نېټه: ') + formatCalendarDate(session['created']),
+                      ),
+                      isThreeLine: true,
+                      trailing: Chip(label: Text(tr('دا وسیله'))),
                     ),
-            );
-          },
-        ),
-  );
+                  )),
+                const SizedBox(height: 16),
+                Text(tr('پخوانۍ او نورې ناستې'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                if (previous.isEmpty)
+                  Card(child: ListTile(leading: const Icon(Icons.check_circle_outline), title: Text(tr('نورې فعالې ناستې نشته'))))
+                else
+                  ...previous.map((session) => Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const Icon(Icons.devices_outlined),
+                      title: Text(txt(session['device'], 'وسیله')),
+                      subtitle: Text(tr('وروستی فعالیت: ') + relativeTime(session['last_seen']) +
+                          '\n' + tr('د ننوتلو نېټه: ') + formatCalendarDate(session['created'])),
+                      isThreeLine: true,
+                      trailing: IconButton(
+                        tooltip: tr('ناسته بنده کړه'),
+                        onPressed: revoking ? null : () async {
+                          try {
+                            await widget.api.revokeSession(txt(session['id']));
+                            await load();
+                          } catch (e) {
+                            if (mounted) showAppSnackBar(context, '$e');
+                          }
+                        },
+                        icon: const Icon(Icons.logout_outlined, color: Colors.red),
+                      ),
+                    ),
+                  )),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: revoking || previous.isEmpty ? null : logoutOtherSessions,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(50),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: revoking
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(tr('له نورو ټولو ناستو وتل')),
+                ),
+                const SizedBox(height: 8),
+                Text(tr('دا وسیله به له حسابه ونه وځي.'), textAlign: TextAlign.center,
+                    style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12)),
+              ],
+            ),
+    );
+  }
 }
 
 class BlockListsPage extends StatefulWidget {

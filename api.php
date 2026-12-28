@@ -583,6 +583,7 @@ function userJ($r) {
         'verification_review_reason'=>"''", 'organization_id'=>'NULL', 'badge_source'=>"'none'",
         'is_spokesperson'=>'0', 'role'=>"'user'", 'created'=>'0', 'country'=>"''",
         'google_connected'=>'0', 'automated_account'=>'0', 'parody_account'=>'0',
+        'account_label'=>"'none'", 'location_display_mode'=>"'country'",
         'account_status'=>"'active'", 'deactivated_at'=>'NULL'
     ];
     $requiredMeta = array_keys($metaFallbacks);
@@ -774,6 +775,8 @@ function userJ($r) {
         'location' => isset($r['location']) ? $r['location'] : '',
         'created' => isset($r['created']) ? (int)$r['created'] : null,
         'country' => trim((string)($r['country'] ?? '')) !== '' ? (string)$r['country'] : '',
+        'location_display_mode' => in_array((string)($r['location_display_mode'] ?? 'country'), ['country','region'], true) ? (string)($r['location_display_mode'] ?? 'country') : 'country',
+        'account_label' => in_array((string)($r['account_label'] ?? 'none'), ['none','parody','commentary','fan'], true) ? (string)($r['account_label'] ?? 'none') : 'none',
         'private' => isset($r['private_account']) ? (int) $r['private_account'] : 0,
         'automated_account' => (int)($r['automated_account'] ?? 0),
         'parody_account' => (int)($r['parody_account'] ?? 0),
@@ -4505,7 +4508,7 @@ if (in_array($nawaLang, ['ps','fa','en','ar','ur'], true) && me() && ($_SESSION[
 $POSTS = ['fadeSet','exCreate','exEdit','exStatus','exReport','exDelete',
     'passkeyRegisterOptions','passkeyRegisterVerify','passkeyLoginOptions','passkeyLoginVerify','passkeyDelete','parentalInvite','parentalAccept','parentalUpdate','parentalUnlink','parentalPing','noteCreate','noteVote','mushairaCreate','mushairaAppend','mushairaLike','offlineActionsSync','pocketExport','questionCreate','questionSolve','questionReport','sendSignupCode','signup','login','logout','post','react','follow','comment','del','update','send',
     'saveSettings','updateAccount','changePassword','deleteAccount','reviewFollow',
-    'revokeSession','logoutAll','blockUser','unblockUser','muteUser','unmuteUser','report',
+    'revokeSession','logoutAll','logoutOtherSessions','blockUser','unblockUser','muteUser','unmuteUser','report',
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction','adminOrgBenefitsUpdate','adminOrgHandleAction','adminOrgImpersonationAction','adminOrganizationReReviewAction','idVerificationOptIn',
     'orgHandleRequest','orgImpersonationReport','organizationInvite','organizationInviteDecision','organizationInviteCancel','organizationAffiliateRemove','organizationMemberRole','organizationLeave',
     'submitAppeal','adminAppealAction','submitSponsoredAd','boostPost','adminSponsoredAction','adminSaveExploreAd','adminDeleteExploreAd',
@@ -5328,12 +5331,20 @@ try {
             throttlePeek('login-fail-acct:' . hash('sha256', $h), 60, 3600);
             loginBackoffCheck($h);
         }
-        $r = q('SELECT * FROM users WHERE (LOWER(handle)=? OR LOWER(email)=?) AND deactivated_at IS NULL LIMIT 1', [$h, $h])->fetch();
+        $r = q('SELECT * FROM users WHERE (LOWER(handle)=? OR LOWER(email)=?) LIMIT 1', [$h, $h])->fetch();
         $dummy = '$2y$10$abcdefghijklmnopqrstuuAbcdefghijklmnopqrstuvwxyz01234';
         $ok = password_verify($pw, $r ? $r['pass_hash'] : $dummy);
         if (!$r || !$ok) { loginFailRecord($h); fail('کارن نوم یا پټنوم ناسم دی', 401); }
-        if (!empty($r['deactivated_at'])) fail('دا حساب غیرفعال شوی دی؛ د ننوتلو اجازه نه لري.', 403);
+        $deactivatedAt = (int)($r['deactivated_at'] ?? 0);
+        if ($deactivatedAt > 0 && now() > $deactivatedAt + 30 * 86400000) {
+            fail('د دې حساب د بېرته فعالولو ۳۰ ورځنۍ موده پای ته رسېدلې ده.', 403);
+        }
         requireSecondStep($r, s($b['code'] ?? ''));
+        if ($deactivatedAt > 0) {
+            $reactivated = q('UPDATE users SET deactivated_at=NULL WHERE id=? AND deactivated_at=?', [(int)$r['id'], $deactivatedAt])->rowCount();
+            if (!$reactivated) fail('حساب بېرته فعال نه شو؛ بیا هڅه وکړئ.', 409);
+            $r['deactivated_at'] = null;
+        }
         // Restricted accounts may sign in only to view and submit an appeal. Protected
         // application routes still pass through need(), which rejects restricted users.
         // Preserve the previous account session for one-tap switching.
@@ -8428,21 +8439,22 @@ try {
                 notif_likes, notif_replies, notif_follows, notif_mentions, notif_reposts, notif_messages, theme, language, calendar, automated_account, parody_account
                 FROM users WHERE id = ?', [$meId])->fetch();
         // Privacy preferences stored on users. The columns are added once on first use if the live database does not have them yet.
-        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country', 'protect_videos' => 0, 'mark_media_sensitive' => 0];
+        $privacyExtra = ['sync_contacts' => 0, 'photo_tagging' => 'everyone', 'location_display_mode' => 'country', 'protect_videos' => 0, 'mark_media_sensitive' => 0, 'account_label' => 'none'];
         for ($privacyTry = 0; $privacyTry < 2; $privacyTry++) {
             try {
-                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode, protect_videos, mark_media_sensitive FROM users WHERE id = ?', [$meId])->fetch();
+                $privacyRow = q('SELECT sync_contacts, photo_tagging, location_display_mode, protect_videos, mark_media_sensitive, account_label FROM users WHERE id = ?', [$meId])->fetch();
                 if ($privacyRow) {
                     $privacyExtra['sync_contacts'] = (int)($privacyRow['sync_contacts'] ?? 0) ? 1 : 0;
                     if (in_array((string)($privacyRow['photo_tagging'] ?? ''), ['everyone', 'following', 'off'], true)) $privacyExtra['photo_tagging'] = (string)$privacyRow['photo_tagging'];
                     if (in_array((string)($privacyRow['location_display_mode'] ?? ''), ['country', 'region'], true)) $privacyExtra['location_display_mode'] = (string)$privacyRow['location_display_mode'];
                     $privacyExtra['protect_videos'] = (int)($privacyRow['protect_videos'] ?? 0) ? 1 : 0;
                     $privacyExtra['mark_media_sensitive'] = (int)($privacyRow['mark_media_sensitive'] ?? 0) ? 1 : 0;
+                    if (in_array((string)($privacyRow['account_label'] ?? ''), ['none','parody','commentary','fan'], true)) $privacyExtra['account_label'] = (string)$privacyRow['account_label'];
                 }
                 break;
             } catch (PDOException $privacyErr) {
                 if ($privacyTry > 0 || (string)$privacyErr->getCode() !== '42S22') break;
-                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'", 'protect_videos' => "TINYINT(1) NOT NULL DEFAULT 0", 'mark_media_sensitive' => "TINYINT(1) NOT NULL DEFAULT 0"] as $privacyCol => $privacyDef) {
+                foreach (['sync_contacts' => "TINYINT(1) NOT NULL DEFAULT 0", 'photo_tagging' => "VARCHAR(16) NOT NULL DEFAULT 'everyone'", 'location_display_mode' => "VARCHAR(16) NOT NULL DEFAULT 'country'", 'protect_videos' => "TINYINT(1) NOT NULL DEFAULT 0", 'mark_media_sensitive' => "TINYINT(1) NOT NULL DEFAULT 0", 'account_label' => "VARCHAR(16) NOT NULL DEFAULT 'none'"] as $privacyCol => $privacyDef) {
                     try { q("ALTER TABLE users ADD COLUMN $privacyCol $privacyDef"); } catch (PDOException $privacyIgnored) {}
                 }
             }
@@ -8483,6 +8495,7 @@ try {
             'sync_contacts' => $privacyExtra['sync_contacts'],
             'photo_tagging' => $privacyExtra['photo_tagging'],
             'location_display_mode' => $privacyExtra['location_display_mode'],
+            'account_label' => $privacyExtra['account_label'],
         ]);
     }
 
@@ -8552,6 +8565,8 @@ try {
         if (!in_array($photoTagging, ['everyone', 'following', 'off'], true)) fail('د انځور نښه کولو انتخاب ناسم دی');
         $locationDisplayMode = isset($b['location_display_mode']) && is_string($b['location_display_mode']) ? $b['location_display_mode'] : $privacyExtra['location_display_mode'];
         if (!in_array($locationDisplayMode, ['country', 'region'], true)) fail('د ځای ښودلو انتخاب ناسم دی');
+        $accountLabel = isset($b['account_label']) && is_string($b['account_label']) ? $b['account_label'] : $privacyExtra['account_label'];
+        if (!in_array($accountLabel, ['none','parody','commentary','fan'], true)) fail('د حساب د نښې انتخاب ناسم دی');
         q('UPDATE users SET private_account=?,message_privacy=?,hide_search=?,notif_likes=?,notif_replies=?,notif_follows=?,notif_mentions=?,notif_reposts=?,notif_messages=?,theme=?,language=?,calendar=?,
             discoverable_by_email=?,discoverable_by_phone=?,data_sharing=?,personalization=?,read_receipts=?,chat_data_quality=?,chat_debug_logs=?,automated_account=?,parody_account=?,
             notif_mute_unfollowed=?,notif_mute_not_following_back=?,notif_mute_new_accounts=?,notif_mute_default_avatar=?,notif_mute_unconfirmed_email=?,notif_mute_unconfirmed_phone=?,content_languages=? WHERE id=?',
@@ -8559,7 +8574,7 @@ try {
            $emailDiscovery,$phoneDiscovery,$sharing,$personal,$receipts,$quality,$debugLogs,$automatedAccount,$parodyAccount,
            $filterValues['unfollowed'],$filterValues['not_following_back'],$filterValues['new_accounts'],$filterValues['default_avatar'],$filterValues['unconfirmed_email'],$filterValues['unconfirmed_phone'],$contentLanguagesJson,$meId]);
         try {
-            q('UPDATE users SET sync_contacts=?, photo_tagging=?, location_display_mode=? WHERE id=?', [$syncContacts, $photoTagging, $locationDisplayMode, $meId]);
+            q('UPDATE users SET sync_contacts=?, photo_tagging=?, location_display_mode=?, account_label=? WHERE id=?', [$syncContacts, $photoTagging, $locationDisplayMode, $accountLabel, $meId]);
         } catch (PDOException $privacySaveErr) {
             if ((string)$privacySaveErr->getCode() !== '42S22') throw $privacySaveErr;
         }
@@ -8716,6 +8731,14 @@ try {
         q('DELETE FROM user_sessions WHERE id = ? AND user_id = ?', [$id, $meId]);
         if (hash_equals((string) $r['session_hash'], sessionHash())) destroySession();
         out(['revoked' => true]);
+    }
+
+    case 'logoutOtherSessions': {
+        $meId = need();
+        throttle('logout-other-sessions:' . $meId, 10, 3600);
+        q('DELETE FROM user_sessions WHERE user_id=? AND session_hash<>?', [$meId, sessionHash()]);
+        $remaining = (int)q('SELECT COUNT(*) FROM user_sessions WHERE user_id=? AND session_hash=?', [$meId, sessionHash()])->fetchColumn();
+        out(['logged_out_other_sessions'=>true,'current_session_preserved'=>$remaining>0]);
     }
 
     case 'logoutAll': {

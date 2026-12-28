@@ -1483,6 +1483,10 @@ class RasanayApi {
     await _cookies.deleteAll();
   }
 
+  Future<void> logoutOtherSessions() async {
+    await send('logoutOtherSessions');
+  }
+
   Future<List<dynamic>> followRequests() async =>
       list(await get('followRequests'));
 

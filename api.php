@@ -9842,8 +9842,8 @@ try {
         }
         $receipt=privateImage($b['payment_receipt'],'receipt_');
         try {
-            q("INSERT INTO sponsored_ads (user_id,post_id,text,image_path,video_path,video_duration,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,1000,'pending',NULL,NULL,'',?,?)",
-              [$meId,$postId?:null,$text,$image,$videoPath,$videoDuration,$link,$receipt,now(),now()]);
+            q("INSERT INTO sponsored_ads (user_id,post_id,target_region,billing_period,text,image_path,video_path,video_duration,link_url,payment_receipt,amount_afn,status,starts_at,ends_at,staff_note,created,updated) VALUES (?,?,?,'month',?,?,?,?,?,?,1000,'pending',NULL,NULL,'',?,?)",
+              [$meId,$postId?:null,'افغانستان',$text,$image,$videoPath,$videoDuration,$link,$receipt,now(),now()]);
         } catch (Throwable $e) {
             deletePrivateImage($receipt);
             if ($image && !$postId) deleteStoredImage($image);

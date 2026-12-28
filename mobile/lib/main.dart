@@ -8313,7 +8313,7 @@ class _PostCardState extends State<PostCard> {
                 value: post['likes'], active: yes(post['liked']),
                 activeColor: const Color(0xFFF91880), onTap: () => react('like'),
               )),
-              Expanded(child: _PostAction(icon: Icons.bar_chart_rounded, value: post['views'], onTap: widget.onOpen)),
+              Expanded(child: _PostAction(icon: Icons.bar_chart_outlined, value: post['views'], onTap: widget.onOpen)),
               Expanded(child: _PostAction(
                 icon: yes(post['bm']) ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                 value: null, active: yes(post['bm']), onTap: () => react('bm'),
@@ -8470,7 +8470,7 @@ class _PostCardState extends State<PostCard> {
               onTap: () => react('like'),
             )),
             Expanded(child: _PostAction(
-              icon: Icons.bar_chart_rounded,
+              icon: Icons.bar_chart_outlined,
               value: post['views'],
               onTap: () {
                 final ownPost = yes(post['mine']) ||
@@ -9178,15 +9178,15 @@ class _PostAction extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 42, minWidth: 40),
+        constraints: const BoxConstraints(minHeight: 38, minWidth: 34),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           TweenAnimationBuilder<double>(
             tween: Tween<double>(end: active ? 1 : 0),
             duration: const Duration(milliseconds: 180),
             builder: (_, v, child) => Transform.scale(
-              scale: 1 + 1.5 * v * (1 - v),
+              scale: 1 + 0.12 * v * (1 - v),
               child: Container(
                 decoration: glow
                     ? BoxDecoration(
@@ -9203,11 +9203,11 @@ class _PostAction extends StatelessWidget {
                 child: child,
               ),
             ),
-            child: Icon(icon, size: 17, color: color),
+            child: Icon(icon, size: 19, color: color),
           ),
           if (numOf(value) > 0)
             Padding(
-              padding: const EdgeInsetsDirectional.only(start: 5),
+              padding: const EdgeInsetsDirectional.only(start: 4),
               child: Text(
                 _compactCount(),
                 maxLines: 1,
@@ -14982,6 +14982,7 @@ class _ProfilePageState extends State<ProfilePage> {
   List<dynamic> posts = [];
   String tab = 'posts';
   bool loading = true;
+  int _profileTabRequestId = 0;
   bool _loadingMorePosts = false;
   bool _postsHasMore = false;
   String? _postsCursor;
@@ -15048,45 +15049,57 @@ class _ProfilePageState extends State<ProfilePage> {
       if (mounted) setState(() { error = 'پروفایل ونه موندل شو'; loading = false; });
       return;
     }
-    final key = 'profile:$cleanHandle:$tab';
+    final requestedTab = tab;
+    final requestId = ++_profileTabRequestId;
+    if (mounted && !refresh && !loading) {
+      setState(() { loading = true; error = null; });
+    }
+    final key = 'profile:$cleanHandle:$requestedTab';
     final cached = widget.api.swr[key];
     if (cached is List && cached.length >= 2 && txt(obj(obj(cached[0])['user'])['h']).isNotEmpty) {
       data = obj(cached[0]);
       posts = RasanayApi.list(cached[1]);
-      _postsCursor = cached.length > 2 && txt(cached[2]).isNotEmpty ? txt(cached[2]) : null;
-      _postsHasMore = cached.length > 3 && yes(cached[3]);
-      loading = false;
+      if (requestedTab == 'posts') {
+        _postsCursor = cached.length > 2 && txt(cached[2]).isNotEmpty ? txt(cached[2]) : null;
+        _postsHasMore = cached.length > 3 && yes(cached[3]);
+      } else {
+        _postsCursor = null;
+        _postsHasMore = false;
+      }
     } else {
+      // Never reuse the Posts tab items as another tab's temporary content.
+      posts = [];
+      _postsCursor = null;
+      _postsHasMore = false;
       final postsCached = widget.api.swr['profile:$cleanHandle:posts'];
       if (postsCached is List && postsCached.isNotEmpty && txt(obj(obj(postsCached[0])['user'])['h']).isNotEmpty) {
         data = obj(postsCached[0]);
-        loading = false;
       }
     }
     if (data == null) {
       try {
-        final saved = await OfflineCacheStore.loadProfile(cleanHandle, tab);
+        final saved = await OfflineCacheStore.loadProfile(cleanHandle, requestedTab);
+        if (!mounted || requestId != _profileTabRequestId) return;
         final cachedProfile = saved?['profile'];
         if (cachedProfile is Map &&
-            txt(obj(cachedProfile['user'])['h']).isNotEmpty &&
-            mounted) {
-          setState(() {
-            data = Map<String, dynamic>.from(cachedProfile);
-            posts = RasanayApi.list(saved?['items']);
-            loading = false;
-          });
+            txt(obj(cachedProfile['user'])['h']).isNotEmpty) {
+          data = Map<String, dynamic>.from(cachedProfile);
+          posts = RasanayApi.list(saved?['items']);
         }
       } catch (_) {}
     }
+    if (!mounted || requestId != _profileTabRequestId) return;
     _tabLoadError = null;
     try {
-      // Disk snapshots render immediately while this request refreshes them.
       final profile = await widget.api.profile(cleanHandle);
+      if (!mounted || requestId != _profileTabRequestId) return;
       if (txt(obj(profile['user'])['h']).isEmpty) {
         throw ApiException('پروفایل ونه موندل شو');
       }
-      var values = RasanayApi.list(profile['posts']);
-      if (tab == 'posts') {
+      var values = requestedTab == 'posts'
+          ? RasanayApi.list(profile['posts'])
+          : <dynamic>[];
+      if (requestedTab == 'posts') {
         _postsCursor = txt(profile['posts_next_cursor']).isEmpty
             ? null
             : txt(profile['posts_next_cursor']);
@@ -15096,19 +15109,20 @@ class _ProfilePageState extends State<ProfilePage> {
         _postsCursor = null;
         _postsHasMore = false;
         _postsNetworkError = null;
-        if (tab == 'affiliates') {
+        if (requestedTab == 'affiliates') {
           values = RasanayApi.list(obj(profile['user'])['organization_affiliates']);
         } else {
           try {
-            final serverTab = tab == 'videos' ? 'media' : tab;
+            final serverTab = requestedTab == 'videos' ? 'media' : requestedTab;
             final result = await widget.api.profileTab(cleanHandle, serverTab);
+            if (!mounted || requestId != _profileTabRequestId) return;
             final tabItems = RasanayApi.list(result['items']);
-            if (tab == 'videos') {
+            if (requestedTab == 'videos') {
               values = tabItems.where((raw) {
                 final item = obj(raw);
                 return txt(item['video'], txt(item['video_path'])).isNotEmpty;
               }).toList();
-            } else if (tab == 'media') {
+            } else if (requestedTab == 'media') {
               values = tabItems.where((raw) {
                 final item = obj(raw);
                 final isVideo = txt(item['video'], txt(item['video_path'])).isNotEmpty;
@@ -15119,18 +15133,17 @@ class _ProfilePageState extends State<ProfilePage> {
             } else {
               values = tabItems;
             }
-            _tabLoadError = null;
           } catch (e) {
-            if (tab == 'jobs') {
-              values = [];
-              _tabLoadError = e.toString();
-            }
+            if (!mounted || requestId != _profileTabRequestId) return;
+            values = [];
+            _tabLoadError = e.toString();
           }
         }
       }
+      if (!mounted || requestId != _profileTabRequestId) return;
       widget.api.swr[key] = [profile, values, _postsCursor ?? '', _postsHasMore];
-      unawaited(OfflineCacheStore.saveProfile(cleanHandle, tab, profile, values).catchError((_) {}));
-      if (mounted) setState(() {
+      unawaited(OfflineCacheStore.saveProfile(cleanHandle, requestedTab, profile, values).catchError((_) {}));
+      setState(() {
         data = profile;
         posts = values;
         loading = false;
@@ -15143,11 +15156,15 @@ class _ProfilePageState extends State<ProfilePage> {
         }
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && requestId == _profileTabRequestId) {
         final hasUsableProfile = txt(obj(data?['user'])['h']).isNotEmpty;
         setState(() {
-          if (!hasUsableProfile) error = '$e';
-          if (tab == 'posts' && nawaIsNetworkFailure(e)) _postsNetworkError = e.toString();
+          if (!hasUsableProfile) {
+            error = '$e';
+          } else if (requestedTab != 'posts') {
+            _tabLoadError = e.toString();
+          }
+          if (requestedTab == 'posts' && nawaIsNetworkFailure(e)) _postsNetworkError = e.toString();
           loading = false;
         });
         if (refresh && hasUsableProfile) {
@@ -15415,7 +15432,7 @@ class _ProfilePageState extends State<ProfilePage> {
     required VoidCallback onPressed,
   }) {
     return SizedBox(
-      width: 38,
+      width: 36,
       height: 38,
       child: Material(
         color: Colors.black.withOpacity(.48),
@@ -15437,7 +15454,7 @@ class _ProfilePageState extends State<ProfilePage> {
     required VoidCallback onPressed,
   }) {
     return SizedBox(
-      width: 38,
+      width: 36,
       height: 38,
       child: Material(
         color: Colors.black.withOpacity(.48),
@@ -15451,7 +15468,7 @@ class _ProfilePageState extends State<ProfilePage> {
             children: [
               Tooltip(
                 message: tooltip,
-                child: const Icon(Icons.notifications_none_rounded, size: 19, color: Colors.white),
+                child: const Icon(Icons.notifications_none_rounded, size: 18, color: Colors.white),
               ),
               PositionedDirectional(
                 end: 5,
@@ -16045,7 +16062,10 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: IconButton(
                   tooltip: tr('بېرته'),
                   onPressed: () => Navigator.maybePop(context),
-                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 20),
+                  padding: EdgeInsets.zero,
+                   visualDensity: VisualDensity.compact,
+                   constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                   icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 19),
                 ),
               ),
             ),
@@ -16105,7 +16125,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         )),
                       ),
                     )),
-                    icon: const Icon(Icons.search_rounded, size: 20),
+                    padding: EdgeInsets.zero,
+                     visualDensity: VisualDensity.compact,
+                     constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                     icon: const Icon(Icons.search_rounded, size: 19),
                   ),
                 ),
               ),
@@ -16116,6 +16139,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   shape: const CircleBorder(),
                   child: PopupMenuButton<String>(
                     tooltip: tr('د پروفایل نور انتخابونه'),
+                     iconSize: 19,
+                     padding: EdgeInsets.zero,
+                     constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                     icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
                     onSelected: (action) => profileMenu(action, user, own),
                     itemBuilder: (_) => own
@@ -16534,7 +16560,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ),
                   child: SizedBox(
-                    height: 56,
+                    height: 52,
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       physics: const BouncingScrollPhysics(),
@@ -16543,21 +16569,16 @@ class _ProfilePageState extends State<ProfilePage> {
                         mainAxisSize: MainAxisSize.min,
                         children: tabs.entries.map((entry) {
                           final isActiveTab = tab == entry.key;
-                          final iconData = entry.key == 'posts'
-                              ? Icons.article_outlined
-                              : entry.key == 'replies'
-                                  ? Icons.chat_bubble_outline_rounded
-                                  : entry.key == 'reposts'
-                                      ? Icons.repeat_rounded
-                                      : entry.key == 'media'
-                                          ? Icons.photo_library_outlined
-                                          : entry.key == 'videos'
-                                              ? Icons.play_circle_outline_rounded
-                                              : entry.key == 'affiliates'
-                                              ? Icons.groups_outlined
-                                              : entry.key == 'jobs'
-                                                  ? (isActiveTab ? Icons.work : Icons.work_outline)
-                                                  : Icons.favorite_border_rounded;
+                          final iconData = switch (entry.key) {
+                            'posts' => isActiveTab ? Icons.article_rounded : Icons.article_outlined,
+                            'replies' => isActiveTab ? Icons.chat_bubble_rounded : Icons.chat_bubble_outline_rounded,
+                            'reposts' => Icons.repeat_rounded,
+                            'media' => isActiveTab ? Icons.photo_library_rounded : Icons.photo_library_outlined,
+                            'videos' => isActiveTab ? Icons.play_circle_filled_rounded : Icons.play_circle_outline_rounded,
+                            'affiliates' => isActiveTab ? Icons.groups_rounded : Icons.groups_outlined,
+                            'jobs' => isActiveTab ? Icons.work_rounded : Icons.work_outline_rounded,
+                            _ => isActiveTab ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          };
                           return InkWell(
                             borderRadius: BorderRadius.circular(12),
                             onTap: () async {
@@ -16565,6 +16586,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               setState(() {
                                 tab = entry.key;
                                 loading = true;
+                                posts = [];
                                 _postsCursor = null;
                                 _postsHasMore = false;
                                 _postsNetworkError = null;
@@ -16574,9 +16596,9 @@ class _ProfilePageState extends State<ProfilePage> {
                               await load();
                             },
                             child: SizedBox(
-                              height: 56,
+                              height: 52,
                               child: Padding(
-                                padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 5),
+                                padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 10, 4),
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   mainAxisSize: MainAxisSize.max,
@@ -16586,7 +16608,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                       children: [
                                         Icon(
                                           iconData,
-                                          size: 20,
+                                          size: 19,
                                           color: isActiveTab
                                               ? verifiedBlue
                                               : Theme.of(context).hintColor,
@@ -16607,11 +16629,11 @@ class _ProfilePageState extends State<ProfilePage> {
                                         ],
                                       ],
                                     ),
-                                    const SizedBox(height: 7),
+                                    const SizedBox(height: 6),
                                     AnimatedContainer(
                                       duration: const Duration(milliseconds: 160),
                                       height: 3,
-                                      width: isActiveTab ? 34 : 0,
+                                      width: isActiveTab ? 30 : 0,
                                       decoration: BoxDecoration(
                                         color: isActiveTab ? brand : Colors.transparent,
                                         borderRadius: BorderRadius.circular(3),
@@ -16629,6 +16651,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
             ),
+            if (numOf(counts['active_followers_24h']) > 0)
             SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(16, 9, 16, 2),
@@ -16640,10 +16663,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   ]),
                 ),
               ),
-            if (tab == 'jobs' && _tabLoadError != null)
+            if (_tabLoadError != null)
               SliverToBoxAdapter(
                 child: _ErrorPanel(
-                  message: 'د دندو معلومات نه شول لوستل کېدای: $_tabLoadError',
+                  message: tab == 'jobs'
+                      ? 'د دندو معلومات نه شول لوستل کېدای: $_tabLoadError'
+                      : 'د ${tabs[tab] ?? tr('منځپانګې')} معلومات نه شول لوستل کېدای: $_tabLoadError',
                   retry: () {
                     setState(() => loading = true);
                     unawaited(load(refresh: true));
@@ -16663,7 +16688,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           label: Text(tr('دنده خپره کړئ')),
                         ),
                       ),
-                    _EmptyPanel(tr('No jobs yet')),
+                    _EmptyPanel(_nawaUi('لا دنده نشته.', 'هنوز شغلی وجود ندارد.', 'No jobs yet.')),
                   ],
                 ),
               )
@@ -16675,7 +16700,13 @@ class _ProfilePageState extends State<ProfilePage> {
                         ? _nawaUi('لا ویډیو نشته.', 'هنوز ویدیویی وجود ندارد.', 'No videos yet.')
                         : tab == 'media'
                             ? _nawaUi('لا انځور نشته.', 'هنوز تصویری وجود ندارد.', 'No photos yet.')
-                            : 'لا پوسټ نشته.',
+                            : tab == 'replies'
+                                ? _nawaUi('لا ځواب نشته.', 'هنوز پاسخی وجود ندارد.', 'No replies yet.')
+                                : tab == 'reposts'
+                                    ? _nawaUi('لا بیاپوسټ نشته.', 'هنوز بازنشری وجود ندارد.', 'No reposts yet.')
+                                    : tab == 'likes'
+                                        ? _nawaUi('تر اوسه مو کوم پوسټ نه دی خوښ کړی.', 'هنوز پستی را نپسندیده‌اید.', 'No liked posts yet.')
+                                        : 'لا پوسټ نشته.',
               ))
             else if (tab == 'affiliates')
               SliverList(

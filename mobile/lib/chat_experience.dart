@@ -824,7 +824,7 @@ class _ChatExperiencePageState extends State<ChatExperiencePage> {
                             onRefresh: _loadChats,
                             child: ListView.builder(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.only(bottom: 104),
                               itemCount: visible.length,
                               itemBuilder: (context, index) => _chatRow(_chatMap(visible[index])),
                             ),

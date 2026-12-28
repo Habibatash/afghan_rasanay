@@ -2663,17 +2663,110 @@ class _AppShellState extends State<AppShell> {
               }
               return false;
             },
-            child: Builder(builder: (context) => IndexedStack(index: safeIndex, children: [
-            for (final page in pages)
-              if (page is NotificationsPage || (page is SizedBox && page.child is FeedPage))
-                page
-              else
-                Padding(
-                  padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 80),
-                  child: MediaQuery.removePadding(context: context, removeBottom: true, child: page),
-                ),
-          ]))),
+            child: Builder(builder: (context) => IndexedStack(index: safeIndex, children: pages))),
         ),
+          ValueListenableBuilder<BackgroundUploadState>(
+            valueListenable: BackgroundPostUploader.state,
+            builder: (context, upState, _) {
+              if (!upState.active && !upState.done && upState.error == null) {
+                return const SizedBox.shrink();
+              }
+              final isErr = upState.error != null;
+              return Positioned(
+                left: 14,
+                right: 14,
+                bottom: 76,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surface.withOpacity(.96),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: Theme.of(context).dividerColor.withOpacity(.65),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(.16),
+                            blurRadius: 16,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  upState.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: isErr
+                                        ? Colors.redAccent
+                                        : Theme.of(context).colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                              if (upState.active)
+                                TextButton(
+                                  onPressed: BackgroundPostUploader.cancel,
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 30),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  ),
+                                  child: Text(tr('لغو')),
+                                )
+                              else ...[
+                                if (isErr)
+                                  TextButton(
+                                    onPressed: () => unawaited(openCompose()),
+                                    style: TextButton.styleFrom(
+                                      minimumSize: const Size(0, 30),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                    ),
+                                    child: Text(tr('پېش‌لیکونه')),
+                                  ),
+                                TextButton(
+                                  onPressed: BackgroundPostUploader.dismiss,
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 30),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  ),
+                                  child: Text(tr('لرې کول')),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (upState.active)
+                            LinearProgressIndicator(
+                              minHeight: 2.5,
+                              value: upState.progress,
+                              color: brand,
+                              backgroundColor: brand.withOpacity(.18),
+                            )
+                          else if (upState.done)
+                            LinearProgressIndicator(
+                              minHeight: 2.5,
+                              value: 1,
+                              color: Colors.green,
+                              backgroundColor: Colors.green.withOpacity(.18),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
           ]),
         floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
             ? ValueListenableBuilder<bool>(
@@ -2693,122 +2786,16 @@ class _AppShellState extends State<AppShell> {
           builder: (context, show, child) => AnimatedSlide(
             duration: const Duration(milliseconds: 220),
             offset: show ? Offset.zero : const Offset(0, 1),
-            child: AnimatedOpacity(duration: const Duration(milliseconds: 220), opacity: show ? 1 : 0, child: child),
-          ),
-          child: ClipRect(
-            child: Container(
-              color: Colors.transparent,
-              child: SafeArea(
-          top: false,
-          minimum: const EdgeInsets.only(bottom: 4),
-          child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ValueListenableBuilder<BackgroundUploadState>(
-              valueListenable: BackgroundPostUploader.state,
-              builder: (context, upState, _) {
-                if (!upState.active && !upState.done && upState.error == null) {
-                  return const SizedBox.shrink();
-                }
-                final isErr = upState.error != null;
-                return Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: _xTimelineBackground(context),
-                    border: Border(
-                      top: BorderSide(
-                        color: Theme.of(context).dividerColor.withOpacity(0.55),
-                        width: 0.6,
-                      ),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                upState.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: isErr ? Colors.redAccent : null,
-                                ),
-                              ),
-                            ),
-                            if (upState.active)
-                              InkWell(
-                                onTap: BackgroundPostUploader.cancel,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  child: Text(
-                                    'لغو',
-                                    style: TextStyle(
-                                      color: brand,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            else if (isErr) ...[
-                              InkWell(
-                                onTap: () => unawaited(openCompose()),
-                                child: Padding(
-                                  padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 2),
-                                  child: Text(
-                                    'پېش‌لیکونه',
-                                    style: TextStyle(
-                                      color: brand,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              InkWell(
-                                onTap: BackgroundPostUploader.dismiss,
-                                child: Padding(
-                                  padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 2),
-                                  child: Text(
-                                    'لرې کول',
-                                    style: TextStyle(
-                                      color: Theme.of(context).hintColor,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (upState.active)
-                        LinearProgressIndicator(
-                          minHeight: 2.5,
-                          value: upState.progress,
-                          color: brand,
-                          backgroundColor: brand.withOpacity(0.18),
-                        )
-                      else if (upState.done)
-                        LinearProgressIndicator(
-                          minHeight: 2.5,
-                          value: 1.0,
-                          color: Colors.green,
-                          backgroundColor: Colors.green.withOpacity(0.18),
-                        ),
-                    ],
-                  ),
-                );
-              },
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 220),
+              opacity: show ? 1 : 0,
+              child: child,
             ),
-            Padding(
+          ),
+          child: SafeArea(
+            top: false,
+            minimum: const EdgeInsets.only(bottom: 4),
+            child: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 7),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(32),
@@ -2818,10 +2805,15 @@ class _AppShellState extends State<AppShell> {
                         ? Colors.black.withOpacity(.62)
                         : Colors.white.withOpacity(.68),
                     borderRadius: BorderRadius.circular(32),
-                    border: Border.all(color: Theme.of(context).dividerColor.withOpacity(.55), width: .8),
+                    border: Border.all(
+                      color: Theme.of(context).dividerColor.withOpacity(.55),
+                      width: .8,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .24 : .10),
+                        color: Colors.black.withOpacity(
+                          Theme.of(context).brightness == Brightness.dark ? .24 : .10,
+                        ),
                         blurRadius: 22,
                         offset: const Offset(0, 7),
                       ),
@@ -2832,90 +2824,101 @@ class _AppShellState extends State<AppShell> {
                     child: BackdropFilter(
                       filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                       child: NavigationBar(
-          height: 58,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: Colors.transparent,
-          elevation: 0,
-          selectedIndex: safeIndex,
-          onDestinationSelected: (value) {
-            if (value == 0) {
-              if (index != 0) {
-                setState(() => index = 0);
-                return;
-              }
-              final feed = feedKey.currentState;
-              if (feed != null) {
-                if (feed.isAtTop) {
-                  unawaited(feed.reload());
-                } else {
-                  unawaited(feed.scrollToTop());
-                }
-              }
-              return;
-            }
-            if (value == 3) {
-              setState(() {
-                counts['notifications'] = 0;
-                index = value;
-                _showTopBar = true;
-              });
-              unawaited(widget.api.markNotificationsRead().catchError((_) {}));
-            } else if (value == 4) {
-              setState(() {
-                counts['messages'] = 0;
-                index = value;
-                _showTopBar = true;
-              });
-              unawaited(widget.api.markMessagesRead().catchError((_) {}));
-            } else {
-              setState(() {
-                index = value;
-                _showTopBar = true;
-              });
-            }
-          },
-          destinations: [
-            NavigationDestination(
-              icon: const Icon(Icons.home_outlined, size: 24),
-              selectedIcon: const Icon(Icons.home_rounded, size: 25),
-              label: tr('کور'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.search_rounded, size: 24),
-              selectedIcon: const Icon(Icons.search_rounded, size: 25),
-              label: tr('کشف'),
-            ),
-            NavigationDestination(
-              icon: _NawaReelsNavIcon(selected: false),
-              selectedIcon: _NawaReelsNavIcon(selected: true),
-              label: tr('رېلز'),
-            ),
-            NavigationDestination(
-              icon: _UnreadDotIcon(icon: Icons.notifications_none_rounded,
-                unread: numOf(counts['notifications']) > 0, size: 24),
-              selectedIcon: _UnreadDotIcon(icon: Icons.notifications_rounded,
-                unread: numOf(counts['notifications']) > 0, size: 25),
-              label: tr('خبرتیاوې'),
-            ),
-            NavigationDestination(
-              icon: _UnreadDotIcon(icon: Icons.mail_outline_rounded,
-                unread: numOf(counts['messages']) > 0, size: 24),
-              selectedIcon: _UnreadDotIcon(icon: Icons.mail_rounded,
-                unread: numOf(counts['messages']) > 0, size: 25),
-              label: tr('پیغامونه'),
-            ),
-          ],
+                        height: 58,
+                        labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
+                        backgroundColor: Colors.transparent,
+                        surfaceTintColor: Colors.transparent,
+                        indicatorColor: Colors.transparent,
+                        elevation: 0,
+                        selectedIndex: safeIndex,
+                        onDestinationSelected: (value) {
+                          if (value == 0) {
+                            if (index != 0) {
+                              setState(() => index = 0);
+                              return;
+                            }
+                            final feed = feedKey.currentState;
+                            if (feed != null) {
+                              if (feed.isAtTop) {
+                                unawaited(feed.reload());
+                              } else {
+                                unawaited(feed.scrollToTop());
+                              }
+                            }
+                            return;
+                          }
+                          if (value == 3) {
+                            setState(() {
+                              counts['notifications'] = 0;
+                              index = value;
+                              _showTopBar = true;
+                            });
+                            unawaited(widget.api.markNotificationsRead().catchError((_) {}));
+                          } else if (value == 4) {
+                            setState(() {
+                              counts['messages'] = 0;
+                              index = value;
+                              _showTopBar = true;
+                            });
+                            unawaited(widget.api.markMessagesRead().catchError((_) {}));
+                          } else {
+                            setState(() {
+                              index = value;
+                              _showTopBar = true;
+                            });
+                          }
+                        },
+                        destinations: [
+                          NavigationDestination(
+                            icon: const Icon(Icons.home_outlined, size: 24),
+                            selectedIcon: const Icon(Icons.home_rounded, size: 25),
+                            label: tr('کور'),
+                          ),
+                          NavigationDestination(
+                            icon: const Icon(Icons.search_rounded, size: 24),
+                            selectedIcon: const Icon(Icons.search_rounded, size: 25),
+                            label: tr('کشف'),
+                          ),
+                          NavigationDestination(
+                            icon: _NawaReelsNavIcon(selected: false),
+                            selectedIcon: _NawaReelsNavIcon(selected: true),
+                            label: tr('رېلز'),
+                          ),
+                          NavigationDestination(
+                            icon: _UnreadDotIcon(
+                              icon: Icons.notifications_none_rounded,
+                              unread: numOf(counts['notifications']) > 0,
+                              size: 24,
+                            ),
+                            selectedIcon: _UnreadDotIcon(
+                              icon: Icons.notifications_rounded,
+                              unread: numOf(counts['notifications']) > 0,
+                              size: 25,
+                            ),
+                            label: tr('خبرتیاوې'),
+                          ),
+                          NavigationDestination(
+                            icon: _UnreadDotIcon(
+                              icon: Icons.mail_outline_rounded,
+                              unread: numOf(counts['messages']) > 0,
+                              size: 24,
+                            ),
+                            selectedIcon: _UnreadDotIcon(
+                              icon: Icons.mail_rounded,
+                              unread: numOf(counts['messages']) > 0,
+                              size: 25,
+                            ),
+                            label: tr('پیغامونه'),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ],
+          ),
         ),
-        )))),
       ),
     );
   }
@@ -3993,6 +3996,7 @@ class _ReelsPageState extends State<ReelsPage> {
             onRefresh: load,
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 104),
               cacheExtent: 450,
               itemCount: items.length,
               itemBuilder: (context, index) => RepaintBoundary(child: PostCard(
@@ -14486,7 +14490,9 @@ class _ExplorePageState extends State<ExplorePage> {
                 if (hasQuery) await runSearch();
               },
               child: ListView(
-                padding: const EdgeInsets.only(bottom: 28),
+                padding: EdgeInsets.only(
+                  bottom: widget.onOpenDrawer == null ? 28 : 104,
+                ),
                 children: [
                   if (!hasQuery) ...[
                     if (category == 'explore') _buildHeroExploreAd(context),
@@ -23034,6 +23040,22 @@ class _BlockListsPageState extends State<BlockListsPage> {
 
 
 
+String _verificationUi(
+  String pashto,
+  String dari,
+  String english,
+  String arabic,
+  String urdu,
+) {
+  switch (AppLanguage.current) {
+    case 'fa': return dari;
+    case 'en': return english;
+    case 'ar': return arabic;
+    case 'ur': return urdu;
+    default: return pashto;
+  }
+}
+
 class VerificationPlanSelector extends StatelessWidget {
   const VerificationPlanSelector({
     super.key,
@@ -23048,48 +23070,103 @@ class VerificationPlanSelector extends StatelessWidget {
   final ValueChanged<String> onTierChanged;
   final ValueChanged<String> onPeriodChanged;
 
+  int get _monthlyAfn => switch (selectedTier) {
+    'gold' => 1000,
+    'gray' => 500,
+    'boost' => 1000,
+    _ => 0,
+  };
+
+  int get _annualAfn => switch (selectedTier) {
+    'gold' => 12000,
+    'gray' => 6000,
+    _ => 0,
+  };
+
+  int get _savingsPercent {
+    if (_monthlyAfn <= 0 || _annualAfn <= 0) return 0;
+    final monthlyTotal = _monthlyAfn * 12;
+    final savings = ((monthlyTotal - _annualAfn) / monthlyTotal * 100).floor();
+    return savings > 0 ? savings : 0;
+  }
+
   String get _monthlyPrice => switch (selectedTier) {
-    'gold' => '۱٬۰۰۰ افغانۍ / میاشت',
-    'gray' => '۵۰۰ افغانۍ / میاشت',
-    'boost' => '۱٬۰۰۰ افغانۍ / ۳۰ ورځې',
-    _ => 'وړیا',
+    'gold' => _verificationUi('۱٬۰۰۰ افغانۍ / میاشت', '۱٬۰۰۰ افغانی / ماه', 'AFN 1,000 / month', '١٬٠٠٠ أفغاني / شهرياً', '۱،۰۰۰ افغانی / ماہ'),
+    'gray' => _verificationUi('۵۰۰ افغانۍ / میاشت', '۵۰۰ افغانی / ماه', 'AFN 500 / month', '٥٠٠ أفغاني / شهرياً', '۵۰۰ افغانی / ماہ'),
+    'boost' => _verificationUi('۱٬۰۰۰ افغانۍ / ۳۰ ورځې', '۱٬۰۰۰ افغانی / ۳۰ روز', 'AFN 1,000 / 30 days', '١٬٠٠٠ أفغاني / ٣٠ يوماً', '۱،۰۰۰ افغانی / ۳۰ دن'),
+    _ => _verificationUi('وړیا', 'رایگان', 'Free', 'مجاناً', 'مفت'),
   };
 
   String get _annualPrice => switch (selectedTier) {
-    'gold' => '۱۲٬۰۰۰ افغانۍ / کال',
-    'gray' => '۶٬۰۰۰ افغانۍ / کال',
-    'boost' => 'کلنی پلان نشته',
-    _ => 'وړیا',
+    'gold' => _verificationUi('۱۲٬۰۰۰ افغانۍ / کال', '۱۲٬۰۰۰ افغانی / سال', 'AFN 12,000 / year', '١٢٬٠٠٠ أفغاني / سنة', '۱۲،۰۰۰ افغانی / سال'),
+    'gray' => _verificationUi('۶٬۰۰۰ افغانۍ / کال', '۶٬۰۰۰ افغانی / سال', 'AFN 6,000 / year', '٦٬٠٠٠ أفغاني / سنة', '۶،۰۰۰ افغانی / سال'),
+    'boost' => _verificationUi('کلنی پلان نشته', 'طرح سالانه ندارد', 'No annual plan', 'لا توجد خطة سنوية', 'سالانہ منصوبہ دستیاب نہیں'),
+    _ => _verificationUi('وړیا', 'رایگان', 'Free', 'مجاناً', 'مفت'),
   };
 
-  String get _annualDetail => selectedTier == 'boost'
-      ? 'کلنی پلان نشته'
-      : '۰٪ سپما';
+  String get _annualDetail => switch (selectedTier) {
+    'boost' => _verificationUi('کلنی پلان نشته', 'طرح سالانه ندارد', 'No annual plan', 'لا توجد خطة سنوية', 'سالانہ منصوبہ دستیاب نہیں'),
+    'blue' => _verificationUi('د تایید غوښتنه وړیا ده', 'درخواست تأیید رایگان است', 'Verification is free', 'طلب التوثيق مجاني', 'تصدیق کی درخواست مفت ہے'),
+    _ when _savingsPercent > 0 => _verificationUi('سپما $_savingsPercent٪', 'صرفه‌جویی $_savingsPercent٪', 'Save $_savingsPercent%', 'وفّر $_savingsPercent٪', '$_savingsPercent٪ بچت'),
+    _ => _verificationUi('د ۱۲ میاشتو له ټول فیس سره برابر؛ سپما نشته', 'برابر با مجموع ۱۲ ماه؛ بدون صرفه‌جویی', 'Same as 12 monthly payments; no savings', 'يساوي مجموع ١٢ دفعة شهرية؛ لا يوجد توفير', '۱۲ ماہانہ ادائیگیوں کے برابر؛ کوئی بچت نہیں'),
+  };
 
   List<String> get _features => switch (selectedTier) {
-    'gold' => const [
-      'رسمي سازماني طلایي نښه',
-      'تر ۲۵٬۰۰۰ تورو پوسټونه',
-      'تر ۱۰ دقیقو ویډیو',
-      'د ویډیو ډاونلوډ او لږ اعلانونه',
-      'د سازمان وابسته غړي اداره کول',
+    'gold' => [
+      _verificationUi('د تایید شوو سازمانونو رسمي طلایي نښه', 'نشان طلایی رسمی برای سازمان‌های تأییدشده', 'Official gold badge for verified organizations', 'شارة ذهبية رسمية للمؤسسات المعتمدة', 'تصدیق شدہ اداروں کے لیے سرکاری گولڈ بیج'),
+      _verificationUi('د سازمان مربع، رسمي پروفایل انځور', 'تصویر نمایهٔ رسمی و مربعی سازمان', 'Square, official organization profile image', 'صورة ملف مؤسسي رسمية مربعة', 'ادارے کی مربع سرکاری پروفائل تصویر'),
+      _verificationUi('تر ۲۵٬۰۰۰ تورو پورې پوسټونه', 'پست‌هایی تا ۲۵٬۰۰۰ نویسه', 'Posts up to 25,000 characters', 'منشورات تصل إلى ٢٥٬٠٠٠ حرف', '۲۵،۰۰۰ حروف تک پوسٹس'),
+      _verificationUi('تر ۱۰ دقیقو پورې ویډیو', 'ویدیو تا ۱۰ دقیقه', 'Videos up to 10 minutes', 'مقاطع فيديو تصل إلى ١٠ دقائق', '۱۰ منٹ تک کی ویڈیوز'),
+      _verificationUi('د ویډیو ډاونلوډ او لږ اعلانونه', 'دانلود ویدیو و تبلیغات کمتر', 'Video downloads and fewer ads', 'تنزيل الفيديوهات وإعلانات أقل', 'ویڈیو ڈاؤن لوڈ اور کم اشتہارات'),
+      _verificationUi('د سازمان د وابسته غړو اداره کول', 'مدیریت اعضای وابستهٔ سازمان', 'Manage affiliated organization members', 'إدارة أعضاء المؤسسة المنتسبين', 'ادارے کے منسلک اراکین کا انتظام'),
+      _verificationUi('د کارکوونکو پر پروفایلونو د سازمان نښه/لوګو', 'نمایش نشان یا لوگوی سازمان در نمایهٔ کارکنان', 'Organization badge/logo on affiliated staff profiles', 'إظهار شارة/شعار المؤسسة في ملفات الموظفين المنتسبين', 'منسلک عملے کی پروفائل پر ادارے کا بیج/لوگو'),
     ],
-    'gray' => const [
-      'رسمي دولتي یا څو اړخیزه خړه نښه',
-      'تر ۲۵٬۰۰۰ تورو پوسټونه',
-      'تر ۱۰ دقیقو ویډیو',
-      'د ویډیو ډاونلوډ او لږ اعلانونه',
-      'د سازمان وابسته غړي اداره کول',
+    'gray' => [
+      _verificationUi('د دولتي او څو اړخیزو ادارو رسمي خړه نښه', 'نشان خاکستری رسمی برای نهادهای دولتی و چندجانبه', 'Official gray badge for government and multilateral bodies', 'شارة رمادية رسمية للجهات الحكومية ومتعددة الأطراف', 'سرکاری اور کثیرالجہتی اداروں کے لیے سرکاری گرے بیج'),
+      _verificationUi('د چارواکي یا ادارې د رسمي هویت تایید', 'تأیید هویت رسمی مقام یا نهاد', 'Verification of an official or institution identity', 'التحقق من الهوية الرسمية لمسؤول أو مؤسسة', 'عہدیدار یا ادارے کی سرکاری شناخت کی تصدیق'),
+      _verificationUi('تر ۲۵٬۰۰۰ تورو پورې پوسټونه', 'پست‌هایی تا ۲۵٬۰۰۰ نویسه', 'Posts up to 25,000 characters', 'منشورات تصل إلى ٢٥٬٠٠٠ حرف', '۲۵،۰۰۰ حروف تک پوسٹس'),
+      _verificationUi('تر ۱۰ دقیقو پورې ویډیو', 'ویدیو تا ۱۰ دقیقه', 'Videos up to 10 minutes', 'مقاطع فيديو تصل إلى ١٠ دقائق', '۱۰ منٹ تک کی ویڈیوز'),
+      _verificationUi('د ویډیو ډاونلوډ او لږ اعلانونه', 'دانلود ویدیو و تبلیغات کمتر', 'Video downloads and fewer ads', 'تنزيل الفيديوهات وإعلانات أقل', 'ویڈیو ڈاؤن لوڈ اور کم اشتہارات'),
+      _verificationUi('د رسمي ادارې او استازي ترمنځ روښانه تړاو', 'ارتباط روشن میان نهاد رسمی و نماینده', 'Clear link between the official body and its representative', 'ربط واضح بين الجهة الرسمية وممثلها', 'سرکاری ادارے اور نمائندے کے درمیان واضح تعلق'),
     ],
-    'boost' => const [
-      '۳۰ ورځې د پوسټ سپانسر',
-      'د افغانستان مخاطبین',
-      'بانکي رسید او د ادارې لاسي تایید',
+    'boost' => [
+      _verificationUi('یو ټاکل شوی پوسټ د ۳۰ ورځو لپاره وده کوي', 'یک پست انتخاب‌شده برای ۳۰ روز ترویج می‌شود', 'Promote one selected post for 30 days', 'ترويج منشور محدد لمدة ٣٠ يوماً', 'منتخب پوسٹ کو ۳۰ دن کے لیے فروغ دیں'),
+      _verificationUi('د افغانستان مخاطبینو ته هدفمنه رسونه', 'نمایش هدفمند به مخاطبان افغانستان', 'Targeted delivery to audiences in Afghanistan', 'استهداف الجمهور داخل أفغانستان', 'افغانستان کے ناظرین تک ہدفی رسائی'),
+      _verificationUi('د هر پوسټ لپاره جلا ۱٬۰۰۰ افغانۍ فیس', 'هزینهٔ جداگانهٔ ۱٬۰۰۰ افغانی برای هر پست', 'AFN 1,000 per post', 'رسوم منفصلة قدرها ١٬٠٠٠ أفغاني لكل منشور', 'ہر پوسٹ کے لیے ۱،۰۰۰ افغانی'),
+      _verificationUi('د بانک رسید او د ادارې لاسي ارزونه اړینه ده', 'ارائه رسید بانکی و بررسی دستی اداره الزامی است', 'Bank receipt and manual review are required', 'إيصال بنكي ومراجعة يدوية مطلوبان', 'بینک رسید اور انتظامیہ کی دستی جانچ ضروری ہے'),
+      _verificationUi('د لیدنو یا تعامل کومه شمېره نه تضمینېږي', 'تعداد بازدید یا تعامل تضمین نمی‌شود', 'Views or engagement are not guaranteed', 'لا يوجد ضمان لعدد المشاهدات أو التفاعل', 'ویوز یا انگیجمنٹ کی ضمانت نہیں'),
     ],
-    _ => const [
-      'وړیا آبي نښه د ادارې له ارزونې وروسته',
-      'تر ۲۵٬۰۰۰ تورو پوسټونه',
-      'تر ۱۰ دقیقو ویډیو',
+    _ => [
+      _verificationUi('آبي تایید وړیا دی؛ هېڅ میاشتنی یا کلنی فیس نه لري', 'تأیید آبی رایگان است و هزینهٔ ماهانه یا سالانه ندارد', 'Blue verification is free; no monthly or annual fee', 'التحقق الأزرق مجاني بلا رسوم شهرية أو سنوية', 'بلیو تصدیق مفت ہے؛ کوئی ماہانہ یا سالانہ فیس نہیں'),
+      _verificationUi('د شخصي یا عامه هویت د ادارې له خوا ارزونه', 'بررسی هویت شخصی یا عمومی توسط اداره', 'Review of a real personal or public identity', 'مراجعة الهوية الشخصية أو العامة من قبل الإدارة', 'انتظامیہ کی جانب سے حقیقی ذاتی یا عوامی شناخت کا جائزہ'),
+      _verificationUi('د خبریالانو، جوړوونکو، عامه څېرو او وړ حسابونو لپاره', 'برای خبرنگاران، تولیدکنندگان، چهره‌های عمومی و حساب‌های واجد شرایط', 'For journalists, creators, public figures and eligible accounts', 'للصحفيين وصناع المحتوى والشخصيات العامة والحسابات المؤهلة', 'صحافیوں، تخلیق کاروں، عوامی شخصیات اور اہل اکاؤنٹس کے لیے'),
+      _verificationUi('تر ۲۵٬۰۰۰ تورو پورې پوسټونه', 'پست‌هایی تا ۲۵٬۰۰۰ نویسه', 'Posts up to 25,000 characters', 'منشورات تصل إلى ٢٥٬٠٠٠ حرف', '۲۵،۰۰۰ حروف تک پوسٹس'),
+      _verificationUi('تر ۱۰ دقیقو پورې ویډیو', 'ویدیو تا ۱۰ دقیقه', 'Videos up to 10 minutes', 'مقاطع فيديو تصل إلى ١٠ دقائق', '۱۰ منٹ تک کی ویڈیوز'),
+    ],
+  };
+
+  List<String> get _eligibility => switch (selectedTier) {
+    'gold' => [
+      _verificationUi('یوازې د ثبت شوي سازمان، شرکت یا رسنۍ اصلي حساب؛ شخصي حساب نه منل کېږي.', 'فقط حساب اصلی سازمان، شرکت یا رسانهٔ ثبت‌شده؛ حساب شخصی پذیرفته نیست.', 'Only the main account of a registered organization, company or media outlet; personal accounts are not eligible.', 'يقتصر على الحساب الرسمي لمؤسسة أو شركة أو وسيلة إعلام مسجلة؛ الحسابات الشخصية غير مؤهلة.', 'صرف رجسٹرڈ ادارے، کمپنی یا میڈیا ادارے کا مرکزی اکاؤنٹ؛ ذاتی اکاؤنٹ اہل نہیں۔'),
+      _verificationUi('قانوني نوم، رسمي برېښنالیک او د سازمان وېبپاڼه باید ورکړل شي.', 'نام قانونی، ایمیل رسمی و وب‌سایت سازمان باید ارائه شود.', 'Provide the legal name, official email and organization website.', 'يجب تقديم الاسم القانوني والبريد الإلكتروني الرسمي وموقع المؤسسة.', 'قانونی نام، سرکاری ای میل اور ادارے کی ویب سائٹ فراہم کریں۔'),
+      _verificationUi('د ثبت/جواز سند، د استازي پېژندپاڼه او د واک سند اړین دي.', 'سند ثبت/جواز، مدرک هویت نماینده و سند اختیار لازم است.', 'Registration/license, representative ID and authorization document are required.', 'يلزم سجل/ترخيص المؤسسة وهوية الممثل ووثيقة تفويضه.', 'رجسٹریشن/لائسنس، نمائندے کی شناخت اور اتھارٹی دستاویز ضروری ہیں۔'),
+      _verificationUi('د ټاکل شوې میاشتې یا کال بیه او بانکي رسید؛ فعالول د لاسي تایید وروسته دي.', 'هزینهٔ دورهٔ انتخاب‌شده و رسید بانکی؛ فعال‌سازی پس از تأیید دستی است.', 'Pay the selected monthly or annual price and provide a receipt; activation follows manual approval.', 'تُدفع الرسوم الشهرية أو السنوية المحددة مع إيصال؛ التفعيل بعد الموافقة اليدوية.', 'منتخب ماہانہ یا سالانہ فیس اور بینک رسید؛ منظوری کے بعد فعال ہوگا۔'),
+    ],
+    'gray' => [
+      _verificationUi('یوازې دولتي چارواکي، دولتي ادارې او څو اړخیزې ادارې/چارواکي وړ دي.', 'فقط مقام‌های دولتی، نهادهای دولتی و نهادها/مقام‌های چندجانبه واجد شرایط‌اند.', 'Only government officials, government institutions and multilateral bodies or officials are eligible.', 'يقتصر على المسؤولين والجهات الحكومية والجهات متعددة الأطراف ومسؤوليها.', 'صرف سرکاری عہدیدار، سرکاری ادارے اور کثیرالجہتی ادارے/عہدیدار اہل ہیں۔'),
+      _verificationUi('د رسمي هویت، دندې او ادارې د تړاو ثبوت اړین دی.', 'مدرک هویت رسمی، سمت و ارتباط با نهاد لازم است.', 'Proof of official identity, role and institutional affiliation is required.', 'يلزم إثبات الهوية الرسمية والمنصب والارتباط المؤسسي.', 'سرکاری شناخت، عہدے اور ادارے سے وابستگی کا ثبوت ضروری ہے۔'),
+      _verificationUi('د استازي پېژندپاڼه او د واک سند؛ د ادارې لپاره د ثبت/جواز سند هم اړین دی.', 'مدرک هویت نماینده و سند اختیار؛ برای نهاد، سند ثبت/جواز نیز لازم است.', 'Representative ID and authorization are required; institutions must also provide registration/license.', 'تلزم هوية الممثل ووثيقة تفويض؛ وعلى المؤسسات تقديم سجل/ترخيص أيضاً.', 'نمائندے کی شناخت اور اتھارٹی دستاویز ضروری؛ ادارہ رجسٹریشن/لائسنس بھی دے۔'),
+      _verificationUi('رسمي برېښنالیک/وېبپاڼه، د پلان بیه او بانکي رسید؛ لاسي ارزونه کېږي.', 'ایمیل/وب‌سایت رسمی، هزینهٔ طرح و رسید بانکی؛ درخواست دستی بررسی می‌شود.', 'Provide official email/website and the plan payment receipt; each request is manually reviewed.', 'يلزم البريد/الموقع الرسمي وإيصال الرسوم؛ وتخضع الطلبات لمراجعة يدوية.', 'سرکاری ای میل/ویب سائٹ اور فیس کا رسید دیں؛ درخواست دستی طور پر جانچی جائے گی۔'),
+    ],
+    'boost' => [
+      _verificationUi('یوازې هغه خپور شوی پوسټ وټاکئ چې د همدې ننوتلي حساب وي.', 'فقط پست منتشرشده‌ای را انتخاب کنید که متعلق به همین حساب واردشده باشد.', 'Select a published post owned by the currently signed-in account.', 'اختر منشوراً منشوراً مملوكاً للحساب المسجل دخوله.', 'صرف اسی سائن اِن اکاؤنٹ کی شائع شدہ پوسٹ منتخب کریں۔'),
+      _verificationUi('پوسټ باید د ټولنې او اعلانونو اصول مراعت کړي.', 'پست باید با قوانین جامعه و تبلیغات مطابقت داشته باشد.', 'The post must comply with community and advertising rules.', 'يجب أن يلتزم المنشور بقواعد المجتمع والإعلانات.', 'پوسٹ کو کمیونٹی اور اشتہارات کے اصولوں پر پورا اترنا ہوگا۔'),
+      _verificationUi('د هر پوسټ ۱٬۰۰۰ افغانۍ رسید اپلوډ کړئ؛ فعالول د مدیر له لاسي تایید وروسته دي.', 'رسید ۱٬۰۰۰ افغانی هر پست را بارگذاری کنید؛ فعال‌سازی پس از تأیید دستی مدیر است.', 'Upload the AFN 1,000 receipt for each post; activation requires manual admin approval.', 'ارفع إيصال ١٬٠٠٠ أفغاني لكل منشور؛ والتفعيل بعد موافقة المشرف يدوياً.', 'ہر پوسٹ کے لیے ۱،۰۰۰ افغانی کا رسید اپلوڈ کریں؛ ایڈمن کی منظوری کے بعد فعال ہوگا۔'),
+    ],
+    _ => [
+      _verificationUi('حساب باید ریښتینی، بشپړ او د عامه پېژندنې وړ وي.', 'حساب باید واقعی، کامل و دارای هویت عمومی قابل تشخیص باشد.', 'The account must be genuine, complete and publicly identifiable.', 'يجب أن يكون الحساب حقيقياً ومكتملاً وقابلاً للتعرّف عليه علناً.', 'اکاؤنٹ حقیقی، مکمل اور عوامی طور پر قابل شناخت ہونا چاہیے۔'),
+      _verificationUi('روښانه نوم، انځور، بایو او د هویت د ملاتړ معتبر لینکونه/شواهد برابر کړئ.', 'نام، تصویر، معرفی و پیوندها/شواهد معتبر برای پشتیبانی هویت ارائه کنید.', 'Provide a clear name, photo, bio and credible identity evidence or links.', 'قدّم اسماً وصورة ونبذة واضحة وروابط أو أدلة موثوقة للهوية.', 'واضح نام، تصویر، بائیو اور شناخت کے معتبر شواہد/لنکس دیں۔'),
+      _verificationUi('د خبریال، جوړوونکي، عامه څېرې یا بل وړ کټګورۍ غوښتنلیک منل کېږي؛ وروستۍ پرېکړه اداره کوي.', 'درخواست خبرنگار، تولیدکننده، چهره عمومی یا دستهٔ واجد شرایط پذیرفته می‌شود؛ تصمیم نهایی با اداره است.', 'Journalist, creator, public figure or other eligible-category applications are reviewed; the team makes the final decision.', 'تُراجع طلبات الصحفيين وصناع المحتوى والشخصيات العامة والفئات المؤهلة؛ والقرار النهائي للإدارة.', 'صحافی، تخلیق کار، عوامی شخصیت یا دیگر اہل زمرے کی درخواست جانچی جائے گی؛ حتمی فیصلہ انتظامیہ کرے گی۔'),
     ],
   };
 
@@ -23102,9 +23179,14 @@ class VerificationPlanSelector extends StatelessWidget {
   }) {
     final selected = selectedPeriod == period;
     final accent = Theme.of(context).colorScheme.primary;
+    final label = selectedTier == 'boost' && period == 'month'
+        ? _verificationUi('۳۰ ورځې', '۳۰ روز', '30 days', '٣٠ يوماً', '۳۰ دن')
+        : period == 'month'
+            ? _verificationUi('میاشتنی', 'ماهانه', 'Monthly', 'شهري', 'ماہانہ')
+            : _verificationUi('کلنی', 'سالانه', 'Annual', 'سنوي', 'سالانہ');
     return Expanded(
       child: Opacity(
-        opacity: enabled ? 1 : .5,
+        opacity: enabled ? 1 : .52,
         child: InkWell(
           onTap: enabled ? () => onPeriodChanged(period) : null,
           borderRadius: BorderRadius.circular(15),
@@ -23112,9 +23194,7 @@ class VerificationPlanSelector extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 106),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: selected
-                  ? accent.withOpacity(.09)
-                  : Theme.of(context).cardColor,
+              color: selected ? accent.withOpacity(.09) : Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(15),
               border: Border.all(
                 color: selected ? accent : Theme.of(context).dividerColor,
@@ -23127,30 +23207,39 @@ class VerificationPlanSelector extends StatelessWidget {
                 Row(children: [
                   Expanded(
                     child: Text(
-                      tr(period == 'month' ? 'میاشتنی' : 'کلنی'),
+                      label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
-                  if (selected)
+                  if (period == 'year' && _savingsPercent > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withOpacity(.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'Save $_savingsPercent%',
+                        style: const TextStyle(
+                          color: Colors.green,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  if (selected) ...[
+                    const SizedBox(width: 4),
                     Icon(Icons.check_circle_rounded, size: 18, color: accent),
+                  ],
                 ]),
                 const SizedBox(height: 8),
-                Text(
-                  tr(price),
-                  softWrap: true,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-                ),
+                Text(price, softWrap: true,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
-                Text(
-                  tr(detail),
-                  softWrap: true,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).hintColor,
-                  ),
-                ),
+                Text(detail, softWrap: true,
+                  style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
               ],
             ),
           ),
@@ -23159,14 +23248,25 @@ class VerificationPlanSelector extends StatelessWidget {
     );
   }
 
+  Widget _featureRow(BuildContext context, String feature) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.check_circle_rounded, size: 18, color: Color(0xFF1D9BF0)),
+        const SizedBox(width: 9),
+        Expanded(child: Text(feature, softWrap: true,
+          style: const TextStyle(fontSize: 13, height: 1.4))),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        tr('پلان وټاکئ'),
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-      ),
+      Text(_verificationUi('پلان وټاکئ', 'طرح را انتخاب کنید', 'Choose a plan', 'اختر خطة', 'منصوبہ منتخب کریں'),
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       const SizedBox(height: 9),
       SizedBox(
         width: double.infinity,
@@ -23189,49 +23289,68 @@ class VerificationPlanSelector extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _periodCard(
-            context,
-            period: 'month',
-            price: _monthlyPrice,
-            detail: selectedTier == 'boost' ? '۳۰ ورځې' : 'موجوده محلي بیه',
+            context, period: 'month', price: _monthlyPrice,
+            detail: selectedTier == 'boost'
+                ? _verificationUi('د ۳۰ ورځو وده', 'ترویج ۳۰ روزه', '30-day boost', 'ترويج لمدة ٣٠ يوماً', '۳۰ روزہ پروموشن')
+                : _verificationUi('موجوده محلي بیه', 'قیمت محلی فعلی', 'Current local price', 'السعر المحلي الحالي', 'موجودہ مقامی قیمت'),
             enabled: true,
           ),
           const SizedBox(width: 9),
           _periodCard(
-            context,
-            period: 'year',
-            price: _annualPrice,
-            detail: _annualDetail,
-            enabled: selectedTier != 'boost',
+            context, period: 'year', price: _annualPrice,
+            detail: _annualDetail, enabled: selectedTier != 'boost',
           ),
         ],
       ),
       const SizedBox(height: 15),
-      Text(
-        tr('د پلان ځانګړنې'),
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-      ),
-      const SizedBox(height: 5),
-      ..._features.map((feature) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(
-              Icons.check_circle_rounded,
-              size: 18,
-              color: Color(0xFF1D9BF0),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(
-                tr(feature),
-                softWrap: true,
-                style: const TextStyle(fontSize: 13, height: 1.35),
+      AnimatedSize(
+        duration: const Duration(milliseconds: 190),
+        curve: Curves.easeInOut,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 170),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          child: Column(
+            key: ValueKey(selectedTier),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_verificationUi('د پلان ګټې', 'مزایای طرح', 'Plan benefits', 'مزايا الخطة', 'منصوبے کے فوائد'),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              ..._features.map((feature) => _featureRow(context, feature)),
+              const SizedBox(height: 12),
+              Card(
+                elevation: 0,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.42),
+                child: Padding(
+                  padding: const EdgeInsets.all(13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_verificationUi('د وړتیا شرطونه', 'شرایط واجد شرایط بودن', 'Eligibility requirements', 'شروط الأهلية', 'اہلیت کی شرائط'),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 7),
+                      ..._eligibility.map((rule) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.circle, size: 6, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                            const SizedBox(width: 9),
+                            Expanded(child: Text(rule, softWrap: true,
+                              style: const TextStyle(fontSize: 12.5, height: 1.4))),
+                          ],
+                        ),
+                      )),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      )),
+      ),
     ],
   );
 }
@@ -23248,6 +23367,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
   dynamic status;
   String selectedTier = 'blue';
   String selectedPeriod = 'month';
+  bool _boostLoading = false;
 
   @override
   void initState() {
@@ -23270,6 +23390,95 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
         initialPeriod: period,
       ),
     ));
+  }
+
+  Future<void> _choosePostToBoost() async {
+    if (_boostLoading) return;
+    final handle = txt(widget.user['h']).trim();
+    if (handle.isEmpty) return;
+    setState(() => _boostLoading = true);
+    try {
+      final response = await widget.api.profileTab(handle, 'posts');
+      final posts = RasanayApi.list(response['items'])
+          .map(obj)
+          .where((post) => txt(post['id']).trim().isNotEmpty &&
+              !txt(post['id']).startsWith('ad-'))
+          .toList();
+      if (!mounted) return;
+      if (posts.isEmpty) {
+        showAppSnackBar(context, _verificationUi(
+          'ستاسې په حساب کې د Boost لپاره پوسټ ونه موندل شو.',
+          'در حساب شما پستی برای Boost پیدا نشد.',
+          'No eligible posts were found on your account.',
+          'لم يتم العثور على منشورات مؤهلة في حسابك.',
+          'آپ کے اکاؤنٹ میں Boost کے لیے کوئی پوسٹ نہیں ملی۔',
+        ));
+        return;
+      }
+      final postId = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (sheetContext) => SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .68,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    _verificationUi('د Boost لپاره خپل پوسټ وټاکئ', 'پست خود را برای Boost انتخاب کنید', 'Choose a post to boost', 'اختر منشوراً للترويج', 'Boost کے لیے اپنی پوسٹ منتخب کریں'),
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 18),
+                  itemCount: posts.length,
+                  separatorBuilder: (_, __) => Divider(
+                    height: 1,
+                    color: Theme.of(sheetContext).dividerColor.withOpacity(.55),
+                  ),
+                  itemBuilder: (context, index) {
+                    final post = posts[index];
+                    final postText = txt(post['text'], txt(post['content'])).trim();
+                    return ListTile(
+                      leading: const Icon(Icons.campaign_outlined),
+                      title: Text(
+                        postText.isEmpty
+                            ? _verificationUi('بې‌متنه پوسټ', 'پست بدون متن', 'Post without text', 'منشور بلا نص', 'بغیر متن کی پوسٹ')
+                            : postText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: true,
+                      ),
+                      subtitle: Text(_verificationUi('د همدې حساب پوسټ', 'پست همین حساب', 'Post from this account', 'منشور من هذا الحساب', 'اسی اکاؤنٹ کی پوسٹ')),
+                      onTap: () => Navigator.pop(sheetContext, txt(post['id'])),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (postId == null || postId.isEmpty || !mounted) return;
+      final sent = await BoostPostSheet.show(
+        context,
+        api: widget.api,
+        postId: postId,
+      );
+      if (sent == true && mounted) {
+        showAppSnackBar(context, tr('غوښتنه د ادارې ارزونې ته واستول شوه.'));
+      }
+    } catch (error) {
+      if (mounted) showAppSnackBar(context, '$error');
+    } finally {
+      if (mounted) setState(() => _boostLoading = false);
+    }
   }
 
   Future<void> _supportCreator() async {
@@ -23401,37 +23610,41 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
             onPeriodChanged: (value) => setState(() => selectedPeriod = value),
           ),
           const SizedBox(height: 14),
-          if (selectedTier == 'boost')
-            Card(
-              elevation: 0,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: selectedTier == 'boost'
+                  ? (_boostLoading ? null : _choosePostToBoost)
+                  : () => _request(
+                        selectedTier,
+                        selectedTier == 'gold'
+                            ? 'organization'
+                            : selectedTier == 'gray'
+                                ? 'government_organization'
+                                : 'journalist',
+                        period: selectedPeriod,
+                      ),
+              icon: Icon(switch (selectedTier) {
+                'gold' => Icons.upgrade_rounded,
+                'gray' => Icons.verified_outlined,
+                'boost' => Icons.campaign_outlined,
+                _ => Icons.assignment_turned_in_outlined,
+              }),
+              label: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 150),
                 child: Text(
-                  tr('د پوسټ Boost د هر پوسټ له مېنو څخه غوښتل کېږي؛ رسید اپلوډ او د ادارې لاسي تایید اړین دي.'),
-                  softWrap: true,
-                  style: TextStyle(
-                    color: Theme.of(context).hintColor,
-                    height: 1.45,
-                  ),
+                  key: ValueKey(selectedTier),
+                  switch (selectedTier) {
+                    'gold' => _verificationUi('طلایي پلان ته لوړول', 'ارتقا به طرح طلایی', 'Upgrade to Gold', 'الترقية إلى الذهبي', 'گولڈ پلان میں اپ گریڈ'),
+                    'gray' => _verificationUi('د خړې نښې غوښتنه', 'درخواست نشان خاکستری', 'Request Verification', 'طلب التوثيق', 'تصدیق کی درخواست'),
+                    'boost' => _verificationUi('یو پوسټ Boost کړئ', 'یک پست را Boost کنید', 'Boost a Post', 'روّج منشوراً', 'ایک پوسٹ Boost کریں'),
+                    _ => _verificationUi('غوښتنلیک وسپارئ', 'درخواست دهید', 'Apply', 'قدّم طلباً', 'درخواست دیں'),
+                  },
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
-              ),
-            )
-          else
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => _request(
-                  selectedTier,
-                  selectedTier == 'gold'
-                      ? 'organization'
-                      : selectedTier == 'gray'
-                          ? 'government_organization'
-                          : 'journalist',
-                  period: selectedPeriod,
-                ),
-                child: Text(tr('د پلان غوښتنه')),
               ),
             ),
+          ),
           const SizedBox(height: 18),
           const Text('عاید، ملاتړ او سازماني مدیریت',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),

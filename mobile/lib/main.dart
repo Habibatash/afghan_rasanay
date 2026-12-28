@@ -4405,7 +4405,12 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   }
 
   bool _showCenterPlay(VideoPlayerValue value) =>
-      !value.isPlaying && !value.isBuffering && !_playRequested;
+      !value.isPlaying &&
+      !value.isBuffering &&
+      !_playRequested &&
+      !_pendingPlay &&
+      !_initializing &&
+      !_retrying;
 
   Duration _effectiveDuration(VideoPlayerValue value) {
     if (value.duration > Duration.zero) {
@@ -4492,7 +4497,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       return;
     }
     final active = visible && resumed;
-    if (!active) {
+    final manualRequest = manualPlay && !userPaused && resumed;
+    if (!active && !manualRequest) {
       if (player.value.isPlaying || _playRequested) _requestPause(player);
       return;
     }
@@ -4645,7 +4651,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       widget.onControllerChanged?.call(player);
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       final appResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
-      if (_pendingPlay && visible && appResumed) {
+      if (_pendingPlay && appResumed) {
         _requestPlay(player);
       } else {
         // The first tap remains queued until this card is visible again.
@@ -4806,7 +4812,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                       color: Colors.black54,
                       shape: BoxShape.circle,
                     ),
-                    child: (_pendingPlay || _retrying)
+                    child: (_pendingPlay || _retrying || _initializing)
                         ? const SizedBox(
                             width: 20,
                             height: 20,
@@ -4864,7 +4870,20 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                 alignment: Alignment.center,
                 children: [
                   Center(child: AspectRatio(aspectRatio: ratio, child: video)),
-                  if (_playRequested)
+                  if (_pendingPlay || _playRequested || _initializing)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: VideoPosterBox(
+                          url: widget.url,
+                          posterUrl: (widget.posterUrl?.trim().isNotEmpty ?? false)
+                              ? (widget.api?.imageUrl(widget.posterUrl!.trim()) ??
+                                  widget.posterUrl!.trim())
+                              : null,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  if (_pendingPlay || _playRequested || _initializing)
                     const IgnorePointer(
                       child: SizedBox(
                         width: 25,
@@ -4959,7 +4978,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               )
             : AspectRatio(aspectRatio:ratio,child:Stack(alignment:Alignment.center,children:[
                 Positioned.fill(child:video),
-                if (player.value.isBuffering || _playRequested)
+                if (player.value.isBuffering || _pendingPlay || _playRequested || _initializing)
                   Positioned.fill(
                     child: IgnorePointer(
                       child: VideoPosterBox(
@@ -4972,7 +4991,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                       ),
                     ),
                   ),
-                if (_playRequested)
+                if (_pendingPlay || _playRequested || _initializing)
                   const IgnorePointer(
                     child: SizedBox(
                       width: 22,
@@ -8191,7 +8210,12 @@ class _PostCardState extends State<PostCard> {
             Text('سپانسر', style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 3),
             Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              _Avatar(api: widget.api, user: user, size: 40),
+              _Avatar(
+                api: widget.api,
+                user: user,
+                size: 40,
+                onTap: () => widget.onProfile(txt(user['h'])),
+              ),
               const SizedBox(width: 9),
               Expanded(child: GestureDetector(
                 onTap: () => widget.onProfile(txt(user['h'])),
@@ -9203,10 +9227,16 @@ class _PostAction extends StatelessWidget {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.api, required this.user, this.size = 42});
+  const _Avatar({
+    required this.api,
+    required this.user,
+    this.size = 42,
+    this.onTap,
+  });
   final RasanayApi api;
   final Map<String, dynamic> user;
   final double size;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -9257,19 +9287,13 @@ class _Avatar extends StatelessWidget {
       ),
     );
 
-    if (url.isEmpty) return avatar;
+    if (url.isEmpty || onTap == null) return avatar;
     return Semantics(
       button: true,
       label: tr('د پروفایل انځور بشپړسکرین کتل'),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => PhotoViewerPage(api: api, paths: [avatarPath]),
-            ),
-          );
-        },
+        onTap: onTap,
         child: avatar,
       ),
     );
@@ -16187,7 +16211,19 @@ class _ProfilePageState extends State<ProfilePage> {
                             child: SizedBox(
                               width: 82,
                               height: 82,
-                              child: _Avatar(api: widget.api, user: user, size: 82),
+                              child: _Avatar(
+                                api: widget.api,
+                                user: user,
+                                size: 82,
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => PhotoViewerPage(
+                                      api: widget.api,
+                                      paths: [txt(user['avatar'])],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                           if (own)
@@ -17192,7 +17228,14 @@ class _ProfilePageState extends State<ProfilePage> {
                                 children: [
                                   Column(
                                     children: [
-                                      _Avatar(api: widget.api, user: parentUser.isNotEmpty ? parentUser : replyTo, size: 40),
+                                      _Avatar(
+                                        api: widget.api,
+                                        user: parentUser.isNotEmpty ? parentUser : replyTo,
+                                        size: 40,
+                                        onTap: () => widget.onProfile(
+                                          txt(parentUser['h'], txt(replyTo['handle'])),
+                                        ),
+                                      ),
                                       Container(
                                         width: 2,
                                         height: 36,
@@ -17250,7 +17293,12 @@ class _ProfilePageState extends State<ProfilePage> {
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _Avatar(api: widget.api, user: replyUser, size: 40),
+                                  _Avatar(
+                                    api: widget.api,
+                                    user: replyUser,
+                                    size: 40,
+                                    onTap: () => widget.onProfile(txt(replyUser['h'])),
+                                  ),
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Column(

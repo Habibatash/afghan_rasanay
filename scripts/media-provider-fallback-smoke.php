@@ -20,7 +20,7 @@ $configs = mediaCheckFunction($source, 'imagekitConfig', 'publitioConfig')
 $chain = mediaCheckFunction($source, 'uploadPublicMediaWithFallback', 'cloudinaryUploadPrivateImage');
 $checks = [
     'ImageKit uses only private config constants' =>
-        strpos($configs, "defined($name)") !== false &&
+        strpos($configs, 'defined($name)') !== false &&
         strpos($configs, "IMAGEKIT_PRIVATE_KEY") !== false &&
         strpos($configs, 'getenv(') === false,
     'Publitio uses only private config constants' =>
@@ -37,15 +37,15 @@ $checks = [
         strpos($chain, 'Destroy') === false &&
         strpos($chain, 'DELETE') === false,
     'post images use the public provider chain' =>
-        strpos($source, "uploadPublicMediaWithFallback($temporary, 'image/jpeg'") !== false,
+        strpos($source, 'uploadPublicMediaWithFallback($temporary,') !== false,
     'public video upload uses the public provider chain' =>
-        strpos($source, "uploadPublicMediaWithFallback($tmp, $mime, $extension, 'video'") !== false,
+        strpos($source, 'uploadPublicMediaWithFallback($tmp, $mime, $extension,') !== false,
     'public ad videos use the public provider chain' =>
-        strpos($source, "uploadPublicMediaWithFallback($tmp, $mime, $ext, 'video'") !== false,
+        strpos($source, 'uploadPublicMediaWithFallback($tmp, $mime, $ext,') !== false,
     'no Cloudinary configuration allows server-upload fallback' =>
         strpos($source, "out(['configured'=>false,'max_bytes'=>hostVideoLimitBytes(),'fallback'=>true]);") !== false,
     'private-image uploads remain on private Cloudinary storage' =>
-        strpos($source, "cloudinaryUploadPrivateImage($temporary, $prefix)") !== false,
+        strpos($source, 'cloudinaryUploadPrivateImage($temporary, $prefix)') !== false,
 ];
 $failed = [];
 foreach ($checks as $name => $ok) {

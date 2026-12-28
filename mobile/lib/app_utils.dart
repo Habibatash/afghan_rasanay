@@ -2378,6 +2378,16 @@ const Map<String, Map<String, String>> _arUrTranslations = {
     'ar': '٦٬٠٠٠ أفغاني / سنة · المسؤولون الحكوميون',
     'ur': '۶،۰۰۰ افغانی / سال · سرکاری عہدیداران',
   },
+  'تاریخچه': {'ps': 'تاریخچه', 'fa': 'تاریخچه', 'en': 'History', 'ar': 'السجل', 'ur': 'تاریخچہ'},
+  'نښه شوي پوسټونه': {'ps': 'خوندي شوي', 'fa': 'نشانک‌ها', 'en': 'Bookmarks', 'ar': 'الإشارات المرجعية', 'ur': 'محفوظ شدہ'},
+  'خوښ شوي پوسټونه': {'ps': 'خوښونې', 'fa': 'پسندها', 'en': 'Likes', 'ar': 'الإعجابات', 'ur': 'پسندیدگیاں'},
+  'کتل شوې ویډیوګانې': {'ps': 'کتل شوې ویډیوګانې', 'fa': 'ویدیوهای تماشا‌شده', 'en': 'Watched videos', 'ar': 'الفيديوهات التي تمت مشاهدتها', 'ur': 'دیکھی گئی ویڈیوز'},
+  'لوستل شوي پوسټونه': {'ps': 'لوستل شوي مقالې / پوسټونه', 'fa': 'مقاله‌ها و نوشته‌های خوانده‌شده', 'en': 'Read Articles/Posts', 'ar': 'المقالات والمنشورات المقروءة', 'ur': 'پڑھے گئے مضامین / پوسٹس'},
+  'تر اوسه مو خوښونه نه دي ثبت کړي.': {'ps': 'تر اوسه مو هېڅ پوسټ نه دی خوښ کړی.', 'fa': 'هنوز هیچ نوشته‌ای را نپسندیده‌اید.', 'en': 'You have not liked any posts yet.', 'ar': 'لم تسجل إعجابك بأي منشور بعد.', 'ur': 'آپ نے ابھی تک کوئی پوسٹ پسند نہیں کی۔'},
+  'تر اوسه مو ویډیو نه ده کتلي.': {'ps': 'تر اوسه مو هېڅ ویډیو نه ده کتلي.', 'fa': 'هنوز ویدیویی تماشا نکرده‌اید.', 'en': 'You have not watched any videos yet.', 'ar': 'لم تشاهد أي فيديو بعد.', 'ur': 'آپ نے ابھی تک کوئی ویڈیو نہیں دیکھی۔'},
+  'تر اوسه مو پوسټ نه دی لوستی.': {'ps': 'تر اوسه مو هېڅ پوسټ یا مقاله نه ده لوستې.', 'fa': 'هنوز مقاله یا نوشته‌ای نخوانده‌اید.', 'en': 'You have not read any articles or posts yet.', 'ar': 'لم تقرأ أي مقال أو منشور بعد.', 'ur': 'آپ نے ابھی تک کوئی مضمون یا پوسٹ نہیں پڑھی۔'},
+  'تر اوسه مو پوسټ نه دی خوندي کړی.': {'ps': 'تر اوسه مو هېڅ پوسټ نه دی خوندي کړی.', 'fa': 'هنوز هیچ نوشته‌ای ذخیره نکرده‌اید.', 'en': 'You have not bookmarked any posts yet.', 'ar': 'لم تحفظ أي منشور بعد.', 'ur': 'آپ نے ابھی تک کوئی پوسٹ محفوظ نہیں کی۔'},
+
 };
 
 String tr(String source, [String? language]) {
@@ -2542,6 +2552,93 @@ class VideoAutoplayPreference {
 
   static Future<void> write(bool enabled) =>
       _storage.write(key: _key, value: enabled ? 'true' : 'false');
+}
+
+/// Device-local private activity history, partitioned by the signed-in account.
+/// Bookmarks remain server-backed and are intentionally not stored here.
+class LocalHistoryStore {
+  LocalHistoryStore._();
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static Map<String, dynamic>? _activeUser;
+  static const Set<String> _types = {'likes', 'watched', 'read'};
+
+  static void setActiveUser(Map<String, dynamic>? user) {
+    _activeUser = user == null ? null : Map<String, dynamic>.from(user);
+  }
+
+  static String? _storageKey(Map<String, dynamic>? user) {
+    if (user == null) return null;
+    final identity = (user['id'] ?? user['uid'] ?? user['h'] ?? user['handle'] ?? '')
+        .toString().trim().toLowerCase();
+    if (identity.isEmpty) return null;
+    final encoded = base64Url.encode(utf8.encode(identity)).replaceAll('=', '');
+    return 'rasanay_local_history_v1_$encoded';
+  }
+
+  static Future<Map<String, dynamic>> _read(Map<String, dynamic>? user) async {
+    final key = _storageKey(user);
+    if (key == null) return <String, dynamic>{};
+    try {
+      final raw = await _storage.read(key: key);
+      if (raw == null || raw.isEmpty) return <String, dynamic>{};
+      final value = jsonDecode(raw);
+      if (value is! Map) return <String, dynamic>{};
+      return <String, dynamic>{
+        for (final type in _types) type: value[type] is List ? value[type] : <dynamic>[],
+      };
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> entries(Map<String, dynamic>? user, String type) async {
+    if (!_types.contains(type)) return <Map<String, dynamic>>[];
+    final raw = (await _read(user))[type];
+    if (raw is! List) return <Map<String, dynamic>>[];
+    return raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
+  }
+
+  static Future<void> record(Map<String, dynamic>? user, String type, Map<String, dynamic> post, {String? videoUrl}) async {
+    if (!_types.contains(type)) return;
+    final key = _storageKey(user);
+    final id = (post['id'] ?? post['pid'] ?? '').toString().trim();
+    if (key == null || id.isEmpty) return;
+    try {
+      final value = await _read(user);
+      final items = (value[type] as List? ?? const <dynamic>[])
+          .whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+      items.removeWhere((item) => item['id']?.toString() == id);
+      final entry = <String, dynamic>{
+        'id': id, 'at': DateTime.now().millisecondsSinceEpoch,
+        'post': Map<String, dynamic>.from(post),
+      };
+      if (videoUrl != null && videoUrl.isNotEmpty) entry['video'] = videoUrl;
+      items.insert(0, entry);
+      value[type] = items.take(75).toList();
+      await _storage.write(key: key, value: jsonEncode(value));
+    } catch (_) {
+      // History writes must never interrupt posting or playback.
+    }
+  }
+
+  static Future<void> remove(Map<String, dynamic>? user, String type, String postId) async {
+    if (!_types.contains(type) || postId.trim().isEmpty) return;
+    final key = _storageKey(user);
+    if (key == null) return;
+    try {
+      final value = await _read(user);
+      value[type] = (value[type] as List? ?? const <dynamic>[])
+          .whereType<Map>().map((item) => Map<String, dynamic>.from(item))
+          .where((item) => item['id']?.toString() != postId).toList();
+      await _storage.write(key: key, value: jsonEncode(value));
+    } catch (_) {}
+  }
+
+  static Future<void> recordActive(String type, String postId, {String? videoUrl}) async {
+    final user = _activeUser;
+    if (user == null || postId.trim().isEmpty) return;
+    await record(user, type, <String, dynamic>{'id': postId}, videoUrl: videoUrl);
+  }
 }
 
 class SavedAccountStore {

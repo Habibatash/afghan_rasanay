@@ -2210,8 +2210,8 @@ class _AppShellState extends State<AppShell> {
     ));
   }
 
-  void _openBookmarks(Map<String, dynamic> user) {
-    _pushDrawerPage(BookmarksPage(
+  void _openHistory(Map<String, dynamic> user) {
+    _pushDrawerPage(HistoryHubPage(
       api: widget.api,
       me: user,
       onLogin: widget.onLogin,
@@ -2267,6 +2267,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    LocalHistoryStore.setActiveUser(widget.me);
     final user = widget.me ?? <String, dynamic>{};
     final pages = <Widget>[
       SizedBox.expand(
@@ -2553,9 +2554,9 @@ class _AppShellState extends State<AppShell> {
                         },
                       ),
                       ListTile(
-                        leading: const Icon(Icons.bookmark_border),
-                        title: const Text('خوندي شوي', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                        onTap: () { Navigator.pop(context); _openBookmarks(user); },
+                        leading: const Icon(Icons.history_rounded),
+                        title: Text(tr('تاریخچه'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        onTap: () { Navigator.pop(context); _openHistory(user); },
                       ),
                       if (AppEntitlements.fromUser(user).canDownloadVideo)
                         ListTile(
@@ -2783,13 +2784,19 @@ class _AppShellState extends State<AppShell> {
         extendBody: true,
         bottomNavigationBar: ValueListenableBuilder<bool>(
           valueListenable: _nawaBars,
-          builder: (context, show, child) => AnimatedSlide(
-            duration: const Duration(milliseconds: 220),
-            offset: show ? Offset.zero : const Offset(0, 1),
+          builder: (context, expanded, child) => ColoredBox(
+            color: Colors.transparent,
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 220),
-              opacity: show ? 1 : 0,
-              child: child,
+              curve: Curves.easeOutCubic,
+              opacity: expanded ? 1 : .9,
+              child: AnimatedScale(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                scale: expanded ? 1 : .95,
+                alignment: Alignment.bottomCenter,
+                child: child,
+              ),
             ),
           ),
           child: SafeArea(
@@ -4371,6 +4378,9 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     final value = player.value;
     final wasRequested = _playRequested;
     if (value.isPlaying) {
+      if (!_lastPlaying && widget.postId.isNotEmpty) {
+        unawaited(LocalHistoryStore.recordActive('watched', widget.postId, videoUrl: widget.url));
+      }
       VideoPlaybackCoordinator.activate(player);
       _playRequested = false;
       _pendingPlay = false;
@@ -5221,6 +5231,13 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     });
     try {
       final value = await widget.api.react(postId, kind);
+      if (kind == 'like') {
+        if (yes(value['liked'])) {
+          unawaited(LocalHistoryStore.record(widget.me, 'likes', value));
+        } else {
+          unawaited(LocalHistoryStore.remove(widget.me, 'likes', postId));
+        }
+      }
       if (mounted && at < items.length && txt(items[at]['id']) == postId) {
         setState(() => items[at] = value);
       }
@@ -8078,6 +8095,13 @@ class _PostCardState extends State<PostCard> {
     final seq = ++_reactSeq;
     try {
       final updated = await widget.api.react(txt(post['id']), kind);
+      if (kind == 'like') {
+        if (yes(updated['liked'])) {
+          unawaited(LocalHistoryStore.record(widget.me, 'likes', updated));
+        } else {
+          unawaited(LocalHistoryStore.remove(widget.me, 'likes', txt(updated['id'])));
+        }
+      }
       if (mounted && seq == _reactSeq) setState(() => post = updated);
       if (seq == _reactSeq) widget.onUpdated(updated);
       if (mounted && seq == _reactSeq && kind == 'bm') {
@@ -12730,6 +12754,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
             }
           : await widget.api.comments(widget.postId);
       if (!mounted) return;
+      unawaited(LocalHistoryStore.record(widget.me, 'read', loadedPost));
       setState(() {
         post = loadedPost;
         comments = RasanayApi.list(page['items']).map(obj).toList();
@@ -19533,8 +19558,8 @@ class _SendPostToChatPageState extends State<SendPostToChatPage> {
   );
 }
 
-class BookmarksPage extends StatefulWidget {
-  const BookmarksPage({
+class HistoryHubPage extends StatefulWidget {
+  const HistoryHubPage({
     super.key, required this.api, required this.me, required this.onLogin,
     required this.onProfile, required this.onOpenPost,
   });
@@ -19544,9 +19569,9 @@ class BookmarksPage extends StatefulWidget {
   final ValueChanged<String> onProfile;
   final ValueChanged<String> onOpenPost;
   @override
-  State<BookmarksPage> createState() => _BookmarksPageState();
+  State<HistoryHubPage> createState() => _HistoryHubPageState();
 }
-class _BookmarksPageState extends State<BookmarksPage> {
+class _HistoryHubPageState extends State<HistoryHubPage> {
   int _epoch = 0;
   List<dynamic> items = [];
   bool loading = true;
@@ -19554,6 +19579,126 @@ class _BookmarksPageState extends State<BookmarksPage> {
   List<dynamic> folders = [];
   int folder = 0;
   bool premiumFoldersAllowed = false;
+  int _selectedTab = 0;
+  bool _localLoading = false;
+  String? _localError;
+  List<Map<String, dynamic>> _localItems = [];
+
+  Future<void> _loadLocalHistory(int tab) async {
+    if (tab < 1 || tab > 3) return;
+    const types = <String>['', 'likes', 'watched', 'read'];
+    final type = types[tab];
+    if (!mounted) return;
+    setState(() { _localLoading = true; _localError = null; });
+    try {
+      final records = await LocalHistoryStore.entries(widget.me, type);
+      final resolved = <Map<String, dynamic>>[];
+      for (final entry in records) {
+        final id = txt(entry['id']);
+        if (id.isEmpty) continue;
+        var post = Map<String, dynamic>.from(obj(entry['post']));
+        if (post['user'] == null || post.length <= 2) {
+          try {
+            final detail = await widget.api.postDetail(id);
+            final full = obj(detail['post']);
+            if (full.isNotEmpty) post = full;
+          } catch (_) {}
+        }
+        if (txt(post['id']).isEmpty) post['id'] = id;
+        if (post.isNotEmpty) resolved.add(post);
+      }
+      if (!mounted || _selectedTab != tab) return;
+      setState(() { _localItems = resolved; _localLoading = false; _localError = null; });
+    } catch (e) {
+      if (mounted && _selectedTab == tab) {
+        setState(() { _localLoading = false; _localError = '$e'; });
+      }
+    }
+  }
+
+  Widget _historyTabs() {
+    final labels = <String>[
+      tr('نښه شوي پوسټونه'), tr('خوښ شوي پوسټونه'),
+      tr('کتل شوې ویډیوګانې'), tr('لوستل شوي پوسټونه'),
+    ];
+    final icons = <IconData>[
+      Icons.bookmark_border_rounded, Icons.favorite_border_rounded,
+      Icons.play_circle_outline_rounded, Icons.article_outlined,
+    ];
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+        itemCount: labels.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final selected = _selectedTab == index;
+          return ChoiceChip(
+            avatar: Icon(icons[index], size: 17, color: selected ? brand : null),
+            label: Text(labels[index], softWrap: false),
+            selected: selected,
+            onSelected: (_) {
+              if (_selectedTab == index) return;
+              setState(() => _selectedTab = index);
+              if (index > 0) unawaited(_loadLocalHistory(index));
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _refreshSelected() =>
+      _selectedTab == 0 ? load() : _loadLocalHistory(_selectedTab);
+
+  Widget _buildLocalHistoryList() {
+    if (_localLoading && _localItems.isEmpty) {
+      return const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2));
+    }
+    if (_localError != null && _localItems.isEmpty) {
+      return _ErrorPanel(message: _localError!, retry: _refreshSelected);
+    }
+    if (_localItems.isEmpty) {
+      final empty = switch (_selectedTab) {
+        1 => tr('تر اوسه مو خوښونه نه دي ثبت کړي.'),
+        2 => tr('تر اوسه مو ویډیو نه ده کتلي.'),
+        _ => tr('تر اوسه مو پوسټ نه دی لوستی.'),
+      };
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [const SizedBox(height: 96), _EmptyPanel(empty)],
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _refreshSelected,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: _localItems.length,
+        itemBuilder: (context, index) {
+          final post = _localItems[index];
+          final postId = txt(post['id']);
+          if (post['user'] is! Map) {
+            return ListTile(
+              leading: Icon(_selectedTab == 2 ? Icons.play_circle_outline_rounded : Icons.article_outlined,
+                  color: Theme.of(context).colorScheme.primary),
+              title: Text(txt(post['text'], tr('پوسټ وګورئ')), maxLines: 2, overflow: TextOverflow.ellipsis),
+              onTap: postId.isEmpty ? null : () => widget.onOpenPost(postId),
+            );
+          }
+          return PostCard(
+            api: widget.api, post: post, me: widget.me,
+            onLogin: widget.onLogin, onProfile: widget.onProfile,
+            onOpen: () => widget.onOpenPost(postId),
+            onUpdated: (updated) {
+              if (!mounted) return;
+              setState(() => _localItems[index] = updated);
+            },
+          );
+        },
+      ),
+    );
+  }
 
   Future<void> _openFolderPlans() async {
     await Navigator.push(context, MaterialPageRoute(
@@ -19651,13 +19796,13 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading && items.isEmpty) {
+    if (_selectedTab == 0 && loading && items.isEmpty) {
       return Scaffold(
         backgroundColor: _xTimelineBackground(context),
         body: const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
       );
     }
-    if (error != null && items.isEmpty) {
+    if (_selectedTab == 0 && error != null && items.isEmpty) {
       return Scaffold(
         backgroundColor: _xTimelineBackground(context),
         appBar: AppBar(
@@ -19726,9 +19871,9 @@ class _BookmarksPageState extends State<BookmarksPage> {
       appBar: AppBar(
         backgroundColor: _xTimelineBackground(context),
         surfaceTintColor: Colors.transparent,
-        title: const Text('خوندي شوي پوسټونه'),
+        title: Text(tr('تاریخچه')),
         actions: [
-          if (premiumFoldersAllowed)
+          if (_selectedTab == 0 && premiumFoldersAllowed)
             IconButton(
               tooltip: tr('نوی فولډر'),
               onPressed: newFolder,
@@ -19736,53 +19881,56 @@ class _BookmarksPageState extends State<BookmarksPage> {
             ),
         ],
         bottom: PreferredSize(
-          preferredSize: Size.fromHeight(premiumFoldersAllowed ? 48 : 86),
-          child: folderBar,
+          preferredSize: Size.fromHeight(
+            48 + (_selectedTab == 0 ? (premiumFoldersAllowed ? 48 : 86) : 0),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [_historyTabs(), if (_selectedTab == 0) folderBar],
+          ),
         ),
       ),
       body: Column(children: [
-        if (loading && items.isNotEmpty)
+        if (_selectedTab == 0 && loading && items.isNotEmpty)
           const LinearProgressIndicator(minHeight: 2),
-        if (error != null && items.isNotEmpty)
+        if (_selectedTab == 0 && error != null && items.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Text(error!, style: const TextStyle(color: Colors.red)),
           ),
+        if (_selectedTab > 0 && _localLoading && _localItems.isNotEmpty)
+          const LinearProgressIndicator(minHeight: 2),
         Expanded(
-          child: items.isEmpty
-              ? ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: const [
-                    SizedBox(height: 96),
-                    _EmptyPanel('تر اوسه مو پوسټ نه دی خوندي کړی.'),
-                  ],
-                )
-              : RefreshIndicator(
-                  onRefresh: load,
-                  child: ListView(children: items.map((value) {
-                    final post = obj(value);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        PostCard(
-                          api: widget.api,
-                          post: post,
-                          me: widget.me,
-                          onLogin: widget.onLogin,
-                          onProfile: widget.onProfile,
-                          onOpen: () => widget.onOpenPost(txt(post['id'])),
-                          onUpdated: (_) => load(),
-                        ),
-                        if (premiumFoldersAllowed)
-                          TextButton.icon(
-                            onPressed: () => moveTo(txt(post['id'])),
-                            icon: const Icon(Icons.folder_outlined, size: 18),
-                            label: Text(tr('فولډر ته')),
-                          ),
-                      ],
-                    );
-                  }).toList()),
-                ),
+          child: _selectedTab == 0
+              ? (items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [const SizedBox(height: 96), _EmptyPanel(tr('تر اوسه مو پوسټ نه دی خوندي کړی.'))],
+                    )
+                  : RefreshIndicator(
+                      onRefresh: load,
+                      child: ListView(children: items.map((value) {
+                        final post = obj(value);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            PostCard(
+                              api: widget.api, post: post, me: widget.me,
+                              onLogin: widget.onLogin, onProfile: widget.onProfile,
+                              onOpen: () => widget.onOpenPost(txt(post['id'])),
+                              onUpdated: (_) => load(),
+                            ),
+                            if (premiumFoldersAllowed)
+                              TextButton.icon(
+                                onPressed: () => moveTo(txt(post['id'])),
+                                icon: const Icon(Icons.folder_outlined, size: 18),
+                                label: Text(tr('فولډر ته')),
+                              ),
+                          ],
+                        );
+                      }).toList()),
+                    ))
+              : _buildLocalHistoryList(),
         ),
       ]),
     );

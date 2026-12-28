@@ -663,6 +663,27 @@ main,#main,.app,.profile-head,.profile-head *{min-width:0;max-width:100%}
 .acts button svg.i,.acts .views-stat svg.i{width:18px;height:18px;flex:none}
 .acts button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 @media(max-width:390px){.acts{gap:1px}.acts button,.acts .views-stat{gap:3px;padding-inline:2px;font-size:11px}.acts button svg.i,.acts .views-stat svg.i{width:16px;height:16px}}
+
+.history-tabs{display:flex;gap:6px;overflow-x:auto;padding:7px 10px;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.history-tabs::-webkit-scrollbar{display:none}
+.history-tabs button{flex:0 0 auto;min-height:36px;padding:6px 13px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);font-size:13px}
+.history-tabs button.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+@media(max-width:700px){
+ :root:not([data-auth="1"]) body:not([data-auth="1"]) .bar{
+  inset:auto auto calc(8px + env(safe-area-inset-bottom,0px)) 50%!important;
+  width:fit-content!important;max-width:calc(100vw - 24px);
+  justify-content:center;align-items:center;gap:2px;padding:4px 7px!important;
+  border:1px solid var(--line)!important;border-radius:999px!important;
+  background:color-mix(in srgb,var(--surface) 72%,transparent)!important;
+  -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);
+  box-shadow:0 7px 26px rgba(0,0,0,.18);
+  transform:translateX(-50%);transition:transform .22s ease,opacity .22s ease;
+ }
+ body:not([data-auth="1"]) .bar a{flex:1 1 0;min-width:42px;padding:5px 10px;border-radius:999px}
+ body.nawa-bars-compact .bar{transform:translateX(-50%) scale(.94);opacity:.88}
+ body.nawa-bars-off .bar{transform:translateX(-50%) scale(.94)!important;opacity:.88!important;pointer-events:auto!important}
+}
+
 </style>
 </head>
 <body data-auth="1">
@@ -1115,6 +1136,12 @@ Object.assign(I18N.ur,{
 });
 Object.assign(I18N.ar,{boostPostTitle:'ترويج المنشور',boostPostMenu:'ترويج المنشور · ١٬٠٠٠ أفغاني / شهر',boostPostDescription:'منشور برعاية في أفغانستان لمدة ٣٠ يوماً: ١٬٠٠٠ أفغاني. إيصال الدفع مطلوب؛ يتم تفعيل الإعلان بعد موافقة الإدارة.',boostPostSubmit:'إرسال طلب ١٬٠٠٠ أفغاني',cancelAction:'إلغاء'});
 Object.assign(I18N.ur,{boostPostTitle:'پوسٹ کو فروغ دیں',boostPostMenu:'پوسٹ کو فروغ دیں · ۱،۰۰۰ افغانی / ماہ',boostPostDescription:'افغانستان میں ۳۰ دن کے لیے اسپانسر شدہ پوسٹ: ۱،۰۰۰ افغانی۔ ادائیگی کی رسید ضروری ہے؛ اشتہار انتظامیہ کی منظوری کے بعد فعال ہوگا۔',boostPostSubmit:'۱،۰۰۰ افغانی کی درخواست بھیجیں',cancelAction:'منسوخ کریں'});
+
+Object.assign(I18N.ps,{historyHub:'تاریخچه',historyBookmarks:'خوندي شوي',historyLikes:'خوښونې',historyWatched:'کتل شوې ویډیوګانې',historyRead:'لوستل شوي مقالې / پوسټونه',historyNoLikes:'تر اوسه مو هېڅ پوسټ نه دی خوښ کړی.',historyNoWatched:'تر اوسه مو هېڅ ویډیو نه ده کتلي.',historyNoRead:'تر اوسه مو هېڅ مقاله یا پوسټ نه دی لوستی.',historyNoBookmarks:'تر اوسه مو هېڅ پوسټ نه دی خوندي کړی.'});
+Object.assign(I18N.fa,{historyHub:'تاریخچه',historyBookmarks:'نشانک‌ها',historyLikes:'پسندها',historyWatched:'ویدیوهای تماشا‌شده',historyRead:'مقاله‌ها و نوشته‌های خوانده‌شده',historyNoLikes:'هنوز هیچ نوشته‌ای را نپسندیده‌اید.',historyNoWatched:'هنوز ویدیویی تماشا نکرده‌اید.',historyNoRead:'هنوز مقاله یا نوشته‌ای نخوانده‌اید.',historyNoBookmarks:'هنوز هیچ نوشته‌ای ذخیره نکرده‌اید.'});
+Object.assign(I18N.en,{historyHub:'History',historyBookmarks:'Bookmarks',historyLikes:'Likes',historyWatched:'Watched Videos',historyRead:'Read Articles/Posts',historyNoLikes:'You have not liked any posts yet.',historyNoWatched:'You have not watched any videos yet.',historyNoRead:'You have not read any articles or posts yet.',historyNoBookmarks:'You have not bookmarked any posts yet.'});
+Object.assign(I18N.ar,{historyHub:'السجل',historyBookmarks:'الإشارات المرجعية',historyLikes:'الإعجابات',historyWatched:'الفيديوهات التي تمت مشاهدتها',historyRead:'المقالات والمنشورات المقروءة',historyNoLikes:'لم تسجل إعجابك بأي منشور بعد.',historyNoWatched:'لم تشاهد أي فيديو بعد.',historyNoRead:'لم تقرأ أي مقال أو منشور بعد.',historyNoBookmarks:'لم تحفظ أي منشور بعد.'});
+Object.assign(I18N.ur,{historyHub:'تاریخچہ',historyBookmarks:'محفوظ شدہ',historyLikes:'پسندیدگیاں',historyWatched:'دیکھی گئی ویڈیوز',historyRead:'پڑھے گئے مضامین / پوسٹس',historyNoLikes:'آپ نے ابھی تک کوئی پوسٹ پسند نہیں کی۔',historyNoWatched:'آپ نے ابھی تک کوئی ویڈیو نہیں دیکھی۔',historyNoRead:'آپ نے ابھی تک کوئی مضمون یا پوسٹ نہیں پڑھی۔',historyNoBookmarks:'آپ نے ابھی تک کوئی پوسٹ محفوظ نہیں کی۔'});
 function activeI18nLanguage(){var lang=(document.documentElement.lang||'ps').toLowerCase();return lang==='prs'?'fa':(I18N[lang]?lang:'ps')}
 function t(key){var lang=activeI18nLanguage();return (I18N[lang]&&I18N[lang][key])||(I18N.ps&&I18N.ps[key])||String(key)}
 i18n=new Proxy({}, {get:function(_,key){return typeof key==='string'?t(key):undefined},set:function(){return true}});
@@ -1506,7 +1533,7 @@ var api={
 /* ---------- UI state and helpers ---------- */
 var postLinkPreviewCache=Object.create(null),postLinkPreviewPending=Object.create(null);
 var S={
- view:"home",tab:"fy",prof:null,expandedPosts:{},profTab:"posts",notifTab:"all",revealMuted:false,setSec:null,setQ:"",chat:null,groupChat:null,groupReplyTo:null,dmSecurity:null,q:"",signup:false,authMethod:"",signupStep:null,err:"",
+ view:"home",tab:"fy",prof:null,expandedPosts:{},profTab:"posts",notifTab:"all",historyTab:"bookmarks",revealMuted:false,setSec:null,setQ:"",chat:null,groupChat:null,groupReplyTo:null,dmSecurity:null,q:"",signup:false,authMethod:"",signupStep:null,err:"",
  me:null,settings:null,settingsUser:null,img:null,videoFile:null,profileImages:{avatar:null,cover:null},
  removeAvatar:false,removeCover:false,verificationImage:null,adminTab:"reports",adminQ:"",
  images:[],storyImage:null,storyUser:null,storyIndex:0,searchTab:"posts",
@@ -1518,7 +1545,7 @@ var S={
 var NAWA_PWA_BOOT=window.NAWA_PWA_BOOT||{};
 if(NAWA_PWA_BOOT&&NAWA_PWA_BOOT.user){S.me=NAWA_PWA_BOOT.user;S.settings=NAWA_PWA_BOOT.settings||null;S.settingsUser=S.me.id;S.snap=NAWA_PWA_BOOT.snap||{};S.shown=null}
 var VIEWS=["home","post","explore","reels","notifications","messages","bookmarks","lists","listTimeline","listMembers","communities","community","profile","nawa","settings","organization","creator","verificationPlans","sponsoredAds","admin","login","network","story"];
-var NAV_SIDE=[["home",t("navHome"),"home"],["explore",t("navExplore"),"search"],["reels",t("videos"),"video"],["notifications",t("navNotifs"),"bell"],["messages",t("navMessages"),"mail"],["bookmarks",t("navBookmarks"),"bm"],["lists",t("lists"),"list"],["communities",t("communities"),"users"],["nawa",t("nawaFeatures"),"sparkles"],["profile",t("navProfile"),"user"]];
+var NAV_SIDE=[["home",t("navHome"),"home"],["explore",t("navExplore"),"search"],["reels",t("videos"),"video"],["notifications",t("navNotifs"),"bell"],["messages",t("navMessages"),"mail"],["bookmarks",t("historyHub"),"bm"],["lists",t("lists"),"list"],["communities",t("communities"),"users"],["nawa",t("nawaFeatures"),"sparkles"],["profile",t("navProfile"),"user"]];
 var NAV_MOB=[["home",t("navHome"),"home"],["explore",t("navExplore"),"search"],["reels",t("videoShort"),"video"],["notifications",t("navNotifs"),"bell"],["messages",t("navMessages"),"mail"]];
 var main=$("#main");
 
@@ -1930,6 +1957,13 @@ function messageBubble(m){
  var rbtn='<button class="fol" data-act="dm-reply" data-id="'+esc(m.id)+'" data-txt="'+esc((m.text||'').slice(0,80))+'">ځواب</button><button class="fol" data-act="dm-react" data-id="'+esc(m.id)+'">❤️</button>';
  return '<div class="bub '+(m.mine?'me':'th')+'" data-id="'+esc(m.id)+'">'+rep+'<div class="bub-txt">'+esc(m.text)+'</div>'+rxs+'<div class="bub-meta">'+rbtn+(m.mine?'<span class="seen" style="margin:0">'+(m.seen?'لیدل شوی':'لېږل شوی')+'</span><button class="fol" data-act="delete-message" data-id="'+esc(m.id)+'">حذف</button>':'<button class="fol" data-act="report" data-type="message" data-target-id="'+esc(m.id)+'">راپور</button>')+'</div></div>';
 }
+
+function localHistoryStorageKey(){var user=S.me||{},id=String(user.id||user.uid||user.h||user.handle||'').trim().toLowerCase();return id?'nawa.local.history.v1.'+encodeURIComponent(id):null}
+function readLocalHistory(type){var key=localHistoryStorageKey();if(!key||['likes','watched','read'].indexOf(type)<0)return [];try{var data=JSON.parse(localStorage.getItem(key)||'{}');return Array.isArray(data[type])?data[type]:[]}catch(e){return []}}
+function writeLocalHistory(type,items){var key=localHistoryStorageKey();if(!key||['likes','watched','read'].indexOf(type)<0)return;try{var data=JSON.parse(localStorage.getItem(key)||'{}');if(!data||typeof data!=='object')data={};data[type]=(items||[]).slice(0,75);localStorage.setItem(key,JSON.stringify(data))}catch(e){}}
+function recordLocalHistory(type,post,videoUrl){if(!S.me||['likes','watched','read'].indexOf(type)<0)return;post=post&&typeof post==='object'?post:{};var id=String(post.id||post.pid||'').trim();if(!id)return;var items=readLocalHistory(type).filter(function(x){return String(x&&x.id||'')!==id});var entry={id:id,at:Date.now(),post:post};if(videoUrl)entry.video=String(videoUrl);items.unshift(entry);writeLocalHistory(type,items)}
+function removeLocalHistory(type,id){id=String(id||'');if(!id)return;writeLocalHistory(type,readLocalHistory(type).filter(function(x){return String(x&&x.id||'')!==id}))}
+
 function mutedWordsStorageKey(){var uid=String(S.me&&S.me.id||'guest').replace(/[^a-z0-9_-]/gi,'_');return 'nawa.web.muted-words.v1.'+uid}
 function readMutedWords(){try{var raw=JSON.parse(localStorage.getItem(mutedWordsStorageKey())||'[]');return Array.isArray(raw)?raw.map(function(x){return String(x||'').trim()}).filter(function(x){return x&&x.length<=80}).slice(0,100):[]}catch(e){return []}}
 async function saveMutedWords(words){var clean=[],seen=Object.create(null);(words||[]).forEach(function(x){var v=String(x||'').trim().slice(0,80),k=v.toLocaleLowerCase();if(v&&!seen[k]&&clean.length<100){seen[k]=1;clean.push(v)}});if(S.me)await api.saveMutedWords(clean);try{localStorage.setItem(mutedWordsStorageKey(),JSON.stringify(clean))}catch(e){throw new Error(i18n.mutedWordsStorageError)}return clean}
@@ -2006,13 +2040,18 @@ async function optimisticReact(pid,kind){
  webReactionLocks[lockKey]=true;
  var p=S.postsById[pid],snap=p?JSON.parse(JSON.stringify(p)):null;
  try{
-  if(!p){var fresh=await api.react(pid,kind);replacePostInPlace(fresh);return}
+  if(!p){
+   var fresh=await api.react(pid,kind);replacePostInPlace(fresh);
+   if(kind==='like'){if(fresh.liked)recordLocalHistory('likes',fresh);else removeLocalHistory('likes',pid)}
+   return;
+  }
   if(kind==='like'){p.liked=!p.liked;p.likes=Math.max(0,(p.likes||0)+(p.liked?1:-1))}
   if(kind==='rt'){p.rted=!p.rted;p.rts=Math.max(0,(p.rts||0)+(p.rted?1:-1))}
   if(kind==='bm'){p.bm=!p.bm}
   replacePostInPlace(p);
   var updated=await api.react(pid,kind);
   replacePostInPlace(updated);
+  if(kind==='like'){if(updated.liked)recordLocalHistory('likes',updated);else removeLocalHistory('likes',pid)}
   if(kind==='bm'){
    showToast(updated.bm?i18n.savedToast:i18n.unsavedToast,i18n.undo,function(){optimisticReact(pid,'bm')});
    if(S.view==='bookmarks'&&!updated.bm){var node=document.querySelector('article.post[data-id="'+CSS.escape(String(pid))+'"]');if(node)node.remove()}
@@ -2262,7 +2301,7 @@ window.addEventListener('scroll',function(){
 },{passive:true});
 
 function syncNavLabels(){
- NAV_SIDE=[["home",t("navHome"),"home"],["explore",t("navExplore"),"search"],["reels",t("videos"),"video"],["notifications",t("navNotifs"),"bell"],["messages",t("navMessages"),"mail"],["bookmarks",t("navBookmarks"),"bm"],["profile",t("navProfile"),"user"]];
+ NAV_SIDE=[["home",t("navHome"),"home"],["explore",t("navExplore"),"search"],["reels",t("videos"),"video"],["notifications",t("navNotifs"),"bell"],["messages",t("navMessages"),"mail"],["bookmarks",t("historyHub"),"bm"],["profile",t("navProfile"),"user"]];
  NAV_MOB=[["home",t("navHome"),"home"],["explore",t("navExplore"),"search"],["reels",t("videoShort"),"video"],["notifications",t("navNotifs"),"bell"],["messages",t("navMessages"),"mail"]];
  var pb=$('[data-act="compose"].post-cta');if(pb)pb.textContent=i18n.navPost;
 }
@@ -2612,16 +2651,26 @@ var V={
    (list||'<div class="empty">لا هېڅ پیغام نشته.</div>');
  },
  bookmarks:async function(){
-  var info={allowed:false,items:[]};
-  try{info=await call('bookmarkFolders')}catch(e){}
-  var allowed=!!info.allowed;
-  S.bookmarkFoldersAllowed=allowed;
-  if(!allowed)S.folder=0;
+  var active=S.historyTab||'bookmarks';
+  var labels=[['bookmarks',t('historyBookmarks')],['likes',t('historyLikes')],['watched',t('historyWatched')],['read',t('historyRead')]];
+  var tabs='<div class="tabs history-tabs" role="tablist">'+labels.map(function(row){return '<button type="button" role="tab" aria-selected="'+(active===row[0]?'true':'false')+'" class="'+(active===row[0]?'on':'')+'" data-act="history-tab" data-tab="'+row[0]+'">'+esc(row[1])+'</button>'}).join('')+'</div>';
+  if(active!=='bookmarks'){
+   var entries=readLocalHistory(active),posts=[];
+   for(var i=0;i<entries.length;i++){
+    var entry=entries[i]||{},post=entry.post&&typeof entry.post==='object'?entry.post:null;
+    if(!post||!post.id||!post.user){try{var detail=await api.getPost(String(entry.id||''));post=detail&&(detail.post||detail.item||detail)}catch(e){}}
+    if(post&&post.id&&post.user)posts.push(post);
+   }
+   var emptyKey=active==='likes'?'historyNoLikes':(active==='watched'?'historyNoWatched':'historyNoRead');
+   return hdr(t('historyHub'))+tabs+list(posts,t(emptyKey));
+  }
+  var info={allowed:false,items:[]};try{info=await call('bookmarkFolders')}catch(e){}
+  var allowed=!!info.allowed;S.bookmarkFoldersAllowed=allowed;if(!allowed)S.folder=0;
   var fs=allowed?(info.items||[]):[];
   var bar=allowed
    ? '<div style="display:flex;gap:8px;overflow-x:auto;padding:8px">'+[{id:0,name:'ټول'}].concat(fs).map(function(f){return '<button type="button" data-act="pick-folder" data-id="'+f.id+'">'+esc(f.name)+'</button>'}).join('')+'<button type="button" data-act="new-folder">+ فولډر</button></div>'
    : '<section class="prem-member" style="margin:10px 12px;padding:14px;border-radius:14px"><div style="display:flex;gap:10px;align-items:center"><span>🔒</span><div><b>د نښه‌لرونکو ځانګړي فولډرونه</b><p style="margin:4px 0 10px">د فولډرونو جوړول او کارول د طلایي یا خړې فعالې نښې ګډون ته اړتیا لري.</p><button type="button" class="btn" data-act="bookmark-premium">د پلانونو لیدل</button></div></div></section>';
-  return hdr('خوندي شوي')+bar+list(await call('bookmarks',{folder:S.folder||0}),'لا هېڅ پوسټ خوندي نه دی.');
+  return hdr(t('historyHub'))+tabs+bar+list(await call('bookmarks',{folder:S.folder||0}),t('historyNoBookmarks'));
  },
  profile:async function(){
   var me=S.me;if(!S.prof&&!me)return V.login();var p=await api.profile(S.prof||me.h),u=p.user;S.profileAboutUser=u;
@@ -2698,6 +2747,7 @@ var V={
  },
  post:async function(){
   var d=await api.getPost(S.pid),me=S.me;
+  if(me&&d&&d.post)recordLocalHistory('read',d.post);
   S.page={kind:'comments',cursor:d.comments_next_cursor,more:d.comments_has_more,pid:S.pid};
   var replyComposer=me?'<section class="compose">'+av(me)+'<div class="compose-box"><div class="reply-context">'+i18n.replyTo+' '+bidiHandle(d.post.user.h)+'</div><textarea id="c" maxlength="'+maxPostLen()+'" placeholder="خپله تبصره ولیکئ" aria-label="تبصره"></textarea><small id="reply-hint"></small><div class="row"><span></span><button class="go" id="cgo" data-act="comment" disabled>ځواب</button></div><div class="err" id="cerr"></div></div></section>':'<div class="empty" style="padding:16px;border-bottom:1px solid var(--line)"><a class="lnk" href="#login" data-act="go-login">د تبصرې لپاره ننوځئ</a></div>';
   return hdr('<button class="back-btn" data-act="back2" aria-label="شاته">→</button>پوسټ')+postH(d.post)+replyComposer+(d.replies.length?d.replies.map(commentH).join(''):'<div class="empty">لا تبصره نشته.</div>')+(d.comments_has_more?'<div id="more-sentinel" class="more"><button class="fol" data-act="load-more">نورې تبصرې</button></div>':'');
@@ -3481,7 +3531,9 @@ window.addEventListener('popstate',function(e){
  }
 });
 function goPost(id){
- S.pid=String(id);var h='post-'+S.pid;
+ S.pid=String(id);
+ recordLocalHistory('read',S.postsById[S.pid]||{id:S.pid});
+ var h='post-'+S.pid;
  if(location.hash==='#'+h){render();return}
  try{history.pushState({arPage:h},'','#'+h)}catch(e){location.hash=h}
  route();
@@ -4033,7 +4085,7 @@ async function act(el,e){
     '<hr style="border:0;border-top:1px solid var(--line);margin-bottom:6px">'+
     '<button class="pop-item" data-act="nav" data-v="profile">'+ic('user')+'<span>پروفایل</span></button>'+
     '<button class="pop-item" data-act="account-switcher">'+ic('user')+'<span>د حسابونو بدلول</span></button>'+
-    '<button class="pop-item" data-act="nav" data-v="bookmarks">'+ic('bm')+'<span>خوندي شوي</span></button>'+
+    '<button class="pop-item" data-act="nav" data-v="bookmarks">'+ic('bm')+'<span>'+esc(t('historyHub'))+'</span></button>'+
     '<button class="pop-item" data-act="nav" data-v="lists">'+ic('bm')+'<span>لېستونه</span></button>'+
     '<button class="pop-item" data-act="nav" data-v="communities">'+ic('user')+'<span>انجمنونه</span></button>'+
     '<button class="pop-item" data-act="nav" data-v="settings">'+ic('settings')+'<span>امستنې او محرمیت</span></button>'+
@@ -4065,6 +4117,7 @@ async function act(el,e){
   if(a==='post-history'){closePop();var hs=await call('postHistory',{pid:el.dataset.id});openModal('د سمون تاریخچه',hs.items.map(function(x){return '<p class="txt">'+esc(x.text)+'</p><hr>'}).join('')||'<p>پخوانۍ نسخه نشته</p>');return}
    if(a==='to-folder'){closePop();var fd=await call('bookmarkFolders');if(!fd.allowed){S.setSec='verify';S.vTier=null;return go('settings')}var fs=fd.items||[];var n=prompt('0: له فولډر څخه لرې کول\n'+fs.map(function(f,i){return (i+1)+': '+f.name}).join('\n'));if(n===null||n==='')return;var f=fs[Number(n)-1];if(Number(n)!==0&&!f)return;await call('folderSet',null,{pid:el.dataset.id,folder:f?f.id:0});return render()}
    if(a==='new-folder'){var folderInfo=await call('bookmarkFolders');if(!folderInfo.allowed){S.setSec='verify';S.vTier=null;return go('settings')}var name=prompt('د فولډر نوم');if(name){await call('folderCreate',null,{name:name});return render()}return}
+   if(a==='history-tab'){S.historyTab=el.dataset.tab||'bookmarks';return render()}
    if(a==='pick-folder'){S.folder=Number(el.dataset.id);return render()}
    if(a==='post-menu'){
    closePop();
@@ -5074,7 +5127,14 @@ route();
 initPwa();
 setTimeout(verifySessionInBackground,0);
 document.addEventListener('pointerdown',function(event){var v=event.target.closest&&event.target.closest('video.post-video');if(!v||!v.paused)return;v.classList.add('is-starting');var p=v.play();if(p&&typeof p.catch==='function')p.catch(function(){v.classList.remove('is-starting')})},true);
-document.addEventListener('play',function(event){var v=event.target;if(v&&v.matches&&v.matches('video.post-video'))v.classList.add('is-playing')},true);
+document.addEventListener('play',function(event){
+ var v=event.target;
+ if(v&&v.matches&&v.matches('video.post-video')){
+  v.classList.add('is-playing');
+  var article=v.closest('article.post[data-id]'),id=article&&article.dataset.id;
+  if(id)recordLocalHistory('watched',S.postsById[id]||{id:id},v.currentSrc||v.getAttribute('src')||'');
+ }
+},true);
 document.addEventListener('playing',function(event){var v=event.target;if(v&&v.matches&&v.matches('video.post-video'))v.classList.remove('is-starting')},true);
 document.addEventListener('waiting',function(event){var v=event.target;if(v&&v.matches&&v.matches('video.post-video'))v.classList.add('is-starting')},true);
 document.addEventListener('pause',function(event){var v=event.target;if(v&&v.matches&&v.matches('video.post-video')){v.classList.remove('is-starting');v.classList.remove('is-playing')}},true);
@@ -5212,7 +5272,7 @@ enhance();
 })();
 </script>
 <script src="nawa-enhancements.js" defer></script>
-<script>(function(){var last=0;window.addEventListener("scroll",function(){var y=window.scrollY;if(Math.abs(y-last)<8)return;document.body.classList.toggle("nawa-bars-off",y>last&&y>80);last=y},{passive:true})})();</script>
+<script>(function(){var last=0;window.addEventListener("scroll",function(){var y=window.scrollY;if(Math.abs(y-last)<8)return;document.body.classList.toggle("nawa-bars-compact",y>last&&y>80);last=y},{passive:true})})();</script>
 <script id="nawa-live-label-language-guard">
 (function(){
  var rows={'ژوندی ویډیو':['ژوندی ویډیو','ویدیوی زنده','Live video'],'ژوندۍ ویډیو':['ژوندۍ ویډیو','ویدیوی زنده','Live video'],'ژوندۍ خونه':['ژوندۍ خونه','اتاق زنده','Live room'],'ژوندۍ ناسته':['ژوندۍ ناسته','نشست زنده','Live session'],'ژوندی ګډونوال':['ژوندی ګډونوال','شرکت‌کننده زنده','Live participant'],'خبرو خونه جوړول':['خبرو خونه جوړول','ایجاد اتاق گفتگو','Create chat room']};

@@ -1016,16 +1016,21 @@ class RasanayApi {
       }));
 
   Future<void> submitSponsoredAd({
-    required String text,
+    String text = '',
     required String paymentReceipt,
+    String postId = '',
     String image = '',
     String linkUrl = '',
   }) async {
     if (paymentReceipt.isEmpty) {
       throw const ApiException('د اعلان لپاره د بانکي تادیې رسید اړین دی.');
     }
+    if (postId.isEmpty && text.trim().length < 10) {
+      throw const ApiException('د اعلان متن لږ تر لږه ۱۰ توري ولیکئ.');
+    }
     await send('submitSponsoredAd', {
-      'text': text,
+      if (postId.isNotEmpty) 'post_id': postId,
+      if (text.trim().isNotEmpty) 'text': text.trim(),
       'payment_receipt': paymentReceipt,
       if (image.isNotEmpty) 'image': image,
       'link_url': linkUrl,

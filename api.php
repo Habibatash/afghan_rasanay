@@ -3685,7 +3685,7 @@ function schemaColumnExists($table, $column): bool {
     if (!$exists) {
         try {
             $columnLike = str_replace(['\\', '_', '%'], ['\\\\', '\\_', '\\%'], $column);
-            $found = q('SHOW COLUMNS FROM \`' . $table . '\` LIKE ?', [$columnLike])->fetchColumn();
+            $found = q('SHOW COLUMNS FROM `' . $table . '` LIKE ?', [$columnLike])->fetchColumn();
             $exists = is_string($found) && strcasecmp($found, $column) === 0;
         } catch (Throwable $e) {
             error_log('[afghan-rasanay] Column schema lookup unavailable for ' . $table . '.' . $column . '.');

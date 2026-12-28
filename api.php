@@ -2420,64 +2420,79 @@ function ensurePollTables($strict = false) {
         return false;
     }
 }
-function attachPollDataToPosts($items) {
-    if (!$items || !ensurePollTables(false)) return $items;
-    $ids = array_values(array_unique(array_filter(array_map(function($p) {
-        return (int)($p['id'] ?? 0);
-    }, $items))));
-    if (!$ids) return $items;
-    $marks = implode(',', array_fill(0, count($ids), '?'));
+function attachPollDataToPosts($items, $viewerId = null) {
+    if (!is_array($items)) return [];
+    foreach ($items as &$item) if (is_array($item)) $item['poll'] = null;
+    unset($item);
+    if (!$items) return $items;
+    $ids=array_values(array_unique(array_filter(array_map(function($p){return (int)($p['id']??0);},$items))));
+    if (!$ids || !ensurePollTables(false)) return $items;
+    $marks=implode(',',array_fill(0,count($ids),'?'));
     try {
-        $pollRows = q("SELECT post_id, ends_at, image_path FROM post_polls WHERE post_id IN ($marks)", $ids)->fetchAll();
+        $pollRows=q("SELECT post_id,ends_at,image_path FROM post_polls WHERE post_id IN ($marks)",$ids)->fetchAll();
         if (!$pollRows) return $items;
-        $polls = [];
-        foreach ($pollRows as $row) {
-            $pid = (int)$row['post_id'];
-            $polls[$pid] = ['id'=>(string)$pid, 'image'=>!empty($row['image_path']) ? optimizeMediaUrl((string)$row['image_path']) : null, 'ends_at'=>(int)$row['ends_at'],
-                'closed'=>(int)$row['ends_at'] <= now(), 'total_votes'=>0, 'voted_option_id'=>null, 'options'=>[]];
+        $polls=[];
+        foreach($pollRows as $row){
+            $pid=(int)$row['post_id'];$endsAt=(int)$row['ends_at'];
+            $polls[$pid]=['id'=>(string)$pid,'image'=>!empty($row['image_path'])?optimizeMediaUrl((string)$row['image_path'],1080):null,
+                'ends_at'=>$endsAt,'remaining_ms'=>max(0,$endsAt-now()),'closed'=>$endsAt<=now(),
+                'total_votes'=>0,'voted_option_id'=>null,'my_vote'=>null,'options'=>[]];
         }
-        $pollIds = array_keys($polls);
-        $pm = implode(',', array_fill(0, count($pollIds), '?'));
-        $optionRows = q("SELECT id,post_id,option_text FROM post_poll_options WHERE post_id IN ($pm) ORDER BY post_id,sort_order,id", $pollIds)->fetchAll();
-        $countRows = q("SELECT option_id,COUNT(*) AS total FROM post_poll_votes WHERE post_id IN ($pm) GROUP BY option_id", $pollIds)->fetchAll();
-        $counts = [];
-        foreach ($countRows as $row) $counts[(int)$row['option_id']] = (int)$row['total'];
-        $viewerId = me();
-        $viewerRows = $viewerId > 0
-            ? q("SELECT post_id,option_id FROM post_poll_votes WHERE post_id IN ($pm) AND user_id=?", array_merge($pollIds, [$viewerId]))->fetchAll()
-            : [];
-        $viewerVotes = [];
-        foreach ($viewerRows as $row) $viewerVotes[(int)$row['post_id']] = (string)$row['option_id'];
-        foreach ($optionRows as $row) {
-            $pid = (int)$row['post_id'];
-            $optionId = (int)$row['id'];
-            $votes = $counts[$optionId] ?? 0;
-            $polls[$pid]['total_votes'] += $votes;
-            $polls[$pid]['options'][] = ['id'=>(string)$optionId, 'text'=>(string)$row['option_text'],
-                'votes'=>$votes, 'percent'=>0];
+        $pollIds=array_keys($polls);if(!$pollIds)return $items;
+        $pm=implode(',',array_fill(0,count($pollIds),'?'));
+        $optionRows=q("SELECT id,post_id,option_text FROM post_poll_options WHERE post_id IN ($pm) ORDER BY post_id,sort_order,id",$pollIds)->fetchAll();
+        $countRows=q("SELECT option_id,COUNT(*) AS total FROM post_poll_votes WHERE post_id IN ($pm) GROUP BY option_id",$pollIds)->fetchAll();
+        $counts=[];foreach($countRows as $row)$counts[(int)$row['option_id']]=(int)$row['total'];
+        $viewer=$viewerId===null?(int)me():(int)$viewerId;
+        $viewerRows=$viewer>0?q("SELECT post_id,option_id FROM post_poll_votes WHERE post_id IN ($pm) AND user_id=?",array_merge($pollIds,[$viewer]))->fetchAll():[];
+        $viewerVotes=[];foreach($viewerRows as $row)$viewerVotes[(int)$row['post_id']]=(string)$row['option_id'];
+        foreach($optionRows as $row){
+            $pid=(int)$row['post_id'];if(!isset($polls[$pid]))continue;
+            $optionId=(int)$row['id'];$votes=$counts[$optionId]??0;
+            $polls[$pid]['total_votes']+=$votes;
+            $polls[$pid]['options'][]=['id'=>(string)$optionId,'text'=>(string)$row['option_text'],'votes'=>$votes,'percent'=>0];
         }
-        foreach ($polls as $pid => &$poll) {
-            $poll['voted_option_id'] = $viewerVotes[$pid] ?? null;
-            foreach ($poll['options'] as &$option) {
-                $option['percent'] = $poll['total_votes'] > 0
-                    ? (int)round(100 * $option['votes'] / $poll['total_votes']) : 0;
-            }
+        foreach($polls as $pid=>&$poll){
+            $poll['voted_option_id']=$viewerVotes[$pid]??null;$poll['my_vote']=$viewerVotes[$pid]??null;
+            foreach($poll['options'] as &$option)$option['percent']=$poll['total_votes']>0?(int)round(100*$option['votes']/$poll['total_votes']):0;
             unset($option);
-        }
-        unset($poll);
-        foreach ($items as &$item) $item['poll'] = $polls[(int)$item['id']] ?? null;
+        }unset($poll);
+        foreach($items as &$item)if(is_array($item))$item['poll']=$polls[(int)($item['id']??0)]??null;
         unset($item);
-    } catch (Throwable $e) {
-        error_log('[afghan-rasanay] Poll data lookup skipped.');
+    }catch(Throwable $e){
+        error_log('[afghan-rasanay] Poll enrichment failed: '.get_class($e).' ('.$e->getCode().').');
+        foreach($items as &$item)if(is_array($item))$item['poll_unavailable']=true;
+        unset($item);
     }
     return $items;
 }
-function pollSummaryForPost($postId, $viewerId) {
-    $items = attachPollDataToPosts([['id'=>(string)(int)$postId]]);
-    $poll = $items[0]['poll'] ?? null;
-    if ($poll === null) fail('نظرپوښتنه ونه موندل شوه.', 404);
+function pollSummaryForPost($postId, $viewerId = null) {
+    $items=attachPollDataToPosts([['id'=>(string)(int)$postId]],$viewerId);
+    $poll=$items[0]['poll']??null;
+    if($poll===null)fail('نظرپوښتنه ونه موندل شوه.',404);
     return $poll;
 }
+function createPostPoll($postId,array $options,$durationSeconds,$imagePath=null):void {
+    $postId=(int)$postId;$durationSeconds=(int)$durationSeconds;
+    if($postId<1||count($options)<2||count($options)>4||!in_array($durationSeconds,[3600,86400,259200,604800],true))fail('د نظرپوښتنې معلومات ناسم دي.');
+    ensurePollTables(true);$clean=[];
+    foreach($options as $option){if(!is_string($option))fail('د نظرپوښتنې انتخاب باید متن وي.');$option=trim($option);if($option===''||len($option)>80)fail('هر انتخاب باید له ۱ تر ۸۰ تورو وي.');$clean[]=$option;}
+    if(count(array_unique($clean))!==count($clean))fail('د نظرپوښتنې انتخابونه باید بېلابېل وي.');
+    q('INSERT INTO post_polls (post_id,ends_at,created,image_path) VALUES (?,?,?,?)',[$postId,now()+($durationSeconds*1000),now(),$imagePath]);
+    foreach($clean as $index=>$option)q('INSERT INTO post_poll_options (post_id,option_text,sort_order) VALUES (?,?,?)',[$postId,$option,(int)$index]);
+}
+function recordPollVote($postId,$optionId,$viewerId):array {
+    $postId=(int)$postId;$optionId=(int)$optionId;$viewerId=(int)$viewerId;
+    if($postId<1||$optionId<1||$viewerId<1)fail('د رایې معلومات ناسم دي.');
+    ensurePollTables(true);$poll=q('SELECT ends_at FROM post_polls WHERE post_id=?',[$postId])->fetch();
+    if(!$poll)fail('نظرپوښتنه ونه موندل شوه.',404);
+    if((int)$poll['ends_at']<=now())fail('د دې نظرپوښتنې وخت پای ته رسېدلی دی.',409);
+    if(!q('SELECT 1 FROM post_poll_options WHERE id=? AND post_id=?',[$optionId,$postId])->fetchColumn())fail('دا انتخاب د همدې نظرپوښتنې برخه نه ده.',400);
+    try{q('INSERT INTO post_poll_votes (post_id,option_id,user_id,created) VALUES (?,?,?,?)',[$postId,$optionId,$viewerId,now()]);}
+    catch(Throwable $e){if((string)$e->getCode()==='23000'||stripos($e->getMessage(),'unique')!==false||stripos($e->getMessage(),'duplicate')!==false)fail('تاسې په دې نظرپوښتنه کې خپله رایه مخکې کارولې ده.',409);throw $e;}
+    return pollSummaryForPost($postId,$viewerId);
+}
+function pollResultsForPost($postId,$viewerId=null):array {ensurePollTables(true);return pollSummaryForPost((int)$postId,$viewerId);}
 
 
 /* ---------- Group direct messages: lazy compatible schema ---------- */
@@ -6720,12 +6735,8 @@ try {
         nawaSaveTopic($pid, $topic);
             savePostImages($pid, $images);
             if ($pollOptions !== null) {
-                q('INSERT INTO post_polls (post_id,ends_at,created,image_path) VALUES (?,?,?,NULL)', [$pid,now()+($pollDuration*1000),now()]);
-                $pollImage = q('SELECT image_path FROM post_images WHERE post_id=? ORDER BY sort_order,id LIMIT 1',[$pid])->fetchColumn();
-                if (is_string($pollImage) && $pollImage!=='') q('UPDATE post_polls SET image_path=? WHERE post_id=?',[$pollImage,$pid]);
-                foreach ($pollOptions as $index => $pollOption) {
-                    q('INSERT INTO post_poll_options (post_id,option_text,sort_order) VALUES (?,?,?)', [$pid,$pollOption,(int)$index]);
-                }
+                $pollImage=q('SELECT image_path FROM post_images WHERE post_id=? ORDER BY sort_order,id LIMIT 1',[$pid])->fetchColumn();
+                createPostPoll($pid,$pollOptions,$pollDuration,is_string($pollImage)&&$pollImage!==''?$pollImage:null);
             }
             db()->commit();
         } catch (Throwable $e) {
@@ -6739,36 +6750,23 @@ try {
     }
 
     case 'pollVote': {
-        $meId = need(); $b = body();
-        $postId = filter_var($b['post_id'] ?? null, FILTER_VALIDATE_INT);
-        $optionId = filter_var($b['option_id'] ?? null, FILTER_VALIDATE_INT);
-        if (!$postId || !$optionId) fail('د رایې معلومات ناسم دي.');
+        $meId=need();$b=body();
+        $postId=filter_var($b['post_id']??null,FILTER_VALIDATE_INT);
+        $optionId=filter_var($b['option_id']??null,FILTER_VALIDATE_INT);
+        if(!$postId||!$optionId)fail('د رایې معلومات ناسم دي.');
         ensurePollTables(true);
-        $visiblePost = postOne((int)$postId);
-        if (!$visiblePost || empty($visiblePost['poll'])) fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
+        $visiblePost=postOne((int)$postId);
+        if(!$visiblePost||empty($visiblePost['poll']))fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
         throttle('poll-vote:'.$meId,30,60);
-        $poll = q('SELECT ends_at FROM post_polls WHERE post_id=?', [(int)$postId])->fetch();
-        if (!$poll) fail('نظرپوښتنه ونه موندل شوه.', 404);
-        if ((int)$poll['ends_at'] <= now()) fail('د دې نظرپوښتنې وخت پای ته رسېدلی دی.', 409);
-        if (!q('SELECT 1 FROM post_poll_options WHERE id=? AND post_id=?', [(int)$optionId,(int)$postId])->fetchColumn()) {
-            fail('دا انتخاب د همدې نظرپوښتنې برخه نه ده.', 400);
-        }
-        try {
-            q('INSERT INTO post_poll_votes (post_id,option_id,user_id,created) VALUES (?,?,?,?)',
-              [(int)$postId,(int)$optionId,$meId,now()]);
-        } catch (Throwable $e) {
-            fail('تاسې په دې نظرپوښتنه کې خپله رایه مخکې کارولې ده.', 409);
-        }
-        out(['poll'=>pollSummaryForPost((int)$postId, $meId)]);
+        out(['poll'=>recordPollVote((int)$postId,(int)$optionId,$meId)]);
     }
 
     case 'pollResults': {
-        $postId = filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
-        if (!$postId) fail('د نظرپوښتنې شمېره ناسمه ده.');
-        ensurePollTables(true);
-        $post = postOne((int)$postId);
-        if (!$post || empty($post['poll'])) fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
-        out(['poll'=>$post['poll']]);
+        $postId=filter_var($_GET['id']??null,FILTER_VALIDATE_INT);
+        if(!$postId)fail('د نظرپوښتنې شمېره ناسمه ده.');
+        $post=postOne((int)$postId);
+        if(!$post||empty($post['poll']))fail('دا پوسټ یا نظرپوښتنه د لیدلو وړ نه ده.',404);
+        out(['poll'=>pollResultsForPost((int)$postId,me())]);
     }
 
     case 'react': {
@@ -9764,8 +9762,8 @@ try {
         $meId=need();
         expireSponsoredAds();
         $adNow=now();
-        $rows=q("SELECT id,text,image_path,video_path,video_duration,link_url,status,amount_afn,starts_at,ends_at,staff_note,created,CASE WHEN status IN ('active','paused') AND ends_at>0 AND ends_at<=? THEN 'expired' ELSE status END AS display_status FROM sponsored_ads WHERE user_id=? ORDER BY created DESC LIMIT 30",[$adNow,$meId])->fetchAll();
-        $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'text'=>$r['text'],'img'=>$r['image_path'],'video'=>!empty($r['video_path'])?mediaPublicVideoUrl($r['video_path']):null,'video_duration'=>(int)($r['video_duration'] ?? 0),'link_url'=>$r['link_url'],'status'=>$r['display_status'],'amount_afn'=>(int)$r['amount_afn'],'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created'],'updated'=>(int)($r['updated']??$r['created']),'decided_by_name'=>(string)($r['decided_by_name']??'')];
+        $rows=q("SELECT id,post_id,text,image_path,video_path,video_duration,link_url,status,amount_afn,starts_at,ends_at,staff_note,created,CASE WHEN status IN ('active','paused') AND ends_at>0 AND ends_at<=? THEN 'expired' ELSE status END AS display_status FROM sponsored_ads WHERE user_id=? ORDER BY created DESC LIMIT 30",[$adNow,$meId])->fetchAll();
+        $result=[]; foreach($rows as $r) $result[]=['id'=>(string)$r['id'],'post_id'=>!empty($r['post_id'])?(string)$r['post_id']:null,'text'=>$r['text'],'img'=>$r['image_path'],'video'=>!empty($r['video_path'])?mediaPublicVideoUrl($r['video_path']):null,'video_duration'=>(int)($r['video_duration'] ?? 0),'link_url'=>$r['link_url'],'status'=>$r['display_status'],'amount_afn'=>(int)$r['amount_afn'],'starts_at'=>$r['starts_at']?(int)$r['starts_at']:null,'ends_at'=>$r['ends_at']?(int)$r['ends_at']:null,'staff_note'=>$r['staff_note'],'created'=>(int)$r['created'],'updated'=>(int)($r['updated']??$r['created']),'decided_by_name'=>(string)($r['decided_by_name']??'')];
         out($result);
     }
 

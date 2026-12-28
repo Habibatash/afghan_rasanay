@@ -3661,7 +3661,8 @@ function schemaTableExists($table): bool {
     }
     if (!$exists) {
         try {
-            $found = q('SHOW TABLES LIKE ?', [$table])->fetchColumn();
+            $tableLike = str_replace(['\\', '_', '%'], ['\\\\', '\\_', '\\%'], $table);
+            $found = q('SHOW TABLES LIKE ?', [$tableLike])->fetchColumn();
             $exists = is_string($found) && strcasecmp($found, $table) === 0;
         } catch (Throwable $e) {
             error_log('[afghan-rasanay] Table schema lookup unavailable for ' . $table . '.');
@@ -3683,7 +3684,8 @@ function schemaColumnExists($table, $column): bool {
     }
     if (!$exists) {
         try {
-            $found = q('SHOW COLUMNS FROM `' . $table . '` LIKE ?', [$column])->fetchColumn();
+            $columnLike = str_replace(['\\', '_', '%'], ['\\\\', '\\_', '\\%'], $column);
+            $found = q('SHOW COLUMNS FROM \`' . $table . '\` LIKE ?', [$columnLike])->fetchColumn();
             $exists = is_string($found) && strcasecmp($found, $column) === 0;
         } catch (Throwable $e) {
             error_log('[afghan-rasanay] Column schema lookup unavailable for ' . $table . '.' . $column . '.');

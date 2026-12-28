@@ -25,12 +25,12 @@ function q($sql,$args=[]){
  $sql=(string)$sql;$GLOBALS['feed_smoke_last_sql']=$sql;
  if(strpos($sql,'information_schema.')!==false)throw new RuntimeException('information_schema denied in fixture');
  if(stripos($sql,'SHOW TABLES LIKE ?')===0){
-  $table=(string)($args[0]??'');
+  $table=str_replace(['\\_','\\%'],['_','%'],(string)($args[0]??''));
   $GLOBALS['feed_smoke_counts']['tables'][$table]=($GLOBALS['feed_smoke_counts']['tables'][$table]??0)+1;
   return new FeedSmokeStatement(in_array($table,$GLOBALS['feed_smoke_tables'],true)?[['table_name'=>$table]]:[]);
  }
  if(preg_match('/^SHOW COLUMNS FROM \x60([A-Za-z_][A-Za-z0-9_]*)\x60 LIKE \?$/i',$sql,$m)){
-  $table=$m[1];$column=(string)($args[0]??'');$key=$table.'.'.$column;
+  $table=$m[1];$column=str_replace(['\\_','\\%'],['_','%'],(string)($args[0]??''));$key=$table.'.'.$column;
   $GLOBALS['feed_smoke_counts']['columns'][$key]=($GLOBALS['feed_smoke_counts']['columns'][$key]??0)+1;
   $ok=in_array($table,$GLOBALS['feed_smoke_tables'],true)&&in_array($column,$GLOBALS['feed_smoke_schema'][$table]??[],true);
   return new FeedSmokeStatement($ok?[['Field'=>$column]]:[]);

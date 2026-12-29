@@ -24368,6 +24368,23 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
             crossAxisAlignment:CrossAxisAlignment.stretch,
             children:[
               _statusCard(context),
+              const SizedBox(height:10),
+              Card(
+                elevation:0,
+                margin:EdgeInsets.zero,
+                color:Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.45),
+                shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),
+                child:Padding(
+                  padding:const EdgeInsets.all(14),
+                  child:Text(_verificationUi(
+                    'یادونه: د نوا آبي نښه د نوا د لاسي ارزونې له لارې ورکول کېږي؛ د X Premium ګډون یا د دولتي هویت نښه نه ده. Gold د ثبت شوو سوداګریزو سازمانونو او Gray د دولتي/څو اړخیزو ادارو لپاره دی. بیې د نوا محلي پلانونه دي.',
+                    'یادآوری: نشان آبی نوا پس از بررسی دستی نوا داده می‌شود؛ اشتراک X Premium یا نشان هویت دولتی نیست. Gold برای سازمان‌های تجاری ثبت‌شده و Gray برای نهادهای دولتی/چندجانبه است. قیمت‌ها طرح محلی نوا هستند.',
+                    'Note: Nawa Blue is granted after Nawa manual review; it is not an X Premium subscription or a government identity mark. Gold is for registered business organizations and Gray for government/multilateral entities. Prices are Nawa-local plans.',
+                    'ملاحظة: شارة Nawa الزرقاء تُمنح بعد مراجعة Nawa اليدوية؛ وليست اشتراك X Premium أو شارة هوية حكومية. Gold للمؤسسات التجارية المسجلة وGray للجهات الحكومية/متعددة الأطراف. الأسعار محلية خاصة بنوا.',
+                    'نوٹ: Nawa Blue، Nawa کی دستی جانچ کے بعد ملتا ہے؛ یہ X Premium سبسکرپشن یا سرکاری شناختی نشان نہیں۔ Gold رجسٹرڈ کاروباری اداروں اور Gray سرکاری/کثیرالجہتی اداروں کے لیے ہے۔ قیمتیں Nawa کے مقامی منصوبے ہیں۔',
+                  ),style:TextStyle(fontSize:12.5,height:1.5,color:Theme.of(context).hintColor)),
+                ),
+              ),
               const SizedBox(height:16),
               VerificationPlanSelector(
                 selectedTier:selectedTier,

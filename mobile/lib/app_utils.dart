@@ -2825,9 +2825,12 @@ class AppEntitlements {
     final accountActive = !_verifiedBool(user['_restricted']) &&
         (accountStatus.isEmpty || accountStatus == 'active');
     final reviewPending = (user['verification_review_status'] ?? '').toString() == 'pending_re_review';
-    final hasBadge = tier != 'none' || _verifiedBool(user['v'] ?? user['verified']);
+    final hasBadge = !reviewPending &&
+        (tier != 'none' || _verifiedBool(user['v'] ?? user['verified']));
     final badgeEligible = accountActive && (staff || hasBadge);
     final paidOrganizationTier = !reviewPending && (tier == 'gold' || tier == 'gray');
+    final organizationSponsoredBlue = !reviewPending &&
+        tier == 'blue' && (user['badge_source'] ?? '').toString() == 'org_sponsored';
     final canSponsor = accountActive && (staff || (!reviewPending && (tier == 'blue' || tier == 'gold')));
     return AppEntitlements(
       verifiedTier: tier,
@@ -2844,10 +2847,16 @@ class AppEntitlements {
       priorityNotifications: flag('priority_notifications', badgeEligible),
       canSponsorPosts: flag('can_sponsor_posts', canSponsor),
       canManageOrganization: flag('can_manage_organization', _verifiedBool(user['can_manage_organization'])),
-      noCommercialAds: flag('no_commercial_ads', accountActive && paidOrganizationTier && tier == 'gray'),
+      noCommercialAds: flag(
+        'no_commercial_ads',
+        accountActive && (staff ? false : (paidOrganizationTier || organizationSponsoredBlue)),
+      ),
       canManageNawaInnovations: accountActive,
-      // Blue and Gold receive reduced commercial feed placements; Gray excludes them.
-      reducedAds: flag('reduced_ads', accountActive && (staff || (!reviewPending && (tier == 'blue' || tier == 'gold')))),
+      // Blue receives fewer commercial sponsored cards; official org-sponsored Blue accounts are ad-free in the main feed.
+      reducedAds: flag(
+        'reduced_ads',
+        accountActive && (staff || (!reviewPending && tier == 'blue' && !organizationSponsoredBlue)),
+      ),
     );
   }
 }

@@ -427,7 +427,21 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
           : type == 'support' ? RasanayApi.str(item['subject']) : '@${RasanayApi.str(item['target_handle'])}';
         out.add(Card(child: ListTile(
           title: Text(title), subtitle: Text('${item['status']} · #$id'),
-          trailing: PopupMenuButton<String>(
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (type == 'gift')
+              IconButton(
+                tooltip: s('رسید وګورئ'),
+                icon: const Icon(Icons.receipt_long_outlined),
+                onPressed: () async {
+                  try {
+                    final bytes = await widget.api.adminPaymentReceipt(id, type: 'premium_gift');
+                    if (!mounted) return;
+                    await showDialog<void>(context: context, builder: (dialogContext) =>
+                      Dialog(child: InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain))));
+                  } catch (e) { toast(e); }
+                },
+              ),
+            PopupMenuButton<String>(
             onSelected: (action) async {
               try {
                 await widget.api.premiumParityAdminAction(type: type, id: id, action: action);
@@ -444,7 +458,8 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
               if (type == 'impersonation') const PopupMenuItem(value:'resolve',child:Text('Resolve')),
               if (type == 'impersonation') const PopupMenuItem(value:'reject',child:Text('Reject')),
             ],
-          ),
+            ),
+          ]),
         )));
       }
     }

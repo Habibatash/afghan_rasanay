@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "345859526900",
+    "project_id": "afghan-rasanay-21775",
+    "storage_bucket": "afghan-rasanay-21775.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:345859526900:android:014d6a70182aad85e8cea1",
+        "android_client_info": {
+          "package_name": "com.afghanrasanay.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcOg5VczC3OgQ08e-yvSg3qT5AtaY5FhI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

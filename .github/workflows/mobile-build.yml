@@ -142,8 +142,6 @@ jobs:
           flutter test
 
       - name: د Flutter او Android اصلي پروژه جوړول
-        env:
-          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -158,53 +156,50 @@ jobs:
           mkdir -p assets
           cp -R ../mobile/assets/. assets/
           mkdir -p android/app
-          if [[ -n "${FIREBASE_GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
-            printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
-            python3 -m json.tool android/app/google-services.json >/dev/null
-            echo "Loaded private Firebase native configuration for this build."
-          else
-            echo "Firebase native config not supplied; FCM bootstrap will gracefully remain disabled."
-          fi
+          test -s ../mobile/android/app/google-services.json
+          cp ../mobile/android/app/google-services.json android/app/google-services.json
+          python3 -m json.tool android/app/google-services.json >/dev/null
+          echo "Loaded Firebase Android client configuration for this build."
           python3 - <<'PY'
           from pathlib import Path
           import re, plistlib, json, textwrap
 
           firebase_config_path = Path("android/app/google-services.json")
-          has_firebase_config = firebase_config_path.is_file()
-          if has_firebase_config:
-              firebase_config = json.loads(firebase_config_path.read_text())
-              expected_package = "com.afghanrasanay.app"
-              if not any(
-                  client.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected_package
-                  for client in firebase_config.get("client", [])
-              ):
-                  raise RuntimeError("google-services.json کې د Android package نوم له applicationId سره برابر نه دی.")
+          if not firebase_config_path.is_file():
+              raise RuntimeError("Firebase Android client configuration is required for an FCM-enabled release.")
+          firebase_config = json.loads(firebase_config_path.read_text())
+          expected_package = "com.afghanrasanay.app"
+          if not any(
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected_package
+              for client in firebase_config.get("client", [])
+          ):
+              raise RuntimeError("google-services.json کې د Android package نوم له applicationId سره برابر نه دی.")
 
-              settings_gradle = Path("android/settings.gradle.kts")
-              settings_source = settings_gradle.read_text()
-              resolution_block = """pluginManagement {
-                  resolutionStrategy {
-                      eachPlugin {
-                          if (requested.id.id == "com.google.gms.google-services") {
-                              useModule("com.google.gms:google-services:4.6.0")
-                          }
+          settings_gradle = Path("android/settings.gradle.kts")
+          settings_source = settings_gradle.read_text()
+          resolution_block = """pluginManagement {
+              resolutionStrategy {
+                  eachPlugin {
+                      if (requested.id.id == "com.google.gms.google-services") {
+                          useModule("com.google.gms:google-services:4.6.0")
                       }
                   }
-              """
-              if "useModule(\"com.google.gms:google-services:4.6.0\")" not in settings_source:
-                  if "pluginManagement {" not in settings_source:
-                      raise RuntimeError("pluginManagement block not found in settings.gradle.kts.")
-                  settings_source = settings_source.replace("pluginManagement {", resolution_block, 1)
-                  settings_gradle.write_text(settings_source)
-              google_plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
-              if "com.google.gms.google-services" not in settings_source:
-                  settings_source = settings_source.replace(
-                      "plugins {", "plugins {" + chr(10) + "    " + google_plugin, 1
-                  )
-                  settings_gradle.write_text(settings_source)
+              }
+          """
+          if "useModule(\"com.google.gms:google-services:4.6.0\")" not in settings_source:
+              if "pluginManagement {" not in settings_source:
+                  raise RuntimeError("pluginManagement block not found in settings.gradle.kts.")
+              settings_source = settings_source.replace("pluginManagement {", resolution_block, 1)
+              settings_gradle.write_text(settings_source)
+          google_plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
+          if "com.google.gms.google-services" not in settings_source:
+              settings_source = settings_source.replace(
+                  "plugins {", "plugins {" + chr(10) + "    " + google_plugin, 1
+              )
+              settings_gradle.write_text(settings_source)
           gradle = Path("android/app/build.gradle.kts")
           source = gradle.read_text()
-          if has_firebase_config and 'id("com.google.gms.google-services")' not in source:
+          if 'id("com.google.gms.google-services")' not in source:
               application_plugin = 'id("com.android.application")'
               if application_plugin not in source:
                   raise RuntimeError("Android application plugin was not found.")

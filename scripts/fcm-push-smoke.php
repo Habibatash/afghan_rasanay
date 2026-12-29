@@ -26,8 +26,23 @@ check(strpos($worker, 'isBlockedPair($recipientId, $senderId)') !== false && str
 check(strpos($worker, "'message' => 'notif_messages'") !== false, 'DM notification preference is not checked.');
 check(strpos($migration, 'CREATE TABLE IF NOT EXISTS fcm_push_queue') !== false, 'Idempotent FCM queue migration is missing.');
 check(strpos($migration, 'UNIQUE KEY uq_fcm_push_queue_event') !== false, 'Queue idempotency key is missing.');
-check(strpos($release, 'FIREBASE_GOOGLE_SERVICES_JSON_BASE64') !== false, 'Android release private Firebase config is missing.');
-check(strpos($mobileBuild, 'FIREBASE_GOOGLE_SERVICES_JSON_BASE64') !== false, 'Mobile build private Firebase config is missing.');
+check(strpos($release, 'cp ../mobile/android/app/google-services.json android/app/google-services.json') !== false,
+    'Android release must restore the tracked Firebase client configuration.');
+check(strpos($mobileBuild, 'cp ../mobile/android/app/google-services.json android/app/google-services.json') !== false,
+    'Mobile build must restore the tracked Firebase client configuration.');
+$googleServicesPath = $root . '/mobile/android/app/google-services.json';
+$googleServices = is_file($googleServicesPath)
+    ? json_decode((string) file_get_contents($googleServicesPath), true)
+    : null;
+check(is_array($googleServices), 'Firebase Android client configuration is missing or invalid JSON.');
+$hasExpectedAndroidClient = false;
+foreach (($googleServices['client'] ?? []) as $client) {
+    if (($client['client_info']['android_client_info']['package_name'] ?? '') === 'com.afghanrasanay.app') {
+        $hasExpectedAndroidClient = true;
+        break;
+    }
+}
+check($hasExpectedAndroidClient, 'Firebase client configuration must target com.afghanrasanay.app.');
 check(strpos($release, 'secrets.FIREBASE_API_KEY') !== false &&
     strpos($release, 'secrets.FIREBASE_APP_ID') !== false &&
     strpos($release, 'secrets.FIREBASE_MESSAGING_SENDER_ID') !== false &&
@@ -48,7 +63,7 @@ check(strpos($main, 'markNotificationsRead()') !== false,
     'Opening the notifications destination must mark notifications as read.');
 check(strpos($notifications, "تاسو ته نوې خبرتیا راغلې ده.") !== false,
     'Pashto fallback notification copy must use ستاسو / نوې spelling.');
-check(!file_exists($root . '/mobile/android/app/google-services.json'), 'google-services.json must be absent from current source.');
+check(is_file($googleServicesPath), 'Firebase Android client configuration must remain in source for native FCM bootstrap.');
 if ($failures) {
     foreach ($failures as $failure) fwrite(STDERR, "FAIL: {$failure}\n");
     exit(1);

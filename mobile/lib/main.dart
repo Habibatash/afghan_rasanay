@@ -20600,6 +20600,22 @@ class _PermissionManagementCardState extends State<PermissionManagementCard>
                     : Theme.of(context).colorScheme.secondary,
               ),
             ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: _busy || _pushTesting
+                    ? null
+                    : () => unawaited(_refreshStatuses()),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(_verificationUi(
+                  'حالت تازه کړئ',
+                  'تازه‌سازی وضعیت',
+                  'Refresh status',
+                  'تحديث الحالة',
+                  'حالت تازہ کریں',
+                )),
+              ),
+            ),
             if (_pushMessage != null) ...[
               const SizedBox(height: 4),
               Text(_pushMessage!, style: const TextStyle(fontSize: 12)),

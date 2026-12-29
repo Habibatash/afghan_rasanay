@@ -9,7 +9,7 @@ $mobileBuild = file_get_contents($root . '/.github/workflows/mobile-build.yml');
 $pushService = file_get_contents($root . '/mobile/lib/firebase_push_service.dart');
 $notifications = file_get_contents($root . '/mobile/lib/notifications_service.dart');
 $main = file_get_contents($root . '/mobile/lib/main.dart');
-$client = file_get_contents($root . '/mobile/lib/api_client.dart');
+$apiClientSource = file_get_contents($root . '/mobile/lib/api_client.dart');
 $failures = [];
 function check(bool $condition, string $message): void {
     global $failures;
@@ -84,8 +84,8 @@ check(strpos($pushService, '_initializeOnce()') !== false &&
     'FCM initialization must be single-flight and token registration retryable.');
 check(strpos($pushService, '_registeredToken = null;') !== false,
     'FCM token refresh and account changes must invalidate the registration cache.');
-check(strpos($client, 'Future<Map<String, dynamic>> pushDiagnostics()') !== false &&
-    strpos($client, 'Future<Map<String, dynamic>> sendTestPush()') !== false,
+check(strpos($apiClientSource, 'Future<Map<String, dynamic>> pushDiagnostics()') !== false &&
+    strpos($apiClientSource, 'Future<Map<String, dynamic>> sendTestPush()') !== false,
     'Flutter API client diagnostics/test-push methods are missing.');
 check(strpos($main, 'widget.api.sendTestPush()') !== false &&
     strpos($main, 'د فوري Push خبرتیا ازموینه') !== false,

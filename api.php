@@ -9573,6 +9573,8 @@ try {
         $parentHandle=isset($b['parent_organization_handle'])&&is_string($b['parent_organization_handle'])?strtolower(ltrim(trim($b['parent_organization_handle']),'@')):'';
         $tier=isset($b['tier']) && is_string($b['tier']) ? $b['tier'] : 'blue';
         $period=isset($b['period']) && is_string($b['period']) ? $b['period'] : 'month';
+        $giftId=filter_var($b['gift_id']??null,FILTER_VALIDATE_INT);
+        $giftRow=null;
         $idVerificationOptIn=filter_var($b['id_verification_opt_in']??false,FILTER_VALIDATE_BOOLEAN);
         $allowedCategories = ['journalist','organization','public_figure','creator','government_official','government_organization','multilateral_organization','multilateral_official'];
         if (!in_array($category,$allowedCategories,true) || len($linksRaw)>2000 || len($details)>8000) fail('د تایید غوښتنې معلومات ناسم دي');
@@ -9619,7 +9621,12 @@ try {
         if ($tier !== 'blue' && empty($b['id_image'])) fail('د تادیه شوې نښې لپاره د استازي پېژندپاڼه اړینه ده');
         if ($idVerificationOptIn && empty($b['id_image'])) fail('د هویت د تایید لپاره د پېژندپاڼې انځور اړین دی.');
         $paidTier=in_array($tier,['gold','gray'],true);
-        if ($paidTier && empty($b['payment_receipt'])) fail('د Gold/Gray تایید لپاره د تازه بانکي تادیې رسید اړین دی');
+        if ($giftId) {
+            nawaPremiumParityEnsureTables(true);
+            $giftRow=q("SELECT id,recipient_id,tier,billing_period,amount_afn,payment_receipt,status FROM nawa_premium_gifts WHERE id=? AND recipient_id=? LIMIT 1",[$giftId,$meId])->fetch();
+            if (!$giftRow || $giftRow['status']!=='approved' || $giftRow['tier']!==$tier || $giftRow['billing_period']!==$period) fail('د ډالۍ اعتبار، حالت، نښه یا موده له غوښتنې سره سمون نه لري.',409);
+        }
+        if ($paidTier && empty($b['payment_receipt']) && !$giftRow) fail('د Gold/Gray تایید لپاره د بانکي رسید یا تایید شوې ډالۍ اړتیا ده');
         if ($tier !== 'blue' && empty($b['authority_document'])) fail('د استازي د واک یا صلاحیت سند اړین دی');
         if ($tier === 'gold' && $category === 'organization' && empty($b['registration_document'])) fail('د سازمان رسمي ثبت یا جواز سند اړین دی');
         if ($tier === 'gray' && in_array($category,['government_organization','multilateral_organization'],true) && empty($b['registration_document'])) fail('د ادارې رسمي ثبت یا جواز سند اړین دی');
@@ -9635,6 +9642,7 @@ try {
 
         // Decode and store each private image before consuming either 24-hour quota.
         $file=null; $receipt=null; $registrationFile=null; $authorityFile=null;
+        $giftReceiptReused=(bool)$giftRow;
         $parentOrganizationId=null;
         if ($parentHandle!=='') {
             ensureOrganizationAffiliationTables(true);
@@ -9644,11 +9652,11 @@ try {
         }
         try {
             if (!empty($b['id_image'])) $file=privateImage($b['id_image'], 'verify_');
-            if ($paidTier) $receipt=privateImage($b['payment_receipt'], 'receipt_');
+            if ($paidTier) $receipt=$giftRow ? (string)$giftRow['payment_receipt'] : privateImage($b['payment_receipt'], 'receipt_');
             if (!empty($b['registration_document'])) $registrationFile=privateImage($b['registration_document'], 'registration_');
             if (!empty($b['authority_document'])) $authorityFile=privateImage($b['authority_document'], 'authority_');
         } catch (Throwable $uploadError) {
-            foreach ([$file,$receipt,$registrationFile,$authorityFile] as $storedFile) if ($storedFile) deletePrivateImage($storedFile);
+            foreach ([$file,$receipt,$registrationFile,$authorityFile] as $storedFile) if ($storedFile && !($giftReceiptReused && $storedFile===$receipt)) deletePrivateImage($storedFile);
             throw $uploadError;
         }
 
@@ -9657,9 +9665,20 @@ try {
         throttleRecord($verificationIpThrottleKey);
         $amount = $tier === 'gold' ? ($period === 'year' ? 12000 : 1000) : ($tier === 'gray' ? ($period === 'year' ? 6000 : 500) : 0);
         try {
-            q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,organization_email,website_url,parent_organization_id,parent_organization_handle,registration_document,authority_document,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$paidTier?'pending':'not_required',$file,$organizationEmail?:null,$websiteUrl?:null,$parentOrganizationId,$parentHandle?:null,$registrationFile,$authorityFile,now(),now()]);
+            db()->beginTransaction();
+            try {
+                q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,organization_email,website_url,parent_organization_id,parent_organization_handle,registration_document,authority_document,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$paidTier?'pending':'not_required',$file,$organizationEmail?:null,$websiteUrl?:null,$parentOrganizationId,$parentHandle?:null,$registrationFile,$authorityFile,now(),now()]);
+                if ($giftRow) {
+                    $redeemed=q("UPDATE nawa_premium_gifts SET status='redeemed',updated=? WHERE id=? AND recipient_id=? AND status='approved'",[now(),$giftId,$meId])->rowCount();
+                    if ($redeemed!==1) fail('دا د ډالۍ کریډیټ لا دمخه کارول شوی یا نور اعتبار نه لري.',409);
+                }
+                db()->commit();
+            } catch (Throwable $insertError) {
+                if (db()->inTransaction()) db()->rollBack();
+                throw $insertError;
+            }
         } catch (Throwable $e) {
-            foreach ([$file,$receipt,$registrationFile,$authorityFile] as $storedFile) if ($storedFile) deletePrivateImage($storedFile);
+            foreach ([$file,$receipt,$registrationFile,$authorityFile] as $storedFile) if ($storedFile && !($giftReceiptReused && $storedFile===$receipt)) deletePrivateImage($storedFile);
             throw $e;
         }
         q('UPDATE users SET id_verification_opt_in=?,id_verified=0 WHERE id=?',[$idVerificationOptIn?1:0,$meId]);

@@ -682,7 +682,6 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       return;
     }
     if (type == 'message' && senderId.isNotEmpty) {
-      unawaited(client.markMessagesRead().catchError((_) {}));
       navigator.push(MaterialPageRoute(
         builder: (_) => ThreadPage(
           api: client,
@@ -2321,7 +2320,6 @@ class _AppShellState extends State<AppShell> {
         userId: txt(user['id']),
         onProfile: openProfile,
         onRead: refreshBadges,
-        onOpeningDm: _markMessagesReadOnThreadOpen,
         onSelectTab: (value) {
           Navigator.of(context).popUntil((route) => route.isFirst);
           if (!mounted) return;
@@ -15716,7 +15714,6 @@ class _ProfilePageState extends State<ProfilePage> {
     final targetId = txt(user['id']);
     final currentId = txt(widget.me?['id'], txt(widget.me?['uid']));
     if (targetId.isEmpty || targetId == currentId) return;
-    try { await widget.api.markMessagesRead(); } catch (_) {}
     await Navigator.push<void>(
       context,
       MaterialPageRoute(builder: (_) => ThreadPage(api: widget.api, user: user)),
@@ -18961,7 +18958,6 @@ class ChatsPage extends StatelessWidget {
     required this.currentUser,
     required this.onProfile,
     required this.onRead,
-    required this.onOpeningDm,
     required this.onSelectTab,
   });
 
@@ -18970,7 +18966,6 @@ class ChatsPage extends StatelessWidget {
   final Map<String, dynamic> currentUser;
   final ValueChanged<String> onProfile;
   final Future<void> Function() onRead;
-  final Future<void> Function() onOpeningDm;
   final ValueChanged<int> onSelectTab;
 
   @override
@@ -18983,7 +18978,6 @@ class ChatsPage extends StatelessWidget {
       onProfile: onProfile,
       onSelectTab: onSelectTab,
       onOpenDm: (user) async {
-        await onOpeningDm();
         await Navigator.push<void>(
           context,
           MaterialPageRoute<void>(
@@ -21415,15 +21409,98 @@ class _SettingsPageState extends State<SettingsPage> {
             _settingsRow(
               'د پټنوم بدلول',
               Icons.lock_outline_rounded,
-              () => open(AccountSettingsPage(
-                api: widget.api,
-                user: widget.me,
-                currentEmail: currentEmail,
-                emailVerified: emailVerified,
-                onMeChanged: widget.onMeChanged,
-                onLogout: widget.onLogout,
-                country: currentCountry,
-              )),
+              () {
+                final pwCtrl = TextEditingController();
+                var obscure = true;
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  backgroundColor: _xTimelineBackground(context),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  ),
+                  builder: (sheetCtx) => StatefulBuilder(
+                    builder: (sheetCtx, setSheet) => SafeArea(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          20, 12, 20, 20 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: IconButton(
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () => Navigator.pop(sheetCtx),
+                              ),
+                            ),
+                            Text(
+                              tr('د پټنوم بدلول'),
+                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 14),
+                            TextField(
+                              controller: pwCtrl,
+                              obscureText: obscure,
+                              autofocus: true,
+                              decoration: InputDecoration(
+                                labelText: tr('اوسنی پټنوم'),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                suffixIcon: IconButton(
+                                  icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                                  onPressed: () => setSheet(() => obscure = !obscure),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                onPressed: () {
+                                  Navigator.pop(sheetCtx);
+                                  open(AccountSettingsPage(
+                                    api: widget.api,
+                                    user: widget.me,
+                                    currentEmail: currentEmail,
+                                    emailVerified: emailVerified,
+                                    onMeChanged: widget.onMeChanged,
+                                    onLogout: widget.onLogout,
+                                    country: currentCountry,
+                                  ));
+                                },
+                                child: Text(tr('پټنوم مو هېر دی؟')),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 13),
+                                shape: const StadiumBorder(),
+                              ),
+                              onPressed: () {
+                                Navigator.pop(sheetCtx);
+                                open(AccountSettingsPage(
+                                  api: widget.api,
+                                  user: widget.me,
+                                  currentEmail: currentEmail,
+                                  emailVerified: emailVerified,
+                                  onMeChanged: widget.onMeChanged,
+                                  onLogout: widget.onLogout,
+                                  country: currentCountry,
+                                ));
+                              },
+                              child: Text(tr('ادامه'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
             _settingsRow(
               'د معلوماتو آرشیف ډاونلوډ',
@@ -21473,12 +21550,165 @@ class _SettingsPageState extends State<SettingsPage> {
                 _settingsRow(
                   'د پېژندپاڼې تایید',
                   Icons.verified_outlined,
-                  () => open(VerificationHubPage(api: widget.api, user: widget.me)),
+                  () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    backgroundColor: _xTimelineBackground(context),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (sheetCtx) {
+                      final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+                      return SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: IconButton(
+                                  icon: const Icon(Icons.close_rounded),
+                                  onPressed: () => Navigator.pop(sheetCtx),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                tr('د پېژندپاڼې تایید'),
+                                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                tr('خپل رسمي اسناد تایید کړئ ترڅو ستاسو هویت روښانه او د تایید نښې اسانتیاوې فعالې شي.'),
+                                style: TextStyle(fontSize: 14, color: Theme.of(sheetCtx).hintColor),
+                              ),
+                              const SizedBox(height: 12),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(tr('د مرستې مرکز'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                trailing: Icon(
+                                  AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
+                                ),
+                                onTap: () => openNawaResourceLink(sheetCtx, 'help.html'),
+                              ),
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: isDark ? Colors.white : Colors.black,
+                                  foregroundColor: isDark ? Colors.black : Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 13),
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(sheetCtx);
+                                  open(VerificationHubPage(api: widget.api, user: widget.me));
+                                },
+                                child: Text(tr('ویریفای او پلانونه'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
                 _settingsRow(
                   'د پټنوم اضافي محافظت',
                   Icons.lock_outline_rounded,
-                  _showConfirmedAccountData,
+                  () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    backgroundColor: _xTimelineBackground(context),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (sheetCtx) {
+                      final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+                      return StatefulBuilder(
+                        builder: (sheetCtx, setSheet) => SafeArea(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: IconButton(
+                                    icon: const Icon(Icons.close_rounded),
+                                    onPressed: () => Navigator.pop(sheetCtx),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  tr('د پټنوم اضافي محافظت'),
+                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                                ),
+                                const SizedBox(height: 8),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(tr('د پټنوم بیا رغونې محافظت'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Text(
+                                    tr('د پټنوم بدلولو یا بیا رغونې پر مهال به د برېښنالیک تایید ته اړتیا وي.'),
+                                    style: TextStyle(fontSize: 12.5, color: Theme.of(sheetCtx).hintColor),
+                                  ),
+                                  value: yes(settings['extra_password_protection'] ?? true),
+                                  onChanged: (v) {
+                                    setValue('extra_password_protection', v);
+                                    setSheet(() {});
+                                  },
+                                ),
+                                const Divider(height: 18),
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(tr('د پاسکیانو مدیریت'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Text(
+                                    tr('پاسکیان ستاسو حساب ته د بایومېټریک له لارې اضافي امنیت ورکوي.'),
+                                    style: TextStyle(fontSize: 12.5, color: Theme.of(sheetCtx).hintColor),
+                                  ),
+                                  trailing: Icon(
+                                    AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
+                                  ),
+                                  onTap: () {
+                                    Navigator.pop(sheetCtx);
+                                    openSection(
+                                      'پاسکیان',
+                                      (_) => [
+                                        ListTile(
+                                          leading: const Icon(Icons.key_rounded),
+                                          title: Text(tr('نوی پاسکي جوړول'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                          subtitle: Text(tr('د جوړولو لپاره خپل پټنوم تایید کړئ.')),
+                                          onTap: _showConfirmedAccountData,
+                                        ),
+                                      ],
+                                      saveable: false,
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 14),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: isDark ? Colors.white : Colors.black,
+                                    foregroundColor: isDark ? Colors.black : Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 13),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  onPressed: () {
+                                    Navigator.pop(sheetCtx);
+                                    showAppSnackBar(context, tr('بدلونونه خوندي شول'));
+                                  },
+                                  child: Text(tr('وشو'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ],
               saveable: false,
@@ -21497,10 +21727,28 @@ class _SettingsPageState extends State<SettingsPage> {
                     'نښلول شوي اپونه',
                     (_) => [
                       Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.fromLTRB(22, 18, 22, 10),
                         child: Text(
-                          tr('اوسمهال هېڅ درېیم‌ګړی اپ ستاسو حساب ته لاسرسی نلري.'),
-                          textAlign: TextAlign.center,
+                          tr('دا هغه اپونه دي چې تاسو ورته خپل نوا حساب ته د لاسرسي اجازه ورکړې ده. دلته یې کولی شئ وګورئ یا یې لغوه کړئ.'),
+                          style: TextStyle(fontSize: 13.5, color: Theme.of(context).hintColor),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 34, 24, 24),
+                        child: Column(
+                          children: [
+                            Text(
+                              tr('هېڅ اپ ندی نښلول شوی'),
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              tr('کله چې کوم درېیم‌ګړي اپ ته اجازه ورکړئ، دلته به ښکاره شي.'),
+                              style: TextStyle(fontSize: 13.5, color: Theme.of(context).hintColor),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -21712,21 +21960,98 @@ class _SettingsPageState extends State<SettingsPage> {
                       refresh(() {});
                     },
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                    child: DropdownButtonFormField<String>(
-                      value: txt(settings['photo_tagging'], 'following'),
-                      decoration: InputDecoration(labelText: tr('په انځور کې ټګ کول')),
-                      items: [
-                        DropdownMenuItem(value: 'nobody', child: Text(tr('هیڅوک'))),
-                        DropdownMenuItem(value: 'everyone', child: Text(tr('ټول'))),
-                        DropdownMenuItem(value: 'following', child: Text(tr('یوازې هغه څوک چې تعقیب یې کوئ'))),
-                      ],
-                      onChanged: (v) {
-                        setValue('photo_tagging', v ?? 'following');
-                        refresh(() {});
-                      },
-                    ),
+                  _settingsRow(
+                    'په انځور کې ټګ کول',
+                    Icons.person_pin_circle_outlined,
+                    () {
+                      var selected = txt(settings['photo_tagging'], 'following');
+                      showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        backgroundColor: _xTimelineBackground(context),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                        ),
+                        builder: (sheetCtx) {
+                          final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+                          return StatefulBuilder(
+                            builder: (sheetCtx, setSheet) => SafeArea(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: IconButton(
+                                        icon: const Icon(Icons.close_rounded),
+                                        onPressed: () => Navigator.pop(sheetCtx),
+                                      ),
+                                    ),
+                                    Text(
+                                      tr('په انځور کې ټګ کول'),
+                                      style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      tr('وټاکئ چې څوک کولی شي تاسو په انځورونو کې ټګ کړي.'),
+                                      style: TextStyle(fontSize: 13.5, color: Theme.of(sheetCtx).hintColor),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    RadioListTile<String>(
+                                      contentPadding: EdgeInsets.zero,
+                                      secondary: const Icon(Icons.block_rounded),
+                                      value: 'nobody',
+                                      groupValue: selected,
+                                      title: Text(tr('هیڅوک')),
+                                      onChanged: (v) => setSheet(() => selected = v ?? 'nobody'),
+                                    ),
+                                    RadioListTile<String>(
+                                      contentPadding: EdgeInsets.zero,
+                                      secondary: const Icon(Icons.public_rounded),
+                                      value: 'everyone',
+                                      groupValue: selected,
+                                      title: Text(tr('ټول')),
+                                      onChanged: (v) => setSheet(() => selected = v ?? 'everyone'),
+                                    ),
+                                    RadioListTile<String>(
+                                      contentPadding: EdgeInsets.zero,
+                                      secondary: const Icon(Icons.people_outline_rounded),
+                                      value: 'following',
+                                      groupValue: selected,
+                                      title: Text(tr('یوازې هغه څوک چې تعقیب یې کوئ')),
+                                      onChanged: (v) => setSheet(() => selected = v ?? 'following'),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: isDark ? Colors.white : Colors.black,
+                                        foregroundColor: isDark ? Colors.black : Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 13),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      onPressed: () {
+                                        setValue('photo_tagging', selected);
+                                        refresh(() {});
+                                        Navigator.pop(sheetCtx);
+                                      },
+                                      child: Text(tr('وشو'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                    trailingText: txt(settings['photo_tagging'], 'following') == 'nobody'
+                        ? tr('هیڅوک')
+                        : (txt(settings['photo_tagging'], 'following') == 'everyone'
+                            ? tr('ټول')
+                            : tr('تعقیب شوي')),
                   ),
                 ],
               ),
@@ -21752,7 +22077,36 @@ class _SettingsPageState extends State<SettingsPage> {
             _settingsRow(
               'هغه محتوا چې تاسو یې وینئ',
               Icons.explore_outlined,
-              () => open(const ExploreSettingsPage()),
+              () => openSection(
+                'هغه محتوا چې تاسو یې وینئ',
+                (refreshCs) => [
+                  _settingsRow(
+                    'حساسه رسنۍ',
+                    Icons.visibility_off_outlined,
+                    () => openSection(
+                      'حساسه رسنۍ',
+                      (refreshSm) => [
+                        CheckboxListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                          title: Text(tr('هغه رسنۍ وښایه چې ښايي حساس محتوا ولري')),
+                          value: yes(settings['show_sensitive_media']),
+                          onChanged: (v) {
+                            setValue('show_sensitive_media', v ?? false);
+                            refreshSm(() {});
+                          },
+                        ),
+                        _legalTile('د محرمیت او محتوا اصول', 'community-rules.html'),
+                      ],
+                    ),
+                  ),
+                  _settingsRow(
+                    'د سپړنې تنظیمات',
+                    Icons.search_rounded,
+                    () => open(const ExploreSettingsPage()),
+                  ),
+                ],
+                saveable: false,
+              ),
             ),
             _settingsRow(
               'خاموشول او بلاک کول',
@@ -21820,6 +22174,36 @@ class _SettingsPageState extends State<SettingsPage> {
                       refresh(() {});
                     },
                   ),
+                  const Divider(height: 22),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFF4212E)),
+                    title: Text(
+                      tr('ټول مخاطبین حذف کړئ'),
+                      style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFF4212E)),
+                    ),
+                    subtitle: Text(tr('دا کار به ستاسو ټول همغږي شوي مخاطبین لرې کړي.')),
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (dCtx) => AlertDialog(
+                        title: Text(tr('ټول مخاطبین حذف کړئ')),
+                        content: Text(tr('آیا ډاډه یاست؟ دا کړنه بېرته نشي راګرځول کېدای.')),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(dCtx), child: Text(tr('لغو'))),
+                          FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF4212E)),
+                            onPressed: () {
+                              setValue('sync_contacts', false);
+                              refresh(() {});
+                              Navigator.pop(dCtx);
+                              showAppSnackBar(context, tr('ټول مخاطبین حذف شول'));
+                            },
+                            child: Text(tr('حذفول')),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -21865,7 +22249,62 @@ class _SettingsPageState extends State<SettingsPage> {
                       leading: const Icon(Icons.location_on_outlined),
                       title: Text(tr('د حساب موقعیت'), style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(locMode == 'region' ? 'جنوبي آسیا (South Asia)' : locationText),
-                      trailing: const Icon(Icons.chevron_left_rounded),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: tr('د کار طریقه'),
+                            icon: const Icon(Icons.info_outline_rounded, size: 20),
+                            onPressed: () => showModalBottomSheet<void>(
+                              context: context,
+                              useSafeArea: true,
+                              backgroundColor: _xTimelineBackground(context),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                              ),
+                              builder: (infoCtx) => SafeArea(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Align(
+                                        alignment: AlignmentDirectional.centerStart,
+                                        child: IconButton(
+                                          icon: const Icon(Icons.close_rounded),
+                                          onPressed: () => Navigator.pop(infoCtx),
+                                        ),
+                                      ),
+                                      const Center(child: Icon(Icons.info_outline_rounded, size: 36)),
+                                      const SizedBox(height: 10),
+                                      Text(tr('د کار طریقه'),
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        tr('د حساب هېواد یا سیمه د وروستیو IP ادرسونو پر بنسټ اټکل کیږي. ممکن د سفر یا VPN له امله لنډمهاله بدلون ومومي او په دوره یي ډول تازه کیږي.'),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(color: Theme.of(infoCtx).hintColor, height: 1.5),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(vertical: 12),
+                                          shape: const StadiumBorder(),
+                                        ),
+                                        onPressed: () => Navigator.pop(infoCtx),
+                                        child: Text(tr('پوه شوم'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.chevron_left_rounded),
+                        ],
+                      ),
                       onTap: () => showModalBottomSheet<void>(
                         context: context,
                         builder: (sheetCtx) => SafeArea(
@@ -22016,244 +22455,800 @@ class _SettingsPageState extends State<SettingsPage> {
             _settingsRow(
               'د معلوماتو شریکول او شخصي‌سازي',
               Icons.tune_rounded,
-              () => openSection(
-                'د معلوماتو شریکول او شخصي‌سازي',
-                (refresh) => [
-                  SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    title: const Text('له سوداګریزو شریکانو سره معلومات', style: TextStyle(fontWeight: FontWeight.w600)),
-                    value: yes(settings['data_sharing']),
-                    onChanged: (v) {
-                      setValue('data_sharing', v);
-                      refresh(() {});
+              () {
+                void showPrefSheet(String title, String key, String subtitle) {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    backgroundColor: _xTimelineBackground(context),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (sheetCtx) {
+                      final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+                      return StatefulBuilder(
+                        builder: (sheetCtx, setSheet) => SafeArea(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: IconButton(
+                                    icon: const Icon(Icons.close_rounded),
+                                    onPressed: () => Navigator.pop(sheetCtx),
+                                  ),
+                                ),
+                                Text(tr(title), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 8),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Text(tr(subtitle)),
+                                  value: yes(settings[key]),
+                                  onChanged: (v) {
+                                    setValue(key, v);
+                                    setSheet(() {});
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: isDark ? Colors.white : Colors.black,
+                                    foregroundColor: isDark ? Colors.black : Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 13),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  onPressed: () => Navigator.pop(sheetCtx),
+                                  child: Text(tr('وشو'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
                     },
-                  ),
-                  _settingsRow(
-                    'ستاسو ډېټا او آرشیف',
-                    Icons.download_outlined,
-                    () => open(AccountExportPage(api: widget.api)),
-                  ),
-                ],
-              ),
+                  );
+                }
+
+                openSection(
+                  'د معلوماتو شریکول او شخصي‌سازي',
+                  (_) => [
+                    _settingsRow(
+                      'د اعلانونو لومړیتوب',
+                      Icons.campaign_outlined,
+                      () => showPrefSheet(
+                        'د اعلانونو لومړیتوب',
+                        'personalized_ads',
+                        'شخصي شوي اعلانونه ستاسو د فعالیت پر بنسټ ښودل کیږي.',
+                      ),
+                    ),
+                    _settingsRow(
+                      'اټکل شوی هویت',
+                      Icons.psychology_outlined,
+                      () => showPrefSheet(
+                        'اټکل شوی هویت',
+                        'inferred_identity',
+                        'د هغو وسیلو پر بنسټ چې تاسو یې کاروئ سپارښتنې ښه کوي.',
+                      ),
+                    ),
+                    _settingsRow(
+                      'د موقعیت معلومات',
+                      Icons.location_on_outlined,
+                      () => showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        backgroundColor: _xTimelineBackground(context),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                        ),
+                        builder: (sheetCtx) {
+                          final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+                          return StatefulBuilder(
+                            builder: (sheetCtx, setSheet) => SafeArea(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: IconButton(
+                                        icon: const Icon(Icons.close_rounded),
+                                        onPressed: () => Navigator.pop(sheetCtx),
+                                      ),
+                                    ),
+                                    Text(tr('د موقعیت معلومات'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                                    SwitchListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(tr('هغه ځایونه چې تللي یاست')),
+                                      value: yes(settings['location_places_been']),
+                                      onChanged: (v) {
+                                        setValue('location_places_been', v);
+                                        setSheet(() {});
+                                      },
+                                    ),
+                                    SwitchListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(tr('نږدې موقعیت')),
+                                      value: yes(settings['location_approximate'] ?? true),
+                                      onChanged: (v) {
+                                        setValue('location_approximate', v);
+                                        setSheet(() {});
+                                      },
+                                    ),
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(tr('د سپړنې تنظیمات')),
+                                      trailing: const Icon(Icons.chevron_left_rounded),
+                                      onTap: () {
+                                        Navigator.pop(sheetCtx);
+                                        open(const ExploreSettingsPage());
+                                      },
+                                    ),
+                                    const SizedBox(height: 10),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: isDark ? Colors.white : Colors.black,
+                                        foregroundColor: isDark ? Colors.black : Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 13),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      onPressed: () => Navigator.pop(sheetCtx),
+                                      child: Text(tr('وشو'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    _settingsRow(
+                      'له سوداګریزو شریکانو سره معلومات',
+                      Icons.handshake_outlined,
+                      () => showPrefSheet(
+                        'له سوداګریزو شریکانو سره معلومات',
+                        'data_sharing',
+                        'د خدمتونو د ښه کولو لپاره له شریکانو سره محدود معلومات شریکول.',
+                      ),
+                    ),
+                    _settingsRow(
+                      'د لینک شریکول',
+                      Icons.link_rounded,
+                      () => showPrefSheet(
+                        'د لینک شریکول',
+                        'strip_link_tracking',
+                        'له شریک شوو لینکونو څخه د تعقیب نښې لرې کول.',
+                      ),
+                    ),
+                    const Divider(height: 18),
+                    _settingsRow(
+                      'ستاسو ډېټا',
+                      Icons.bar_chart_rounded,
+                      () => openSection(
+                        'ستاسو ډېټا',
+                        (_) => [
+                          ListTile(
+                            leading: const Icon(Icons.person_outline_rounded),
+                            title: Text(tr('د حساب لنډیز')),
+                            subtitle: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text('@${txt(widget.me['h'], 'user')} · ${txt(settings['country'], txt(widget.me['country'], 'افغانستان'))}'),
+                            ),
+                          ),
+                          _settingsRow(
+                            'د حساب د لاسرسي تاریخچه',
+                            Icons.history_rounded,
+                            _showConfirmedAccountData,
+                          ),
+                          _settingsRow(
+                            'د آرشیف ډاونلوډ',
+                            Icons.download_outlined,
+                            () => open(AccountExportPage(api: widget.api)),
+                          ),
+                        ],
+                        saveable: false,
+                      ),
+                    ),
+                  ],
+                  saveable: false,
+                );
+              },
             ),
             const SizedBox(height: 12),
             Divider(height: 1, thickness: 0.6, color: Theme.of(context).dividerColor.withOpacity(0.4)),
+            _legalTile('د محرمیت مرکز', 'help.html'),
             _legalTile('د محرمیت تګلاره', 'privacy.html'),
-            _legalTile('د مرستې مرکز', 'help.html'),
+            _legalTile('له موږ سره اړیکه', 'help.html'),
           ];
         },
         saveable: false,
       );
 
-  Future<void> _openChat() => openSection(
-        'د چټ تنظیمات',
-        (refresh) => [
-          DropdownButtonFormField<String>(
-            value: txt(settings['message_privacy'], 'everyone'),
-            decoration: InputDecoration(labelText: tr('د پیغام منلو غوښتنې')),
-            items: [
-              DropdownMenuItem(value: 'everyone', child: Text(tr('ټول'))),
-              DropdownMenuItem(value: 'followers', child: Text(tr('تعقیب شوي'))),
-              DropdownMenuItem(value: 'nobody', child: Text(tr('هیڅوک'))),
-            ],
-            onChanged: (value) {
-              setValue('message_privacy', value ?? 'everyone');
-              refresh(() {});
-            },
-          ),
-          const SizedBox(height: 8),
-          _settingsRow(
-            'د چټ رمز بدلول',
-            Icons.pin_outlined,
-            () => open(ChangeDmPinPage(
-              api: widget.api,
-              userId: txt(widget.me['id']),
-            )),
-          ),
-          _settingsRow(
-            'د ډېټا کارول',
-            Icons.data_usage_outlined,
-            () => openSection(
-              'د ډېټا کارول',
-              (refreshDu) {
-                Widget dlPicker(String key, String label) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: DropdownButtonFormField<String>(
-                        value: txt(settings[key], 'wifi'),
-                        decoration: InputDecoration(labelText: tr(label)),
-                        items: [
-                          DropdownMenuItem(value: 'never', child: Text(tr('هیڅکله'))),
-                          DropdownMenuItem(value: 'wifi', child: Text(tr('Wi-Fi'))),
-                          DropdownMenuItem(value: 'always', child: Text(tr('Wi-Fi او موبایل ډېټا'))),
-                        ],
-                        onChanged: (v) {
-                          setValue(key, v ?? 'wifi');
-                          refreshDu(() {});
-                        },
+  Future<void> _openChat() {
+    void showRadioSheet({
+      required String title,
+      required List<List<String>> options,
+      required String currentValue,
+      required String confirmLabel,
+      required void Function(String) onSelect,
+      List<IconData>? icons,
+    }) {
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: _xTimelineBackground(context),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (sheetCtx) {
+          String selected = currentValue;
+          final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+          return StatefulBuilder(
+            builder: (sheetCtx, setSheet) => SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.pop(sheetCtx),
                       ),
-                    );
-                return [
-                  dlPicker('chat_dl_photos', 'انځورونه (اتومات ډاونلوډ)'),
-                  dlPicker('chat_dl_videos', 'ویډیوګانې (اتومات ډاونلوډ)'),
-                  dlPicker('chat_dl_docs', 'اسناد (اتومات ډاونلوډ)'),
-                  DropdownButtonFormField<String>(
-                    value: txt(settings['chat_data_quality'], 'auto'),
-                    decoration: InputDecoration(labelText: tr('د پورته کولو کیفیت')),
-                    items: [
-                      DropdownMenuItem(value: 'auto', child: Text(tr('اتومات'))),
-                      DropdownMenuItem(value: 'data_saver', child: Text(tr('د ډاټا سپما'))),
-                      DropdownMenuItem(value: 'high', child: Text(tr('لوړ کیفیت'))),
-                    ],
-                    onChanged: (value) {
-                      setValue('chat_data_quality', value ?? 'auto');
+                    ),
+                    Text(tr(title), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    for (int i = 0; i < options.length; i++)
+                      RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: icons != null && i < icons.length ? Icon(icons[i]) : null,
+                        title: Text(tr(options[i][1]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                        value: options[i][0],
+                        groupValue: selected,
+                        onChanged: (v) => setSheet(() => selected = v ?? selected),
+                      ),
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: isDark ? Colors.white : Colors.black,
+                        foregroundColor: isDark ? Colors.black : Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: () {
+                        onSelect(selected);
+                        Navigator.pop(sheetCtx);
+                      },
+                      child: Text(tr(confirmLabel), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    String labelFor(List<List<String>> options, String val) {
+      for (final o in options) {
+        if (o[0] == val) return tr(o[1]);
+      }
+      return tr(options.first[1]);
+    }
+
+    const msgOpts = [
+      ['nobody', 'هیڅوک'],
+      ['verified', 'تایید شوي کاروونکي'],
+      ['everyone', 'ټول'],
+    ];
+    const callOpts = [
+      ['followers', 'هغه کسان چې تاسو یې تعقیبوئ'],
+      ['verified', 'تایید شوي کاروونکي'],
+      ['everyone', 'ټول'],
+    ];
+    const dlOpts = [
+      ['never', 'هیڅکله'],
+      ['wifi', 'Wi-Fi'],
+      ['always', 'Wi-Fi او موبایل ډېټا'],
+    ];
+    const qualOpts = [
+      ['data_saver', 'ټیټ'],
+      ['auto', 'معیاري'],
+      ['high', 'لوړ'],
+    ];
+    const retOpts = [
+      ['forever', 'تل لپاره'],
+      ['30d', '۳۰ ورځې'],
+      ['60d', '۶۰ ورځې'],
+      ['6m', '۶ میاشتې'],
+    ];
+    const widgetOpts = [
+      ['recent', 'وروستي چټونه'],
+      ['selected', 'ټاکل شوي چټونه (تر ۴ پورې)'],
+    ];
+
+    return openSection(
+      'د چټ تنظیمات',
+      (refresh) => [
+        _settingsRow(
+          'خبرتیاوې',
+          Icons.notifications_none_rounded,
+          () => openSection(
+            'خبرتیاوې',
+            (refreshCn) => [
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: Text(tr('یوازې د چټ ځانګړې خبرتیاوې فعالول'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(tr('که فعال شي، نورې فشاري خبرتیاوې به خاموشې شي.')),
+                value: yes(settings['chat_only_notifications']),
+                onChanged: (v) {
+                  setValue('chat_only_notifications', v);
+                  refreshCn(() {});
+                },
+              ),
+            ],
+            saveable: false,
+          ),
+        ),
+        _settingsRow(
+          'د پیغام منلو غوښتنې',
+          Icons.mark_chat_unread_outlined,
+          () => openSection(
+            'د پیغام منلو غوښتنې',
+            (refreshMr) => [
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: Text(tr('غوښتنو ته اجازه له:'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(labelFor(msgOpts, txt(settings['message_privacy'], 'verified'))),
+                trailing: const Icon(Icons.more_vert_rounded),
+                onTap: () => showRadioSheet(
+                  title: 'غوښتنو ته اجازه له:',
+                  options: msgOpts,
+                  currentValue: txt(settings['message_privacy'], 'verified'),
+                  confirmLabel: 'تایید',
+                  icons: const [Icons.person_off_outlined, Icons.verified_outlined, Icons.public_rounded],
+                  onSelect: (v) {
+                    setValue('message_privacy', v);
+                    refreshMr(() {});
+                  },
+                ),
+              ),
+            ],
+            saveable: false,
+          ),
+        ),
+        _settingsRow(
+          'غږیزې او ویډیويي اړیکې',
+          Icons.videocam_outlined,
+          () => openSection(
+            'غږیزې او ویډیويي اړیکې',
+            (refreshCa) => [
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: Text(tr('غږیزې او ویډیويي اړیکې فعالول'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                value: yes(settings['chat_calls_enabled'] ?? true),
+                onChanged: (v) {
+                  setValue('chat_calls_enabled', v);
+                  refreshCa(() {});
+                },
+              ),
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: Text(tr('تل د رېلې له لارې اړیکه'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(tr('ستاسو د IP پته پټوي (ممکن د اړیکې کیفیت کم کړي).')),
+                value: yes(settings['chat_calls_relay'] ?? true),
+                onChanged: (v) {
+                  setValue('chat_calls_relay', v);
+                  refreshCa(() {});
+                },
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: Text(tr('اړیکو ته اجازه له:'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(labelFor(callOpts, txt(settings['chat_calls_from'], 'everyone'))),
+                trailing: const Icon(Icons.more_vert_rounded),
+                onTap: () => showRadioSheet(
+                  title: 'اړیکو ته اجازه له:',
+                  options: callOpts,
+                  currentValue: txt(settings['chat_calls_from'], 'everyone'),
+                  confirmLabel: 'تایید',
+                  icons: const [Icons.group_outlined, Icons.verified_outlined, Icons.public_rounded],
+                  onSelect: (v) {
+                    setValue('chat_calls_from', v);
+                    refreshCa(() {});
+                  },
+                ),
+              ),
+            ],
+            saveable: false,
+          ),
+        ),
+        _settingsRow(
+          'د چټ رمز بدلول',
+          Icons.pin_outlined,
+          () => open(ChangeDmPinPage(
+            api: widget.api,
+            userId: txt(widget.me['id']),
+          )),
+        ),
+        _settingsRow(
+          'د ډېټا کارول',
+          Icons.data_usage_outlined,
+          () => openSection(
+            'د ډېټا کارول',
+            (refreshDu) {
+              Widget dlRow(String key, String label, IconData icon) => ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    leading: Icon(icon),
+                    title: Text(tr(label), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(labelFor(dlOpts, txt(settings[key], 'always'))),
+                    trailing: const Icon(Icons.more_vert_rounded),
+                    onTap: () => showRadioSheet(
+                      title: label,
+                      options: dlOpts,
+                      currentValue: txt(settings[key], 'always'),
+                      confirmLabel: 'تایید',
+                      icons: const [Icons.block_rounded, Icons.wifi_rounded, Icons.network_cell_rounded],
+                      onSelect: (v) {
+                        setValue(key, v);
+                        refreshDu(() {});
+                      },
+                    ),
+                  );
+              return [
+                dlRow('chat_dl_photos', 'انځورونه', Icons.photo_outlined),
+                dlRow('chat_dl_videos', 'ویډیوګانې', Icons.videocam_outlined),
+                dlRow('chat_dl_docs', 'اسناد', Icons.description_outlined),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  leading: const Icon(Icons.high_quality_outlined),
+                  title: Text(tr('د پورته کولو کیفیت'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(labelFor(qualOpts, txt(settings['chat_data_quality'], 'auto'))),
+                  trailing: const Icon(Icons.more_vert_rounded),
+                  onTap: () => showRadioSheet(
+                    title: 'د پورته کولو کیفیت',
+                    options: qualOpts,
+                    currentValue: txt(settings['chat_data_quality'], 'auto'),
+                    confirmLabel: 'تایید',
+                    onSelect: (v) {
+                      setValue('chat_data_quality', v);
                       refreshDu(() {});
                     },
                   ),
-                ];
-              },
-            ),
+                ),
+              ];
+            },
+            saveable: false,
           ),
-          _settingsRow(
+        ),
+        _settingsRow(
+          'د حافظې فضا',
+          Icons.sd_storage_outlined,
+          () => openSection(
             'د حافظې فضا',
-            Icons.sd_storage_outlined,
-            () => openSection(
-              'د حافظې فضا',
-              (refreshSt) => [
-                DropdownButtonFormField<String>(
-                  value: txt(settings['chat_media_retention'], 'forever'),
-                  decoration: InputDecoration(labelText: tr('د رسنیو ساتلو موده')),
-                  items: [
-                    DropdownMenuItem(value: 'forever', child: Text(tr('تل لپاره'))),
-                    DropdownMenuItem(value: '30d', child: Text(tr('۳۰ ورځې'))),
-                    DropdownMenuItem(value: '60d', child: Text(tr('۶۰ ورځې'))),
-                    DropdownMenuItem(value: '6m', child: Text(tr('۶ میاشتې'))),
-                  ],
-                  onChanged: (value) {
-                    setValue('chat_media_retention', value ?? 'forever');
+            (refreshSt) => [
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                leading: const Icon(Icons.schedule_outlined),
+                title: Text(tr('د رسنیو ساتلو موده'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(labelFor(retOpts, txt(settings['chat_media_retention'], '30d'))),
+                trailing: const Icon(Icons.more_vert_rounded),
+                onTap: () => showRadioSheet(
+                  title: 'د رسنیو ساتلو موده',
+                  options: retOpts,
+                  currentValue: txt(settings['chat_media_retention'], '30d'),
+                  confirmLabel: 'تایید',
+                  onSelect: (v) {
+                    setValue('chat_media_retention', v);
                     refreshSt(() {});
                   },
                 ),
-                const SizedBox(height: 10),
-                _settingsRow(
-                  'د ذخیرې بشپړ مدیریت',
-                  Icons.folder_open_outlined,
-                  () => open(const StorageManagementPage()),
-                ),
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                  leading: const Icon(Icons.cleaning_services_outlined),
-                  title: Text(tr('د رسنیو پاکول'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  onTap: () => showDialog<void>(
-                    context: context,
-                    builder: (dCtx) => AlertDialog(
-                      title: Text(tr('د رسنیو پاکول')),
-                      content: Text(tr('آیا غواړئ د چټ لنډمهاله رسنۍ پاکې کړئ؟')),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(dCtx), child: Text(tr('لغو'))),
-                        FilledButton(
-                          onPressed: () {
-                            Navigator.pop(dCtx);
-                            showAppSnackBar(context, tr('د چټ رسنۍ پاکې شوې'));
-                          },
-                          child: Text(tr('پاکول')),
-                        ),
-                      ],
-                    ),
+              ),
+              _settingsRow(
+                'د ذخیرې بشپړ مدیریت',
+                Icons.folder_open_outlined,
+                () => open(const StorageManagementPage()),
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                leading: const Icon(Icons.cleaning_services_outlined),
+                title: Text(tr('د رسنیو پاکول'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (dCtx) => AlertDialog(
+                    title: Text(tr('د رسنیو پاکول')),
+                    content: Text(tr('آیا غواړئ ډاونلوډ شوې رسنۍ له دې وسیلې پاکې کړئ؟')),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dCtx), child: Text(tr('لغو'))),
+                      FilledButton(
+                        onPressed: () {
+                          Navigator.pop(dCtx);
+                          showAppSnackBar(context, tr('د چټ رسنۍ پاکې شوې'));
+                        },
+                        child: Text(tr('پاکول')),
+                      ),
+                    ],
                   ),
                 ),
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                  leading: const Icon(Icons.restore_outlined, color: Color(0xFFF4212E)),
-                  title: Text(tr('د چټ بیا تنظیمول'), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFF4212E))),
-                  onTap: () => showDialog<void>(
-                    context: context,
-                    builder: (dCtx) => AlertDialog(
-                      title: Text(tr('د چټ بیا تنظیمول')),
-                      content: Text(tr('دا کار به د چټ سیمه‌ییز تنظیمات بېرته اصلي حالت ته راولي.')),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(dCtx), child: Text(tr('لغو'))),
-                        FilledButton(
-                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF4212E)),
-                          onPressed: () {
-                            setValue('chat_dl_photos', 'wifi');
-                            setValue('chat_dl_videos', 'wifi');
-                            setValue('chat_dl_docs', 'wifi');
-                            setValue('chat_media_retention', 'forever');
-                            refreshSt(() {});
-                            Navigator.pop(dCtx);
-                            showAppSnackBar(context, tr('د چټ تنظیمات بیا تنظیم شول'));
-                          },
-                          child: Text(tr('بیا تنظیمول')),
-                        ),
-                      ],
-                    ),
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                leading: const Icon(Icons.delete_forever_outlined, color: Color(0xFFF4212E)),
+                title: Text(tr('د چټ بیا تنظیمول'), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFF4212E))),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (dCtx) => AlertDialog(
+                    title: Text(tr('د چټ بیا تنظیمول')),
+                    content: Text(tr('دا کار به د چټ سیمه‌ییز تنظیمات بېرته اصلي حالت ته راولي.')),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dCtx), child: Text(tr('لغو'))),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF4212E)),
+                        onPressed: () {
+                          setValue('chat_dl_photos', 'wifi');
+                          setValue('chat_dl_videos', 'wifi');
+                          setValue('chat_dl_docs', 'wifi');
+                          setValue('chat_media_retention', '30d');
+                          refreshSt(() {});
+                          Navigator.pop(dCtx);
+                          showAppSnackBar(context, tr('د چټ تنظیمات بیا تنظیم شول'));
+                        },
+                        child: Text(tr('بیا تنظیمول')),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
+            saveable: false,
           ),
-          const Divider(height: 22),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('لوستل شوي پیغام نښه')),
-            value: yes(settings['read_receipts'] ?? true),
-            onChanged: (value) {
-              setValue('read_receipts', value);
-              refresh(() {});
-            },
+        ),
+        _settingsRow(
+          'د چټ تاریخ ډاونلوډ / ارشیف',
+          Icons.archive_outlined,
+          _exportChatArchive,
+        ),
+        _settingsRow(
+          'د محرمیت ځانګړتیاوې',
+          Icons.lock_outline_rounded,
+          () => openSection(
+            'د محرمیت ځانګړتیاوې',
+            (refreshPr) => [
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: Text(tr('د پیغام د لوستلو نښه ښودل'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(tr('نورو ته وښایئ چې کله مو د هغوی پیغام لوستی دی.')),
+                value: yes(settings['read_receipts'] ?? true),
+                onChanged: (value) {
+                  setValue('read_receipts', value);
+                  refreshPr(() {});
+                },
+              ),
+            ],
+            saveable: false,
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('د ستونزو تشخیصي لاګونه')),
-            value: yes(settings['chat_debug_logs']),
-            onChanged: (value) {
-              setValue('chat_debug_logs', value);
-              refresh(() {});
-            },
+        ),
+        _settingsRow(
+          'د کور سکرین ویجټ',
+          Icons.widgets_outlined,
+          () => openSection(
+            'د کور سکرین ویجټ',
+            (refreshWg) => [
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                leading: const Icon(Icons.dashboard_customize_outlined),
+                title: Text(tr('د نوا چټ ویجټ اضافه کول'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(tr('نالوستي پیغامونه په چټکۍ له کور سکرین څخه وګورئ.')),
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: Text(tr('په ویجټ کې ښودل'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(labelFor(widgetOpts, txt(settings['chat_widget_mode'], 'recent'))),
+                trailing: const Icon(Icons.more_vert_rounded),
+                onTap: () => showRadioSheet(
+                  title: 'په ویجټ کې ښودل',
+                  options: widgetOpts,
+                  currentValue: txt(settings['chat_widget_mode'], 'recent'),
+                  confirmLabel: 'وشو',
+                  onSelect: (v) {
+                    setValue('chat_widget_mode', v);
+                    refreshWg(() {});
+                  },
+                ),
+              ),
+            ],
+            saveable: false,
           ),
-          _settingsRow(
-            'ستونزې موندنه (راپور پورته کول)',
-            Icons.bug_report_outlined,
-            () => showAppSnackBar(context, tr('د ستونزو تشخیصي راپور پورته شو')),
+        ),
+        _settingsRow(
+          'د تېروتنو رفع کول',
+          Icons.bug_report_outlined,
+          () => openSection(
+            'د تېروتنو رفع کول',
+            (refreshDb) => [
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                title: Text(tr('د ستونزو تشخیصي لاګونه فعالول'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(tr('د پیغامونو متن نه ساتل کیږي، یوازې تخنیکي میټاډېټا.')),
+                value: yes(settings['chat_debug_logs']),
+                onChanged: (value) {
+                  setValue('chat_debug_logs', value);
+                  refreshDb(() {});
+                },
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                leading: const Icon(Icons.upload_file_outlined),
+                title: Text(tr('د راپورونو پورته کول'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                onTap: () => showAppSnackBar(context, tr('د ستونزو تشخیصي راپور پورته شو')),
+              ),
+            ],
+            saveable: false,
           ),
-          _settingsRow(
-            'د چټ تاریخ ډاونلوډ / ارشیف',
-            Icons.archive_outlined,
-            _exportChatArchive,
-          ),
-        ],
-      );
+        ),
+      ],
+      saveable: false,
+    );
+  }
 
-  Future<void> _openNotifications() => openSection(
+  Future<void> _openNotifications() {
+    void showNotifScopeSheet({
+      required String title,
+      required String toggleKey,
+      required String scopeKey,
+      required String description,
+      required String optSelf,
+      required String optAll,
+      required VoidCallback onChanged,
+    }) {
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: _xTimelineBackground(context),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (sheetCtx) {
+          final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+          return StatefulBuilder(
+            builder: (sheetCtx, setSheet) {
+              final notifications = obj(settings['notifications']);
+              final enabled = yes(notifications[toggleKey] ?? true);
+              final scope = txt(settings[scopeKey], 'self');
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.pop(sheetCtx),
+                        ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(tr(title), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        subtitle: Text(tr(description)),
+                        value: enabled,
+                        onChanged: (v) {
+                          notifications[toggleKey] = v;
+                          settings['notifications'] = notifications;
+                          setSheet(() {});
+                          onChanged();
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(tr(optSelf), style: const TextStyle(fontWeight: FontWeight.w600)),
+                        value: 'self',
+                        groupValue: scope,
+                        onChanged: (v) {
+                          setValue(scopeKey, v ?? 'self');
+                          setSheet(() {});
+                          onChanged();
+                        },
+                      ),
+                      RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(tr(optAll), style: const TextStyle(fontWeight: FontWeight.w600)),
+                        value: 'all',
+                        groupValue: scope,
+                        onChanged: (v) {
+                          setValue(scopeKey, v ?? 'all');
+                          setSheet(() {});
+                          onChanged();
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: isDark ? Colors.white : Colors.black,
+                          foregroundColor: isDark ? Colors.black : Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: () => Navigator.pop(sheetCtx),
+                        child: Text(tr('وشو'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    }
+
+    return openSection(
         'خبرتیاوې',
         (_) => [
           _settingsRow(
             'فلټرونه',
             Icons.filter_list_rounded,
             () => openSection(
-              'خاموش شوې خبرتیاوې',
-              (refresh) {
-                final mutedFilters = obj(settings['notification_filters']);
-                const filterEntries = [
-                  ['unfollowed', 'هغه کسان چې تاسو یې نه تعقیبوئ'],
-                  ['not_following_back', 'هغه کسان چې تاسو نه تعقیبوي'],
-                  ['new_accounts', 'نوي حسابونه'],
-                  ['default_avatar', 'اصلي/تش پروفایل عکس'],
-                  ['unconfirmed_email', 'ناتایید شوی برېښنالیک'],
-                ];
-                return filterEntries
-                    .map((entry) => SwitchListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                          title: Text(entry[1], style: const TextStyle(fontWeight: FontWeight.w600)),
-                          value: yes(mutedFilters[entry[0]]),
-                          onChanged: (value) {
-                            mutedFilters[entry[0]] = value;
-                            settings['notification_filters'] = mutedFilters;
-                            refresh(() {});
-                          },
-                        ))
-                    .toList();
-              },
+              'فلټرونه',
+              (refreshFl) => [
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: Text(tr('د کیفیت فلټر'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(tr('ټیټ کیفیت لرونکې خبرتیاوې پټوي (له تعقیب شویو کسانو پرته).')),
+                  value: yes(settings['notif_quality_filter'] ?? true),
+                  onChanged: (v) {
+                    setValue('notif_quality_filter', v);
+                    refreshFl(() {});
+                  },
+                ),
+                const Divider(height: 16),
+                _settingsRow(
+                  'خاموش شوې خبرتیاوې',
+                  Icons.notifications_off_outlined,
+                  () => openSection(
+                    'خاموش شوې خبرتیاوې',
+                    (refresh) {
+                      final mutedFilters = obj(settings['notification_filters']);
+                      const filterEntries = [
+                        ['unfollowed', 'هغه کسان چې تاسو یې نه تعقیبوئ'],
+                        ['not_following_back', 'هغه کسان چې تاسو نه تعقیبوي'],
+                        ['new_accounts', 'نوي حسابونه'],
+                        ['default_avatar', 'اصلي/تش پروفایل عکس'],
+                        ['unconfirmed_email', 'ناتایید شوی برېښنالیک'],
+                      ];
+                      return filterEntries
+                          .map((entry) => SwitchListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                                title: Text(entry[1], style: const TextStyle(fontWeight: FontWeight.w600)),
+                                value: yes(mutedFilters[entry[0]]),
+                                onChanged: (value) {
+                                  mutedFilters[entry[0]] = value;
+                                  settings['notification_filters'] = mutedFilters;
+                                  refresh(() {});
+                                },
+                              ))
+                          .toList();
+                    },
+                  ),
+                ),
+              ],
+              saveable: false,
             ),
           ),
           _settingsRow(
@@ -22261,99 +23256,150 @@ class _SettingsPageState extends State<SettingsPage> {
             Icons.tune_rounded,
             () => openSection(
               'غوره تنظیمات',
-              (refresh) {
-                final notifications = obj(settings['notifications']);
-                const entries = [
-                  ['likes', 'خوښونې'],
-                  ['reposts', 'بیا خپرونې او اقتباسونه'],
-                  ['replies', 'ځوابونه او تبصرې'],
-                  ['follows', 'نوي تعقیبوونکي'],
-                  ['mentions', 'یادونې'],
-                  ['messages', 'مستقیم پیغامونه'],
-                ];
-                return [
-                  const PermissionManagementCard(),
-                  const Divider(height: 16),
-                  ...entries.map((entry) => SwitchListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                        title: Text(entry[1], style: const TextStyle(fontWeight: FontWeight.w600)),
-                        value: yes(notifications[entry[0]] ?? true),
-                        onChanged: (value) {
-                          notifications[entry[0]] = value;
-                          settings['notifications'] = notifications;
-                          refresh(() {});
-                        },
-                      )),
-                ];
-              },
-            ),
-          ),
-          _settingsRow(
-            'د ایمیل خبرتیاوې',
-            Icons.mail_outline_rounded,
-            () => openSection(
-              'د ایمیل خبرتیاوې',
-              (refreshEm) => [
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: Text(tr('د ایمیل خبرتیاوې')),
-                  value: yes(settings['email_notifications_master'] ?? true),
-                  onChanged: (v) {
-                    setValue('email_notifications_master', v);
-                    refreshEm(() {});
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: Text(tr('نوې خبرتیاوې')),
-                  value: yes(settings['email_new_notifs'] ?? true),
-                  onChanged: (v) {
-                    setValue('email_new_notifs', v);
-                    refreshEm(() {});
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: Text(tr('نوي پیغامونه')),
-                  value: yes(settings['email_new_chats']),
-                  onChanged: (v) {
-                    setValue('email_new_chats', v);
-                    refreshEm(() {});
-                  },
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    value: txt(settings['email_digest_freq'], 'weekly'),
-                    decoration: InputDecoration(labelText: tr('د شبکې لنډیز')),
-                    items: [
-                      DropdownMenuItem(value: 'daily', child: Text(tr('ورځنی'))),
-                      DropdownMenuItem(value: 'weekly', child: Text(tr('اونیز'))),
-                      DropdownMenuItem(value: 'periodic', child: Text(tr('دوره‌یی'))),
-                      DropdownMenuItem(value: 'off', child: Text(tr('بند'))),
-                    ],
-                    onChanged: (v) {
-                      setValue('email_digest_freq', v ?? 'weekly');
-                      refreshEm(() {});
+              (_) => [
+                _settingsRow(
+                  'ځانګړي خبرتیاوې',
+                  Icons.notifications_active_outlined,
+                  () => openSection(
+                    'ځانګړي خبرتیاوې',
+                    (refresh) {
+                      final notifications = obj(settings['notifications']);
+                      Widget sw(String key, String label) => SwitchListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                            title: Text(tr(label), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            value: yes(notifications[key] ?? true),
+                            onChanged: (value) {
+                              notifications[key] = value;
+                              settings['notifications'] = notifications;
+                              refresh(() {});
+                            },
+                          );
+                      Widget scopeRow(String title, String toggleKey, String scopeKey, String desc, String optSelf, String optAll) =>
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                            title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(yes(notifications[toggleKey] ?? true) ? tr('روشن') : tr('بند'),
+                                    style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
+                                const SizedBox(width: 4),
+                                const Icon(Icons.more_vert_rounded, size: 18),
+                              ],
+                            ),
+                            onTap: () => showNotifScopeSheet(
+                              title: title,
+                              toggleKey: toggleKey,
+                              scopeKey: scopeKey,
+                              description: desc,
+                              optSelf: optSelf,
+                              optAll: optAll,
+                              onChanged: () => refresh(() {}),
+                            ),
+                          );
+                      Widget hdr(String label) => Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                            child: Text(tr(label),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Theme.of(context).hintColor)),
+                          );
+                      return [
+                        const PermissionManagementCard(),
+                        hdr('د تعقیب شویو کسانو پوسټونه'),
+                        _settingsRow(
+                          'پوسټونه',
+                          Icons.article_outlined,
+                          () => openSection(
+                            'پوسټونه',
+                            (refreshPp) => [
+                              SwitchListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                                title: Text(tr('پوسټونه'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                subtitle: Text(tr('د هغو کسانو د پوسټونو خبرتیا ترلاسه کړئ چې تعقیبوئ یې.')),
+                                value: yes(notifications['followed_posts'] ?? true),
+                                onChanged: (v) {
+                                  notifications['followed_posts'] = v;
+                                  settings['notifications'] = notifications;
+                                  refreshPp(() {});
+                                },
+                              ),
+                            ],
+                            saveable: false,
+                          ),
+                        ),
+                        hdr('له تاسو او ستاسو پوسټونو سره اړوند'),
+                        scopeRow('یادونې او ځوابونه', 'replies', 'notif_scope_replies',
+                            'کله چې څوک ستاسو نوم یادوي یا پوسټ ته مو ځواب درکوي.', 'یوازې ستاسو', 'له هر چا څخه'),
+                        scopeRow('بیاپوسټونه', 'reposts', 'notif_scope_reposts',
+                            'کله چې څوک ستاسو پوسټ بیاپوسټ کوي.', 'یوازې ستاسو', 'له هر چا څخه'),
+                        scopeRow('خوښېدنې', 'likes', 'notif_scope_likes',
+                            'کله چې څوک ستاسو پوسټ خوښوي.', 'یوازې ستاسو', 'له هر چا څخه'),
+                        sw('photo_tags', 'د انځور ټګونه'),
+                        hdr('تعقیبوونکي او مخاطبین'),
+                        sw('follows', 'نوي تعقیبوونکي'),
+                        sw('contact_joined', 'مخاطب نوا ته راغی'),
+                        hdr('ځانګړي پیغامونه'),
+                        sw('messages', 'ځانګړي پیغامونه'),
+                        scopeRow('پر پیغام غبرګون', 'message_reactions', 'notif_scope_msg_react',
+                            'کله چې څوک پر پیغام غبرګون ښيي.', 'ستاسو خپل پیغامونه', 'د ټولو پیغامونه'),
+                        hdr('د نوا وړاندیزونه'),
+                        sw('recommendations', 'وړاندیزونه'),
+                        sw('spaces_live', 'خپرونې او د خبرو خونې'),
+                        sw('other_live', 'نورې ژوندۍ برخې'),
+                        hdr('د نوا خبرونه'),
+                        sw('news_sports', 'خبرونه / سپورټ'),
+                        sw('sports', 'سپورټ'),
+                        sw('early_features', 'نویو ځانګړتیاوو ته لومړنی لید'),
+                        hdr('بیړني خبرتیاوې'),
+                        sw('crisis_alerts', 'د کړکیچ او بیړني حالت خبرتیاوې'),
+                        hdr('د مسلکي کسانو لپاره'),
+                        sw('pro_notifs', 'مسلکي خبرتیاوې'),
+                      ];
                     },
                   ),
                 ),
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: Text(tr('لارښوونې او خبرونه')),
-                  value: yes(settings['email_product_tips'] ?? true),
-                  onChanged: (v) {
-                    setValue('email_product_tips', v);
-                    refreshEm(() {});
-                  },
+                _settingsRow(
+                  'د ایمیل خبرتیاوې',
+                  Icons.mail_outline_rounded,
+                  () => openSection(
+                    'د ایمیل خبرتیاوې',
+                    (refreshEm) => [
+                      SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                        title: Text(tr('د ایمیل خبرتیاوې')),
+                        value: yes(settings['email_notifications_master'] ?? true),
+                        onChanged: (v) {
+                          setValue('email_notifications_master', v);
+                          refreshEm(() {});
+                        },
+                      ),
+                      SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                        title: Text(tr('نوې خبرتیاوې')),
+                        value: yes(settings['email_new_notifs'] ?? true),
+                        onChanged: (v) {
+                          setValue('email_new_notifs', v);
+                          refreshEm(() {});
+                        },
+                      ),
+                      SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                        title: Text(tr('نوي پیغامونه')),
+                        value: yes(settings['email_new_chats']),
+                        onChanged: (v) {
+                          setValue('email_new_chats', v);
+                          refreshEm(() {});
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ],
+              saveable: false,
             ),
           ),
         ],
-        saveable: false,
       );
+  }
 
   Future<void> _openDisplay() => openSection(
         'بڼه او کلیزه',
@@ -22363,16 +23409,68 @@ class _SettingsPageState extends State<SettingsPage> {
             Icons.accessibility_new_outlined,
             () => open(const AccessibilitySettingsPage()),
           ),
-          DropdownButtonFormField<String>(
-            value: txt(settings['theme_variant'], _themeVariantFromServer(txt(settings['theme'], 'auto'))),
-            decoration: InputDecoration(labelText: tr('Theme')),
-            items: [
-              DropdownMenuItem(value: 'light', child: Text(tr('Light'))),
-              DropdownMenuItem(value: 'dim', child: Text(tr('Dim'))),
-              DropdownMenuItem(value: 'lights_out', child: Text(tr('Lights Out'))),
-              DropdownMenuItem(value: 'auto', child: Text(tr('Auto (system)'))),
-            ],
-            onChanged: (value) { setValue('theme_variant', value ?? 'auto'); refresh(() {}); },
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.brightness_6_outlined),
+            title: Text(tr('د شالید رنګ'), style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(() {
+              final cur = txt(settings['theme_variant'], _themeVariantFromServer(txt(settings['theme'], 'auto')));
+              if (cur == 'light') return tr('ورځ');
+              if (cur == 'dim') return tr('تاریکه (Dim)');
+              if (cur == 'lights_out') return tr('شپه');
+              return tr('سیسټم');
+            }()),
+            trailing: const Icon(Icons.more_vert_rounded),
+            onTap: () => showModalBottomSheet<void>(
+              context: context,
+              useSafeArea: true,
+              backgroundColor: _xTimelineBackground(context),
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              builder: (sheetCtx) {
+                final cur = txt(settings['theme_variant'], _themeVariantFromServer(txt(settings['theme'], 'auto')));
+                const opts = [
+                  ['auto', 'سیسټم', Icons.phone_android_rounded],
+                  ['light', 'ورځ', Icons.light_mode_outlined],
+                  ['dim', 'تاریکه (Dim)', Icons.nights_stay_outlined],
+                  ['lights_out', 'شپه', Icons.dark_mode_outlined],
+                ];
+                return SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => Navigator.pop(sheetCtx),
+                          ),
+                        ),
+                        Text(tr('د شالید رنګ'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 6),
+                        for (final o in opts)
+                          RadioListTile<String>(
+                            contentPadding: EdgeInsets.zero,
+                            secondary: Icon(o[2] as IconData),
+                            title: Text(tr(o[1] as String), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            value: o[0] as String,
+                            groupValue: cur,
+                            onChanged: (v) {
+                              setValue('theme_variant', v ?? 'auto');
+                              refresh(() {});
+                              Navigator.pop(sheetCtx);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
           const SizedBox(height: 18),
           DropdownButtonFormField<String>(
@@ -22497,73 +23595,164 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       );
 
-  Future<void> _openDataUsage() => openSection(
-        'حافظه او ډېټا',
-        (refresh) => [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: VideoAutoplayPolicy.dataSaver.value,
-            title: Text(tr('د ام‌بي سپمول (Data Saver)')),
-            subtitle: Text(tr('په مبایل ډېټا کې د ویډیو اتومات چلېدل بندوي او انټرنېټ سپموي.')),
-            onChanged: (value) {
-              unawaited(VideoAutoplayPolicy.setDataSaver(value));
-              refresh(() {});
-            },
-          ),
-          const Divider(height: 20),
-          _SettingsHeading(tr('د ویډیو اتومات چلېدل')),
-          RadioListTile<bool>(
-            contentPadding: EdgeInsets.zero,
-            value: false,
-            groupValue: VideoAutoplayPolicy.cellularAllowed.value,
-            title: Text(tr('یوازې د Wi-Fi له لارې')),
-            subtitle: Text(tr('په موبایل ډاټا کې د پلی تڼۍ ووهئ.')),
-            onChanged: (value) {
-              VideoAutoplayPolicy.cellularAllowed.value = value ?? false;
-              refresh(() {});
-            },
-          ),
-          RadioListTile<bool>(
-            contentPadding: EdgeInsets.zero,
-            value: true,
-            groupValue: VideoAutoplayPolicy.cellularAllowed.value,
-            title: Text(tr('Wi-Fi او موبایل ډاټا')),
-            subtitle: Text(tr('ویډیو په دواړو شبکو کې په اتومات ډول چلېږي.')),
-            onChanged: (value) {
-              VideoAutoplayPolicy.cellularAllowed.value = value ?? true;
-              refresh(() {});
-            },
-          ),
-          const Divider(height: 22),
-          _SettingsHeading(tr('د انځورونو حافظه')),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.storage_outlined),
-            title: Text(tr('د حافظې معلومات')),
-            subtitle: Text(
-              tr('مخکیني انځورونه') + ': ' + _previewImageByteCache.length.toString() +
-              ' • ' + tr('په حافظه کې انځورونه') + ': ' + _feedImageProviderCache.length.toString(),
+  Future<void> _openDataUsage() {
+    void showNetSheet(String title, String key, VoidCallback onDone) {
+      showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        backgroundColor: _xTimelineBackground(context),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (sheetCtx) {
+          final cur = txt(settings[key], key == 'data_video_autoplay' ? 'always' : 'wifi');
+          const opts = [
+            ['always', 'موبایل ډېټا او Wi-Fi'],
+            ['wifi', 'یوازې Wi-Fi'],
+            ['never', 'هیڅکله'],
+          ];
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.pop(sheetCtx),
+                    ),
+                  ),
+                  Text(tr(title), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  for (final o in opts)
+                    RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(tr(o[1]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      value: o[0],
+                      groupValue: cur,
+                      onChanged: (v) {
+                        final nv = v ?? 'wifi';
+                        setValue(key, nv);
+                        if (key == 'data_video_autoplay') {
+                          VideoAutoplayPolicy.cellularAllowed.value = nv == 'always';
+                        }
+                        Navigator.pop(sheetCtx);
+                        onDone();
+                      },
+                    ),
+                ],
+              ),
             ),
-          ),
-          OutlinedButton.icon(
-            onPressed: () {
-              _previewImageByteCache.clear();
-              _feedImageProviderCache.clear();
-              PaintingBinding.instance.imageCache.clear();
-              PaintingBinding.instance.imageCache.clearLiveImages();
-              refresh(() {});
-            },
-            icon: const Icon(Icons.cleaning_services_outlined),
-            label: Text(tr('د انځورونو حافظه پاکول')),
-          ),
-          const Divider(height: 22),
-          _settingsRow(
-            'د ذخیرې مدیریت',
-            Icons.sd_storage_outlined,
-            () => open(const StorageManagementPage()),
-          ),
-        ],
+          );
+        },
       );
+    }
+
+    String netLabel(String key) {
+      final v = txt(settings[key], key == 'data_video_autoplay' ? 'always' : 'wifi');
+      if (v == 'always') return tr('موبایل ډېټا او Wi-Fi');
+      if (v == 'never') return tr('هیڅکله');
+      return tr('یوازې Wi-Fi');
+    }
+
+    return openSection(
+      'ذخیره او ډېټا',
+      (_) => [
+        _settingsRow(
+          'د حافظې مدیریت',
+          Icons.storage_outlined,
+          () => openSection(
+            'د حافظې مدیریت',
+            (refreshSt) => [
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                leading: const Icon(Icons.image_outlined),
+                title: Text(tr('د انځورونو حافظه'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  tr('مخکیني انځورونه') + ': ' + _previewImageByteCache.length.toString() +
+                  ' • ' + tr('په حافظه کې انځورونه') + ': ' + _feedImageProviderCache.length.toString(),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    _previewImageByteCache.clear();
+                    _feedImageProviderCache.clear();
+                    PaintingBinding.instance.imageCache.clear();
+                    PaintingBinding.instance.imageCache.clearLiveImages();
+                    refreshSt(() {});
+                    showAppSnackBar(context, tr('د انځورونو حافظه پاکه شوه'));
+                  },
+                  icon: const Icon(Icons.cleaning_services_outlined),
+                  label: Text(tr('د انځورونو حافظه پاکول')),
+                ),
+              ),
+              const Divider(height: 18),
+              _settingsRow(
+                'د ذخیرې بشپړ مدیریت',
+                Icons.sd_storage_outlined,
+                () => open(const StorageManagementPage()),
+              ),
+            ],
+            saveable: false,
+          ),
+        ),
+        _settingsRow(
+          'د ډېټا کارول',
+          Icons.data_saver_on_outlined,
+          () => openSection(
+            'د ډېټا کارول',
+            (refreshDu) {
+              final saver = VideoAutoplayPolicy.dataSaver.value;
+              return [
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  value: saver,
+                  title: Text(tr('د انټرنېټ سپما (Data Saver)'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(tr('په مبایل ډېټا کې د ویډیو اتومات چلېدل بندوي او انځورونه په کم کیفیت ښيي.')),
+                  onChanged: (value) {
+                    unawaited(VideoAutoplayPolicy.setDataSaver(value));
+                    refreshDu(() {});
+                  },
+                ),
+                const Divider(height: 16),
+                ListTile(
+                  enabled: !saver,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: Text(tr('لوړ کیفیت انځورونه'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(saver ? tr('هیڅکله') : netLabel('data_hq_images')),
+                  trailing: const Icon(Icons.more_vert_rounded),
+                  onTap: () => showNetSheet('لوړ کیفیت انځورونه', 'data_hq_images', () => refreshDu(() {})),
+                ),
+                ListTile(
+                  enabled: !saver,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: Text(tr('لوړ کیفیت ویډیوګانې'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(saver ? tr('هیڅکله') : netLabel('data_hq_videos')),
+                  trailing: const Icon(Icons.more_vert_rounded),
+                  onTap: () => showNetSheet('لوړ کیفیت ویډیوګانې', 'data_hq_videos', () => refreshDu(() {})),
+                ),
+                ListTile(
+                  enabled: !saver,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: Text(tr('د ویډیو اتومات چلېدل'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(saver ? tr('هیڅکله') : netLabel('data_video_autoplay')),
+                  trailing: const Icon(Icons.more_vert_rounded),
+                  onTap: () => showNetSheet('د ویډیو اتومات چلېدل', 'data_video_autoplay', () => refreshDu(() {})),
+                ),
+              ];
+            },
+            saveable: false,
+          ),
+        ),
+      ],
+      saveable: false,
+    );
+  }
 
   Future<void> _checkForUpdates() async {
     try {
@@ -22644,7 +23833,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 22),
           const Center(
             child: Text(
-              '© Nawa',
+              '© 2026 Nawa',
               textDirection: TextDirection.ltr,
               style: TextStyle(color: Colors.grey),
             ),
@@ -22752,36 +23941,201 @@ class _SettingsPageState extends State<SettingsPage> {
                           _settingsRow(
                             'وخت‌لیکه',
                             Icons.view_agenda_outlined,
-                            () => openSection(
-                              'وخت‌لیکه',
-                              (refreshTl) => [
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-                                  child: DropdownButtonFormField<String>(
-                                    isExpanded: true,
-                                    value: txt(settings['external_link_mode'], 'in_app'),
-                                    decoration: InputDecoration(labelText: tr('بهرني لینکونه خلاصول')),
-                                    items: [
-                                      DropdownMenuItem(value: 'in_app', child: Text(tr('د اپ دننه براوزر'))),
-                                      DropdownMenuItem(value: 'external', child: Text(tr('بهرنی براوزر'))),
-                                    ],
+                            () {
+                              const swipeOpts = [
+                                ['reply', 'ځواب'],
+                                ['like', 'خوښول'],
+                                ['repost', 'بیاپوسټ'],
+                                ['share', 'شریکول'],
+                                ['bookmark', 'نښه کول'],
+                                ['not_interested', 'خوښ مې نه دی'],
+                                ['send_chat', 'د چټ له لارې لېږل'],
+                                ['none', 'هیڅ یو'],
+                              ];
+                              const swipeIcons = [
+                                Icons.chat_bubble_outline_rounded,
+                                Icons.favorite_border_rounded,
+                                Icons.repeat_rounded,
+                                Icons.share_outlined,
+                                Icons.bookmark_border_rounded,
+                                Icons.thumb_down_outlined,
+                                Icons.send_outlined,
+                                Icons.block_rounded,
+                              ];
+                              String swipeLabel(String v) {
+                                for (final o in swipeOpts) {
+                                  if (o[0] == v) return tr(o[1]);
+                                }
+                                return tr('هیڅ یو');
+                              }
+                              void showSwipeSheet(String title, String key, VoidCallback onDone) {
+                                showModalBottomSheet<void>(
+                                  context: context,
+                                  isScrollControlled: true,
+                                  useSafeArea: true,
+                                  backgroundColor: _xTimelineBackground(context),
+                                  shape: const RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                                  ),
+                                  builder: (sheetCtx) {
+                                    String sel = txt(settings[key], 'none');
+                                    final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+                                    return StatefulBuilder(
+                                      builder: (sheetCtx, setSheet) => SafeArea(
+                                        child: SingleChildScrollView(
+                                          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                                            children: [
+                                              Align(
+                                                alignment: AlignmentDirectional.centerStart,
+                                                child: IconButton(
+                                                  icon: const Icon(Icons.close_rounded),
+                                                  onPressed: () => Navigator.pop(sheetCtx),
+                                                ),
+                                              ),
+                                              Text(tr(title), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                                              const SizedBox(height: 6),
+                                              for (int i = 0; i < swipeOpts.length; i++)
+                                                RadioListTile<String>(
+                                                  contentPadding: EdgeInsets.zero,
+                                                  secondary: Icon(swipeIcons[i]),
+                                                  title: Text(tr(swipeOpts[i][1]), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                                  value: swipeOpts[i][0],
+                                                  groupValue: sel,
+                                                  onChanged: (v) => setSheet(() => sel = v ?? sel),
+                                                ),
+                                              const SizedBox(height: 10),
+                                              FilledButton(
+                                                style: FilledButton.styleFrom(
+                                                  backgroundColor: isDark ? Colors.white : Colors.black,
+                                                  foregroundColor: isDark ? Colors.black : Colors.white,
+                                                  padding: const EdgeInsets.symmetric(vertical: 13),
+                                                  shape: const StadiumBorder(),
+                                                ),
+                                                onPressed: () {
+                                                  setValue(key, sel);
+                                                  Navigator.pop(sheetCtx);
+                                                  onDone();
+                                                },
+                                                child: Text(tr('وشو'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                );
+                              }
+                              openSection(
+                                'وخت‌لیکه',
+                                (refreshTl) => [
+                                  ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                                    title: Text(tr('بهرني لینکونه خلاصول'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                    subtitle: Text(txt(settings['external_link_mode'], 'in_app') == 'external'
+                                        ? tr('بهرنی براوزر')
+                                        : tr('د اپ دننه براوزر')),
+                                    trailing: const Icon(Icons.more_vert_rounded),
+                                    onTap: () => showModalBottomSheet<void>(
+                                      context: context,
+                                      useSafeArea: true,
+                                      backgroundColor: _xTimelineBackground(context),
+                                      shape: const RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                                      ),
+                                      builder: (sheetCtx) {
+                                        String sel = txt(settings['external_link_mode'], 'in_app');
+                                        return StatefulBuilder(
+                                          builder: (sheetCtx, setSheet) => SafeArea(
+                                            child: Padding(
+                                              padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                children: [
+                                                  Align(
+                                                    alignment: AlignmentDirectional.centerStart,
+                                                    child: IconButton(
+                                                      icon: const Icon(Icons.close_rounded),
+                                                      onPressed: () => Navigator.pop(sheetCtx),
+                                                    ),
+                                                  ),
+                                                  Text(tr('بهرني لینکونه خلاصول'),
+                                                      style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                                                  RadioListTile<String>(
+                                                    contentPadding: EdgeInsets.zero,
+                                                    title: Text(tr('د اپ دننه براوزر')),
+                                                    value: 'in_app',
+                                                    groupValue: sel,
+                                                    onChanged: (v) {
+                                                      setSheet(() => sel = v ?? 'in_app');
+                                                      setValue('external_link_mode', sel);
+                                                      refreshTl(() {});
+                                                      Navigator.pop(sheetCtx);
+                                                    },
+                                                  ),
+                                                  RadioListTile<String>(
+                                                    contentPadding: EdgeInsets.zero,
+                                                    title: Text(tr('بهرنی براوزر')),
+                                                    value: 'external',
+                                                    groupValue: sel,
+                                                    onChanged: (v) {
+                                                      setSheet(() => sel = v ?? 'external');
+                                                      setValue('external_link_mode', sel);
+                                                      refreshTl(() {});
+                                                      Navigator.pop(sheetCtx);
+                                                    },
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  SwitchListTile(
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                                    title: Text(tr('د لینکونو ترڅنګ تشریح ښودل'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                    subtitle: Text(tr('پوسټ د لینک شوې پاڼې ترڅنګ وښایئ.')),
+                                    value: yes(settings['show_link_context'] ?? true),
                                     onChanged: (value) {
-                                      setValue('external_link_mode', value ?? 'in_app');
+                                      setValue('show_link_context', value);
                                       refreshTl(() {});
                                     },
                                   ),
-                                ),
-                                SwitchListTile(
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                                  title: Text(tr('د لینکونو ترڅنګ تشریح ښودل')),
-                                  value: yes(settings['show_link_context'] ?? true),
-                                  onChanged: (value) {
-                                    setValue('show_link_context', value);
-                                    refreshTl(() {});
-                                  },
-                                ),
-                              ],
-                            ),
+                                  _settingsRow(
+                                    'د پوسټ سوایپ حرکتونه',
+                                    Icons.swipe_rounded,
+                                    () => openSection(
+                                      'د پوسټ سوایپ حرکتونه',
+                                      (refreshSw) => [
+                                        ListTile(
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                                          leading: const Icon(Icons.swipe_right_rounded),
+                                          title: Text(tr('ښۍ خوا ته سوایپ'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                          subtitle: Text(swipeLabel(txt(settings['post_swipe_right'], 'none'))),
+                                          trailing: const Icon(Icons.more_vert_rounded),
+                                          onTap: () => showSwipeSheet('ښۍ خوا ته سوایپ', 'post_swipe_right', () => refreshSw(() {})),
+                                        ),
+                                        ListTile(
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                                          leading: const Icon(Icons.swipe_left_rounded),
+                                          title: Text(tr('کیڼ خوا ته سوایپ'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                                          subtitle: Text(swipeLabel(txt(settings['post_swipe_left'], 'none'))),
+                                          trailing: const Icon(Icons.more_vert_rounded),
+                                          onTap: () => showSwipeSheet('کیڼ خوا ته سوایپ', 'post_swipe_left', () => refreshSw(() {})),
+                                        ),
+                                      ],
+                                      saveable: false,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                         if (visible('چټ پیغامونه chat messages dm'))
                           _settingsRow(
@@ -22805,7 +24159,49 @@ class _SettingsPageState extends State<SettingsPage> {
                           _settingsRow(
                             'د خبرو خونې',
                             Icons.mic_none_rounded,
-                            _openNotifications,
+                            () => openSection(
+                              'د خبرو خونې',
+                              (refreshSp) => [
+                                SwitchListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                                  title: Text(tr('د خبرو خونې تعقیبوونکو ته ښودل'),
+                                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  subtitle: Text(tr('که بند هم وي، په خونه کې ستاسو حضور نورو ته ښکاري.')),
+                                  value: yes(settings['spaces_show_to_followers'] ?? true),
+                                  onChanged: (v) {
+                                    setValue('spaces_show_to_followers', v);
+                                    refreshSp(() {});
+                                  },
+                                ),
+                                const Divider(height: 18),
+                                _settingsRow(
+                                  'د مهالوېش شویو خونو مدیریت',
+                                  Icons.event_note_outlined,
+                                  () => openSection(
+                                    'راتلونکې د خبرو خونې',
+                                    (_) => [
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                                        child: Column(
+                                          children: [
+                                            Icon(Icons.mic_none_rounded, size: 52, color: Theme.of(context).hintColor),
+                                            const SizedBox(height: 12),
+                                            Text(tr('هېڅ مهالوېش شوې خونه نشته'),
+                                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                                            const SizedBox(height: 6),
+                                            Text(tr('کله چې نوې د خبرو خونه مهالوېش کړئ، دلته به ښکاره شي.'),
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(color: Theme.of(context).hintColor)),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    saveable: false,
+                                  ),
+                                ),
+                              ],
+                              saveable: false,
+                            ),
                           ),
                         if (visible('لاسرسی وړتیا accessibility text size motion'))
                           _settingsRow(

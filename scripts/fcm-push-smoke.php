@@ -6,6 +6,9 @@ $worker = file_get_contents($root . '/backend/fcm_push.php');
 $migration = file_get_contents($root . '/database_migrations/29_fcm_push_queue.sql');
 $release = file_get_contents($root . '/.github/workflows/nawa-android-release.yml');
 $mobileBuild = file_get_contents($root . '/.github/workflows/mobile-build.yml');
+$pushService = file_get_contents($root . '/mobile/lib/firebase_push_service.dart');
+$notifications = file_get_contents($root . '/mobile/lib/notifications_service.dart');
+$main = file_get_contents($root . '/mobile/lib/main.dart');
 $failures = [];
 function check(bool $condition, string $message): void {
     global $failures;
@@ -25,6 +28,26 @@ check(strpos($migration, 'CREATE TABLE IF NOT EXISTS fcm_push_queue') !== false,
 check(strpos($migration, 'UNIQUE KEY uq_fcm_push_queue_event') !== false, 'Queue idempotency key is missing.');
 check(strpos($release, 'FIREBASE_GOOGLE_SERVICES_JSON_BASE64') !== false, 'Android release private Firebase config is missing.');
 check(strpos($mobileBuild, 'FIREBASE_GOOGLE_SERVICES_JSON_BASE64') !== false, 'Mobile build private Firebase config is missing.');
+check(strpos($release, 'secrets.FIREBASE_API_KEY') !== false &&
+    strpos($release, 'secrets.FIREBASE_APP_ID') !== false &&
+    strpos($release, 'secrets.FIREBASE_MESSAGING_SENDER_ID') !== false &&
+    strpos($release, 'secrets.FIREBASE_PROJECT_ID') !== false,
+    'Android release Firebase Dart-defines are not wired to GitHub Secrets.');
+check(strpos($pushService, 'Permission.notification.request()') !== false,
+    'Android POST_NOTIFICATIONS permission must be requested before Firebase bootstrap.');
+check(strpos($pushService, "FirebaseMessaging.instance.onTokenRefresh.listen") !== false,
+    'FCM token refresh listener is missing.');
+check(strpos($pushService, '_firebaseOptionsFromBuildDefines') !== false,
+    'Firebase Dart-define fallback options are missing.');
+check(strpos($main, 'await FirebasePushService.bindAccount(client, userId)') !== false &&
+    strpos($main, 'await FirebasePushService.bindAccount(result.api, id)') !== false,
+    'FCM token binding must run on session restore and authenticated account acceptance.');
+check(strpos($main, 'unawaited(_markMessagesReadOnThreadOpen())') !== false,
+    'The asynchronous DM thread badge reset from release baseline #487 is missing.');
+check(strpos($main, 'markNotificationsRead()') !== false,
+    'Opening the notifications destination must mark notifications as read.');
+check(strpos($notifications, "تاسو ته نوې خبرتیا راغلې ده.") !== false,
+    'Pashto fallback notification copy must use ستاسو / نوې spelling.');
 check(!file_exists($root . '/mobile/android/app/google-services.json'), 'google-services.json must be absent from current source.');
 if ($failures) {
     foreach ($failures as $failure) fwrite(STDERR, "FAIL: {$failure}\n");

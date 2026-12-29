@@ -274,16 +274,16 @@ class RasanayNotifications {
       case 'reply':
         return tr('ستاسو پوسټ ته یې تبصره یا ځواب ولیکه.');
       case 'follow':
-        return tr('تاسې یې تعقیب کړئ.');
+        return tr('تاسو یې تعقیب کړئ.');
       case 'follow_accepted':
         return tr('ستاسو د تعقیب غوښتنه یې ومنله.');
       case 'mention':
-        return tr('تاسې یې په یوه خپرونه کې یاد کړئ.');
+        return tr('تاسو یې په یوه خپرونه کې یاد کړئ.');
       case 'repost':
       case 'quote':
         return tr('ستاسو پوسټ یې بیا خپور کړ.');
       default:
-        return tr('تاسې ته نوې خبرتیا راغلې ده.');
+        return tr('تاسو ته نوې خبرتیا راغلې ده.');
     }
   }
 
@@ -428,7 +428,7 @@ void afghanRasanayBackgroundDispatcher() {
           id: id,
           type: 'message',
           sender: 'پیغام له ' + sender,
-          body: body.isEmpty ? 'تاسې ته نوی پیغام راغلی دی.' : body,
+          body: body.isEmpty ? 'تاسو ته نوی پیغام راغلی دی.' : body,
           avatarUrl: avatar,
           actorHandle: RasanayApi.str(user['h']),
           recipientHandle: await AccountStore.handleFor(accountId) ?? '',

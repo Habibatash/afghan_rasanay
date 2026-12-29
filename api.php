@@ -986,15 +986,15 @@ function fcmActionText($type, $detail) {
     $detail = trim((string)$detail);
     if ($detail !== '') return mb_substr($detail, 0, 180, 'UTF-8');
     $labels = [
-        'message' => 'تاسې ته نوی پیغام راغلی دی.',
-        'follow' => 'تاسې یې تعقیب کړئ.',
+        'message' => 'تاسو ته نوی پیغام راغلی دی.',
+        'follow' => 'تاسو یې تعقیب کړئ.',
         'like' => 'ستاسو پوسټ یې خوښ کړ.',
         'reply' => 'ستاسو پوسټ ته یې تبصره یا ځواب ولیکه.',
         'repost' => 'ستاسو پوسټ یې بیا خپور کړ.',
         'quote' => 'ستاسو پوسټ یې اقتباس کړ.',
-        'mention' => 'تاسې یې په یوه خپرونه کې یاد کړئ.',
+        'mention' => 'تاسو یې په یوه خپرونه کې یاد کړئ.',
     ];
-    return $labels[$type] ?? 'تاسې ته نوې خبرتیا راغلې ده.';
+    return $labels[$type] ?? 'تاسو ته نوې خبرتیا راغلې ده.';
 }
 function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = null, $messageId = null, $notificationId = null) {
     // This integration must never make the underlying social action fail.
@@ -1110,9 +1110,22 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                     if ($detailCode !== '') $errorCodes[] = $detailCode;
                 }
             }
-            if (in_array($status, [400, 404], true) &&
-                (in_array('UNREGISTERED', $errorCodes, true) ||
-                 in_array('INVALID_ARGUMENT', $errorCodes, true))) {
+            // Remove only an explicitly unregistered token. A generic INVALID_ARGUMENT
+            // can describe a malformed message payload and must not erase a valid device token.
+            $invalidRegistrationToken = in_array('UNREGISTERED', $errorCodes, true);
+            if (!$invalidRegistrationToken && $status === 400 &&
+                in_array('INVALID_ARGUMENT', $errorCodes, true) &&
+                is_array($decoded['error']['details'] ?? null)) {
+                foreach ($decoded['error']['details'] as $detailError) {
+                    if (!is_array($detailError)) continue;
+                    if (($detailError['@type'] ?? '') === 'type.googleapis.com/google.firebase.fcm.v1.FcmError' &&
+                        ($detailError['errorCode'] ?? '') === 'INVALID_ARGUMENT') {
+                        $invalidRegistrationToken = true;
+                        break;
+                    }
+                }
+            }
+            if (in_array($status, [400, 404], true) && $invalidRegistrationToken) {
                 q('DELETE FROM user_push_tokens WHERE user_id=? AND token=?',
                     [(int)$recipientId, $deviceToken]);
             }
@@ -3180,7 +3193,7 @@ function registerPostEntities($text, $fromId, $postId) {
         foreach (array_unique(array_map(function($h){ return strtolower(rtrim($h, '.-')); }, $mentions[1])) as $handle) { if ($handle === '') continue;
             $target = q('SELECT id FROM users WHERE handle=? LIMIT 1', [$handle])->fetchColumn();
             if ($target && (int)$target !== (int)$fromId && !isBlockedPair($fromId, (int)$target)) {
-                notify((int)$target, 'mention', (int)$fromId, (int)$postId, 'تاسې په یوه پوسټ کې یاد شوي یاست.');
+                notify((int)$target, 'mention', (int)$fromId, (int)$postId, 'تاسو په یوه پوسټ کې یاد شوي یاست.');
             }
         }
     }
@@ -3188,7 +3201,7 @@ function registerPostEntities($text, $fromId, $postId) {
 function notifyTaggedUsers(array $taggedUserIds, int $fromId, int $postId): void {
     foreach (array_unique(array_map('intval', $taggedUserIds)) as $tid) {
         if ($tid > 0 && $tid !== $fromId && !isBlockedPair($fromId, $tid)) {
-            notify($tid, 'mention', $fromId, $postId, 'تاسې یې په یوه خپرونه کې نښه (Tag) کړئ.');
+            notify($tid, 'mention', $fromId, $postId, 'تاسو یې په یوه خپرونه کې نښه (Tag) کړئ.');
         }
     }
 }
@@ -8641,7 +8654,7 @@ try {
         if ($parentOwner) $replyTargets[]=(int)$parentOwner;
         foreach(array_unique($replyTargets) as $replyTarget) if ($replyTarget!==$meId) notify($replyTarget,'reply',$meId,$pid,'نوې تبصره یا ځواب');
         notifyAccountSubscribers($meId,'reply',$pid,'نوی ځواب ولیکه');
-        if (preg_match_all('/(?<![a-zA-Z0-9_])@([a-zA-Z0-9_.-]{2,30})/',$text,$mentions)) foreach(array_unique(array_map(function($h){return strtolower(rtrim($h,'.-'));},$mentions[1])) as $handle){$target=q('SELECT id FROM users WHERE handle=?',[$handle])->fetchColumn();if($target&&(int)$target!==$meId&&!isBlockedPair($meId,(int)$target))notify((int)$target,'mention',$meId,$pid,'تاسې په یوه تبصره کې یاد شوي یاست.');}
+        if (preg_match_all('/(?<![a-zA-Z0-9_])@([a-zA-Z0-9_.-]{2,30})/',$text,$mentions)) foreach(array_unique(array_map(function($h){return strtolower(rtrim($h,'.-'));},$mentions[1])) as $handle){$target=q('SELECT id FROM users WHERE handle=?',[$handle])->fetchColumn();if($target&&(int)$target!==$meId&&!isBlockedPair($meId,(int)$target))notify((int)$target,'mention',$meId,$pid,'تاسو په یوه تبصره کې یاد شوي یاست.');}
         out(['id'=>(string)$cid,'img'=>$imgPath?optimizeMediaUrl($imgPath,900):null]);
     }
 

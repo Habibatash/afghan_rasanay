@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import 'account_store.dart';
 import 'api_client.dart';
@@ -28,11 +29,34 @@ class FirebasePushService {
 
   static bool get isReady => _ready;
 
+  static FirebaseOptions? _firebaseOptionsFromBuildDefines() {
+    const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
+    const appId = String.fromEnvironment('FIREBASE_APP_ID');
+    const senderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
+    const projectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
+    const storageBucket = String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
+    if (apiKey.isEmpty || appId.isEmpty || senderId.isEmpty || projectId.isEmpty) {
+      return null;
+    }
+    return FirebaseOptions(
+      apiKey: apiKey,
+      appId: appId,
+      messagingSenderId: senderId,
+      projectId: projectId,
+      storageBucket: storageBucket.isEmpty ? null : storageBucket,
+    );
+  }
+
   static Future<void> initialize() async {
     if (!Platform.isAndroid || _ready) return;
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp().timeout(const Duration(seconds: 8));
+        final options = _firebaseOptionsFromBuildDefines();
+        if (options == null) {
+          await Firebase.initializeApp().timeout(const Duration(seconds: 8));
+        } else {
+          await Firebase.initializeApp(options: options).timeout(const Duration(seconds: 8));
+        }
       }
       FirebaseMessaging.onBackgroundMessage(
         afghanRasanayFirebaseBackgroundHandler,
@@ -144,9 +168,17 @@ class FirebasePushService {
 
   static Future<bool> _requestPermission() async {
     if (!Platform.isAndroid) return false;
-    if (!_ready) await initialize();
-    if (!_ready) return false;
     try {
+      // Request Android 13+ POST_NOTIFICATIONS before Firebase bootstrap.
+      // Firebase may be unavailable when release-time credentials are absent.
+      var osPermission = await Permission.notification.status;
+      if (!osPermission.isGranted) {
+        osPermission = await Permission.notification.request();
+      }
+      if (!osPermission.isGranted) return false;
+
+      if (!_ready) await initialize();
+      if (!_ready) return false;
       await RasanayNotifications.initialize();
       var settings = await FirebaseMessaging.instance
           .getNotificationSettings()
@@ -275,7 +307,7 @@ class FirebasePushService {
       id: id,
       type: type,
       sender: sender,
-      body: detail.isEmpty ? 'تاسې ته نوې خبرتیا راغلې ده.' : detail,
+      body: detail.isEmpty ? 'تاسو ته نوې خبرتیا راغلې ده.' : detail,
       avatarUrl: avatar,
       actorHandle: actorHandle,
       recipientHandle: recipientHandle,

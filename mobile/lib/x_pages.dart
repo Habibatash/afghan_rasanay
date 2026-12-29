@@ -4,7 +4,7 @@ import 'api_client.dart';
 import 'app_utils.dart' as app;
 import 'app_utils.dart' show Text;
 
-/// Shared settings controls used by the settings and privacy screens.
+/// Shared X-style settings controls used by the settings and privacy screens.
 class XSettingsSearchPill extends StatelessWidget {
   const XSettingsSearchPill({super.key, required this.controller, required this.hintText, required this.onChanged});
   final TextEditingController controller;
@@ -139,7 +139,7 @@ class XSettingsFloatingAddPill extends StatelessWidget {
   );
 }
 
-/// Monochrome bottom-sheet shell for settings sub-screens.
+/// Monochrome X-style bottom-sheet shell for settings sub-screens.
 class XSettingsBottomSheet {
   XSettingsBottomSheet._();
 

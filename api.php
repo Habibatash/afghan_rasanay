@@ -9995,14 +9995,16 @@ try {
     case 'adminPaymentReceipt': {
         $staff=needStaff(['admin']); throttle('admin-payment-file:'.$staff['id'],40,600);
         $type=s($_GET['type'] ?? 'verification'); $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT);
-        if (!$id || !in_array($type,['verification','sponsored','creator_tip','creator_subscription'],true)) fail('د رسید غوښتنه ناسم ده');
+        if (!$id || !in_array($type,['verification','sponsored','creator_tip','creator_subscription','premium_gift'],true)) fail('د رسید غوښتنه ناسم ده');
         $name = $type==='verification'
             ? q('SELECT payment_receipt FROM verification_requests WHERE id=?',[$id])->fetchColumn()
             : ($type==='sponsored'
                 ? q('SELECT payment_receipt FROM sponsored_ads WHERE id=?',[$id])->fetchColumn()
-                : ($type==='creator_tip'
-                    ? (ensureCreatorMonetizationTables(true) ? q('SELECT payment_receipt FROM creator_tips WHERE id=?',[$id])->fetchColumn() : false)
-                    : (ensureCreatorMonetizationTables(true) ? q('SELECT payment_receipt FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn() : false)));
+                : ($type==='premium_gift'
+                    ? (nawaPremiumParityEnsureTables(true) ? q('SELECT payment_receipt FROM nawa_premium_gifts WHERE id=?',[$id])->fetchColumn() : false)
+                    : ($type==='creator_tip'
+                        ? (ensureCreatorMonetizationTables(true) ? q('SELECT payment_receipt FROM creator_tips WHERE id=?',[$id])->fetchColumn() : false)
+                        : (ensureCreatorMonetizationTables(true) ? q('SELECT payment_receipt FROM creator_subscriptions WHERE id=?',[$id])->fetchColumn() : false))));
         if (!$name || (!preg_match('/^cloudinary_private:[a-f0-9]{32}$/D',(string)$name) && !preg_match('/^receipt_[a-f0-9]{24}\\.jpg$/D',(string)$name))) fail('د تادیې رسید ونه موندل شو',404);
         $bytes = privateImageBytes((string)$name);
         if (!is_string($bytes) || $bytes === '') fail('د تادیې رسید نور موجود نه دی',404);

@@ -12225,7 +12225,6 @@ class _ComposePageState extends State<ComposePage> {
                         contentPadding: const EdgeInsets.symmetric(vertical: 8),
                       ),
                     ),
-                    Align(alignment:AlignmentDirectional.centerStart,child:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(tooltip:_nawaUi('غټ لیک (Bold)','متن ضخیم','Bold'),onPressed:busy?null:()=>_wrapSelectedText('**'),icon:const Icon(Icons.format_bold_rounded)),IconButton(tooltip:_nawaUi('کږه لیک (Italic)','متن ایتالیک','Italic'),onPressed:busy?null:()=>_wrapSelectedText('_'),icon:const Icon(Icons.format_italic_rounded))])),
                   ],
                 ),
               ),
@@ -24084,32 +24083,39 @@ class VerificationPlanSelector extends StatelessWidget {
     switch (selectedTier) {
       case 'gold':
         return const [
-          _VPPerk(Icons.crop_square_rounded, 'طلايي نښه او مربع پروفایل انځور', 'ستاسو سازمان له شخصي حسابونو څخه په څرګند ډول جلا کوي.'),
-          _VPPerk(Icons.groups_outlined, 'د تړلو حسابونو مدیریت', 'کارمندان او څانګې د اصلي ادارې له کوچنۍ لوګو سره وتړئ.'),
-          _VPPerk(Icons.campaign_outlined, 'پراخه سپانسرشپ او ځانګړی ملاتړ', 'د پوسټ سپانسر لوړ حدود او په اداري برخه کې لومړیتوب ملاتړ.'),
-          _VPPerk(Icons.shield_outlined, 'د جعلي هویت پر وړاندې ساتنه', 'د نقل شویو پاڼو چټکه ارزونه او لرې کول.'),
-          _VPPerk(Icons.auto_awesome_outlined, 'د آبي ټول امتیازات شامل دي', 'اوږدې لیکنې، پوسټ سمول، اوږدې ویډیوګانې او مقالې.'),
+          _VPPerk(Icons.crop_square_rounded, 'طلايي نښه او مربع رسمي چوکاټ', 'ستاسو شرکت، رسنۍ یا سازمان په څرګند ډول له شخصي حسابونو څخه جلا کوي.'),
+          _VPPerk(Icons.groups_outlined, 'کارکوونکو ته وړیا تړلې آبي نښه + کوچنۍ لوګو', 'د فعال طلايي سازمان تړلي کارکوونکي په اتومات ډول آبي نښه او د ادارې کوچنۍ لوګو ترلاسه کوي.'),
+          _VPPerk(Icons.campaign_outlined, 'پراخه سپانسرشپ او د اعلانونو وسایل', 'د پوسټ سپانسر لپاره بودجه، موده او هدف سیمه وټاکئ او احصائیه یې وڅارئ.'),
+          _VPPerk(Icons.support_agent_rounded, 'د لومړیتوب ځانګړی ملاتړ', 'د تخنیکي ستونزو او حساب ارزونې لپاره چټک اداري لاسرسی.'),
+          _VPPerk(Icons.shield_outlined, 'د جعلي هویت پر وړاندې ساتنه', 'د نقل شویو یا جعلي سازماني پاڼو چټکه ارزونه او بندول.'),
+          _VPPerk(Icons.block_rounded, 'په اصلي فیډ کې بې له سوداګریزو سپانسر کارتونو', 'پاک او مسلکي مهالوېش ستاسو او ستاسو د ټیم لپاره.'),
+          _VPPerk(Icons.auto_awesome_outlined, 'د آبي ټول امتیازات پکې شامل دي', 'تر ۲۵٬۰۰۰ تورو لیکنې، ۵ سمونونه په ۶۰ دقیقو کې، ۱۰ دقیقې ویډیو، مقالې او رسنیز سټوډیو.'),
         ];
       case 'gray':
         return const [
-          _VPPerk(Icons.account_balance_outlined, 'رسمي خړه نښه او مربع چوکاټ', 'د عامو خلکو د باور لپاره روښانه دولتي او رسمي حیثیت.'),
-          _VPPerk(Icons.shield_outlined, 'د رسمي هویت جدي ساتنه', 'د جعلي او نقل شویو دولتي حسابونو چټک بندول.'),
-          _VPPerk(Icons.block_rounded, 'بې له سوداګریزو اعلانونو', 'پاک او رسمي فیډ بې له سوداګریزو اعلانونو.'),
-          _VPPerk(Icons.link_rounded, 'د ویاندویانو او څانګو نښلول', 'د اړوندو رسمي مسؤلینو حسابونه په منظمه توګه تړل.'),
+          _VPPerk(Icons.account_balance_outlined, 'رسمي خړه نښه او مربع دولتي چوکاټ', 'د وزارتونو، دولتي ادارو، سفارتونو او نړیوالو ارګانونو لپاره لوړباوره رسمي هویت.'),
+          _VPPerk(Icons.shield_outlined, 'د رسمي هویت جدي ساتنه', 'د نقل شویو یا جعلي دولتي حسابونو چټکه ارزونه او لرې کول.'),
+          _VPPerk(Icons.link_rounded, 'د ویاندویانو او رسمي څانګو نښلول', 'د مجاز مدیرانو له لارې اړوند رسمي مسؤلین د ادارې له نښې سره وتړئ.'),
+          _VPPerk(Icons.block_rounded, 'بې له سوداګریزو اعلانونو پاک فیډ', 'په اصلي مهالوېش کې هېڅ تجارتي سپانسر کارتونه نه ښودل کېږي.'),
+          _VPPerk(Icons.support_agent_rounded, 'ځانګړی رسمي ملاتړ', 'د رسمي هویت د بدلون او امنیتي راپورونو لپاره لومړیتوب.'),
+          _VPPerk(Icons.auto_awesome_outlined, 'د آبي ټول اساسي امتیازات', 'تر ۲۵٬۰۰۰ تورو لیکنې، د پوسټ سمول، ۱۰ دقیقې ویډیو، مقالې او د لټون پرمختللي فلټرونه.'),
         ];
       case 'growth':
         return const [
-          _VPPerk(Icons.insights_rounded, 'د جوړوونکي تحلیلي ډشبورډ', 'د لیدنو، تعامل او تعقیبوونکو د ودې دقیق ارقام.'),
-          _VPPerk(Icons.volunteer_activism_outlined, 'بخشش او اشتراکونه', 'له مینوالو څخه ملاتړ ترلاسه کول او ځانګړې لیکنې.'),
-          _VPPerk(Icons.account_balance_wallet_outlined, 'د عاید ایستلو غوښتنه', 'د ټاکلي حد پوره کېدو وروسته مستقیمه غوښتنه.'),
+          _VPPerk(Icons.insights_rounded, 'د جوړوونکي تحلیلي ډشبورډ', 'د ۹۰ ورځو لیدنو، تعامل، شریکولو او تعقیبوونکو د ودې دقیق ارقام.'),
+          _VPPerk(Icons.volunteer_activism_outlined, 'بخشش (ټیپ) او ځانګړي اشتراکونه', 'له مینوالو څخه مستقیم ملاتړ ترلاسه کول او خاصې لیکنې خپرول.'),
+          _VPPerk(Icons.account_balance_wallet_outlined, 'د عاید ایستلو غوښتنه', 'د ټاکلي حد او شرطونو په پوره کېدو سره مستقیمه غوښتنه.'),
+          _VPPerk(Icons.verified_outlined, 'د وړتیا روښانه چک‌لېسټ', 'وګورئ کوم شرطونه بشپړ شوي او څه لا پاتې دي.'),
         ];
       default:
         return const [
-          _VPPerk(Icons.edit_outlined, 'د پوسټ سمول (تر ۱ ساعت پورې)', 'تر خپرېدو وروسته د املايي یا معلوماتو سمون اسانتیا.'),
-          _VPPerk(Icons.notes_rounded, 'اوږدې لیکنې (۲۵٬۰۰۰ توري)', 'په یوه پوسټ کې د غټ/کږه فارمټینګ سره اوږده لیکنه.'),
-          _VPPerk(Icons.video_library_outlined, 'اوږدې ویډیوګانې او ډاونلوډ', 'د اوږدو ویډیوګانو پورته کول او د ویډیو خوندي کولو تڼۍ.'),
-          _VPPerk(Icons.bolt_rounded, 'کم اعلانونه او په ځوابونو کې لومړیتوب', 'پاک فیډ او ستاسو تبصرو ته په بحثونو کې لوړ ځای.'),
-          _VPPerk(Icons.bookmark_outline_rounded, 'خوندي فولډرونه او د جوړوونکي وړتیا', 'د پوسټونو منظمول، مقالو خپرول او د عاید وسایلو ته لاسرسی.'),
+          _VPPerk(Icons.edit_outlined, 'د پوسټ سمول (۵ ځله تر ۱ ساعت پورې)', 'تر خپرېدو وروسته تر ۶۰ دقیقو پورې د املايي یا معلوماتو سمون.'),
+          _VPPerk(Icons.notes_rounded, 'اوږدې لیکنې (تر ۲۵٬۰۰۰ تورو)', 'د بشپړو مقالو، راپورونو او اوږدو تحلیلونو خپرول.'),
+          _VPPerk(Icons.video_library_outlined, 'تر ۱۰ دقیقو ویډیو او ډاونلوډ', 'د اوږدو ویډیوګانو پورته کول او د ویډیو خوندي کولو اسانتیا.'),
+          _VPPerk(Icons.bolt_rounded, 'په ځوابونو او فیډ کې لومړیتوب', 'ستاسو تبصرې او پوسټونه په بحثونو کې ښه لیدل کېږي.'),
+          _VPPerk(Icons.block_rounded, 'په اصلي فیډ کې بې له تجارتي اعلانونو', 'پاک او بې مزاحمته د لوستلو تجربه.'),
+          _VPPerk(Icons.bookmark_outline_rounded, 'خوندي فولډرونه او رسنیز سټوډیو', 'د پوسټونو منظمول، پرمختللي لټون فلټرونه او د خپلو رسنیو اداره.'),
+          _VPPerk(Icons.badge_outlined, 'اختیاري د هویت تایید لیبل', 'که پېژندپاڼه اپلوډ کړئ، د باور اضافه لیبل ترلاسه کوئ.'),
         ];
     }
   }
@@ -24402,10 +24408,13 @@ class VerificationPlanSelector extends StatelessWidget {
               const Text('د نښو لنډه پرتله', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
               const SizedBox(height: 10),
               _compRow(context, 'ځانګړتیا', 'آبي', 'طلايي', 'خړ', header: true),
-              _compRow(context, 'فیس', 'وړیا', '۱٬۰۰۰', '۵۰۰'),
-              _compRow(context, 'مربع لوګو', '—', '✓', '✓'),
+              _compRow(context, 'فیس (میاشتنی)', 'وړیا', '۱٬۰۰۰', '۵۰۰'),
+              _compRow(context, 'مربع لوګو', '—', 'حتمي', 'حتمي'),
               _compRow(context, 'تړلي حسابونه', '—', '✓', '✓'),
-              _compRow(context, 'پوسټ سمول', '✓', '✓', '✓'),
+              _compRow(context, 'وړیا تړلې آبي نښه', '—', '✓', '—'),
+              _compRow(context, 'پوسټ سمول (۱ ساعت)', '✓', '✓', '✓'),
+              _compRow(context, 'اوږده لیکنه (۲۵ زره)', '✓', '✓', '✓'),
+              _compRow(context, 'ویډیو (۱۰ دقیقې)', '✓', '✓', '✓'),
               _compRow(context, 'بانکي رسید', '—', 'حتمي', 'حتمي'),
             ],
           ),

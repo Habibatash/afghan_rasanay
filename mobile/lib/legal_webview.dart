@@ -155,12 +155,13 @@ class _NawaLegalWebViewPageState extends State<NawaLegalWebViewPage> {
     try {
       if (await _controller.canGoBack()) {
         await _controller.goBack();
+        await _syncBackHistory();
         return;
       }
     } catch (_) {
       // Close the in-app browser if WebView history is unavailable.
     }
-    if (mounted) await Navigator.of(context).maybePop();
+    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _openExternal(Uri uri) async {
@@ -216,7 +217,7 @@ class _NawaLegalWebViewPageState extends State<NawaLegalWebViewPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return PopScope<Object?>(
-      canPop: !_canGoBack,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_handleBack());
       },

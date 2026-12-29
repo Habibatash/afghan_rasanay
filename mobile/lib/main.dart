@@ -682,6 +682,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       return;
     }
     if (type == 'message' && senderId.isNotEmpty) {
+      unawaited(client.markMessagesRead().catchError((_) {}));
       navigator.push(MaterialPageRoute(
         builder: (_) => ThreadPage(
           api: client,
@@ -1847,6 +1848,13 @@ class _AppShellState extends State<AppShell> {
     } catch (_) {}
   }
 
+  Future<void> _markMessagesReadOnThreadOpen() async {
+    if (mounted) setState(() => counts['messages'] = 0);
+    try {
+      await widget.api.markMessagesRead();
+    } catch (_) {}
+  }
+
   Future<void> _loadDrawerDetails() async {
     final handle = txt(widget.me?['h']);
     if (widget.me == null || handle.isEmpty) return;
@@ -2171,7 +2179,8 @@ class _AppShellState extends State<AppShell> {
     final postId = (payload['post_id'] ?? '').trim();
     final senderId = (payload['sender_id'] ?? '').trim();
     if (type == 'message' && senderId.isNotEmpty) {
-      setState(() { index = 4; _showTopBar = true; });
+      setState(() { index = 4; _showTopBar = true; counts['messages'] = 0; });
+      await _markMessagesReadOnThreadOpen();
       Navigator.push(context, MaterialPageRoute(
         builder: (_) => ThreadPage(
           api: widget.api,
@@ -2312,6 +2321,7 @@ class _AppShellState extends State<AppShell> {
         userId: txt(user['id']),
         onProfile: openProfile,
         onRead: refreshBadges,
+        onOpeningDm: _markMessagesReadOnThreadOpen,
         onSelectTab: (value) {
           Navigator.of(context).popUntil((route) => route.isFirst);
           if (!mounted) return;
@@ -2896,11 +2906,13 @@ class _AppShellState extends State<AppShell> {
                             icon: _UnreadDotIcon(
                               icon: Icons.notifications_none_rounded,
                               unread: numOf(counts['notifications']) > 0,
+                              count: numOf(counts['notifications']).toInt(),
                               size: 24,
                             ),
                             selectedIcon: _UnreadDotIcon(
                               icon: Icons.notifications_rounded,
                               unread: numOf(counts['notifications']) > 0,
+                              count: numOf(counts['notifications']).toInt(),
                               size: 25,
                             ),
                             label: tr('خبرتیاوې'),
@@ -2909,11 +2921,13 @@ class _AppShellState extends State<AppShell> {
                             icon: _UnreadDotIcon(
                               icon: Icons.mail_outline_rounded,
                               unread: numOf(counts['messages']) > 0,
+                              count: numOf(counts['messages']).toInt(),
                               size: 24,
                             ),
                             selectedIcon: _UnreadDotIcon(
                               icon: Icons.mail_rounded,
                               unread: numOf(counts['messages']) > 0,
+                              count: numOf(counts['messages']).toInt(),
                               size: 25,
                             ),
                             label: tr('پیغامونه'),
@@ -2940,29 +2954,61 @@ class _AppShellState extends State<AppShell> {
 }
 
 class _UnreadDotIcon extends StatelessWidget {
-  const _UnreadDotIcon({required this.icon, required this.unread, this.size = 24});
+  const _UnreadDotIcon({
+    required this.icon,
+    required this.unread,
+    this.count = 0,
+    this.size = 24,
+  });
   final IconData icon;
   final bool unread;
+  final int count;
   final double size;
   @override
-  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
-    Icon(icon, size: size),
-    if (unread)
-      Positioned(
-        top: -1, right: -3,
-        child: Container(
-          width: 8, height: 8,
-          decoration: BoxDecoration(
-            color: brand, shape: BoxShape.circle,
-            border: Border.all(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF15171A) : Colors.white,
-              width: 1.3,
+  Widget build(BuildContext context) {
+    final showBadge = count > 0 || unread;
+    final badgeLabel = count > 99 ? '99+' : (count > 0 ? '$count' : '');
+    return Stack(clipBehavior: Clip.none, children: [
+      Icon(icon, size: size),
+      if (showBadge)
+        Positioned(
+          top: badgeLabel.isEmpty ? -1 : -5,
+          right: badgeLabel.isEmpty ? -3 : -8,
+          child: Container(
+            constraints: BoxConstraints(
+              minWidth: badgeLabel.isEmpty ? 8 : 16,
+              minHeight: badgeLabel.isEmpty ? 8 : 16,
             ),
+            padding: badgeLabel.isEmpty
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: brand,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF15171A)
+                    : Colors.white,
+                width: 1.3,
+              ),
+            ),
+            child: badgeLabel.isEmpty
+                ? null
+                : Text(
+                    badgeLabel,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.0,
+                    ),
+                  ),
           ),
         ),
-      ),
-  ]);
+    ]);
+  }
 }
 
 class _NawaReelsNavIcon extends StatelessWidget {
@@ -15670,6 +15716,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final targetId = txt(user['id']);
     final currentId = txt(widget.me?['id'], txt(widget.me?['uid']));
     if (targetId.isEmpty || targetId == currentId) return;
+    try { await widget.api.markMessagesRead(); } catch (_) {}
     await Navigator.push<void>(
       context,
       MaterialPageRoute(builder: (_) => ThreadPage(api: widget.api, user: user)),
@@ -18464,14 +18511,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
       return detail;
     }
     const verbs = {
-      'like': 'ستاسې پوسټ یې خوښ کړ',
-      'repost': 'ستاسې پوسټ یې بیا خپور کړ',
-      'quote': 'ستاسې پوسټ یې اقتباس کړ',
-      'reply': 'ستاسې پوسټ ته یې ځواب ورکړ',
-      'follow': 'تاسې یې تعقیب کړل',
-      'follow_accepted': 'ستاسې د تعقیب غوښتنه ومنل شوه',
-      'mention': 'تاسې یې یاد کړي یاست',
-      'message': 'تاسې ته یې پیغام ولېږه',
+      'like': 'ستاسو پوسټ یې خوښ کړ',
+      'repost': 'ستاسو پوسټ یې بیا خپور کړ',
+      'quote': 'ستاسو پوسټ یې اقتباس کړ',
+      'reply': 'ستاسو پوسټ ته یې ځواب ورکړ',
+      'comment': 'ستاسو پوسټ ته یې تبصره وکړه',
+      'follow': 'تاسو یې تعقیب کړئ',
+      'follow_accepted': 'ستاسو د تعقیب غوښتنه ومنل شوه',
+      'mention': 'تاسو یې یاد کړي یاست',
+      'message': 'تاسو ته یې پیغام ولېږه',
       'welcome': 'نوا ته ښه راغلاست',
       'verification': 'د حساب د تایید په اړه پرېکړه وشوه',
       'moderation': 'د حساب په اړه مهمه خبرتیا',
@@ -18655,7 +18703,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
               : RefreshIndicator(
                           onRefresh: () => load(refresh: true),
                           child: ListView.separated(
-                            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 80),
+                            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 128),
                             itemCount: items.length + (more ? 1 : 0),
                             separatorBuilder: (_, __) => const Divider(height: 1),
                             itemBuilder: (context, index) {
@@ -18713,7 +18761,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                               if (txt(post['text']).isNotEmpty) ...[
                                                 const SizedBox(height: 4),
                                                 Text(
-                                                  txt(post['text']),
+                                                  txt(post['text']).replaceAll('**', ''),
                                                   maxLines: 3,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: const TextStyle(fontSize: 14, color: Color(0xFF8B98A5)),
@@ -18762,6 +18810,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               } else if (nType == 'account_post') {
                                 typeIcon = Icons.auto_awesome_rounded;
                                 typeColor = const Color(0xFFD4AF37);
+                              } else if (nType == 'reply' || nType == 'comment') {
+                                typeIcon = Icons.chat_bubble_outline_rounded;
+                                typeColor = brand;
+                              } else if (nType == 'message') {
+                                typeIcon = Icons.mail_outline_rounded;
+                                typeColor = brand;
                               } else if (nType == 'mention') {
                                 typeIcon = Icons.alternate_email_rounded;
                                 typeColor = brand;
@@ -18850,7 +18904,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                                 !systemDetailIsMainMessage) ...[
                                               const SizedBox(height: 4),
                                               Text(
-                                                notificationDetail,
+                                                notificationDetail.replaceAll('**', ''),
                                                 maxLines: 4,
                                                 softWrap: true,
                                                 overflow: TextOverflow.ellipsis,
@@ -18863,7 +18917,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                             if (post.isNotEmpty && txt(post['text']).isNotEmpty) ...[
                                               const SizedBox(height: 4),
                                               Text(
-                                                txt(post['text']),
+                                                txt(post['text']).replaceAll('**', ''),
                                                 maxLines: 3,
                                                 softWrap: true,
                                                 overflow: TextOverflow.ellipsis,
@@ -18907,6 +18961,7 @@ class ChatsPage extends StatelessWidget {
     required this.currentUser,
     required this.onProfile,
     required this.onRead,
+    required this.onOpeningDm,
     required this.onSelectTab,
   });
 
@@ -18915,6 +18970,7 @@ class ChatsPage extends StatelessWidget {
   final Map<String, dynamic> currentUser;
   final ValueChanged<String> onProfile;
   final Future<void> Function() onRead;
+  final Future<void> Function() onOpeningDm;
   final ValueChanged<int> onSelectTab;
 
   @override
@@ -18927,6 +18983,7 @@ class ChatsPage extends StatelessWidget {
       onProfile: onProfile,
       onSelectTab: onSelectTab,
       onOpenDm: (user) async {
+        await onOpeningDm();
         await Navigator.push<void>(
           context,
           MaterialPageRoute<void>(
@@ -21053,11 +21110,31 @@ class _SettingsPageState extends State<SettingsPage> {
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             scrolledUnderElevation: 0,
-            title: Text(
-              tr(title),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  tr(title),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                ),
+                if (txt(widget.me['h']).trim().isNotEmpty)
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      '@${txt(widget.me['h']).trim()}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Theme.of(pageContext).hintColor,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(0.6),
@@ -21308,9 +21385,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _openAccount() => openSection(
-        'حساب',
+        'ستاسو حساب',
         (_) {
-          final handleText = txt(widget.me['h']).trim();
           final currentEmail = txt(
             settings['email'],
             txt(settings['verified_email'], txt(widget.me['email'])),
@@ -21335,11 +21411,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 country: currentCountry,
                 onLogout: widget.onLogout,
               )),
-              trailingText: handleText.isEmpty ? null : '@$handleText',
             ),
             _settingsRow(
               'د پټنوم بدلول',
-              Icons.key_outlined,
+              Icons.lock_outline_rounded,
               () => open(AccountSettingsPage(
                 api: widget.api,
                 user: widget.me,
@@ -21359,126 +21434,7 @@ class _SettingsPageState extends State<SettingsPage> {
               'د حساب غیرفعالول',
               Icons.favorite_border_rounded,
               _deactivateAccount,
-            ),
-            const SizedBox(height: 10),
-            Divider(height: 1, thickness: 0.6, color: Theme.of(context).dividerColor.withOpacity(0.4)),
-            const SizedBox(height: 6),
-            _settingsRow(
-              'هېواد',
-              Icons.public_outlined,
-              () async {
-                const countries = <String>[
-                  'افغانستان', 'پاکستان', 'ایران', 'تاجکستان', 'ازبکستان', 'ترکیه',
-                  'عربستان سعودي', 'امارات متحده عربي', 'قطر', 'جرمني', 'انګلستان',
-                  'متحده ایالات', 'کاناډا', 'استرالیا', 'فرانسه', 'هالنډ', 'سویډن', 'ناروې',
-                  'هند', 'چین', 'روسیه', 'جاپان', 'مالیزیا', 'اندونیزیا', 'مصر',
-                ];
-                final searchCtrl = TextEditingController();
-                final picked = await showModalBottomSheet<String>(
-                  context: context,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  showDragHandle: true,
-                  builder: (sheetCtx) => StatefulBuilder(
-                    builder: (sheetCtx, refreshSheet) {
-                      final q = searchCtrl.text.trim();
-                      final items = q.isEmpty
-                          ? countries
-                          : countries.where((c) => c.contains(q)).toList();
-                      return Padding(
-                        padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + MediaQuery.viewInsetsOf(sheetCtx).bottom),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TextField(
-                              controller: searchCtrl,
-                              onChanged: (_) => refreshSheet(() {}),
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.search_rounded),
-                                hintText: 'د هېواد لټون',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Flexible(
-                              child: ListView(
-                                shrinkWrap: true,
-                                children: items
-                                    .map((c) => ListTile(
-                                          title: Text(c),
-                                          trailing: c == currentCountry
-                                              ? const Icon(Icons.check_rounded, color: Color(0xFF1D9BF0))
-                                              : null,
-                                          onTap: () => Navigator.pop(sheetCtx, c),
-                                        ))
-                                    .toList(),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                );
-                searchCtrl.dispose();
-                if (picked != null && mounted) {
-                  setValue('country', picked);
-                  await save();
-                }
-              },
-              trailingText: currentCountry,
-            ),
-            _settingsRow(
-              'لیبلونه',
-              Icons.label_outline_rounded,
-              () => openSection(
-                'لیبلونه',
-                (refresh) => [
-                  SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    title: const Text('اتومات حساب', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('په پروفایل کې د اتومات یا مدیریتي حساب نښه ښودل.'),
-                    value: yes(settings['automated_account']),
-                    onChanged: (v) {
-                      setValue('automated_account', v);
-                      refresh(() {});
-                    },
-                  ),
-                  SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    title: const Text('طنز، تفسیري یا مینه وال حساب', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('کاروونکو ته روښانه کوي چې حساب طنز یا تفسیري بڼه لري.'),
-                    value: yes(settings['parody_account']),
-                    onChanged: (v) {
-                      setValue('parody_account', v);
-                      refresh(() {});
-                    },
-                  ),
-                ],
-              ),
-            ),
-            _settingsRow(
-              'د حساب معلومات تایید',
-              Icons.badge_outlined,
-              _showConfirmedAccountData,
-            ),
-            _settingsRow(
-              'د حساب حذفول',
-              Icons.delete_forever_outlined,
-              () => open(AccountDeletePage(
-                api: widget.api,
-                onMeChanged: widget.onMeChanged,
-                onLogout: widget.onLogout,
-              )),
-              iconColor: Colors.red,
-            ),
-            _settingsRow(
-              'وتل',
-              Icons.logout_rounded,
-              () async {
-                Navigator.pop(context);
-                await widget.onLogout();
-              },
-              iconColor: Colors.red,
+              iconColor: const Color(0xFFF4212E),
             ),
           ];
         },
@@ -22332,6 +22288,69 @@ class _SettingsPageState extends State<SettingsPage> {
               },
             ),
           ),
+          _settingsRow(
+            'د ایمیل خبرتیاوې',
+            Icons.mail_outline_rounded,
+            () => openSection(
+              'د ایمیل خبرتیاوې',
+              (refreshEm) => [
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: Text(tr('د ایمیل خبرتیاوې')),
+                  value: yes(settings['email_notifications_master'] ?? true),
+                  onChanged: (v) {
+                    setValue('email_notifications_master', v);
+                    refreshEm(() {});
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: Text(tr('نوې خبرتیاوې')),
+                  value: yes(settings['email_new_notifs'] ?? true),
+                  onChanged: (v) {
+                    setValue('email_new_notifs', v);
+                    refreshEm(() {});
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: Text(tr('نوي پیغامونه')),
+                  value: yes(settings['email_new_chats']),
+                  onChanged: (v) {
+                    setValue('email_new_chats', v);
+                    refreshEm(() {});
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    value: txt(settings['email_digest_freq'], 'weekly'),
+                    decoration: InputDecoration(labelText: tr('د شبکې لنډیز')),
+                    items: [
+                      DropdownMenuItem(value: 'daily', child: Text(tr('ورځنی'))),
+                      DropdownMenuItem(value: 'weekly', child: Text(tr('اونیز'))),
+                      DropdownMenuItem(value: 'periodic', child: Text(tr('دوره‌یی'))),
+                      DropdownMenuItem(value: 'off', child: Text(tr('بند'))),
+                    ],
+                    onChanged: (v) {
+                      setValue('email_digest_freq', v ?? 'weekly');
+                      refreshEm(() {});
+                    },
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: Text(tr('لارښوونې او خبرونه')),
+                  value: yes(settings['email_product_tips'] ?? true),
+                  onChanged: (v) {
+                    setValue('email_product_tips', v);
+                    refreshEm(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
         ],
         saveable: false,
       );
@@ -22685,7 +22704,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         Expanded(
                           child: XSettingsSearchPill(
                             controller: search,
-                            hintText: tr('تنظیمات لټول'),
+                            hintText: tr('په امستنو کې لټون'),
                             onChanged: (_) => setState(() {}),
                           ),
                         ),
@@ -22700,7 +22719,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       children: [
                         if (visible('حساب your account account information logout ستاسو حساب'))
                           _settingsRow(
-                            'حساب',
+                            'ستاسو حساب',
                             Icons.person_outline_rounded,
                             _openAccount,
                             trailingText: handleText.isEmpty ? null : '@$handleText',
@@ -22733,7 +22752,36 @@ class _SettingsPageState extends State<SettingsPage> {
                           _settingsRow(
                             'وخت‌لیکه',
                             Icons.view_agenda_outlined,
-                            _openDisplay,
+                            () => openSection(
+                              'وخت‌لیکه',
+                              (refreshTl) => [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                                  child: DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    value: txt(settings['external_link_mode'], 'in_app'),
+                                    decoration: InputDecoration(labelText: tr('بهرني لینکونه خلاصول')),
+                                    items: [
+                                      DropdownMenuItem(value: 'in_app', child: Text(tr('د اپ دننه براوزر'))),
+                                      DropdownMenuItem(value: 'external', child: Text(tr('بهرنی براوزر'))),
+                                    ],
+                                    onChanged: (value) {
+                                      setValue('external_link_mode', value ?? 'in_app');
+                                      refreshTl(() {});
+                                    },
+                                  ),
+                                ),
+                                SwitchListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                                  title: Text(tr('د لینکونو ترڅنګ تشریح ښودل')),
+                                  value: yes(settings['show_link_context'] ?? true),
+                                  onChanged: (value) {
+                                    setValue('show_link_context', value);
+                                    refreshTl(() {});
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         if (visible('چټ پیغامونه chat messages dm'))
                           _settingsRow(
@@ -22743,7 +22791,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         if (visible('عاید پیسې creator monetization dashboard tips payouts'))
                           _settingsRow(
-                            'عاید / پیسې',
+                            'عاید او وده',
                             Icons.attach_money_rounded,
                             () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me)),
                           ),

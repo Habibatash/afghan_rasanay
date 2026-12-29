@@ -270,18 +270,18 @@ class RasanayNotifications {
   static String _fallbackDetail(String type) {
     switch (type) {
       case 'like':
-        return tr('ستاسې پوسټ یې خوښ کړ.');
+        return tr('ستاسو پوسټ یې خوښ کړ.');
       case 'reply':
-        return tr('ستاسې پوسټ ته یې تبصره یا ځواب ولیکه.');
+        return tr('ستاسو پوسټ ته یې تبصره یا ځواب ولیکه.');
       case 'follow':
         return tr('تاسې یې تعقیب کړئ.');
       case 'follow_accepted':
-        return tr('ستاسې د تعقیب غوښتنه یې ومنله.');
+        return tr('ستاسو د تعقیب غوښتنه یې ومنله.');
       case 'mention':
         return tr('تاسې یې په یوه خپرونه کې یاد کړئ.');
       case 'repost':
       case 'quote':
-        return tr('ستاسې پوسټ یې بیا خپور کړ.');
+        return tr('ستاسو پوسټ یې بیا خپور کړ.');
       default:
         return tr('تاسې ته نوې خبرتیا راغلې ده.');
     }

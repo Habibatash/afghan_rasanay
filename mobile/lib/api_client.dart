@@ -2165,7 +2165,7 @@ class RasanayApi {
       throw const ApiException('د رسنۍ لینک ناسم دی.');
     }
     final dir = await getTemporaryDirectory();
-    final cacheDir = Directory('\${dir.path}/nawa_media_cache');
+    final cacheDir = Directory('${dir.path}/nawa_media_cache');
     await cacheDir.create(recursive: true);
     final rawExtension = uri.pathSegments.isEmpty
         ? ''
@@ -2177,7 +2177,7 @@ class RasanayApi {
         ? rawExtension
         : (video ? 'mp4' : 'jpg');
     final key = uri.toString().hashCode.toUnsigned(32).toRadixString(16);
-    final file = File('\${cacheDir.path}/media_$key.$extension');
+    final file = File('${cacheDir.path}/media_$key.$extension');
     if (await file.exists() && await file.length() > 256) return file;
     final response = await _dio.getUri<List<int>>(
       uri,

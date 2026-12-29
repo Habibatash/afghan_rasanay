@@ -8931,6 +8931,8 @@ String truncatePostAt(String value, int limit) {
   final boundary = spaceAt > lineAt ? spaceAt : lineAt;
   return (boundary >= limit - 20 ? head.substring(0, boundary) : head)
       .trimRight();
+  @override
+  void dispose(){_homeImpressionTimer?.cancel();super.dispose();}
 }
 
 String? firstPostUrl(String value) {
@@ -8942,8 +8944,6 @@ String? firstPostUrl(String value) {
     url = url.substring(0, url.length - 1);
   }
   return url.isEmpty ? null : url;
-  @override
-  void dispose(){_homeImpressionTimer?.cancel();super.dispose();}
 
 }
 

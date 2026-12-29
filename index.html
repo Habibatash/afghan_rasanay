@@ -2818,7 +2818,7 @@ var V={
  premiumFeatures:async function(){
   var isLoggedIn=!!S.me;
   var userTier=String(S.me&&S.me.verified_tier||'none').toLowerCase();
-  var premiumPlus=isLoggedIn&&['gold','gray'].includes(userTier);
+  var premiumPlus=isLoggedIn&&['blue','gold','gray'].includes(userTier);
   var articles=[],mediaItems=[],gifts=[],tickets=[],reports=[],adminQueue={};
   var articleError='',mediaError='';
   try{var articleData=await api.articleList('');articles=Array.isArray(articleData.items)?articleData.items:[]}

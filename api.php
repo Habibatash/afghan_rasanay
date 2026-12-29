@@ -715,12 +715,12 @@ function userJ($r) {
     $canLongPost = $perksActive;
     $canDownloadVideo = $perksActive;
     // Nawa Blue mirrors Premium's reduced-ad timeline; Gold/Gray organizations and their affiliates mirror Premium+ ad-free timelines.
-    $reducedAds = $staff || ($perksActive && $tier === 'blue' && !$organizationSponsoredBlue);
-    $noCommercialAds = !$staff && $perksActive && (in_array($tier, ['gold','gray'], true) || $organizationSponsoredBlue);
+    $reducedAds = $perksActive;
+    $noCommercialAds = !$staff && $perksActive;
     $canEditPosts = $perksActive;
     $priorityReplies = $perksActive;
     $priorityNotifications = $perksActive;
-    $canSponsorPosts = $staff || ($perksActive && in_array($tier, ['blue','gold'], true));
+    $canSponsorPosts = $staff || $perksActive;
     $canManageOrganization = $org !== null && in_array($orgMemberRole, ['owner','admin'], true);
     $entitlements = [
         'verified_tier' => $displayTier,
@@ -5880,8 +5880,8 @@ try {
                 $viewerTier = activeTier($viewerEntitlement['verified_tier'] ?? 'none', $viewerEntitlement['badge_expires_at'] ?? $viewerEntitlement['verified_until'] ?? null);
                 $viewerInReview = (string)($viewerEntitlement['verification_review_status'] ?? 'approved') === 'pending_re_review';
                 $viewerOrganizationAffiliate = (string)($viewerEntitlement['badge_source'] ?? '') === 'org_sponsored';
-                $viewerReducedAds = !$viewerInReview && ($viewerStaff || ($viewerTier === 'blue' && !$viewerOrganizationAffiliate));
-                $viewerAdFree = !$viewerInReview && (in_array($viewerTier, ['gold','gray'], true) || $viewerOrganizationAffiliate);
+                $viewerReducedAds = !$viewerInReview && ($viewerStaff || in_array($viewerTier,['blue','gold','gray'],true));
+                $viewerAdFree = !$viewerInReview && ($viewerStaff || in_array($viewerTier,['blue','gold','gray'],true));
                 if ($viewerAdFree) $serveSponsoredAds = false;
                 elseif ($viewerReducedAds) $serveSponsoredAds = (intdiv((int)$adNow, 600000) % 2) === 0;
             }
@@ -9487,7 +9487,7 @@ try {
         if (!$creator || $creator===$uid || !$amount || $amount<50 || $amount>50000 || len($note)>240) fail('د ملاتړ معلومات ناسم دي');
         $target=q("SELECT id FROM users WHERE id=? AND deactivated_at IS NULL AND (account_status='active' OR account_status IS NULL OR account_status='')",[$creator])->fetchColumn();
         if (!$target) fail('دا جوړوونکی حساب ونه موندل شو',404);
-        requireVerifiedPerkTier((int)$target, ['blue','gold'], 'د Creator ملاتړ ترلاسه کولو لپاره فعال Blue یا Gold تایید اړین دی.');
+        requireVerifiedPerkTier((int)$target, ['blue','gold','gray'], 'د Creator ملاتړ ترلاسه کولو لپاره فعاله تایید شوې نښه اړینه ده.');
         requireAdultMonetization((int)$target);
         if (empty($b['payment_receipt'])) fail('د ملاتړ د بانکي رسيد انځور اړین دی');
         $receipt=privateImage($b['payment_receipt'],'receipt_');
@@ -9511,7 +9511,7 @@ try {
         if (!$creator || $creator===$uid || !$amount || $amount<50 || $amount>50000 || !in_array($plan,['month','year'],true)) fail('د ګډون معلومات ناسم دي');
         $target=q("SELECT id FROM users WHERE id=? AND deactivated_at IS NULL AND (account_status='active' OR account_status IS NULL OR account_status='')",[$creator])->fetchColumn();
         if (!$target) fail('دا جوړوونکی حساب ونه موندل شو',404);
-        requireVerifiedPerkTier((int)$target, ['blue','gold'], 'د Creator ملاتړ ترلاسه کولو لپاره فعال Blue یا Gold تایید اړین دی.');
+        requireVerifiedPerkTier((int)$target, ['blue','gold','gray'], 'د Creator ملاتړ ترلاسه کولو لپاره فعاله تایید شوې نښه اړینه ده.');
         requireAdultMonetization((int)$target);
         if (q("SELECT 1 FROM creator_subscriptions WHERE subscriber_id=? AND creator_id=? AND status='pending' LIMIT 1",[$uid,$creator])->fetchColumn()) fail('ستاسې د دې جوړوونکي ګډون لا د تایید په تمه دی',409);
         if (empty($b['payment_receipt'])) fail('د ګډون د بانکي رسید انځور اړین دی');
@@ -9528,7 +9528,7 @@ try {
 
     case 'creatorPayoutRequest': {
         ensureCreatorMonetizationTables(true);
-        $uid=need(); requireCurrentTerms($uid); requireVerifiedPerkTier($uid, ['blue','gold'], 'د Creator Payout لپاره فعال Blue یا Gold تایید اړین دی.'); requireAdultMonetization($uid); $b=body();
+        $uid=need(); requireCurrentTerms($uid); requireVerifiedPerkTier($uid, ['blue','gold','gray'], 'د Creator Payout لپاره فعاله تایید شوې نښه اړینه ده.'); requireAdultMonetization($uid); $b=body();
         throttle('creator-payout:'.$uid,3,86400);
         $amount=filter_var($b['amount_afn'] ?? null,FILTER_VALIDATE_INT);
         $method=s($b['method'] ?? '');

@@ -148,7 +148,7 @@ function nawaHandlePremiumParityRead(string $route): void {
         }
         case 'radarSearch': {
             $uid=need();
-            requireVerifiedPerkTier($uid,['gold','gray'],'Radar Search د Gold/Gray Premium+ کچې حسابونو لپاره دی.');
+            requireVerifiedPerkTier($uid,['blue','gold','gray'],'Radar Search د ټولو فعالو تایید شوو نښو لپاره دی.');
             $query=isset($_GET['q'])&&is_string($_GET['q'])?trim($_GET['q']):'';
             $from=isset($_GET['from'])&&is_string($_GET['from'])?strtolower(ltrim(trim($_GET['from']),'@')):'';
             $since=(int)($_GET['since']??0);$until=(int)($_GET['until']??0);
@@ -223,7 +223,7 @@ function nawaHandlePremiumParityWrite(string $route): void {
     nawaPremiumParityEnsureTables(true);
     switch ($route) {
         case 'articleSave': {
-            $uid=need();requireCurrentTerms($uid);requireVerifiedPerkTier($uid,['gold','gray'],'د مقالې خپرول د Gold/Gray Premium+ کچې حسابونو لپاره دي.');
+            $uid=need();requireCurrentTerms($uid);requireVerifiedPerkTier($uid,['blue','gold','gray'],'د مقالې خپرول د ټولو فعالو تایید شوو نښو لپاره دي.');
             $b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);
             $title=validText($b['title']??null,3,180,'د مقالې سرلیک باید ۳ تر ۱۸۰ توري وي');
             $excerpt=isset($b['excerpt'])&&is_string($b['excerpt'])?trim($b['excerpt']):'';
@@ -277,7 +277,7 @@ function nawaHandlePremiumParityWrite(string $route): void {
             $subject=validText($b['subject']??null,3,180,'د ملاتړ سرلیک ولیکئ');
             $details=validText($b['details']??null,10,8000,'د ستونزې بشپړ وضاحت ولیکئ');
             if(!in_array($category,['account','billing','verification','security','technical','organization'],true))fail('د ملاتړ کټګوري ناسم ده');
-            $tier=nawaPremiumParityUserTier($uid);$priority=in_array($tier,['gold','gray'],true)?'vip':($tier==='blue'?'priority':'standard');
+            $tier=nawaPremiumParityUserTier($uid);$priority=$tier!=='none'?'vip':'standard';
             $stamp=now();
             q("INSERT INTO nawa_premium_support_tickets (user_id,category,subject,details,priority,status,created,updated) VALUES (?,?,?,?,?,'open',?,?)",
               [$uid,$category,$subject,$details,$priority,$stamp,$stamp]);

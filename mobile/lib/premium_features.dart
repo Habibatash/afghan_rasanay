@@ -44,7 +44,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
   String? giftReceipt;
 
   bool get isAdmin => widget.currentUser['role']?.toString() == 'admin';
-  bool get isPremiumPlus => const {'gold','gray'}.contains(RasanayApi.str(widget.currentUser['verified_tier']).toLowerCase());
+  bool get isPremiumPlus => const {'blue','gold','gray'}.contains(RasanayApi.str(widget.currentUser['verified_tier']).toLowerCase()) && RasanayApi.str(widget.currentUser['verification_review_status']).toLowerCase() != 'pending_re_review';
   String s(String key) => tr(key);
   void toast(Object value) {
     if (mounted) showAppSnackBar(context, '$value');

@@ -42,7 +42,7 @@ case 'creatorReadiness': {
 
     case 'creatorDashboard': {
         ensureCreatorMonetizationTables(true);
-        $uid=need(); requireVerifiedPerkTier((int)$uid, ['blue','gold'], 'Creator Dashboard د فعال Blue یا Gold تایید لرونکو لپاره دی.'); requireAdultMonetization($uid); $readiness=creatorReadinessSnapshot((int)$uid); $since=now()-(30*86400000);
+        $uid=need(); requireVerifiedPerkTier((int)$uid, ['blue','gold','gray'], 'Creator Dashboard د ټولو فعالو تایید شوو نښو لپاره دی.'); requireAdultMonetization($uid); $readiness=creatorReadinessSnapshot((int)$uid); $since=now()-(30*86400000);
         $followers=(int)q('SELECT COUNT(*) FROM follows WHERE followee_id=?',[$uid])->fetchColumn();
         $metrics=q("SELECT COUNT(*) AS posts_total,
                     SUM(CASE WHEN created>=? THEN 1 ELSE 0 END) AS posts_30d,

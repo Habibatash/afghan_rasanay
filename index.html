@@ -4366,7 +4366,8 @@ async function act(el,e){
    closePop();
    var post=S.postsById[el.dataset.id];if(!post)return;
    if(post.mine){
-    var canEdit=(Date.now()-Number(post.t)<=3600000);
+    var viewerTier=String(S.me&&S.me.verified_tier||'none').toLowerCase(),viewerRole=String(S.me&&S.me.role||'').toLowerCase();
+    var canEdit=(Date.now()-Number(post.t)<=3600000)&&((Number(S.me&&S.me.v)===1&&['blue','gold','gray'].includes(viewerTier))||['admin','moderator'].includes(viewerRole));
     openMenu(el,
      '<button class="pop-item danger" data-act="confirm-del" data-id="'+esc(post.id)+'">'+ic('trash')+'<span>پوسټ ړنګول</span></button>'+
      '<button class="pop-item" data-act="pin-post" data-id="'+esc(post.id)+'" data-pinned="'+(post.pinned?'1':'0')+'">'+ic('pin')+'<span>'+(post.pinned?'پین لرې کول':'پروفایل ته پین')+'</span></button>'+

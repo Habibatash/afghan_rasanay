@@ -713,9 +713,9 @@ function userJ($r) {
     $perksActive = $staff || ($reviewStatus !== 'pending_re_review' && $tier !== 'none');
     $canLongPost = $perksActive;
     $canDownloadVideo = $perksActive;
-    // Match feed delivery: Blue/Gold see fewer sponsored placements; Gray receives no commercial sponsored ads.
-    $reducedAds = $staff || ($perksActive && in_array($tier, ['blue','gold'], true));
-    $noCommercialAds = !$staff && $perksActive && $tier === 'gray';
+    // Nawa Blue mirrors Premium's reduced-ad timeline; Gold/Gray organizations and their affiliates mirror Premium+ ad-free timelines.
+    $reducedAds = $staff || ($perksActive && $tier === 'blue' && !$organizationSponsoredBlue);
+    $noCommercialAds = !$staff && $perksActive && (in_array($tier, ['gold','gray'], true) || $organizationSponsoredBlue);
     $entitlements = [
         'verified_tier' => $displayTier,
         'is_staff' => $staff ? 1 : 0,
@@ -5837,14 +5837,16 @@ try {
             $adNow = now();
             $serveSponsoredAds = true;
             if ($meId) {
-                $viewerEntitlement = q('SELECT role,handle,verified_tier,verified_until,badge_expires_at,verification_review_status,account_status,deactivated_at FROM users WHERE id=? LIMIT 1', [(int)$meId])->fetch() ?: [];
+                $viewerEntitlement = q('SELECT role,handle,verified_tier,verified_until,badge_expires_at,badge_source,verification_review_status,account_status,deactivated_at FROM users WHERE id=? LIMIT 1', [(int)$meId])->fetch() ?: [];
                 $viewerRole = strtolower(trim((string)($viewerEntitlement['role'] ?? 'user')));
                 $viewerHandle = strtolower(trim((string)($viewerEntitlement['handle'] ?? '')));
                 $viewerStaff = in_array($viewerRole, ['admin','moderator','staff'], true) || in_array($viewerHandle, ['afghan_rasanay','afghanrasanay','nawa'], true);
                 $viewerTier = activeTier($viewerEntitlement['verified_tier'] ?? 'none', $viewerEntitlement['badge_expires_at'] ?? $viewerEntitlement['verified_until'] ?? null);
                 $viewerInReview = (string)($viewerEntitlement['verification_review_status'] ?? 'approved') === 'pending_re_review';
-                $viewerReducedAds = !$viewerInReview && ($viewerStaff || in_array($viewerTier, ['blue','gold'], true));
-                if (!$viewerInReview && $viewerTier === 'gray') $serveSponsoredAds = false;
+                $viewerOrganizationAffiliate = (string)($viewerEntitlement['badge_source'] ?? '') === 'org_sponsored';
+                $viewerReducedAds = !$viewerInReview && ($viewerStaff || ($viewerTier === 'blue' && !$viewerOrganizationAffiliate));
+                $viewerAdFree = !$viewerInReview && (in_array($viewerTier, ['gold','gray'], true) || $viewerOrganizationAffiliate);
+                if ($viewerAdFree) $serveSponsoredAds = false;
                 elseif ($viewerReducedAds) $serveSponsoredAds = (intdiv((int)$adNow, 600000) % 2) === 0;
             }
             if ($serveSponsoredAds) {

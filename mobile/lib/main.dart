@@ -24277,7 +24277,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
               : _verificationUi('اوس مهال فعاله نښه نه لرئ','در حال حاضر نشان فعالی ندارید','No active checkmark at the moment','لا توجد شارة نشطة حالياً','اس وقت کوئی فعال چیک نہیں'),
               style:const TextStyle(fontWeight:FontWeight.w800)),
             if(active&&expiryLabel.isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),child:Text('د نښې پای نېټه: $expiryLabel',style:TextStyle(fontSize:12,color:Theme.of(context).hintColor))),
-            if(active&&tier!='gold')Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:_showGoldDetail,icon:const Icon(Icons.upgrade_rounded),label:const Text('ارتقا'))),
+            if(active&&tier=='blue')Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:_showGoldDetail,icon:const Icon(Icons.upgrade_rounded),label:const Text('ارتقا'))),
             if(statusText.isNotEmpty)Padding(
               padding:const EdgeInsets.only(top:4),
               child:Text(_verificationUi('د غوښتنې حالت: ','وضعیت درخواست: ','Application status: ','حالة الطلب: ','درخواست کی حالت: ')+verificationStatusLabel(statusText),
@@ -24344,6 +24344,9 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
   Widget build(BuildContext context) {
     final tier=selectedTier;
     final orgManager=yes(widget.user['can_manage_organization']);
+    final currentTier=txt(widget.user['verified_tier'],'none').toLowerCase();
+    final activeBadge=yes(widget.user['v'])&&const {'blue','gold','gray'}.contains(currentTier);
+    final canApply=!activeBadge||(currentTier=='blue'&&tier!='blue');
     final category=tier=='gold'?'organization':tier=='gray'?'government_official':'journalist';
     return Scaffold(
       backgroundColor:_xTimelineBackground(context),
@@ -24415,7 +24418,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
                   label:Text(_verificationUi('خپل پوسټ سپانسر کړئ','پست خود را حمایت کنید','Sponsor one of your posts','روّج أحد منشوراتك','اپنی پوسٹ اسپانسر کریں')),
                 ),
               ],
-              if(tier=='gold'&&orgManager)...[
+              if((tier=='gold'||tier=='gray')&&orgManager)...[
                 const SizedBox(height:10),
                 OutlinedButton.icon(
                   onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>OrganizationAffiliationsPage(api:widget.api,onMeChanged:(_){}) )),
@@ -24430,22 +24433,24 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
               ],
               const SizedBox(height:18),
               FilledButton.icon(
-                onPressed:()=>_request(tier,category),
+                onPressed:canApply?()=>_request(tier,category):null,
                 icon:const Icon(Icons.verified_outlined),
                 style:FilledButton.styleFrom(
                   minimumSize:const Size.fromHeight(52),
                   shape:const StadiumBorder(),
                   padding:const EdgeInsets.symmetric(horizontal:18,vertical:14),
                 ),
-                label:Text(tier=='gold'
-                  ?_verificationUi('د Gold غوښتنه','درخواست Gold','Apply for Gold','طلب Gold','گولڈ کے لیے درخواست')
-                  :tier=='gray'
-                    ?_verificationUi('د Gray رسمي نښې غوښتنه','درخواست نشان رسمی خاکستری','Apply for the official Gray check','طلب الشارة الرمادية الرسمية','سرکاری گرے چیک کے لیے درخواست')
-                    :_verificationUi('د Blue تایید غوښتنه','درخواست تأیید آبی','Apply for Blue verification','طلب التحقق الأزرق','بلیو تصدیق کے لیے درخواست'),
+                label:Text(!canApply
+                  ?_verificationUi('ستاسې نښه فعاله ده','نشان شما فعال است','Your badge is active','شارتك نشطة','آپ کا بیج فعال ہے')
+                  :tier=='gold'
+                    ?_verificationUi('د Gold غوښتنه','درخواست Gold','Apply for Gold','طلب Gold','گولڈ کے لیے درخواست')
+                    :tier=='gray'
+                      ?_verificationUi('د Gray رسمي نښې غوښتنه','درخواست نشان رسمی خاکستری','Apply for the official Gray check','طلب الشارة الرمادية الرسمية','سرکاری گرے چیک کے لیے درخواست')
+                      :_verificationUi('د Blue تایید غوښتنه','درخواست تأیید آبی','Apply for Blue verification','طلب التحقق الأزرق','بلیو تصدیق کے لیے درخواست'),
                   style:const TextStyle(fontWeight:FontWeight.w800),
                 ),
               ),
-              if(tier!='gold')...[
+              if(tier!='gold'&&(!activeBadge||currentTier=='blue'))...[
                 const SizedBox(height:16),
                 Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFD6B15A),width:1.5)),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                   const Text('طلايي تایید / سوداګري ته ارتقا',style:TextStyle(color:Color(0xFFD6B15A),fontWeight:FontWeight.w900,fontSize:16)),

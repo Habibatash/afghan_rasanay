@@ -24588,6 +24588,8 @@ class _VerificationPageState extends State<VerificationPage> {
   String? paymentReceipt;
   String? registrationDocument;
   String? authorityDocument;
+  List<dynamic> giftCredits = [];
+  String? selectedGiftId;
   bool busy = false;
   bool idVerificationOptIn = false;
   dynamic status;
@@ -24604,6 +24606,9 @@ class _VerificationPageState extends State<VerificationPage> {
     period = widget.initialPeriod;
     widget.api.verificationStatus().then((v) {
       if (mounted) setState(() => status = v);
+    }).catchError((_) {});
+    widget.api.premiumGiftList().then((items) {
+      if (mounted) setState(() => giftCredits = items.where((raw) => obj(raw)['status'] == 'approved').toList());
     }).catchError((_) {});
   }
 
@@ -24683,8 +24688,10 @@ class _VerificationPageState extends State<VerificationPage> {
       showAppSnackBar(context, tr('د هویت د تایید لپاره د پېژندپاڼې انځور اړین دی.'));
       return;
     }
-    if (tier != 'blue' && (paymentReceipt == null || paymentReceipt!.isEmpty)) {
-      showAppSnackBar(context, tr('د Gold/Gray تایید لپاره د تادیې رسید ورزیات کړئ.'));
+    final matchingGift = giftCredits.where((raw) => obj(raw)['id']?.toString() == selectedGiftId && obj(raw)['tier'] == tier && obj(raw)['period'] == period).toList();
+    final usingGift = matchingGift.isNotEmpty;
+    if (tier != 'blue' && !usingGift && (paymentReceipt == null || paymentReceipt!.isEmpty)) {
+      showAppSnackBar(context, tr('د Gold/Gray تایید لپاره د تادیې رسید یا تایید شوې ډالۍ وټاکئ.'));
       return;
     }
     if (tier != 'blue' && (authorityDocument == null || authorityDocument!.isEmpty)) {
@@ -24716,6 +24723,7 @@ class _VerificationPageState extends State<VerificationPage> {
         websiteUrl: organizationWebsite.text.trim(),
         parentOrganizationHandle: parentOrganizationHandle.text.trim(),
         idVerificationOptIn: idVerificationOptIn,
+        giftId: usingGift ? selectedGiftId : null,
       );
       final updatedStatus = await widget.api.verificationStatus();
       if (mounted) {
@@ -24781,9 +24789,23 @@ class _VerificationPageState extends State<VerificationPage> {
         if(paid)...[
           const SizedBox(height:10),DropdownButtonFormField<String>(value:period,isExpanded:true,decoration:InputDecoration(labelText:_verificationUi('د تادیې موده','دوره پرداخت','Billing period','فترة الدفع','ادائیگی کی مدت'),border:OutlineInputBorder()),items:[DropdownMenuItem(value:'month',child:Text(_verificationUi('میاشتنی','ماهانه','Monthly','شهري','ماہانہ'))),DropdownMenuItem(value:'year',child:Text(_verificationUi('کلنی','سالانه','Annual','سنوي','سالانہ')))],onChanged:busy?null:(v){if(v!=null)setState(()=>period=v);}),
           const SizedBox(height:8),Text('میاشتنی: ${tier=='gold'?'۱٬۰۰۰':'۵۰۰'} افغانۍ · کلنی: ${tier=='gold'?'۱۲٬۰۰۰':'۶٬۰۰۰'} افغانۍ'),
+          if(giftCredits.any((raw) => obj(raw)['tier'] == tier && obj(raw)['period'] == period))...[
+            const SizedBox(height:10),
+            DropdownButtonFormField<String>(
+              value:selectedGiftId??'',isExpanded:true,
+              decoration:InputDecoration(labelText:_verificationUi('د تایید شوې ډالۍ کریډیټ','اعتبار هدیه تأییدشده','Approved gift credit','رصيد الهدية المعتمدة','منظور شدہ گفٹ کریڈٹ'),border:const OutlineInputBorder()),
+              items:[
+                DropdownMenuItem(value:'',child:Text(_verificationUi('بانکي رسید کاروم','از رسید بانکی استفاده می‌کنم','Use bank receipt','استخدام إيصال البنك','بینک رسید استعمال کریں'))),
+                ...giftCredits.where((raw)=>obj(raw)['tier']==tier&&obj(raw)['period']==period).map((raw)=>DropdownMenuItem(value:obj(raw)['id'].toString(),child:Text('Gift #${obj(raw)['id']} · ${obj(raw)['amount_afn']} AFN'))),
+              ],
+              onChanged:busy?null:(v)=>setState(()=>selectedGiftId=(v==null||v.isEmpty)?null:v),
+            ),
+          ],
+          if(selectedGiftId==null)...[
           const SizedBox(height:12),const _BankPaymentCard(),const SizedBox(height:10),
           OutlinedButton.icon(onPressed:busy?null:pickPaymentReceipt,icon:const Icon(Icons.receipt_long_outlined),label:Text(paymentReceipt==null?_verificationUi('د بانک د تادیې رسید اپلوډ کړئ (اړین)','رسید پرداخت بانکی را بارگذاری کنید (الزامی)','Upload bank payment receipt (required)','ارفع إيصال الدفع البنكي (مطلوب)','بینک ادائیگی رسید اپ لوڈ کریں (لازمی)'):_verificationUi('رسید ټاکل شوی؛ بدلول','رسید انتخاب شد؛ تغییر','Receipt selected; change','تم اختيار الإيصال؛ تغيير','رسید منتخب؛ تبدیل کریں'))),
           if(paymentReceipt!=null)Padding(padding:const EdgeInsets.only(top:8),child:SizedBox(height:100,child:Image.memory(cachedPreviewBytes(paymentReceipt!),fit:BoxFit.contain))),
+          ] else Padding(padding:const EdgeInsets.only(top:10),child:Text(_verificationUi('د ډالۍ تادیه مخکې تایید شوې ده؛ د رسید بیا اپلوډ ته اړتیا نشته.','پرداخت هدیه قبلاً تأیید شده است؛ نیازی به بارگذاری دوباره رسید نیست.','Gift payment has already been approved; no receipt upload is needed.','تم اعتماد دفع الهدية مسبقاً؛ لا حاجة لإعادة رفع الإيصال.','گفٹ کی ادائیگی پہلے منظور ہو چکی ہے؛ رسید دوبارہ اپ لوڈ کرنے کی ضرورت نہیں۔'))),
           const SizedBox(height:10),OutlinedButton.icon(onPressed:busy?null:pickAuthorityDocument,icon:const Icon(Icons.assignment_ind_outlined),label:Text(authorityDocument==null?_verificationUi('د استازي د واک/صلاحیت سند (اړین)','سند اختیار نماینده (الزامی)','Representative authority document (required)','وثيقة تفويض الممثل (مطلوبة)','نمائندے کے اختیار کی دستاویز (لازمی)'):_verificationUi('د صلاحیت سند ټاکل شوی؛ بدلول','سند اختیار انتخاب شد؛ تغییر','Authority document selected; change','تم اختيار وثيقة التفويض؛ تغيير','اختیار کی دستاویز منتخب؛ تبدیل کریں'))),
           if(authorityDocument!=null)Padding(padding:const EdgeInsets.only(top:8),child:SizedBox(height:100,child:Image.memory(cachedPreviewBytes(authorityDocument!),fit:BoxFit.contain))),
           if(_requiresRegistrationDocument)...[

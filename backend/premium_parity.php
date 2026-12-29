@@ -128,7 +128,7 @@ function nawaHandlePremiumParityRead(string $route): void {
         case 'articleGet': {
             $uid=(int)me();$id=filter_var($_GET['id']??null,FILTER_VALIDATE_INT);
             if(!$id)fail('مقاله ونه موندل شوه',404);
-            $row=q("SELECT a.* FROM nawa_articles a JOIN users u ON u.id=a.author_id WHERE a.id=? AND (a.status='published' OR a.author_id=?) AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='' OR a.author_id=?) AND (u.private_account=0 OR a.author_id=?)",[$id,$uid,$uid,$uid])->fetch();
+            $row=q("SELECT a.* FROM nawa_articles a JOIN users u ON u.id=a.author_id WHERE a.id=? AND (a.status='published' OR a.author_id=?) AND u.deactivated_at IS NULL AND (u.account_status='active' OR u.account_status IS NULL OR u.account_status='' OR a.author_id=?) AND (u.private_account=0 OR a.author_id=? OR EXISTS(SELECT 1 FROM follows af WHERE af.follower_id=? AND af.followee_id=u.id))",[$id,$uid,$uid,$uid,$uid])->fetch();
             if(!$row)fail('مقاله ونه موندل شوه',404);
             if((int)$row['author_id']!==$uid)q('UPDATE nawa_articles SET views=views+1 WHERE id=?',[$id]);
             $row=q('SELECT a.*,u.name AS author_name,u.handle AS author_handle FROM nawa_articles a JOIN users u ON u.id=a.author_id WHERE a.id=? LIMIT 1',[$id])->fetch();
@@ -275,7 +275,7 @@ function nawaHandlePremiumParityWrite(string $route): void {
         case 'impersonationReportCreate': {
             $uid=need();requireCurrentTerms($uid);throttle('personal-impersonation-report:'.$uid,6,86400);
             $b=body();$handle=isset($b['target_handle'])&&is_string($b['target_handle'])?strtolower(ltrim(trim($b['target_handle']),'@')):'';
-            $url=isset($b['target_url'])&&is_string($b['target_url'] url)?trim($b['target_url']):'';
+            $url=isset($b['target_url'])&&is_string($b['target_url'])?trim($b['target_url']):'';
             $evidence=isset($b['evidence_url'])&&is_string($b['evidence_url'])?trim($b['evidence_url']):'';
             $details=validText($b['details']??null,10,4000,'د جعل وضاحت او د ثبوت معلومات ولیکئ');
             if(!preg_match('/^[a-z0-9_]{3,20}$/',$handle))fail('د راپور شوي حساب کارن نوم ناسم دی');

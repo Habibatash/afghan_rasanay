@@ -3453,7 +3453,7 @@ function rankForYou($items, $meId, $topics = []) {
         $isFollowed = isset($followed[$authorId]);
         $hours = max(0, $t - (int)($i['activity_t'] ?? $i['t'] ?? $i['created'] ?? 0)) / 3600000;
         $tier = (string)($i['user']['verified_tier'] ?? 'none');
-        $tierBoost = $tier === 'gold' ? 1.35 : ($tier === 'gray' ? 1.30 : ($tier === 'blue' || !empty($i['user']['v']) ? 1.25 : 1.0));
+        $tierBoost = (in_array($tier, ['blue','gold','gray'], true) || !empty($i['user']['v'])) ? 1.30 : 1.0;
         $boost = ($isFollowed ? 2.0 : 1.0) * $tierBoost;
         $text = (string)($i['text'] ?? '');
 

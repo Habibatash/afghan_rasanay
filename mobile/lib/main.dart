@@ -39,6 +39,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api_client.dart';
 import 'creator_monetization.dart';
+import 'premium_features.dart';
 import 'dm_e2ee.dart';
 import 'poll_widget.dart';
 import 'call.dart';
@@ -22182,6 +22183,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 if (visible('جوړوونکي عاید creator monetization dashboard tips subscriptions payout'))
                   _settingsRow('د جوړوونکي ډشبورډ', Icons.insights_outlined,
                     () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me))),
+                if (visible('Premium Tools Articles Radar Media Studio VIP Support Gifts'))
+                  _settingsRow('Premium Tools', Icons.auto_awesome_outlined,
+                    () => open(PremiumFeaturesPage(api: widget.api, currentUser: widget.me))),
                 if (visible('د ویریفای امتیازات او پلانونه verification verified premium blue gold gray')) ...[
                   _settingsRow(
                     'د ویریفای امتیازات او پلانونه',

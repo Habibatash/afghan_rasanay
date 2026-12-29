@@ -20992,30 +20992,31 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> open(Widget page, {bool cleanTransition = false}) async {
-    final Route<bool> route = cleanTransition
-        ? PageRouteBuilder<bool>(
-            opaque: true,
-            barrierColor: Colors.transparent,
-            transitionDuration: const Duration(milliseconds: 180),
-            reverseTransitionDuration: const Duration(milliseconds: 150),
-            pageBuilder: (routeContext, animation, secondaryAnimation) =>
-                ColoredBox(
-              color: _xTimelineBackground(routeContext),
-              child: page,
-            ),
-            transitionsBuilder: (routeContext, animation, secondaryAnimation, child) {
-              final position = Tween<Offset>(
-                begin: const Offset(.035, 0),
-                end: Offset.zero,
-              ).animate(CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOutCubic,
-                reverseCurve: Curves.easeInCubic,
-              ));
-              return SlideTransition(position: position, child: child);
-            },
-          )
-        : MaterialPageRoute<bool>(builder: (_) => page);
+    final Route<bool> route = PageRouteBuilder<bool>(
+      opaque: true,
+      barrierColor: _xTimelineBackground(context),
+      transitionDuration: Duration(milliseconds: cleanTransition ? 160 : 190),
+      reverseTransitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (routeContext, animation, secondaryAnimation) => ColoredBox(
+        color: _xTimelineBackground(routeContext),
+        child: page,
+      ),
+      transitionsBuilder: (routeContext, animation, secondaryAnimation, child) {
+        final isRtl = Directionality.of(routeContext) == TextDirection.rtl;
+        final position = Tween<Offset>(
+          begin: Offset(isRtl ? -0.18 : 0.18, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        ));
+        return ColoredBox(
+          color: _xTimelineBackground(routeContext),
+          child: SlideTransition(position: position, child: child),
+        );
+      },
+    );
     final changed = await Navigator.push<bool>(context, route);
     if (changed == true && mounted) {
       try {
@@ -21054,7 +21055,9 @@ class _SettingsPageState extends State<SettingsPage> {
             scrolledUnderElevation: 0,
             title: Text(
               tr(title),
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
             ),
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(0.6),
@@ -21094,7 +21097,31 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     await Navigator.push<void>(
       context,
-      MaterialPageRoute<void>(builder: (_) => sectionPage),
+      PageRouteBuilder<void>(
+        opaque: true,
+        barrierColor: _xTimelineBackground(context),
+        transitionDuration: const Duration(milliseconds: 185),
+        reverseTransitionDuration: const Duration(milliseconds: 150),
+        pageBuilder: (routeContext, animation, secondaryAnimation) => ColoredBox(
+          color: _xTimelineBackground(routeContext),
+          child: sectionPage,
+        ),
+        transitionsBuilder: (routeContext, animation, secondaryAnimation, child) {
+          final isRtl = Directionality.of(routeContext) == TextDirection.rtl;
+          final position = Tween<Offset>(
+            begin: Offset(isRtl ? -0.18 : 0.18, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          ));
+          return ColoredBox(
+            color: _xTimelineBackground(routeContext),
+            child: SlideTransition(position: position, child: child),
+          );
+        },
+      ),
     );
   }
 
@@ -21504,26 +21531,181 @@ class _SettingsPageState extends State<SettingsPage> {
           _settingsRow(
             'اپونه او ناستې',
             Icons.devices_outlined,
-            () => open(SessionsPage(api: widget.api)),
+            () => openSection(
+              'اپونه او ناستې',
+              (_) => [
+                _settingsRow(
+                  'نښلول شوي اپونه',
+                  Icons.apps_outlined,
+                  () => openSection(
+                    'نښلول شوي اپونه',
+                    (_) => [
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          tr('اوسمهال هېڅ درېیم‌ګړی اپ ستاسو حساب ته لاسرسی نلري.'),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                    saveable: false,
+                  ),
+                ),
+                _settingsRow(
+                  'فعالې ناستې',
+                  Icons.devices_other_outlined,
+                  () => open(SessionsPage(api: widget.api)),
+                ),
+                _settingsRow(
+                  'د حساب د لاسرسي تاریخچه',
+                  Icons.history_rounded,
+                  _showConfirmedAccountData,
+                ),
+                _settingsRow(
+                  'وسیلې او براوزرونه',
+                  Icons.laptop_chromebook_outlined,
+                  () => openSection(
+                    'وسیلې او براوزرونه',
+                    (refreshDb) => [
+                      ListTile(
+                        leading: const Icon(Icons.phone_android_rounded),
+                        title: Text(tr('موبایل وسیلې')),
+                        subtitle: const Text('Android'),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.mail_outline_rounded),
+                        title: Text(tr('تړلي برېښنالیکونه')),
+                        subtitle: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            txt(settings['email'], txt(widget.me['email'], '—')),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                        title: Text(tr('شخصی‌سازی د اټکل شوي هویت پر بنسټ')),
+                        value: yes(settings['inferred_identity'] ?? false),
+                        onChanged: (v) {
+                          setValue('inferred_identity', v);
+                          refreshDb(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              saveable: false,
+            ),
           ),
           _settingsRow(
             'نښلول شوي حسابونه',
-            Icons.switch_account_outlined,
-            () => open(SavedAccountsPage(
-              currentHandle: txt(widget.me['h']),
-              onSwitch: widget.onSwitchAccount,
-              onAdd: widget.onAddAccount,
-            )),
+            Icons.link_rounded,
+            () => openSection(
+              'نښلول شوي حسابونه',
+              (_) => [
+                ListTile(
+                  leading: const Icon(Icons.g_mobiledata_rounded, size: 30),
+                  title: const Text('Google', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    yes(widget.me['google_linked']) ? tr('نښلول شوی') : tr('نه دی نښلول شوی'),
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => showAppSnackBar(
+                      context,
+                      tr('د Google حساب تړل یوازې د ننوتلو پاڼې له لارې مدیریت کیږي.'),
+                    ),
+                    child: Text(yes(widget.me['google_linked']) ? tr('جلا کول') : tr('نښلول')),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.apple_rounded, size: 26),
+                  title: const Text('Apple', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(tr('نه دی نښلول شوی')),
+                  trailing: TextButton(
+                    onPressed: () => showAppSnackBar(
+                      context,
+                      tr('دا ځانګړتیا اوسمهال فعاله نه ده.'),
+                    ),
+                    child: Text(tr('نښلول')),
+                  ),
+                ),
+              ],
+              saveable: false,
+            ),
           ),
           _settingsRow(
             'د رول سپارل',
             Icons.groups_outlined,
-            () => open(
-              OrganizationAffiliationsPage(
-                api: widget.api,
-                onMeChanged: widget.onMeChanged,
-              ),
-              cleanTransition: true,
+            () => openSection(
+              'د رول سپارل',
+              (refreshDel) {
+                final allowInvite = yes(settings['delegate_allow_invites']);
+                final inviteScope = txt(settings['delegate_invite_scope'], 'following');
+                return [
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    title: Text(tr('نورو ته اجازه ورکړئ چې تاسو خپل حساب ته راوبولي')),
+                    value: allowInvite,
+                    onChanged: (v) {
+                      setValue('delegate_allow_invites', v);
+                      refreshDel(() {});
+                    },
+                  ),
+                  if (allowInvite) ...[
+                    RadioListTile<String>(
+                      value: 'everyone',
+                      groupValue: inviteScope,
+                      title: Text(tr('هر څوک')),
+                      onChanged: (v) {
+                        setValue('delegate_invite_scope', v ?? 'everyone');
+                        refreshDel(() {});
+                      },
+                    ),
+                    RadioListTile<String>(
+                      value: 'following',
+                      groupValue: inviteScope,
+                      title: Text(tr('یوازې هغه څوک چې تعقیب یې کوئ')),
+                      onChanged: (v) {
+                        setValue('delegate_invite_scope', v ?? 'following');
+                        refreshDel(() {});
+                      },
+                    ),
+                  ],
+                  const Divider(height: 1),
+                  _settingsRow(
+                    'هغه حسابونه چې تاسو ته پکې رول درکړل شوی',
+                    Icons.manage_accounts_outlined,
+                    () => open(
+                      OrganizationAffiliationsPage(
+                        api: widget.api,
+                        onMeChanged: widget.onMeChanged,
+                      ),
+                      cleanTransition: true,
+                    ),
+                  ),
+                  _settingsRow(
+                    'هغه غړي چې تاسو ورته رول ورکړی',
+                    Icons.group_add_outlined,
+                    () => openSection(
+                      'ستاسو د حساب غړي',
+                      (_) => [
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            tr('اوسمهال مو هیچا ته د خپل حساب رول نه دی ورکړی.'),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                      saveable: false,
+                    ),
+                  ),
+                ];
+              },
             ),
           ),
           _settingsRow(
@@ -21713,7 +21895,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           const SizedBox(height: 10),
                           Text(aboutName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 2),
-                          Text('@$aboutHandle', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                          Directionality(textDirection: TextDirection.ltr, child: Text('@$aboutHandle', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
                         ],
                       ),
                     ),
@@ -21872,6 +22054,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ];
                 },
+                saveable: false,
               ),
             ),
             _settingsRow(
@@ -22198,18 +22381,22 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          const Divider(height: 24),
-          DropdownButtonFormField<String>(
-            value: txt(settings['external_link_mode'], 'in_app'),
-            decoration: InputDecoration(labelText: tr('بهرني لینکونه خلاصول')),
+          const Divider(height: 28),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              value: txt(settings['external_link_mode'], 'in_app'),
+              decoration: InputDecoration(labelText: tr('بهرني لینکونه خلاصول')),
             items: [
               DropdownMenuItem(value: 'in_app', child: Text(tr('د اپ دننه براوزر'))),
               DropdownMenuItem(value: 'external', child: Text(tr('بهرنی براوزر'))),
             ],
-            onChanged: (value) {
-              setValue('external_link_mode', value ?? 'in_app');
-              refresh(() {});
-            },
+              onChanged: (value) {
+                setValue('external_link_mode', value ?? 'in_app');
+                refresh(() {});
+              },
+            ),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -23597,7 +23784,8 @@ class AccountInformationPage extends StatelessWidget {
                         email.trim().isEmpty
                             ? tr('معلومات نه دي ورکړل شوي')
                             : email.trim(),
-                        softWrap: true,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     trailing: Icon(

@@ -76,6 +76,19 @@ class _NawaLegalWebViewPageState extends State<NawaLegalWebViewPage> {
   bool _isLoading = true;
   bool _loadFailed = false;
   bool _canGoBack = false;
+  bool _bgSynced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_bgSynced) {
+      _bgSynced = true;
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      unawaited(_controller.setBackgroundColor(
+        isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
+      ));
+    }
+  }
 
   @override
   void initState() {

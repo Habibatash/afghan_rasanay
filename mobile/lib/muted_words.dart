@@ -187,7 +187,7 @@ class _MutedWordsPageState extends State<MutedWordsPage> {
         onPressed: _loading || _saving ? null : _addWord,
       ),
       body: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 84),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

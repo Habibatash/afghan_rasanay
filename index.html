@@ -5239,6 +5239,56 @@ document.addEventListener('change',async function(e){
 });
 document.addEventListener('submit',async function(e){
  e.preventDefault();var form=e.target,f=form.elements;
+ if(form.dataset.form==='premium-article'||form.dataset.form==='premium-article-edit'){
+  var errArticle=form.querySelector('[data-error="premium-article"]')||form.querySelector('.err');
+  try{
+   await api.articleSave({id:f.id?f.id.value:'',title:f.title.value.trim(),excerpt:f.excerpt.value.trim(),body:f.body.value.trim(),status:f.status.value});
+   if(form.dataset.form==='premium-article-edit')closeModal();
+   showToast(t('saveChanges'));return go('premiumFeatures');
+  }catch(x){if(errArticle)errArticle.textContent=x.message;else showToast(x.message)}
+  return;
+ }
+ if(form.dataset.form==='premium-radar'){
+  var errRadar=form.querySelector('[data-error="premium-radar"]');
+  try{
+   var resultRadar=await api.radarSearch({q:f.q.value.trim(),from:f.from.value.trim(),min_likes:Number(f.min_likes.value)||0,min_reposts:Number(f.min_reposts.value)||0,min_replies:Number(f.min_replies.value)||0,tier:f.tier.value,media:f.media.value,sort:f.sort.value});
+   S.premiumRadarItems=Array.isArray(resultRadar.items)?resultRadar.items:[];
+   showToast(t('search'));return go('premiumFeatures');
+  }catch(x){if(errRadar)errRadar.textContent=x.message}
+  return;
+ }
+ if(form.dataset.form==='premium-media'){
+  S.premiumMediaType=['all','image','video'].includes(f.type.value)?f.type.value:'all';
+  return go('premiumFeatures');
+ }
+ if(form.dataset.form==='premium-gift'){
+  var errGift=form.querySelector('[data-error="premium-gift"]');
+  try{
+   var giftFile=f.receipt.files&&f.receipt.files[0];if(!giftFile)throw new Error(t('paymentReceipt'));
+   if(giftFile.size>8*1024*1024)throw new Error('د رسید انځور باید تر ۸ مېګابایټ کم وي.');
+   var giftData=await processImage(giftFile,'receipt');
+   if(giftData.length>900000)throw new Error('د رسید انځور لا هم لوی دی؛ کوچنی انځور وټاکئ.');
+   await api.premiumGiftRequest({recipient_handle:f.recipient_handle.value.trim().replace(/^@/,''),tier:f.tier.value,period:f.period.value,payment_receipt:giftData});
+   showToast(t('premiumSubmit'));return go('premiumFeatures');
+  }catch(x){if(errGift)errGift.textContent=x.message}
+  return;
+ }
+ if(form.dataset.form==='premium-support'){
+  var errSupport=form.querySelector('[data-error="premium-support"]');
+  try{
+   await api.premiumSupportCreate({category:f.category.value,subject:f.subject.value.trim(),details:f.details.value.trim()});
+   showToast(t('premiumSubmit'));return go('premiumFeatures');
+  }catch(x){if(errSupport)errSupport.textContent=x.message}
+  return;
+ }
+ if(form.dataset.form==='premium-impersonation'){
+  var errImpersonation=form.querySelector('[data-error="premium-impersonation"]');
+  try{
+   await api.impersonationReportCreate({target_handle:f.target_handle.value.trim().replace(/^@/,''),target_url:f.target_url.value.trim(),evidence_url:f.evidence_url.value.trim(),details:f.details.value.trim()});
+   showToast(t('reportSubmitted'));return go('premiumFeatures');
+  }catch(x){if(errImpersonation)errImpersonation.textContent=x.message}
+  return;
+ }
  if(form.dataset.form==='nawa-solved-search'){
   S.nawaQuestionQuery=(f.q.value||'').trim();return go('nawa');
  }

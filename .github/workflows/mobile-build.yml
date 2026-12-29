@@ -62,7 +62,7 @@ jobs:
           cp -R ../mobile/lib ./lib
           cp -R ../mobile/test ./test
           mkdir -p assets
-          cp ../mobile/assets/icon.png assets/icon.png
+          cp -R ../mobile/assets/. assets/
           mkdir -p android/app
           cp ../mobile/android/app/google-services.json android/app/google-services.json
           python3 - <<'PY'
@@ -403,7 +403,7 @@ jobs:
           cp -R ../mobile/lib ./lib
           cp -R ../mobile/test ./test
           mkdir -p assets
-          cp ../mobile/assets/icon.png assets/icon.png
+          cp -R ../mobile/assets/. assets/
           python3 - <<'PY'
           from pathlib import Path
           import re, plistlib

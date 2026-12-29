@@ -1028,6 +1028,9 @@ class RasanayApi {
     String postId = '',
     String image = '',
     String linkUrl = '',
+    int budgetAfn = 1000,
+    int durationDays = 30,
+    String targetRegion = 'افغانستان',
   }) async {
     if (paymentReceipt.isEmpty) {
       throw const ApiException('د اعلان لپاره د بانکي تادیې رسید اړین دی.');
@@ -1041,6 +1044,9 @@ class RasanayApi {
       'payment_receipt': paymentReceipt,
       if (image.isNotEmpty) 'image': image,
       'link_url': linkUrl,
+      'budget_afn': budgetAfn,
+      'duration_days': durationDays,
+      'target_region': targetRegion,
     });
   }
 
@@ -1828,6 +1834,7 @@ class RasanayApi {
     String? idImage,
     String? registrationDocument,
     String? authorityDocument,
+    String? organizationLogo,
     String organizationEmail = '',
     String websiteUrl = '',
     String parentOrganizationHandle = '',
@@ -1870,6 +1877,8 @@ class RasanayApi {
         'registration_document': registrationDocument,
       if (authorityDocument != null && authorityDocument.isNotEmpty)
         'authority_document': authorityDocument,
+      if (organizationLogo != null && organizationLogo.isNotEmpty)
+        'organization_logo': organizationLogo,
     });
   }
 

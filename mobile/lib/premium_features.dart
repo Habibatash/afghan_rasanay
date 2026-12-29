@@ -56,9 +56,10 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
   @override
   void initState() {
     super.initState();
-    tabs = TabController(length: 5, vsync: this);
+    tabs = TabController(length: isAdmin ? 6 : 5, vsync: this);
     loadArticles();
     loadAccountTools();
+    if (isAdmin) loadAdminQueue();
   }
 
   @override
@@ -70,6 +71,11 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
     reportHandle.dispose(); reportUrl.dispose(); reportEvidence.dispose();
     reportDetails.dispose();
     super.dispose();
+  }
+
+  Future<void> loadAdminQueue() async {
+    try { final next = await widget.api.premiumParityAdminQueue(); if (mounted) setState(() => adminQueue = next); }
+    catch (e) { if (mounted) toast(e); }
   }
 
   Future<void> loadArticles() async {
@@ -356,7 +362,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
 
   Widget _articleTab() => RefreshIndicator(onRefresh: loadArticles, child: ListView(
     padding: const EdgeInsets.all(14), children: [
-      Text(s('د X-style Articles د خپرولو مرکز'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      Text(s('د مقالو د خپرولو مرکز'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
       const SizedBox(height: 8),
       _field(articleQuery, 'د مقالو لټون'),
       Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
@@ -465,7 +471,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
 
   Widget _mediaTab() => RefreshIndicator(onRefresh: loadMedia, child: ListView(
     padding: const EdgeInsets.all(14), children: [
-      Text(s('Media Studio · د رسنیو کتابتون'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      Text(s('د رسنیو سټوډیو'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
         value: mediaType, decoration: InputDecoration(labelText: s('د رسنیو ډول')),
@@ -509,7 +515,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
 
   Widget _accountTab() => RefreshIndicator(onRefresh: loadAccountTools, child: ListView(
     padding: const EdgeInsets.all(14), children: [
-      Text(s('VIP Support · لومړیتوب ملاتړ'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      Text(s('ځانګړی ملاتړ'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
       DropdownButtonFormField<String>(
         value: supportCategory, decoration: InputDecoration(labelText: s('کټګوري')),
         items: ['account','billing','verification','security','technical','organization']
@@ -538,20 +544,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
       )); }),
       _error(errorAccount, loadAccountTools),
       if (loadingAccount) const LinearProgressIndicator(),
-      if (isAdmin) ...[
-        const Divider(height: 28),
-        SwitchListTile(
-          value: showAdminQueue, title: Text(s('د ادارې Premium کتار')),
-          onChanged: (v) async {
-            setState(() => showAdminQueue = v);
-            if (v) {
-              try { adminQueue = await widget.api.premiumParityAdminQueue(); if (mounted) setState(() {}); }
-              catch (e) { toast(e); }
-            }
-          },
-        ),
-        if (showAdminQueue) ..._adminQueueWidgets(),
-      ],
+      
     ]));
 
   List<Widget> _adminQueueWidgets() {
@@ -560,8 +553,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
       for (final raw in items) {
         final item = RasanayApi.map(raw);
         final id = RasanayApi.str(item['id']);
-        final title = type == 'gift' ? '${item['tier']} · ${item['amount_afn']} AFN'
-          : type == 'support' ? RasanayApi.str(item['subject']) : '@${RasanayApi.str(item['target_handle'])}';
+        final title = type == 'gift' ? '${item['tier']} · ${item['amount_afn']} AFN' : type == 'support' ? RasanayApi.str(item['subject']) : type == 'verification' ? '${RasanayApi.str(item['full_name'])} · ${RasanayApi.str(item['tier'])}' : type == 'sponsored' ? RasanayApi.str(item['text'],'سپانسر شوی پوسټ') : '@${RasanayApi.str(item['target_handle'])}';
         out.add(Card(child: ListTile(
           title: Text(title), subtitle: Text('${item['status']} · #$id'),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -581,30 +573,36 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
             PopupMenuButton<String>(
             onSelected: (action) async {
               try {
-                await widget.api.premiumParityAdminAction(type: type, id: id, action: action);
+                if (type == 'verification') await widget.api.adminVerificationAction(requestId:id,action:action,reason:'اداري VIP ارزونه'); else if (type == 'sponsored') await widget.api.adminSponsoredAction(id:id,action:action,note:'اداري VIP ارزونه'); else await widget.api.premiumParityAdminAction(type:type,id:id,action:action);
                 adminQueue = await widget.api.premiumParityAdminQueue();
                 if (mounted) setState(() {});
               } catch (e) { toast(e); }
             },
             itemBuilder: (_) => [
-              if (type == 'gift') PopupMenuItem(value:'approve',child:Text('Approve')),
-              if (type == 'gift') PopupMenuItem(value:'reject',child:Text('Reject')),
-              if (type == 'support') PopupMenuItem(value:'in_progress',child:Text('In progress')),
-              if (type == 'support') PopupMenuItem(value:'resolve',child:Text('Resolve')),
-              if (type == 'impersonation') PopupMenuItem(value:'review',child:Text('Review')),
-              if (type == 'impersonation') const PopupMenuItem(value:'resolve',child:Text('Resolve')),
-              if (type == 'impersonation') const PopupMenuItem(value:'reject',child:Text('Reject')),
+              if (type == 'gift' || type == 'verification' || type == 'sponsored') PopupMenuItem(value:'approve',child:Text('تایید')),
+              if (type == 'gift' || type == 'verification' || type == 'sponsored') PopupMenuItem(value:'reject',child:Text('ردول')),
+              if (type == 'support') PopupMenuItem(value:'in_progress',child:Text('تر کار لاندې')),
+              if (type == 'support') PopupMenuItem(value:'resolve',child:Text('حل شو')),
+              if (type == 'impersonation') PopupMenuItem(value:'review',child:Text('ارزونه')),
+              if (type == 'impersonation') const PopupMenuItem(value:'resolve',child:Text('حل شو')),
+              if (type == 'impersonation') const PopupMenuItem(value:'reject',child:Text('ردول')),
             ],
             ),
           ]),
         )));
       }
     }
-    add('gift', RasanayApi.list(adminQueue['gifts']));
-    add('support', RasanayApi.list(adminQueue['support']));
-    add('impersonation', RasanayApi.list(adminQueue['impersonation']));
-    return out;
+    final verification = RasanayApi.list(adminQueue['verification']); final support = RasanayApi.list(adminQueue['support']); final impersonation = RasanayApi.list(adminQueue['impersonation']); final gifts = RasanayApi.list(adminQueue['gifts']); final sponsored = RasanayApi.list(adminQueue['sponsored']);
+    final total = verification.length + support.length + impersonation.length + gifts.length + sponsored.length;
+    out.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('اداري VIP · $total پاتې غوښتنې', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17))));
+    out.add(Wrap(spacing: 8, runSpacing: 8, children: [for (final stat in <MapEntry<String,int>>[MapEntry('تایید',verification.length),MapEntry('ملاتړ',support.length),MapEntry('جعل راپورونه',impersonation.length),MapEntry('ډالۍ او سپانسر',gifts.length+sponsored.length)]) SizedBox(width:145,child:Card(color:const Color(0xFF141920),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${stat.value}',style:const TextStyle(fontSize:20,fontWeight:FontWeight.w900)),Text(stat.key,softWrap:true)]))))]));
+    add('verification',verification); add('gift',gifts); add('support',support); add('impersonation',impersonation); add('sponsored',sponsored); return out;
   }
+
+  Widget _adminVipTab() => RefreshIndicator(
+    onRefresh: loadAdminQueue,
+    child: ListView(padding: const EdgeInsets.all(14), children: _adminQueueWidgets()),
+  );
 
   Widget _giftTab() {
     final amount = giftTier == 'gold'
@@ -612,12 +610,12 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
       : (giftPeriod == 'year' ? 6000 : 500);
     return RefreshIndicator(onRefresh: loadAccountTools, child: ListView(
       padding: const EdgeInsets.all(14), children: [
-        Text(s('Premium Gifting · د نښې ډالۍ'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        Text(s('د نښې ډالۍ'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         _field(giftHandle, 'د اخیستونکي @کارن نوم'),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           value: giftTier, decoration: InputDecoration(labelText: s('د ډالۍ نښه')),
-          items: [DropdownMenuItem(value:'gold',child:Text(s('Gold · سازمان'))),
+          items: [DropdownMenuItem(value:'gold',child:Text(s('طلايي · سازمان'))),
             DropdownMenuItem(value:'gray',child:Text(s('Gray · دولتي/څو اړخیز')))],
           onChanged: (v) { if (v != null) setState(() => giftTier = v); },
         ),
@@ -660,14 +658,16 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(s('Premium Tools')),
+      title: Text(s('پریمیم وسایل')),
       bottom: TabBar(controller: tabs, isScrollable: true, tabs: [
         Tab(text: s('Articles')), Tab(text: s('Radar')), Tab(text: s('Media')),
         Tab(text: s('Support')), Tab(text: s('Gifts')),
+        if (isAdmin) Tab(text: s('اداري VIP')),
       ]),
     ),
     body: TabBarView(controller: tabs, children: [
       _articleTab(), _radarTab(), _mediaTab(), _accountTab(), _giftTab(),
+      if (isAdmin) _adminVipTab(),
     ]),
   );
 }

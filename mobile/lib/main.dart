@@ -202,8 +202,8 @@ TextTheme _buildDynamicTextTheme(String family, Brightness brightness) {
 const int MAX_VIDEO_SECONDS = 180;
 const int VERIFIED_MAX_VIDEO_SECONDS = 600;
 const verifiedBlue = Color(0xFF006BB6);
-const darkBg = Color(0xFF000000);
-const dimBg = Color(0xFF15202B);
+const darkBg = Color(0xFF0B0E11);
+const dimBg = Color(0xFF141920);
 bool _isThemeVariant(String value) => const {'auto', 'light', 'dim', 'lights_out'}.contains(value);
 String _themeVariantFromServer(String value) => value == 'light' ? 'light' : value == 'dark' ? 'lights_out' : 'auto';
 String _serverThemeForVariant(String value) => value == 'light' ? 'light' : value == 'auto' ? 'auto' : 'dark';
@@ -20539,6 +20539,7 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
     final roleDetail = txt(item['event_type']) == 'role_changed' && (previousRole.isNotEmpty || newRole.isNotEmpty)
         ? '\n${tr(previousRole == 'admin' ? 'مدیر' : 'غړی')} → ${tr(newRole == 'admin' ? 'مدیر' : 'غړی')}'
         : '';
+    final readableStamp = txt(item['created_label']);
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
@@ -20550,7 +20551,7 @@ class _OrganizationAffiliationsPageState extends State<OrganizationAffiliationsP
           if (actorName.isNotEmpty) '${tr('د ترسره کوونکي')} $actorName',
           if (txt(item['details']).isNotEmpty) txt(item['details']),
         ].join(' · ') + roleDetail),
-        trailing: Text(relativeTime(item['created']), style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+        trailing: Text(readableStamp.isNotEmpty ? readableStamp : relativeTime(item['created']), style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
       ),
     );
   }
@@ -24062,7 +24063,7 @@ class VerificationPlanSelector extends StatelessWidget {
               const SizedBox(height: 4),
               Text(detail, softWrap: true, style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
               if (selectedTier == 'gold' && isYear && _savingsPercent == 0)
-                Text(_verificationUi('د موجود قیمت له مخې سپما نشته', 'بر اساس قیمت فعلی صرفه‌جویی ندارد', 'No discount at the current listed price', 'لا يوجد خصم بالسعر الحالي', 'موجودہ قیمت پر کوئی رعایت نہیں'), style: TextStyle(fontSize: 10, color: Theme.of(context).hintColor)),
+                Text(_verificationUi('کلنۍ بیه', 'قیمت سالانه', 'Annual price', 'السعر السنوي', 'سالانہ قیمت'), style: TextStyle(fontSize: 10, color: Theme.of(context).hintColor)),
               if (selectedTier == 'gold' && isYear && _savingsPercent > 0)
                 Text(_verificationUi('سپما $_savingsPercent٪', 'صرفه‌جویی $_savingsPercent٪', 'Save $_savingsPercent%', 'وفّر $_savingsPercent٪', '$_savingsPercent٪ بچت'), style: const TextStyle(color: Colors.green, fontSize: 11, fontWeight: FontWeight.w800)),
             ],
@@ -24366,7 +24367,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
           const SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(active
-              ? _verificationUi('ستاسې فعاله نښه: $tier','نشان فعال شما: $tier','Your active check: $tier','شارتك النشطة: $tier','آپ کا فعال بیج: $tier')
+              ? _verificationUi('فعاله نښه: ${tier == 'gold' ? 'طلايي' : tier == 'gray' ? 'خړه' : 'آبي'}','نشان فعال شما: $tier','Your active check: $tier','شارتك النشطة: $tier','آپ کا فعال بیج: $tier')
               : _verificationUi('اوس مهال فعاله نښه نه لرئ','در حال حاضر نشان فعالی ندارید','No active checkmark at the moment','لا توجد شارة نشطة حالياً','اس وقت کوئی فعال چیک نہیں'),
               style:const TextStyle(fontWeight:FontWeight.w800)),
             if(active&&expiryLabel.isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),child:Text('د نښې پای نېټه: $expiryLabel',style:TextStyle(fontSize:12,color:Theme.of(context).hintColor))),
@@ -24466,11 +24467,11 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
                 child:Padding(
                   padding:const EdgeInsets.all(14),
                   child:Text(_verificationUi(
-                    'یادونه: د نوا آبي نښه د نوا د لاسي ارزونې له لارې ورکول کېږي؛ د X Premium ګډون یا د دولتي هویت نښه نه ده. Gold د ثبت شوو سوداګریزو سازمانونو او Gray د دولتي/څو اړخیزو ادارو لپاره دی. بیې د نوا محلي پلانونه دي.',
-                    'یادآوری: نشان آبی نوا پس از بررسی دستی نوا داده می‌شود؛ اشتراک X Premium یا نشان هویت دولتی نیست. Gold برای سازمان‌های تجاری ثبت‌شده و Gray برای نهادهای دولتی/چندجانبه است. قیمت‌ها طرح محلی نوا هستند.',
-                    'Note: Nawa Blue is granted after Nawa manual review; it is not an X Premium subscription or a government identity mark. Gold is for registered business organizations and Gray for government/multilateral entities. Prices are Nawa-local plans.',
-                    'ملاحظة: شارة Nawa الزرقاء تُمنح بعد مراجعة Nawa اليدوية؛ وليست اشتراك X Premium أو شارة هوية حكومية. Gold للمؤسسات التجارية المسجلة وGray للجهات الحكومية/متعددة الأطراف. الأسعار محلية خاصة بنوا.',
-                    'نوٹ: Nawa Blue، Nawa کی دستی جانچ کے بعد ملتا ہے؛ یہ X Premium سبسکرپشن یا سرکاری شناختی نشان نہیں۔ Gold رجسٹرڈ کاروباری اداروں اور Gray سرکاری/کثیرالجہتی اداروں کے لیے ہے۔ قیمتیں Nawa کے مقامی منصوبے ہیں۔',
+                    'یادونه: د نوا آبي نښه د نوا د لاسي ارزونې له لارې ورکول کېږي؛ د Nawa Premium ګډون یا د دولتي هویت نښه نه ده. Gold د ثبت شوو سوداګریزو سازمانونو او Gray د دولتي/څو اړخیزو ادارو لپاره دی. بیې د نوا محلي پلانونه دي.',
+                    'یادآوری: نشان آبی نوا پس از بررسی دستی نوا داده می‌شود؛ اشتراک Nawa Premium یا نشان هویت دولتی نیست. Gold برای سازمان‌های تجاری ثبت‌شده و Gray برای نهادهای دولتی/چندجانبه است. قیمت‌ها طرح محلی نوا هستند.',
+                    'Note: Nawa Blue is granted after Nawa manual review; it is not an Nawa Premium subscription or a government identity mark. Gold is for registered business organizations and Gray for government/multilateral entities. Prices are Nawa-local plans.',
+                    'ملاحظة: شارة Nawa الزرقاء تُمنح بعد مراجعة Nawa اليدوية؛ وليست اشتراك Nawa Premium أو شارة هوية حكومية. Gold للمؤسسات التجارية المسجلة وGray للجهات الحكومية/متعددة الأطراف. الأسعار محلية خاصة بنوا.',
+                    'نوٹ: Nawa Blue، Nawa کی دستی جانچ کے بعد ملتا ہے؛ یہ Nawa Premium سبسکرپشن یا سرکاری شناختی نشان نہیں۔ Gold رجسٹرڈ کاروباری اداروں اور Gray سرکاری/کثیرالجہتی اداروں کے لیے ہے۔ قیمتیں Nawa کے مقامی منصوبے ہیں۔',
                   ),style:TextStyle(fontSize:12.5,height:1.5,color:Theme.of(context).hintColor)),
                 ),
               ),
@@ -24608,6 +24609,7 @@ class _VerificationPageState extends State<VerificationPage> {
   String? paymentReceipt;
   String? registrationDocument;
   String? authorityDocument;
+  String? organizationLogo;
   List<dynamic> giftCredits = [];
   String? selectedGiftId;
   bool busy = false;
@@ -24671,6 +24673,8 @@ class _VerificationPageState extends State<VerificationPage> {
 
   Future<void> pickAuthorityDocument() => _pickEvidenceImage(
     title: 'د استازي د واک او صلاحیت سند', onPicked: (value) => authorityDocument = value);
+  Future<void> pickOrganizationLogo() => _pickEvidenceImage(
+    title: 'د سازمان رسمي مربع نښه / لوګو', onPicked: (value) => organizationLogo = value);
 
   Future<void> pickPaymentReceipt() async {
     try {
@@ -24722,6 +24726,10 @@ class _VerificationPageState extends State<VerificationPage> {
       showAppSnackBar(context, tr('د رسمي ثبت یا جواز سند اړین دی.'));
       return;
     }
+    if (_requiresRegistrationDocument && (organizationLogo == null || organizationLogo!.isEmpty)) {
+      showAppSnackBar(context, tr('د سازمان رسمي مربع نښه / لوګو اپلوډ کړئ.'));
+      return;
+    }
     if (_requiresOrganizationDetails && (organizationEmail.text.trim().isEmpty || organizationWebsite.text.trim().isEmpty)) {
       showAppSnackBar(context, tr('د سازمان رسمي برېښنالیک او وېبپاڼه ولیکئ.'));
       return;
@@ -24739,6 +24747,7 @@ class _VerificationPageState extends State<VerificationPage> {
         idImage: idImage,
         registrationDocument: registrationDocument,
         authorityDocument: authorityDocument,
+        organizationLogo: organizationLogo,
         organizationEmail: organizationEmail.text.trim(),
         websiteUrl: organizationWebsite.text.trim(),
         parentOrganizationHandle: parentOrganizationHandle.text.trim(),
@@ -24833,6 +24842,10 @@ class _VerificationPageState extends State<VerificationPage> {
             if(registrationDocument!=null)Padding(padding:const EdgeInsets.only(top:8),child:SizedBox(height:100,child:Image.memory(cachedPreviewBytes(registrationDocument!),fit:BoxFit.contain))),
           ],
         ],
+         if(_requiresRegistrationDocument)...[
+           const SizedBox(height:10),OutlinedButton.icon(onPressed:busy?null:pickOrganizationLogo,icon:const Icon(Icons.business_outlined),label:Text(organizationLogo==null?_verificationUi('د سازمان رسمي مربع نښه / لوګو (اړین)','نشان / لوگوی رسمی و مربع سازمان (الزامی)','Official square organization emblem / logo (required)','الشعار الرسمي المربع للمؤسسة (مطلوب)','ادارے کا سرکاری مربع نشان / لوگو (لازمی)'):_verificationUi('رسمي لوګو ټاکل شوی؛ بدلول','لوگوی رسمی انتخاب شد؛ تغییر','Official logo selected; change','تم اختيار الشعار الرسمي؛ تغيير','سرکاری لوگو منتخب؛ تبدیل کریں'))),
+           if(organizationLogo!=null)Padding(padding:const EdgeInsets.only(top:8),child:Center(child:ClipRRect(borderRadius:BorderRadius.circular(8),child:SizedBox(width:104,height:104,child:Image.memory(cachedPreviewBytes(organizationLogo!),fit:BoxFit.cover))))),
+         ],
         const SizedBox(height:12),OutlinedButton.icon(onPressed:busy?null:pickIdImage,icon:const Icon(Icons.badge_outlined),label:Text(idImage==null?(paid?_verificationUi('د پېژندپاڼې انځور (اړین)','تصویر مدرک هویت (الزامی)','Identity document image (required)','صورة وثيقة الهوية (مطلوبة)','شناختی دستاویز کی تصویر (لازمی)'):_verificationUi('د پېژندپاڼې انځور (اختیاري)','تصویر مدرک هویت (اختیاری)','Identity document image (optional)','صورة وثيقة الهوية (اختيارية)','شناختی دستاویز کی تصویر (اختیاری)')):_verificationUi('د پېژندپاڼې انځور ټاکل شوی؛ بدلول','تصویر مدرک انتخاب شد؛ تغییر','Identity image selected; change','تم اختيار صورة الهوية؛ تغيير','شناختی تصویر منتخب؛ تبدیل کریں'))),
         if(idImage!=null)Padding(padding:const EdgeInsets.only(top:8),child:SizedBox(height:100,child:Image.memory(cachedPreviewBytes(idImage!),fit:BoxFit.contain))),
         SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,value:idVerificationOptIn,onChanged:busy?null:(v)=>setState(()=>idVerificationOptIn=v),title:Text(_verificationUi('د ID Verified اختیاري نښه','نشان اختیاری ID Verified','Optional ID Verified label','شارة ID Verified الاختيارية','اختیاری ID Verified لیبل')),subtitle:Text(_verificationUi('یوازې د جلا رضایت په صورت کې؛ غوښتنه سپارل په خپله اجازه نه ده.','فقط با رضایت جداگانه؛ ارسال درخواست به‌تنهایی اجازه نیست.','Only with separate consent; submitting an application is not consent.','بموافقة منفصلة فقط؛ تقديم الطلب لا يعني الموافقة.','صرف الگ رضامندی سے؛ درخواست جمع کرانا خود اجازت نہیں۔'))),
@@ -24902,6 +24915,9 @@ class BoostPostSheet extends StatefulWidget {
 
 class _BoostPostSheetState extends State<BoostPostSheet> {
   String? receipt;
+  final budget = TextEditingController(text: '1000');
+  final duration = TextEditingController(text: '30');
+  final region = TextEditingController(text: 'افغانستان');
   bool submitting = false;
   String? error;
 
@@ -24920,11 +24936,14 @@ class _BoostPostSheetState extends State<BoostPostSheet> {
     if (receipt == null || receipt!.isEmpty) { setState(() => error = 'د سپانسر کولو لپاره بانکي رسید اړین دی.'); return; }
     setState(() { submitting = true; error = null; });
     try {
-      await widget.api.submitSponsoredAd(postId: widget.postId, paymentReceipt: receipt!);
+      await widget.api.submitSponsoredAd(postId: widget.postId, paymentReceipt: receipt!, budgetAfn: int.tryParse(budget.text) ?? 1000, durationDays: int.tryParse(duration.text) ?? 30, targetRegion: region.text.trim().isEmpty ? 'افغانستان' : region.text.trim());
       if (mounted) Navigator.pop(context, true);
     } catch (e) { if (mounted) setState(() => error = '$e'); }
     finally { if (mounted) setState(() => submitting = false); }
   }
+
+  @override
+  void dispose() { budget.dispose(); duration.dispose(); region.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) => SafeArea(child: Padding(
@@ -24932,8 +24951,10 @@ class _BoostPostSheetState extends State<BoostPostSheet> {
     child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(tr('سپانسر کول'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
       const SizedBox(height: 6),
-      Text(tr('د پوسټ وده — ۱۰۰۰ افغانۍ / میاشت (۳۰ ورځې)')),
-      const ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.public_outlined), title: Text('هدفمنه سیمه'), subtitle: Text('افغانستان')),
+      Text(tr('د پوسټ وده؛ بودجه، موده او سیمه وټاکئ')),
+      const SizedBox(height:8),TextField(controller:budget,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr('بودجه (افغانۍ)'),border:const OutlineInputBorder())),
+      const SizedBox(height:8),TextField(controller:duration,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr('موده (ورځې)'),border:const OutlineInputBorder())),
+      const SizedBox(height:8),TextField(controller:region,decoration:InputDecoration(labelText:tr('هدفمنه سیمه'),border:const OutlineInputBorder())),
       const Card(child: Padding(padding: EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('نوی کابل بانک', style: TextStyle(fontWeight: FontWeight.bold)),
         SizedBox(height: 8),
@@ -24965,6 +24986,9 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
   final link = TextEditingController();
   String image = '';
   String? paymentReceipt;
+  final budget = TextEditingController(text: '1000');
+  final duration = TextEditingController(text: '30');
+  final targetRegion = TextEditingController(text: 'افغانستان');
   List<dynamic> items = [];
   bool loading = true, submitting = false;
   String? error;
@@ -25029,6 +25053,9 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
         paymentReceipt: paymentReceipt!,
         image: image,
         linkUrl: link.text.trim(),
+        budgetAfn: int.tryParse(budget.text) ?? 1000,
+        durationDays: int.tryParse(duration.text) ?? 30,
+        targetRegion: targetRegion.text.trim().isEmpty ? 'افغانستان' : targetRegion.text.trim(),
       );
       text.clear();
       link.clear();
@@ -25061,6 +25088,9 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           const Text('اعلان د مدیر تر تایید او د فیس تر بهرني تایید وروسته فعالېږي. په اپ کې آنلاین تادیه نشته.'),
+           const SizedBox(height:10),TextField(controller:budget,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr('بودجه (افغانۍ)'),border:const OutlineInputBorder())),
+           const SizedBox(height:8),TextField(controller:duration,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr('موده (ورځې)'),border:const OutlineInputBorder())),
+           const SizedBox(height:8),TextField(controller:targetRegion,decoration:InputDecoration(labelText:tr('هدفمنه سیمه'),border:const OutlineInputBorder())),
           const SizedBox(height: 10),
           const _BankPaymentCard(),
           const SizedBox(height: 10),
@@ -25119,7 +25149,7 @@ class _SponsoredAdsPageState extends State<SponsoredAdsPage> {
   );
 
   @override
-  void dispose() { text.dispose(); link.dispose(); super.dispose(); }
+  void dispose() { text.dispose(); link.dispose(); budget.dispose(); duration.dispose(); targetRegion.dispose(); super.dispose(); }
 }
 
 class AdminFontSettingsPage extends StatefulWidget {

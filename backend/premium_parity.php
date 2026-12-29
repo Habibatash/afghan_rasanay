@@ -209,11 +209,31 @@ function nawaHandlePremiumParityRead(string $route): void {
             out($rows);
         }
         case 'premiumParityAdminQueue': {
-            needStaff(['admin']);throttle('premium-parity-admin-queue',60,600);
-            $tickets=q("SELECT t.*,u.name AS user_name,u.handle AS user_handle FROM nawa_premium_support_tickets t JOIN users u ON u.id=t.user_id WHERE t.status IN ('open','in_progress') ORDER BY FIELD(t.priority,'vip','priority','standard'),t.created ASC LIMIT 100")->fetchAll();
-            $reports=q("SELECT r.*,u.name AS reporter_name,u.handle AS reporter_handle FROM nawa_impersonation_reports r JOIN users u ON u.id=r.reporter_id WHERE r.status IN ('open','reviewing') ORDER BY r.created ASC LIMIT 100")->fetchAll();
+            needStaff(['admin']); throttle('premium-parity-admin-queue',60,600);
+            ensureOrganizationAffiliationTables(true); ensureSponsoredAdsCampaignColumns();
+            $verificationRows=q("SELECT v.*,u.name AS username,u.handle,u.avatar,u.verified_tier AS account_verified_tier
+                FROM verification_requests v JOIN users u ON u.id=v.user_id
+                WHERE v.status='pending' ORDER BY v.created ASC,v.id ASC LIMIT 100")->fetchAll();
+            $verification=[];
+            foreach($verificationRows as $r){$rid=(string)$r['id'];$verification[]=[
+                'id'=>$rid,'user_id'=>(string)$r['user_id'],
+                'user'=>['id'=>(string)$r['user_id'],'name'=>(string)$r['username'],'handle'=>(string)$r['handle'],'avatar'=>!empty($r['avatar'])?optimizeMediaUrl($r['avatar'],200):null,'verified_tier'=>(string)($r['account_verified_tier']??'none')],
+                'full_name'=>(string)$r['full_name'],'category'=>(string)$r['category'],'proof_links'=>(string)($r['proof_links']??''),'details'=>(string)($r['details']??''),
+                'tier'=>(string)($r['requested_tier']??'blue'),'period'=>(string)($r['billing_period']??'month'),'amount_afn'=>(int)($r['amount_afn']??0),'payment_status'=>(string)($r['payment_status']??'not_required'),
+                'organization_email'=>(string)($r['organization_email']??''),'website_url'=>(string)($r['website_url']??''),
+                'organization_logo'=>!empty($r['organization_logo'])?mediaPublicUrl($r['organization_logo']):null,'has_organization_logo'=>!empty($r['organization_logo']),
+                'has_registration_document'=>!empty($r['registration_document']),'registration_document_url'=>!empty($r['registration_document'])?'api.php?r=adminVerificationDocument&id='.$rid.'&type=registration':null,
+                'has_authority_document'=>!empty($r['authority_document']),'authority_document_url'=>!empty($r['authority_document'])?'api.php?r=adminVerificationDocument&id='.$rid.'&type=authority':null,
+                'has_private_id'=>!empty($r['private_id_file']),'private_id_url'=>!empty($r['private_id_file'])?'api.php?r=adminVerificationFile&id='.$rid:null,
+                'has_payment_receipt'=>!empty($r['payment_receipt']),'payment_receipt_url'=>!empty($r['payment_receipt'])?'api.php?r=adminPaymentReceipt&type=verification&id='.$rid:null,
+                'status'=>(string)$r['status'],'created'=>(int)$r['created'],'updated'=>(int)($r['updated']??$r['created'])
+            ];}
+            $tickets=q("SELECT t.*,u.name AS user_name,u.handle AS user_handle FROM nawa_premium_support_tickets t JOIN users u ON u.id=t.user_id WHERE t.status IN ('open','in_progress') AND t.priority IN ('vip','priority') ORDER BY FIELD(t.priority,'vip','priority'),t.created ASC LIMIT 100")->fetchAll();
+            $reports=q("SELECT r.*,u.name AS reporter_name,u.handle AS reporter_handle,t.name AS target_name FROM nawa_impersonation_reports r JOIN users u ON u.id=r.reporter_id LEFT JOIN users t ON t.id=r.target_user_id WHERE r.status IN ('open','reviewing') ORDER BY r.created ASC LIMIT 100")->fetchAll();
             $gifts=q("SELECT g.id,g.sender_id,g.recipient_id,g.recipient_handle,g.tier,g.billing_period,g.amount_afn,g.status,g.staff_note,g.created,s.name AS sender_name,s.handle AS sender_handle,r.name AS recipient_name FROM nawa_premium_gifts g JOIN users s ON s.id=g.sender_id JOIN users r ON r.id=g.recipient_id WHERE g.status='pending' ORDER BY g.created ASC LIMIT 100")->fetchAll();
-            out(['support'=>$tickets,'impersonation'=>$reports,'gifts'=>$gifts]);
+            $sponsoredRows=q("SELECT a.*,u.name AS username,u.handle,u.avatar FROM sponsored_ads a JOIN users u ON u.id=a.user_id WHERE a.status='pending' ORDER BY a.created ASC LIMIT 100")->fetchAll();
+            $sponsored=[];foreach($sponsoredRows as $r)$sponsored[]=['id'=>(string)$r['id'],'post_id'=>!empty($r['post_id'])?(string)$r['post_id']:null,'user'=>['id'=>(string)$r['user_id'],'name'=>(string)$r['username'],'handle'=>(string)$r['handle'],'avatar'=>!empty($r['avatar'])?optimizeMediaUrl($r['avatar'],200):null],'text'=>(string)($r['text']??''),'img'=>!empty($r['image_path'])?mediaPublicUrl($r['image_path']):null,'video'=>!empty($r['video_path'])?mediaPublicVideoUrl($r['video_path']):null,'link_url'=>(string)($r['link_url']??''),'budget_afn'=>(int)($r['amount_afn']??0),'amount_afn'=>(int)($r['amount_afn']??0),'duration_days'=>(int)($r['duration_days']??30),'target_region'=>(string)($r['target_region']??'افغانستان'),'has_payment_receipt'=>!empty($r['payment_receipt']),'payment_receipt_url'=>!empty($r['payment_receipt'])?'api.php?r=adminPaymentReceipt&type=sponsored&id='.(string)$r['id']:null,'organization_id'=>!empty($r['organization_id'])?(string)$r['organization_id']:null,'credit_funded'=>!empty($r['credit_funded']),'status'=>(string)$r['status'],'created'=>(int)$r['created']];
+            out(['verification'=>$verification,'support'=>$tickets,'impersonation'=>$reports,'gifts'=>$gifts,'sponsored'=>$sponsored]);
         }
         default: fail('لار ونه موندل شوه',404);
     }

@@ -19,7 +19,9 @@ class FirebasePushService {
 
   static bool _ready = false;
   static bool _notificationAllowed = false;
+  static Future<void>? _initializing;
   static Future<bool>? _permissionRequest;
+  static String? _registeredToken;
   static RasanayApi? _api;
   static String? _accountId;
   static String? _token;
@@ -47,8 +49,20 @@ class FirebasePushService {
     );
   }
 
-  static Future<void> initialize() async {
-    if (!Platform.isAndroid || _ready) return;
+  static Future<void> initialize() {
+    if (!Platform.isAndroid || _ready) return Future<void>.value();
+    final pending = _initializing;
+    if (pending != null) return pending;
+    late final Future<void> operation;
+    operation = _initializeOnce().whenComplete(() {
+      if (identical(_initializing, operation)) _initializing = null;
+    });
+    _initializing = operation;
+    return operation;
+  }
+
+  static Future<void> _initializeOnce() async {
+    if (_ready) return;
     try {
       if (Firebase.apps.isEmpty) {
         final options = _firebaseOptionsFromBuildDefines();
@@ -106,7 +120,8 @@ class FirebasePushService {
       (token) {
         if (!_notificationAllowed) return;
         _token = token;
-        _registerToken(token);
+        _registeredToken = null;
+        unawaited(_registerToken(token));
       },
       onError: (_) {},
     );
@@ -213,17 +228,23 @@ class FirebasePushService {
   }
 
   static Future<void> _registerToken(String token) async {
+    final clean = token.trim();
+    if (clean.isEmpty) return;
+    _token = clean;
     final api = _api;
-    if (!_ready || !_notificationAllowed || api == null || _accountId == null || token.trim().isEmpty) {
-      return;
-    }
+    final accountId = _accountId;
+    if (!_ready || !_notificationAllowed || api == null || accountId == null) return;
+    if (_registeredToken == clean) return;
     try {
       await api.savePushToken(
-        token,
+        clean,
         platform: Platform.isAndroid ? 'android' : 'ios',
-      ).timeout(const Duration(seconds: 3));
+      ).timeout(const Duration(seconds: 5));
+      if (identical(_api, api) && _accountId == accountId && _token == clean) {
+        _registeredToken = clean;
+      }
     } catch (_) {
-      // Do not let an unavailable API delay a DM, like, login or app startup.
+      // Registration is retried on account rebinding or when the app resumes.
     }
   }
 
@@ -240,6 +261,7 @@ class FirebasePushService {
     _api = null;
     _accountId = null;
     _token = null;
+    _registeredToken = null;
   }
 
   static Future<void> advanceFallbackCursor(

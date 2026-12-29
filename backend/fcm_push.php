@@ -75,8 +75,7 @@ function fcmQueuePush($recipientId, $type, $senderId = null, $detail = '', $post
         $notificationId = $notificationId ? (int)$notificationId : null;
         if ($recipientId < 1 || !in_array($type, ['like','reply','comment','follow','mention','repost','quote','message','call','account_post','account_reply','account_live'], true)) return false;
         if (!fcmPushRecipientAllowed($recipientId, $type, $senderId)) return false;
-        if (!fcmServiceAccount()) return false;
-        if (!q('SELECT 1 FROM user_push_tokens WHERE user_id=? LIMIT 1', [$recipientId])->fetchColumn()) return false;
+        // Keep the event if the private server key or device token is temporarily unavailable.
         if ($notificationId) $identity = 'notification:' . $notificationId;
         elseif ($messageId) $identity = 'message:' . $messageId;
         else $identity = 'event:' . bin2hex(random_bytes(16));
@@ -102,6 +101,16 @@ function fcmDrainPushQueue(int $limit = 2): void {
             $stamp = now();
             $job = q('SELECT * FROM fcm_push_queue WHERE available_at<=? AND locked_until<=? ORDER BY id ASC LIMIT 1', [$stamp,$stamp])->fetch();
             if (!$job) return;
+            if (!fcmServiceAccount()) {
+                q('UPDATE fcm_push_queue SET available_at=?,locked_until=0 WHERE id=? AND locked_until<=?',
+                    [$stamp + 300000,(int)$job['id'],$stamp]);
+                return;
+            }
+            if (!q('SELECT 1 FROM user_push_tokens WHERE user_id=? LIMIT 1', [(int)$job['user_id']])->fetchColumn()) {
+                q('UPDATE fcm_push_queue SET available_at=?,locked_until=0 WHERE id=? AND locked_until<=?',
+                    [$stamp + 120000,(int)$job['id'],$stamp]);
+                return;
+            }
             $locked = q('UPDATE fcm_push_queue SET locked_until=?,attempts=attempts+1 WHERE id=? AND available_at<=? AND locked_until<=?', [$stamp + 30000,(int)$job['id'],$stamp,$stamp]);
             if ($locked->rowCount() !== 1) continue;
             $processed++;

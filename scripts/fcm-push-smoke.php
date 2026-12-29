@@ -63,9 +63,37 @@ check(strpos($main, 'markNotificationsRead()') !== false,
     'Opening the notifications destination must mark notifications as read.');
 check(strpos($notifications, "تاسو ته نوې خبرتیا راغلې ده.") !== false,
     'Pashto fallback notification copy must use ستاسو / نوې spelling.');
+check(strpos($worker, 'Keep the event if the private server key or device token is temporarily unavailable.') !== false,
+    'FCM queue must retain events if the service account or device token is missing.');
+check(strpos($worker, '$stamp + 300000') !== false && strpos($worker, '$stamp + 120000') !== false,
+    'FCM queue must defer missing credentials/tokens without burning delivery attempts.');
+check(strpos($api, 'function fcmPushDiagnostics($userId): array') !== false &&
+    strpos($api, "case 'pushDiagnostics'") !== false &&
+    strpos($api, "case 'sendTestPush'") !== false,
+    'Authenticated FCM diagnostics and test-push endpoints are missing.');
+check(strpos($api, "'priority' => $pushPriority") !== false &&
+    strpos($api, "'priority_notifications_level' => $priorityNotificationLevel") !== false,
+    'Gold/Gray high-priority push entitlement is not enforced.');
+check(strpos($api, '$viewerTier === \'blue\' && $viewerOrganizationAffiliate') !== false,
+    'Blue ad-reduction policy must not grant all Blue users a fully ad-free feed.');
+check(strpos($api, "'verified_tier'=>$r['verified_tier']") !== false,
+    'Comment author badge tier must be hydrated before reply ranking.');
+check(strpos($pushService, '_initializeOnce()') !== false &&
+    strpos($pushService, '_registeredToken') !== false,
+    'FCM initialization must be single-flight and token registration retryable.');
+check(strpos($pushService, '_registeredToken = null;') !== false,
+    'FCM token refresh and account changes must invalidate the registration cache.');
+check(strpos($client, 'Future<Map<String, dynamic>> pushDiagnostics()') !== false &&
+    strpos($client, 'Future<Map<String, dynamic>> sendTestPush()') !== false,
+    'Flutter API client diagnostics/test-push methods are missing.');
+check(strpos($main, 'widget.api.sendTestPush()') !== false &&
+    strpos($main, 'د فوري Push خبرتیا ازموینه') !== false,
+    'The mobile settings screen must expose a real test-push action.');
+check(strpos($main, 'PermissionManagementCard(api: widget.api)') !== false,
+    'The permissions card must receive the authenticated API client.');
 check(is_file($googleServicesPath), 'Firebase Android client configuration must remain in source for native FCM bootstrap.');
 if ($failures) {
     foreach ($failures as $failure) fwrite(STDERR, "FAIL: {$failure}\n");
     exit(1);
 }
-echo "FCM smoke checks passed: authentication, rate limits, private key, queued pushes, mute/block/preferences, schema and optional native config.\n";
+echo "FCM smoke checks passed: authentication, rate limits, private key diagnostics, durable queue, retryable tokens, Gold/Gray priority, feed policy and Android Firebase config.\n";

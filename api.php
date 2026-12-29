@@ -720,8 +720,12 @@ function userJ($r) {
     $noCommercialAds = !$staff && $perksActive &&
         (in_array($tier, ['gold','gray'], true) || $organizationSponsoredBlue);
     $canEditPosts = $perksActive;
-    $priorityReplies = $perksActive;
-    $priorityNotifications = $perksActive;
+    // Blue receives enhanced reply placement; Gold and Gray receive the highest tier.
+    $priorityReplyLevel = !$perksActive ? 0 : (($staff || in_array($tier, ['gold','gray'], true)) ? 2 : ($tier === 'blue' ? 1 : 0));
+    $priorityReplies = $priorityReplyLevel > 0;
+    // Gold/Gray recipients use Android high-priority push delivery.
+    $priorityNotificationLevel = $perksActive && ($staff || in_array($tier, ['gold','gray'], true)) ? 2 : 0;
+    $priorityNotifications = $priorityNotificationLevel > 0;
     $canSponsorPosts = $staff || $perksActive;
     $canManageOrganization = $org !== null && in_array($orgMemberRole, ['owner','admin'], true);
     $entitlements = [
@@ -736,7 +740,9 @@ function userJ($r) {
         'max_post_edits_per_hour' => $canEditPosts ? 5 : 0,
         'post_edit_window_seconds' => $canEditPosts ? 3600 : 0,
         'priority_replies' => $priorityReplies ? 1 : 0,
+        'priority_replies_level' => $priorityReplyLevel,
         'priority_notifications' => $priorityNotifications ? 1 : 0,
+        'priority_notifications_level' => $priorityNotificationLevel,
         'can_sponsor_posts' => $canSponsorPosts ? 1 : 0,
         'can_manage_organization' => $canManageOrganization ? 1 : 0,
         'can_manage_nawa_innovations' => $canManageInnovations ? 1 : 0,
@@ -916,7 +922,61 @@ function fcmServiceAccount() {
         if (!isset($account[$key]) || !is_string($account[$key]) || trim($account[$key]) === '') return null;
     }
     if (!filter_var($account['client_email'], FILTER_VALIDATE_EMAIL)) return null;
+    if (!function_exists('openssl_pkey_get_private')) return null;
+    $privateKey = @openssl_pkey_get_private((string)$account['private_key']);
+    if (!$privateKey) return null;
+    if (function_exists('openssl_pkey_free')) @openssl_pkey_free($privateKey);
     return $account;
+}
+function fcmPushDiagnostics($userId): array {
+    $userId = (int)$userId;
+    $account = fcmServiceAccount();
+    $curlReady = function_exists('curl_init');
+    $opensslReady = function_exists('openssl_sign') && function_exists('openssl_pkey_get_private');
+    $tokenRows = [];
+    $tokenStorageReady = true;
+    try {
+        $tokenRows = q(
+            'SELECT platform,updated_at FROM user_push_tokens WHERE user_id=? ORDER BY updated_at DESC LIMIT 10',
+            [$userId]
+        )->fetchAll();
+    } catch (Throwable $e) {
+        $tokenStorageReady = false;
+    }
+    $platforms = [];
+    $lastTokenUpdated = 0;
+    foreach ($tokenRows as $tokenRow) {
+        $platform = strtolower(trim((string)($tokenRow['platform'] ?? '')));
+        if ($platform !== '') $platforms[$platform] = true;
+        $lastTokenUpdated = max($lastTokenUpdated, (int)($tokenRow['updated_at'] ?? 0));
+    }
+    $queueReady = true;
+    $pendingCount = 0;
+    try {
+        $pendingCount = (int)q(
+            'SELECT COUNT(*) FROM fcm_push_queue WHERE user_id=?',
+            [$userId]
+        )->fetchColumn();
+    } catch (Throwable $e) {
+        $queueReady = false;
+    }
+    $projectMatches = $account !== null &&
+        hash_equals('afghan-rasanay-21775', (string)($account['project_id'] ?? ''));
+    $tokenCount = count($tokenRows);
+    return [
+        'service_account_ready' => $account !== null,
+        'project_matches_android' => $projectMatches,
+        'curl_available' => $curlReady,
+        'openssl_available' => $opensslReady,
+        'token_storage_ready' => $tokenStorageReady,
+        'token_count' => $tokenCount,
+        'token_platforms' => array_keys($platforms),
+        'last_token_updated_at' => $lastTokenUpdated,
+        'queue_ready' => $queueReady,
+        'pending_push_count' => $pendingCount,
+        'server_ready' => $account !== null && $projectMatches && $curlReady &&
+            $opensslReady && $tokenStorageReady && $queueReady && $tokenCount > 0,
+    ];
 }
 function fcmAccessToken($account) {
     if (!function_exists('curl_init') || !function_exists('openssl_sign')) return null;
@@ -1019,7 +1079,17 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
         $senderName = $sender ? (string)$sender['name'] : 'نوا';
         $senderHandle = $sender ? (string)$sender['handle'] : '';
         $senderAvatar = $sender ? fcmPublicAvatarUrl($sender['avatar'] ?? '') : '';
-        $recipientHandle = (string)(q('SELECT handle FROM users WHERE id=? LIMIT 1', [(int)$recipientId])->fetchColumn() ?: '');
+        $recipientRow = q(
+            'SELECT handle,verified_tier,verified_until,badge_expires_at,verification_review_status FROM users WHERE id=? LIMIT 1',
+            [(int)$recipientId]
+        )->fetch() ?: [];
+        $recipientHandle = (string)($recipientRow['handle'] ?? '');
+        $recipientReviewStatus = (string)($recipientRow['verification_review_status'] ?? 'approved');
+        $recipientTier = $recipientReviewStatus === 'pending_re_review'
+            ? 'none'
+            : activeTier($recipientRow['verified_tier'] ?? 'none',
+                $recipientRow['badge_expires_at'] ?? $recipientRow['verified_until'] ?? null);
+        $pushPriority = in_array($recipientTier, ['gold','gray'], true) ? 'HIGH' : 'NORMAL';
         $postImagePath = '';
         if ($postId) {
             $postImagePath = (string)(q('SELECT img FROM posts WHERE id=? LIMIT 1', [(int)$postId])->fetchColumn() ?: '');
@@ -1061,6 +1131,7 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                 'message_id' => $messageId ? (string)$messageId : '',
                 'notification_id' => $notificationId ? (string)$notificationId : '',
                 'sent_at' => (string)now(),
+                'delivery_priority' => strtolower($pushPriority),
             ];
             $message = [
                 'message' => [
@@ -1071,7 +1142,7 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                     ],
                     'data' => $data,
                     'android' => [
-                        'priority' => 'HIGH',
+                        'priority' => $pushPriority,
                         'ttl' => '3600s',
                         'notification' => [
                             'channel_id' => 'afghan_rasanay_push',
@@ -5588,6 +5659,48 @@ try {
         out($user);
     }
 
+    case 'pushDiagnostics': {
+        $uid = need();
+        throttle('push-diagnostics:' . $uid, 40, 3600);
+        out(fcmPushDiagnostics($uid));
+    }
+
+    case 'sendTestPush': {
+        $uid = need();
+        throttle('push-test:' . $uid, 3, 3600);
+        $diagnostics = fcmPushDiagnostics($uid);
+        if (empty($diagnostics['curl_available']) || empty($diagnostics['openssl_available'])) {
+            out(['sent'=>false,'reason'=>'extensions_missing','diagnostics'=>$diagnostics]);
+        }
+        if (empty($diagnostics['service_account_ready'])) {
+            out(['sent'=>false,'reason'=>'service_account_missing','diagnostics'=>$diagnostics]);
+        }
+        if (empty($diagnostics['project_matches_android'])) {
+            out(['sent'=>false,'reason'=>'project_mismatch','diagnostics'=>$diagnostics]);
+        }
+        if ((int)($diagnostics['token_count'] ?? 0) < 1) {
+            out(['sent'=>false,'reason'=>'token_missing','diagnostics'=>$diagnostics]);
+        }
+        $sent = fcmSendToUser(
+            $uid,
+            'test',
+            null,
+            'دا د نوا د فوري خبرتیا ازمایښتي پیغام دی.'
+        );
+        if ($sent) {
+            try {
+                q('UPDATE fcm_push_queue SET available_at=?,locked_until=0 WHERE user_id=? AND attempts<4',
+                    [now(),$uid]);
+                fcmScheduleQueueFlush();
+            } catch (Throwable $e) {}
+        }
+        out([
+            'sent'=>$sent,
+            'reason'=>$sent ? 'sent' : 'fcm_send_failed',
+            'diagnostics'=>$diagnostics,
+        ]);
+    }
+
     case 'savePushToken': {
         $uid = need();
         throttle('push-token-register:' . $uid, 12, 3600);
@@ -5603,6 +5716,9 @@ try {
         q('INSERT INTO user_push_tokens (user_id,token,token_hash,platform,updated_at) VALUES (?,?,?,?,?)
            ON DUPLICATE KEY UPDATE user_id=VALUES(user_id), token=VALUES(token), platform=VALUES(platform), updated_at=VALUES(updated_at)',
           [$uid, $token, $tokenHash, $platform, now()]);
+        q('UPDATE fcm_push_queue SET available_at=?,locked_until=0 WHERE user_id=? AND attempts<4',
+            [now(),$uid]);
+        fcmScheduleQueueFlush();
         out(['saved'=>true]);
     }
 
@@ -6023,7 +6139,11 @@ try {
                 $viewerInReview = (string)($viewerEntitlement['verification_review_status'] ?? 'approved') === 'pending_re_review';
                 $viewerOrganizationAffiliate = (string)($viewerEntitlement['badge_source'] ?? '') === 'org_sponsored';
                 $viewerReducedAds = !$viewerInReview && ($viewerStaff || in_array($viewerTier,['blue','gold','gray'],true));
-                $viewerAdFree = !$viewerInReview && ($viewerStaff || in_array($viewerTier,['blue','gold','gray'],true));
+                $viewerAdFree = !$viewerInReview && (
+                    $viewerStaff ||
+                    in_array($viewerTier,['gold','gray'],true) ||
+                    ($viewerTier === 'blue' && $viewerOrganizationAffiliate)
+                );
                 if ($viewerAdFree) $serveSponsoredAds = false;
                 elseif ($viewerReducedAds) $serveSponsoredAds = (intdiv((int)$adNow, 600000) % 2) === 0;
             }
@@ -8484,7 +8604,15 @@ try {
                 'edited'=>!empty($r['edited']),
                 'views'=>(int)($r['views']??0),
                 'mine'=>(int)$r['uid']===$meId,
-                'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])
+                'user'=>userJ([
+                    'id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],
+                    'verified'=>$r['verified'],'verified_tier'=>$r['verified_tier'],
+                    'verified_until'=>$r['verified_until'],'badge_expires_at'=>$r['badge_expires_at'],
+                    'badge_source'=>$r['badge_source'],'organization_id'=>$r['organization_id'],
+                    'role'=>$r['role'],'verification_review_status'=>$r['verification_review_status'],
+                    'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],
+                    'location'=>$r['location'],'private_account'=>$r['private_account']
+                ])
             ];
         }
         usort($items, function($x, $y) {

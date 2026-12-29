@@ -20289,7 +20289,8 @@ Future<bool> openWebLink(Uri uri) async {
 
 
 class PermissionManagementCard extends StatefulWidget {
-  const PermissionManagementCard({super.key});
+  const PermissionManagementCard({super.key, required this.api});
+  final RasanayApi api;
 
   @override
   State<PermissionManagementCard> createState() =>
@@ -20301,6 +20302,9 @@ class _PermissionManagementCardState extends State<PermissionManagementCard>
   bool? _notificationsAllowed;
   PermissionStatus? _cameraStatus;
   PermissionStatus? _microphoneStatus;
+  Map<String, dynamic>? _pushDiagnostics;
+  String? _pushMessage;
+  bool _pushTesting = false;
   bool _busy = false;
 
   static const String _notificationOptInPromptKey =
@@ -20326,18 +20330,169 @@ class _PermissionManagementCardState extends State<PermissionManagementCard>
 
   Future<void> _refreshStatuses() async {
     try {
+      final accountId = await AccountStore.activeAccountId();
+      if (accountId != null && accountId.trim().isNotEmpty) {
+        await FirebasePushService.bindAccount(widget.api, accountId);
+      }
       final notificationResult =
           await FirebasePushService.areNotificationsEnabled();
       final notificationStatus = await Permission.notification.status;
       final cameraStatus = await Permission.camera.status;
       final microphoneStatus = await Permission.microphone.status;
+      Map<String, dynamic>? diagnostics;
+      try {
+        diagnostics = await widget.api.pushDiagnostics();
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _notificationsAllowed = notificationResult ?? notificationStatus.isGranted;
         _cameraStatus = cameraStatus;
         _microphoneStatus = microphoneStatus;
+        _pushDiagnostics = diagnostics;
       });
     } catch (_) {}
+  }
+
+  String _pushStatusText() {
+    final info = _pushDiagnostics;
+    if (info == null) {
+      return _verificationUi(
+        'د Push د سرور حالت لا نه دی لوستل شوی.',
+        'وضعیت سرور Push هنوز خوانده نشده است.',
+        'Push server status has not loaded yet.',
+        'لم يتم تحميل حالة خادم الإشعارات بعد.',
+        'Push سرور کی حالت ابھی لوڈ نہیں ہوئی۔',
+      );
+    }
+    if (!yes(info['curl_available']) || !yes(info['openssl_available'])) {
+      return _verificationUi(
+        'په سرور کې د PHP cURL یا OpenSSL برخه فعاله نه ده.',
+        'افزونه PHP cURL یا OpenSSL در سرور فعال نیست.',
+        'The server is missing PHP cURL or OpenSSL.',
+        'امتداد PHP cURL أو OpenSSL غير مفعّل على الخادم.',
+        'سرور پر PHP cURL یا OpenSSL دستیاب نہیں۔',
+      );
+    }
+    if (!yes(info['service_account_ready'])) {
+      return _verificationUi(
+        'د سرور شخصي Firebase Service Account سم نه دی تنظیم شوی.',
+        'حساب سرویس خصوصی Firebase در سرور تنظیم یا معتبر نیست.',
+        'The private Firebase service account is missing or invalid on the server.',
+        'حساب خدمة Firebase الخاص مفقود أو غير صالح على الخادم.',
+        'سرور پر نجی Firebase Service Account موجود نہیں یا درست نہیں۔',
+      );
+    }
+    if (!yes(info['project_matches_android'])) {
+      return _verificationUi(
+        'د سرور او Android د Firebase پروژې نومونه سره نه برابرېږي.',
+        'پروژه Firebase سرور با پروژه Android یکسان نیست.',
+        'The server Firebase project does not match the Android app.',
+        'مشروع Firebase على الخادم لا يطابق تطبيق Android.',
+        'سرور اور Android ایپ کے Firebase پروجیکٹ ایک جیسے نہیں۔',
+      );
+    }
+    if (numOf(info['token_count']).toInt() < 1) {
+      return _verificationUi(
+        'د دې حساب د Android وسیلې FCM Token لا سرور ته نه دی ثبت شوی.',
+        'توکن FCM دستگاه Android این حساب هنوز در سرور ثبت نشده است.',
+        'This account has no registered Android FCM device token.',
+        'لم يتم تسجيل رمز FCM لجهاز Android لهذا الحساب على الخادم.',
+        'اس اکاؤنٹ کا Android FCM ٹوکن ابھی سرور پر درج نہیں۔',
+      );
+    }
+    if (!yes(info['queue_ready'])) {
+      return _verificationUi(
+        'د خبرتیاوو د سروري Queue جدول چمتو نه دی.',
+        'جدول صف اعلان‌های سرور آماده نیست.',
+        'The server push queue table is not ready.',
+        'جدول قائمة الإشعارات على الخادم غير جاهز.',
+        'سرور کا Push Queue ٹیبل تیار نہیں۔',
+      );
+    }
+    final pendingCount = txt(info['pending_push_count'], '0');
+    return _verificationUi(
+      'د سرور Key او د موبایل Token موجود دي؛ ' + pendingCount + ' خبرتیاوې په کتار کې دي.',
+      'کلید سرور و توکن موبایل موجود است؛ ' + pendingCount + ' اعلان در صف است.',
+      'Server key and device token are present; ' + pendingCount + ' pushes are queued.',
+      'مفتاح الخادم ورمز الجهاز موجودان؛ ' + pendingCount + ' إشعار في قائمة الانتظار.',
+      'سرور کی اور فون ٹوکن موجود ہیں؛ ' + pendingCount + ' نوٹیفکیشن قطار میں ہیں۔',
+    );
+  }
+
+  Future<void> _sendTestPush() async {
+    if (_pushTesting) return;
+    setState(() {
+      _pushTesting = true;
+      _pushMessage = null;
+    });
+    try {
+      await _refreshStatuses();
+      final result = await widget.api.sendTestPush();
+      final sent = yes(result['sent']);
+      final reason = txt(result['reason']);
+      final message = sent
+          ? _verificationUi(
+              'Firebase د ازموینې Push غوښتنه ومنله؛ د موبایل خبرتیاوې وګورئ.',
+              'Firebase درخواست Push آزمایشی را پذیرفت؛ اعلان‌های موبایل را بررسی کنید.',
+              'Firebase accepted the test push; check the phone notification tray.',
+              'قبل Firebase إشعار الاختبار؛ تحقق من إشعارات الهاتف.',
+              'Firebase نے ٹیسٹ Push قبول کیا؛ فون کے نوٹیفکیشن دیکھیں۔',
+            )
+          : reason == 'service_account_missing'
+              ? _verificationUi(
+                  'د سرور شخصي Firebase Service Account نشته یا ناسم دی.',
+                  'حساب سرویس خصوصی Firebase در سرور موجود یا معتبر نیست.',
+                  'The server Firebase service account is missing or invalid.',
+                  'حساب خدمة Firebase الخاص مفقود أو غير صالح.',
+                  'سرور کا نجی Firebase Service Account موجود نہیں یا غلط ہے۔',
+                )
+              : reason == 'token_missing'
+                  ? _verificationUi(
+                      'د موبایل FCM Token ثبت نه دی؛ خبرتیاوې اجازه ورکړئ او بیا ازموینه وکړئ.',
+                      'توکن FCM موبایل ثبت نشده؛ اجازه اعلان‌ها را فعال و دوباره آزمایش کنید.',
+                      'No device FCM token is registered; enable notifications and retry.',
+                      'لا يوجد رمز FCM للجهاز؛ فعّل الإشعارات ثم أعد المحاولة.',
+                      'فون کا FCM ٹوکن درج نہیں؛ نوٹیفکیشن اجازت دے کر دوبارہ آزمائیں۔',
+                    )
+                  : reason == 'project_mismatch'
+                      ? _verificationUi(
+                          'د سرور Firebase پروژه د Android له پروژې سره توپیر لري.',
+                          'پروژه Firebase سرور با پروژه Android فرق دارد.',
+                          'The server Firebase project does not match Android.',
+                          'مشروع Firebase على الخادم يختلف عن Android.',
+                          'سرور کا Firebase پروجیکٹ Android سے مختلف ہے۔',
+                        )
+                      : reason == 'extensions_missing'
+                          ? _verificationUi(
+                              'په سرور کې PHP cURL یا OpenSSL فعال نه دی.',
+                              'PHP cURL یا OpenSSL در سرور فعال نیست.',
+                              'PHP cURL or OpenSSL is unavailable on the server.',
+                              'PHP cURL أو OpenSSL غير متاح على الخادم.',
+                              'سرور پر PHP cURL یا OpenSSL فعال نہیں۔',
+                            )
+                          : _verificationUi(
+                              'Firebase د Push لېږلو غوښتنه بریالۍ نه کړه؛ د Key اجازه او د FCM حالت وګورئ.',
+                              'ارسال Push از Firebase موفق نشد؛ دسترسی کلید و وضعیت FCM را بررسی کنید.',
+                              'Firebase did not accept the push; check service-account permissions and FCM status.',
+                              'لم يقبل Firebase إرسال الإشعار؛ تحقق من صلاحيات حساب الخدمة وحالة FCM.',
+                              'Firebase نے Push قبول نہیں کیا؛ سروس اکاؤنٹ اجازت اور FCM حالت دیکھیں۔',
+                            );
+      if (!mounted) return;
+      setState(() => _pushMessage = message);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      await _refreshStatuses();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _pushMessage = _verificationUi(
+        'د Push ازموینه سرور ته ونه رسېده.',
+        'آزمایش Push به سرور نرسید.',
+        'The push test could not reach the server.',
+        'تعذر الوصول إلى الخادم لإجراء اختبار الإشعار.',
+        'Push ٹیسٹ سرور تک نہیں پہنچ سکا۔',
+      ));
+    } finally {
+      if (mounted) setState(() => _pushTesting = false);
+    }
   }
 
   Future<bool> _requestNotifications() async {
@@ -20435,6 +20590,41 @@ class _PermissionManagementCardState extends State<PermissionManagementCard>
                 await _requestNotifications();
               },
             ),
+            const SizedBox(height: 8),
+            Text(
+              _pushStatusText(),
+              style: TextStyle(
+                fontSize: 12,
+                color: _pushDiagnostics == null || !yes(_pushDiagnostics?['server_ready'])
+                    ? Theme.of(context).colorScheme.error
+                    : Theme.of(context).colorScheme.secondary,
+              ),
+            ),
+            if (_pushMessage != null) ...[
+              const SizedBox(height: 4),
+              Text(_pushMessage!, style: const TextStyle(fontSize: 12)),
+            ],
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: _busy || _pushTesting || _notificationsAllowed != true
+                  ? null
+                  : _sendTestPush,
+              icon: _pushTesting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.notifications_active_outlined),
+              label: Text(_verificationUi(
+                'د فوري Push خبرتیا ازموینه',
+                'آزمایش اعلان Push فوری',
+                'Test instant push notification',
+                'اختبار إشعار فوري',
+                'فوری Push نوٹیفکیشن ٹیسٹ',
+              )),
+            ),
+            const SizedBox(height: 8),
             _permissionTile(
               icon: Icons.camera_alt_outlined,
               title: 'کمره',
@@ -23303,7 +23493,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Theme.of(context).hintColor)),
                           );
                       return [
-                        const PermissionManagementCard(),
+                        PermissionManagementCard(api: widget.api),
                         hdr('د تعقیب شویو کسانو پوسټونه'),
                         _settingsRow(
                           'پوسټونه',
@@ -23931,11 +24121,24 @@ class _SettingsPageState extends State<SettingsPage> {
                             Icons.notifications_none_rounded,
                             _openNotifications,
                           ),
-                        if (visible('اشتراک ویریفای پلانونه آبي طلايي خړ subscription verification plans premium'))
+                        if (isOrgAccount && visible('سازماني تړاو organization affiliation employees team'))
                           _settingsRow(
-                            'اشتراک',
-                            Icons.verified_outlined,
-                            () => open(VerificationHubPage(api: widget.api, user: widget.me)),
+                            'سازماني تړاو',
+                            Icons.business_outlined,
+                            () => open(
+                              OrganizationAffiliationsPage(
+                                api: widget.api,
+                                onMeChanged: widget.onMeChanged,
+                              ),
+                              cleanTransition: true,
+                            ),
+                          ),
+                        if (const {'blue','gold','gray'}.contains(activeTier) &&
+                            visible('عاید پیسې creator monetization dashboard tips payouts'))
+                          _settingsRow(
+                            'د جوړوونکي ډشبورډ',
+                            Icons.analytics_outlined,
+                            () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me)),
                           ),
                         if (const {'blue','gold','gray'}.contains(activeTier) &&
                             visible('Premium Tools پریمیم وسایل Radar Search Media Studio Articles VIP Support'))
@@ -23943,6 +24146,12 @@ class _SettingsPageState extends State<SettingsPage> {
                             'Premium Tools',
                             Icons.auto_awesome_outlined,
                             () => open(PremiumFeaturesPage(api: widget.api, currentUser: widget.me)),
+                          ),
+                        if (visible('اشتراک ویریفای پلانونه آبي طلايي خړ subscription verification plans premium'))
+                          _settingsRow(
+                            'د ویریفای امتیازات او پلانونه',
+                            Icons.verified_outlined,
+                            () => open(VerificationHubPage(api: widget.api, user: widget.me)),
                           ),
                         if (visible('وخت‌لیکه مهالوېش timeline feed home'))
                           _settingsRow(
@@ -24150,13 +24359,6 @@ class _SettingsPageState extends State<SettingsPage> {
                             Icons.chat_bubble_outline_rounded,
                             _openChat,
                           ),
-                        if (const {'blue','gold','gray'}.contains(activeTier) &&
-                            visible('عاید پیسې creator monetization dashboard tips payouts'))
-                          _settingsRow(
-                            'عاید او وده',
-                            Icons.attach_money_rounded,
-                            () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me)),
-                          ),
                         if (visible('سپړنه explore trends search'))
                           _settingsRow(
                             'سپړنه',
@@ -24240,18 +24442,6 @@ class _SettingsPageState extends State<SettingsPage> {
                             'نورې سرچینې',
                             Icons.more_horiz_rounded,
                             _openResources,
-                          ),
-                        if (isOrgAccount && visible('سازماني تړاو organization affiliation employees team'))
-                          _settingsRow(
-                            'سازماني تړاو',
-                            Icons.business_outlined,
-                            () => open(
-                              OrganizationAffiliationsPage(
-                                api: widget.api,
-                                onMeChanged: widget.onMeChanged,
-                              ),
-                              cleanTransition: true,
-                            ),
                           ),
                         if (isOrgAccount && visible('سپانسر شوي پوسټونه اعلانونه sponsored ads boost'))
                           _settingsRow(
@@ -26370,14 +26560,27 @@ class VerificationPlanSelector extends StatelessWidget {
               const Text('د نښو لنډه پرتله', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
               const SizedBox(height: 10),
               _compRow(context, 'ځانګړتیا', 'آبي', 'طلايي', 'خړ', header: true),
-              _compRow(context, 'فیس (میاشتنی)', 'وړیا', '۱٬۰۰۰', '۵۰۰'),
-              _compRow(context, 'مربع لوګو', '—', 'حتمي', 'حتمي'),
-              _compRow(context, 'تړلي حسابونه', '—', '✓', '✓'),
-              _compRow(context, 'وړیا تړلې آبي نښه', '—', '✓', '—'),
-              _compRow(context, 'پوسټ سمول (۱ ساعت)', '✓', '✓', '✓'),
-              _compRow(context, 'اوږده لیکنه (۲۵ زره)', '✓', '✓', '✓'),
-              _compRow(context, 'ویډیو (۱۰ دقیقې)', '✓', '✓', '✓'),
-              _compRow(context, 'بانکي رسید', '—', 'حتمي', 'حتمي'),
+              _compRow(context, 'فیس (میاشتنی / AFN)', 'وړیا', '۱٬۰۰۰', '۵۰۰'),
+              _compRow(context, 'مربع لوګو', '—', '✓', '✓'),
+              _compRow(context, 'تړلي سازماني حسابونه', '—', '✓', '✓'),
+              _compRow(context, 'د کارکوونکي وړیا آبي نښه', '—', '✓', '—'),
+              _compRow(context, 'اوږده لیکنه (۲۵ زره توري)', '✓', '✓', '✓'),
+              _compRow(context, 'ویډیو تر ۱۰ دقیقو', '✓', '✓', '✓'),
+              _compRow(context, 'په ساعت کې ۵ سمونونه', '✓', '✓', '✓'),
+              _compRow(context, 'ویډیو ډاونلوډ', '✓', '✓', '✓'),
+              _compRow(context, 'Bookmark فولډرونه', '✓', '✓', '✓'),
+              _compRow(context, 'Premium Tools', '✓', '✓', '✓'),
+              _compRow(context, 'د جوړوونکي ډشبورډ', '✓*', '✓*', '✓*'),
+              _compRow(context, 'د ځوابونو لومړیتوب', 'لوړ', 'تر ټولو لوړ', 'تر ټولو لوړ'),
+              _compRow(context, 'د Push خبرتیا لومړیتوب', 'عادي', 'لوړ', 'لوړ'),
+              _compRow(context, 'په اصلي فیډ کې سوداګریز اعلانونه', 'کم', 'نشته', 'نشته'),
+              _compRow(context, 'سازماني سپانسر او اعلان کوټه', '—', '✓', '✓'),
+              _compRow(context, 'بانکي رسید', '—', 'اړین', 'اړین'),
+              const SizedBox(height: 8),
+              Text(
+                'د جوړوونکي عاید ۱۸+ عمر او د پروګرام د واقعي معیارونو تابع دی. د Gold او Gray ګډ ډیجیټلي امتیازات یو شان دي؛ د کارکوونکي وړیا آبي نښه د Gold سازمان ځانګړې ګټه ده.',
+                style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor),
+              ),
             ],
           ),
         ),
@@ -26601,7 +26804,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
                 _verificationUi('تر ۲۵٬۰۰۰ تورو پوسټونه، تر ۱۰ دقیقو ویډیو او د ویډیو ډاونلوډ.','پست تا ۲۵٬۰۰۰ نویسه، ویدیو تا ۱۰ دقیقه و دانلود ویدیو.','Posts up to 25,000 characters, videos up to 10 minutes and video downloads.','منشورات حتى ٢٥٬٠٠٠ حرف وفيديو حتى ١٠ دقائق وتنزيل الفيديو.','۲۵،۰۰۰ حروف تک پوسٹس، ۱۰ منٹ تک ویڈیو اور ویڈیو ڈاؤن لوڈ۔')),
               _tierPerkRow(accent, Icons.bolt_rounded,
                 _verificationUi('د پوسټ سمون او لومړیتوب','ویرایش و اولویت پست','Post editing and priority','تعديل المنشورات والأولوية','پوسٹ ترمیم اور ترجیح'),
-                _verificationUi('په ۶۰ دقیقو کې تر ۵ سمونونه، د ځوابونو او خبرتیاوو لوړ لومړیتوب.','تا ۵ ویرایش در ۶۰ دقیقه و اولویت بالاتر پاسخ‌ها و اعلان‌ها.','Up to 5 edits per 60 minutes, with higher reply and notification priority.','حتى ٥ تعديلات خلال ٦٠ دقيقة مع أولوية أعلى للردود والإشعارات.','۶۰ منٹ میں ۵ تک ترامیم، جوابات اور نوٹیفکیشنز میں ترجیح۔')),
+                _verificationUi('په ۶۰ دقیقو کې تر ۵ سمونونه؛ د Gold او Gray ځوابونه په تبصرو کې تر ټولو لوړ ترتیب لري او Push خبرتیاوې د Android لوړ لومړیتوب کاروي.','تا ۵ ویرایش در ۶۰ دقیقه؛ پاسخ‌های Gold و Gray در گفتگوها بالاترین رتبه می‌گیرند و اعلان‌های Push با اولویت بالای Android ارسال می‌شوند.','Up to 5 edits per 60 minutes; Gold and Gray replies rank highest in conversations, and their push notifications use Android high priority.','حتى ٥ تعديلات خلال ٦٠ دقيقة؛ تحصل ردود Gold وGray على أعلى ترتيب، وتستخدم إشعارات Push أولوية Android العالية.','۶۰ منٹ میں ۵ ترامیم؛ Gold اور Gray کے جوابات گفتگو میں سب سے اوپر آتے ہیں اور Push نوٹیفکیشن Android ہائی ترجیح سے بھیجے جاتے ہیں۔')),
               _tierPerkRow(accent, Icons.block_rounded,
                 _verificationUi('له سوداګریزو سپانسر کارتونو پاک فیډ','فید بدون کارت‌های تجاری حمایتی','No commercial sponsored cards in the main feed','خلاصة بلا بطاقات إعلانية تجارية ممولة','مرکزی فیڈ میں تجارتی اسپانسر کارڈ نہیں'),
                 _verificationUi('د فعال Gold او Gray حسابونو په اصلي فیډ کې تجارتي سپانسر کارتونه نه ښودل کېږي.','در فید اصلی حساب‌های فعال Gold و Gray کارت‌های تجاری حمایتی نمایش داده نمی‌شود.','Active Gold and Gray accounts do not see commercial sponsored cards in the main feed.','لا تظهر بطاقات الإعلانات التجارية الممولة في الخلاصة الرئيسية لحسابات Gold وGray النشطة.','فعال Gold اور Gray اکاؤنٹس کی مرکزی فیڈ میں تجارتی اسپانسر کارڈ نہیں دکھائے جاتے۔')),

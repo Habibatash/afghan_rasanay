@@ -484,6 +484,12 @@ class RasanayApi {
     });
   }
 
+  Future<Map<String, dynamic>> pushDiagnostics() async =>
+      map(await get('pushDiagnostics'));
+
+  Future<Map<String, dynamic>> sendTestPush() async =>
+      map(await send('sendTestPush'));
+
   Future<void> logout() async {
     try {
       await send('logout');

@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart' hide Text;
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
+import 'package:url_launcher/url_launcher.dart';
 import 'api_client.dart';
+import 'gallery_media_saver.dart';
 import 'app_utils.dart' show Text, tr, showAppSnackBar;
 
 class PremiumFeaturesPage extends StatefulWidget {
@@ -24,6 +26,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
   final radarLikes = TextEditingController();
   final radarReposts = TextEditingController();
   final radarReplies = TextEditingController();
+  DateTime? radarSince, radarUntil;
   final giftHandle = TextEditingController();
   final supportSubject = TextEditingController();
   final supportDetails = TextEditingController();
@@ -98,6 +101,8 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
         minReposts: int.tryParse(radarReposts.text) ?? 0,
         minReplies: int.tryParse(radarReplies.text) ?? 0,
         tier: radarTier, media: radarMedia, sort: radarSort,
+        since: radarSince?.millisecondsSinceEpoch ?? 0,
+        until: radarUntil == null ? 0 : radarUntil!.add(const Duration(days:1)).subtract(const Duration(milliseconds:1)).millisecondsSinceEpoch,
       );
       if (mounted) setState(() { radarItems = RasanayApi.list(data['items']); loadingRadar = false; });
     } catch (e) {
@@ -198,10 +203,71 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
     finally { if (mounted) setState(() => busy = false); }
   }
 
-  Future<void> createArticle({String? id, String title = '', String excerpt = '', String body = ''}) async {
+  Future<void> _pickRadarDate({required bool start}) async {
+    final now = DateTime.now();
+    final current = start ? radarSince : radarUntil;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? now,
+      firstDate: DateTime(2020),
+      lastDate: now.add(const Duration(days:1)),
+      helpText: start ? s('له نېټې') : s('تر نېټې'),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        if (start) { radarSince = picked; }
+        else { radarUntil = picked; }
+      });
+    }
+  }
+
+  void _wrapArticleText(TextEditingController controller, String marker) {
+    final selection = controller.selection;
+    final start = selection.isValid ? selection.start : controller.text.length;
+    final end = selection.isValid ? selection.end : start;
+    final selected = controller.text.substring(start, end);
+    final replacement = '$marker$selected$marker';
+    controller.value = controller.value.copyWith(
+      text: controller.text.replaceRange(start, end, replacement),
+      selection: TextSelection(
+        baseOffset: start + marker.length,
+        extentOffset: start + marker.length + selected.length,
+      ),
+      composing: TextRange.empty,
+    );
+  }
+
+  Future<void> _openMedia(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme || !const {'http','https'}.contains(uri.scheme.toLowerCase())) {
+      toast('د رسنۍ لینک ناسم دی.'); return;
+    }
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened) toast('رسنۍ پرانیستل نه شوه.');
+    } catch (e) { toast(e); }
+  }
+
+  Future<void> _downloadMedia(String url, {required bool video}) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final file = await widget.api.downloadMediaToCache(url, video: video);
+      final name = file.uri.pathSegments.last;
+      final mime = video
+          ? (name.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4')
+          : (name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+      final saved = await GalleryMediaSaver.saveFile(file, displayName: name, mimeType: mime);
+      toast('رسنۍ ګالري ته خوندي شوه: $saved');
+    } catch (e) { toast(e); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+
+  Future<void> createArticle({String? id, String title = '', String excerpt = '', String body = '', String coverUrl = ''}) async {
     final titleController = TextEditingController(text: title);
     final excerptController = TextEditingController(text: excerpt);
     final bodyController = TextEditingController(text: body);
+    final coverController = TextEditingController(text: coverUrl);
     String status = 'published';
     final saved = await showDialog<bool>(context: context, builder: (dialogContext) =>
       StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
@@ -212,6 +278,14 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
               decoration: InputDecoration(labelText: s('د مقالې سرلیک'))),
             TextField(controller: excerptController, maxLength: 500, maxLines: 2,
               decoration: InputDecoration(labelText: s('لنډیز'))),
+            TextField(controller: coverController, keyboardType: TextInputType.url,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(labelText: s('د پوښ انځور HTTPS لینک (اختیاري)'))),
+            Wrap(spacing:6, children: [
+              OutlinedButton.icon(onPressed: () => _wrapArticleText(bodyController, '**'), icon: const Icon(Icons.format_bold), label: const Text('Bold')),
+              OutlinedButton.icon(onPressed: () => _wrapArticleText(bodyController, '_'), icon: const Icon(Icons.format_italic), label: const Text('Italic')),
+              OutlinedButton.icon(onPressed: () => _wrapArticleText(bodyController, '## '), icon: const Icon(Icons.title), label: const Text('Heading')),
+            ]),
             TextField(controller: bodyController, minLines: 8, maxLines: 16,
               maxLength: 50000, decoration: InputDecoration(labelText: s('د مقالې بشپړ متن'))),
             DropdownButtonFormField<String>(
@@ -229,6 +303,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
               await widget.api.premiumArticleSave(
                 id: id, title: titleController.text.trim(), excerpt: excerptController.text.trim(),
                 body: bodyController.text.trim(), status: status,
+                coverUrl: coverController.text.trim(),
               );
               if (dialogContext.mounted) Navigator.pop(dialogContext, true);
             } catch (e) { toast(e); }
@@ -236,8 +311,34 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
         ],
       )),
     );
-    titleController.dispose(); excerptController.dispose(); bodyController.dispose();
+    titleController.dispose(); excerptController.dispose(); bodyController.dispose(); coverController.dispose();
     if (saved == true) { await loadArticles(); toast('مقاله خوندي شوه.'); }
+  }
+
+  List<InlineSpan> _articleInlineSpans(String value) {
+    final spans=<InlineSpan>[];
+    final pattern=RegExp(r'(\\*\\*[^*\\n]+\\*\\*|_[^_\\n]+_)');
+    var cursor=0;
+    for(final match in pattern.allMatches(value)){
+      if(match.start>cursor)spans.add(TextSpan(text:value.substring(cursor,match.start)));
+      final token=match.group(0)!;
+      if(token.startsWith('**'))spans.add(TextSpan(text:token.substring(2,token.length-2),style:const TextStyle(fontWeight:FontWeight.w900)));
+      else spans.add(TextSpan(text:token.substring(1,token.length-1),style:const TextStyle(fontStyle:FontStyle.italic)));
+      cursor=match.end;
+    }
+    if(cursor<value.length)spans.add(TextSpan(text:value.substring(cursor)));
+    return spans;
+  }
+
+  Widget _articleBody(String value) {
+    final blocks=value.replaceAll('\\r','').split(RegExp(r'\\n{2,}'));
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:blocks.map((block){
+      final lines=block.split('\\n'),first=block.split('\\n').first;
+      if(first.startsWith('# '))return Padding(padding:const EdgeInsets.only(top:14,bottom:6),child:SelectableText.rich(TextSpan(style:const TextStyle(fontSize:21,fontWeight:FontWeight.w900,height:1.4),children:_articleInlineSpans(first.substring(2)))));
+      if(first.startsWith('## '))return Padding(padding:const EdgeInsets.only(top:12,bottom:5),child:SelectableText.rich(TextSpan(style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800,height:1.4),children:_articleInlineSpans(first.substring(3)))));
+      if(lines.every((line)=>line.trimLeft().startsWith('- ')||line.trimLeft().startsWith('* ')))return Padding(padding:const EdgeInsets.only(bottom:10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:lines.map((line)=>Padding(padding:const EdgeInsetsDirectional.only(start:10,bottom:4),child:SelectableText.rich(TextSpan(style:const TextStyle(height:1.65),children:[const TextSpan(text:'•  '),..._articleInlineSpans(line.trimLeft().substring(2))])))).toList()));
+      return Padding(padding:const EdgeInsets.only(bottom:12),child:SelectableText.rich(TextSpan(style:const TextStyle(fontSize:15,height:1.75),children:lines.asMap().entries.expand((entry)=>[..._articleInlineSpans(entry.value),if(entry.key<lines.length-1)const TextSpan(text:'\\n')]).toList())));
+    }).toList());
   }
 
   Widget _field(TextEditingController c, String label, {int lines = 1, TextInputType? keyboard}) =>
@@ -285,14 +386,19 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
               if (!mounted) return;
               showDialog(context: context, builder: (ctx) => AlertDialog(
                 title: Text(RasanayApi.str(detail['title'])),
-                content: SizedBox(width: 560, child: SingleChildScrollView(child:
-                  Text(RasanayApi.str(detail['body'])))),
+                content: SizedBox(width: 560, child: SingleChildScrollView(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (RasanayApi.str(detail['cover_url']).startsWith('https://'))
+                      ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(RasanayApi.str(detail['cover_url']), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+                    const SizedBox(height: 10),
+                    _articleBody(RasanayApi.str(detail['body'])),
+                  ]))),
                 actions: [
                   if (own && isPremiumPlus) TextButton(onPressed: () {
                     Navigator.pop(ctx);
                     createArticle(id: RasanayApi.str(detail['id']),
                       title: RasanayApi.str(detail['title']), excerpt: RasanayApi.str(detail['excerpt']),
-                      body: RasanayApi.str(detail['body']));
+                      body: RasanayApi.str(detail['body']), coverUrl: RasanayApi.str(detail['cover_url']));
                   }, child: Text(s('سمول'))),
                   TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s('بندول'))),
                 ],
@@ -307,7 +413,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
     if (!isPremiumPlus) return Center(child: Card(child: ListTile(
       leading: const Icon(Icons.lock_outline),
       title: Text(s('Radar Search د Gold/Gray پلانونو لپاره دی')),
-      subtitle: Text(s('د پرمختللي لټون لپاره Gold یا Gray فعال کړئ.')),
+      subtitle: Text(s('د پرمختللي لټون لپاره فعاله تایید شوې نښه اړینه ده.')),
     )));
     return RefreshIndicator(onRefresh: runRadar, child: ListView(
     padding: const EdgeInsets.all(14), children: [
@@ -320,6 +426,11 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
         const SizedBox(width: 6), Expanded(child: _field(radarReposts, 'لږ تر لږه Reposts', keyboard: TextInputType.number)),
       ]),
       const SizedBox(height: 8), _field(radarReplies, 'لږ تر لږه Replies', keyboard: TextInputType.number),
+      const SizedBox(height: 8), Row(children: [
+        Expanded(child: OutlinedButton.icon(onPressed: () => _pickRadarDate(start:true), icon: const Icon(Icons.calendar_today), label: Text(radarSince == null ? s('له نېټې') : '${radarSince!.year}-${radarSince!.month.toString().padLeft(2,'0')}-${radarSince!.day.toString().padLeft(2,'0')}'))),
+        const SizedBox(width: 8),
+        Expanded(child: OutlinedButton.icon(onPressed: () => _pickRadarDate(start:false), icon: const Icon(Icons.event), label: Text(radarUntil == null ? s('تر نېټې') : '${radarUntil!.year}-${radarUntil!.month.toString().padLeft(2,'0')}-${radarUntil!.day.toString().padLeft(2,'0')}'))),
+      ]),
       const SizedBox(height: 8), DropdownButtonFormField<String>(
         value: radarTier, decoration: InputDecoration(labelText: s('د تایید کچه')),
         items: ['all','blue','gold','gray','none'].map((v) => DropdownMenuItem(value:v,child:Text(v))).toList(),
@@ -371,15 +482,28 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
         final p = RasanayApi.map(raw);
         final image = RasanayApi.str(p['img']);
         final video = RasanayApi.str(p['video']);
-        return Card(child: ListTile(
-          leading: Icon(video.isNotEmpty ? Icons.video_library_outlined : Icons.image_outlined),
-          title: Text(RasanayApi.str(p['text']).isEmpty ? s('بې سرلیکه رسنۍ') : RasanayApi.str(p['text']),
-            maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(video.isNotEmpty ? video : image, maxLines: 1, overflow: TextOverflow.ellipsis,
-            textDirection: TextDirection.ltr),
-          trailing: TextButton(onPressed: () => toast(s('د رسنۍ اصلي پوسټ په پروفایل کې وګورئ.')),
-            child: Text(s('پوسټ'))),
-        ));
+        final url = video.isNotEmpty ? video : image;
+        return Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (image.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(12),
+              child: Image.network(image, height: 150, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(height:70, child: Icon(Icons.broken_image_outlined)))),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(video.isNotEmpty ? Icons.video_library_outlined : Icons.image_outlined),
+              title: Text(RasanayApi.str(p['text']).isEmpty ? s('بې سرلیک رسنۍ') : RasanayApi.str(p['text']),
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr),
+            ),
+            Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
+              OutlinedButton.icon(onPressed: url.isEmpty ? null : () => _openMedia(url),
+                icon: const Icon(Icons.open_in_new), label: Text(s('پرانیستل'))),
+              FilledButton.tonalIcon(onPressed: url.isEmpty || busy ? null : () => _downloadMedia(url, video: video.isNotEmpty),
+                icon: const Icon(Icons.download), label: Text(s('ګالري ته خوندي کول'))),
+            ]),
+          ],
+        )));
+
       }),
     ]));
 

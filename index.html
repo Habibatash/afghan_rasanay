@@ -735,7 +735,7 @@ main,#main,.app,.profile-head,.profile-head *{min-width:0;max-width:100%}
 
 .format-tools{display:flex;gap:8px;margin:8px 0}.format-tools button{min-width:42px;min-height:38px}.ver-form{min-width:0}.ver-form input,.ver-form textarea,.ver-form select{max-width:100%;min-width:0;box-sizing:border-box}.bank-info-card{border-radius:16px;padding:14px}
 @media(max-width:380px){.prem-wrap{padding:12px}.plan-select-cards .prem{padding:14px}.gold-upgrade-sheet{padding:2px}}
-</style></head>
+.premium-article-cover{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:14px;margin:0 0 12px}.premium-article-body{line-height:1.85;font-size:16px;overflow-wrap:anywhere}.premium-article-body p{margin:0 0 1.2em}.premium-article-body h1,.premium-article-body h2,.premium-article-body h3{line-height:1.35;margin:1.25em 0 .5em}.premium-article-body ul{padding-inline-start:1.5em}.premium-article-body a{color:var(--brand);text-decoration:underline}.premium-media-item{display:grid;grid-template-columns:minmax(88px,150px) minmax(0,1fr);gap:12px;padding:10px;margin:10px 0}.premium-media-preview{border-radius:12px;overflow:hidden;background:var(--soft);min-height:100px;display:grid;place-items:center}.premium-media-preview img{width:100%;height:100%;max-height:150px;object-fit:cover}.premium-media-meta{min-width:0;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}.premium-media-meta small{color:var(--muted)}.premium-media-meta .set-actions{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}@media(max-width:420px){.premium-media-item{grid-template-columns:1fr}.premium-media-preview{height:160px}}</style></head>
 <body data-auth="1">
 
 
@@ -2814,11 +2814,30 @@ var q=(S.setQ||'').trim().toLowerCase();
 }
 
 function packTitle(id){var k={news:'starterNews',learning:'starterLearning',sports:'starterSports',culture:'starterCulture'}[id]||'starterPacks';return i18n[k]||i18n.starterPacks}
+function premiumArticleBodyHtml(value){
+ var blocks=String(value||'').replace(/\r/g,'').split(/\n{2,}/);
+ return '<div class="premium-article-body">'+blocks.map(function(raw){
+  var lines=raw.split('\n'),first=lines[0]||'';
+  if(/^###\s/.test(first))return '<h3>'+premiumInlineHtml(first.replace(/^###\s/,''))+'</h3>';
+  if(/^##\s/.test(first))return '<h2>'+premiumInlineHtml(first.replace(/^##\s/,''))+'</h2>';
+  if(/^#\s/.test(first))return '<h1>'+premiumInlineHtml(first.replace(/^#\s/,''))+'</h1>';
+  if(lines.every(function(x){return /^\s*[-*]\s+/.test(x)}))return '<ul>'+lines.map(function(x){return '<li>'+premiumInlineHtml(x.replace(/^\s*[-*]\s+/,''))+'</li>'}).join('')+'</ul>';
+  return '<p>'+lines.map(premiumInlineHtml).join('<br>')+'</p>';
+ }).join('')+'</div>';
+}
+function premiumInlineHtml(value){
+ var html=esc(String(value||''));
+ html=html.replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>');
+ html=html.replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g,'$1<em>$2</em>');
+ html=html.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+ html=html.replace(/(^|\s)(https:\/\/[^\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+ return html;
+}
 var V={
  premiumFeatures:async function(){
   var isLoggedIn=!!S.me;
   var userTier=String(S.me&&S.me.verified_tier||'none').toLowerCase();
-  var premiumPlus=isLoggedIn&&['blue','gold','gray'].includes(userTier);
+  var premiumPlus=isLoggedIn&&['blue','gold','gray'].includes(userTier)&&String(S.me.verification_review_status||'approved')!=='pending_re_review';
   var articles=[],mediaItems=[],gifts=[],tickets=[],reports=[],adminQueue={};
   var articleError='',mediaError='';
   try{var articleData=await api.articleList('');articles=Array.isArray(articleData.items)?articleData.items:[]}
@@ -2834,21 +2853,22 @@ var V={
    var controls=a.own&&premiumPlus
     ?'<button class="fol" type="button" data-act="premium-article-edit" data-id="'+esc(a.id)+'">'+esc(t('edit'))+'</button><button class="fol set-danger" type="button" data-act="premium-article-delete" data-id="'+esc(a.id)+'">'+esc(t('delete'))+'</button>'
     :'';
-   return '<article class="card" style="margin:8px 0;padding:14px"><h3 style="margin:0 0 6px">'+esc(a.title)+'</h3><p class="hint">'+esc(a.excerpt||'')+'</p><div class="hint">'+esc(a.author&&a.author.n||'')+' · '+esc(a.status||'')+' · '+fa(a.views||0)+' views</div><div class="set-actions"><button class="fol" type="button" data-act="premium-article-open" data-id="'+esc(a.id)+'">'+esc(t('openInApp'))+'</button>'+controls+'</div></article>';
+   var coverUrl=String(a.cover_url||'');var coverHtml=/^https:\\/\\//i.test(coverUrl)?'<img class="premium-article-cover" src="'+esc(coverUrl)+'" alt="'+esc(a.title||'')+'" loading="lazy">':'';
+   return '<article class="card premium-article-card" style="margin:8px 0;padding:14px">'+coverHtml+'<h3 style="margin:0 0 6px">'+esc(a.title)+'</h3><p class="hint">'+esc(a.excerpt||'')+'</p><div class="hint">'+esc(a.author&&a.author.n||'')+' · '+esc(a.status||'')+' · '+fa(a.views||0)+' views</div><div class="set-actions"><button class="fol" type="button" data-act="premium-article-open" data-id="'+esc(a.id)+'">'+esc(t('openInApp'))+'</button>'+controls+'</div></article>';
   }).join(''):'<p class="hint">'+esc(t('premiumNoArticles'))+'</p>';
   var articleComposer=premiumPlus
-   ?'<form data-form="premium-article" class="set-grid"><label class="set-field">'+esc(t('premiumArticleTitle'))+'<input class="set-input" name="title" maxlength="180" required></label><label class="set-field">'+esc(t('premiumArticleExcerpt'))+'<input class="set-input" name="excerpt" maxlength="500"></label><label class="set-field">'+esc(t('premiumArticleBody'))+'<textarea class="set-input set-textarea" name="body" rows="8" maxlength="50000" required></textarea></label><label class="set-field">Status<select class="set-select" name="status"><option value="published">'+esc(t('premiumPublish'))+'</option><option value="draft">'+esc(t('premiumDraft'))+'</option></select></label><button class="btn" type="submit">'+esc(t('premiumSubmit'))+'</button><div class="err" data-error="premium-article"></div></form>'
-   :'<p class="hint">'+esc(t('premiumArticleGoldGrayOnly'))+'</p>';
+   ?'<form data-form="premium-article" class="set-grid"><label class="set-field">'+esc(t('premiumArticleTitle'))+'<input class="set-input" name="title" maxlength="180" required></label><label class="set-field">'+esc(t('premiumArticleExcerpt'))+'<input class="set-input" name="excerpt" maxlength="500"></label><label class="set-field">'+esc(t('premiumArticleCover')||'د پوښ انځور HTTPS لینک')+'<input class="set-input" name="cover_url" type="url" dir="ltr" maxlength="500" placeholder="https://..."></label><div class="format-tools" role="group" aria-label="Article formatting"><button type="button" class="fol" data-act="format-article" data-format="bold"><b>B</b></button><button type="button" class="fol" data-act="format-article" data-format="italic"><i>I</i></button><button type="button" class="fol" data-act="format-article" data-format="heading">H2</button><button type="button" class="fol" data-act="format-article" data-format="list">• List</button></div><label class="set-field">'+esc(t('premiumArticleBody'))+'<textarea class="set-input set-textarea" name="body" rows="12" maxlength="50000" required></textarea><small class="hint">Markdown: **غټ لیک**، _کږه لیک_، # سرلیک، - لېست، [متن](https://...)</small></label><label class="set-field">Status<select class="set-select" name="status"><option value="published">'+esc(t('premiumPublish'))+'</option><option value="draft">'+esc(t('premiumDraft'))+'</option></select></label><button class="btn" type="submit">'+esc(t('premiumSubmit'))+'</button><div class="err" data-error="premium-article"></div></form>'
+   :'<p class="hint">'+esc(t('premiumArticleVerifiedOnly'))+'</p>';
   var radarForm=premiumPlus
-   ?'<form data-form="premium-radar" class="set-grid"><label class="set-field">'+esc(t('premiumSearchTerm'))+'<input class="set-input" name="q" maxlength="100"></label><label class="set-field">'+esc(t('premiumFromHandle'))+'<input class="set-input" name="from" dir="ltr" maxlength="24"></label><div class="set-grid"><label class="set-field">'+esc(t('premiumMinLikes'))+'<input class="set-input" name="min_likes" type="number" min="0" max="100000" value="0"></label><label class="set-field">'+esc(t('premiumMinReposts'))+'<input class="set-input" name="min_reposts" type="number" min="0" max="100000" value="0"></label><label class="set-field">'+esc(t('premiumMinReplies'))+'<input class="set-input" name="min_replies" type="number" min="0" max="100000" value="0"></label></div><label class="set-field">'+esc(t('premiumTier'))+'<select class="set-select" name="tier"><option value="all">All</option><option value="blue">Blue</option><option value="gold">Gold</option><option value="gray">Gray</option><option value="none">None</option></select></label><label class="set-field">'+esc(t('premiumMediaType'))+'<select class="set-select" name="media"><option value="all">All</option><option value="image">Image</option><option value="video">Video</option><option value="text">Text</option></select></label><label class="set-field">'+esc(t('sort'))+'<select class="set-select" name="sort"><option value="latest">'+esc(t('premiumLatest'))+'</option><option value="popular">'+esc(t('premiumPopular'))+'</option></select></label><button class="btn" type="submit">'+esc(t('search'))+'</button><div class="err" data-error="premium-radar"></div></form>'
-   :'<p class="hint">'+esc(t('premiumRadarGoldGrayOnly'))+'</p>';
+   ?'<form data-form="premium-radar" class="set-grid"><label class="set-field">'+esc(t('premiumSearchTerm'))+'<input class="set-input" name="q" maxlength="100"></label><label class="set-field">'+esc(t('premiumFromHandle'))+'<input class="set-input" name="from" dir="ltr" maxlength="24"></label><div class="set-grid"><label class="set-field">'+esc(t('premiumMinLikes'))+'<input class="set-input" name="min_likes" type="number" min="0" max="100000" value="0"></label><label class="set-field">'+esc(t('premiumMinReposts'))+'<input class="set-input" name="min_reposts" type="number" min="0" max="100000" value="0"></label><label class="set-field">'+esc(t('premiumMinReplies'))+'<input class="set-input" name="min_replies" type="number" min="0" max="100000" value="0"></label></div><div class="set-grid"><label class="set-field">له نېټې<input class="set-input" type="date" name="since"></label><label class="set-field">تر نېټې<input class="set-input" type="date" name="until"></label></div><label class="set-field">'+esc(t('premiumTier'))+'<select class="set-select" name="tier"><option value="all">All</option><option value="blue">Blue</option><option value="gold">Gold</option><option value="gray">Gray</option><option value="none">None</option></select></label><label class="set-field">'+esc(t('premiumMediaType'))+'<select class="set-select" name="media"><option value="all">All</option><option value="image">Image</option><option value="video">Video</option><option value="text">Text</option></select></label><label class="set-field">'+esc(t('sort'))+'<select class="set-select" name="sort"><option value="latest">'+esc(t('premiumLatest'))+'</option><option value="popular">'+esc(t('premiumPopular'))+'</option></select></label><button class="btn" type="submit">'+esc(t('search'))+'</button><div class="err" data-error="premium-radar"></div></form>'
+   :'<p class="hint">'+esc(t('premiumRadarVerifiedOnly'))+'</p>';
   var radarItems=Array.isArray(S.premiumRadarItems)?S.premiumRadarItems:[];
   var radarHtml=radarItems.length?list(radarItems,''):'<p class="hint">'+esc(t('premiumNoMedia'))+'</p>';
   var sections=[];
   sections.push('<section class="set-card"><h2>'+esc(t('premiumArticles'))+'</h2><p class="hint">'+esc(t('premiumArticlesPublicNote'))+'</p>'+articleComposer+(articleError?'<p class="hint">'+esc(articleError)+'</p>':'')+articleRows+'</section>');
   sections.push('<section class="set-card"><h2>'+esc(t('premiumRadar'))+'</h2>'+radarForm+radarHtml+'</section>');
   if(isLoggedIn){
-   var mediaHtml=mediaError?'<p class="hint">'+esc(mediaError)+'</p>':(mediaItems.length?list(mediaItems,''):'<p class="hint">'+esc(t('premiumNoMedia'))+'</p>');
+   var mediaHtml=mediaError?'<p class="hint">'+esc(mediaError)+'</p>':(mediaItems.length?mediaItems.map(function(m){var videoUrl=String(m.video||m.video_path||'');var imageUrl=String(m.img||'');var url=videoUrl||imageUrl;var title=String(m.text||'رسنۍ');var kind=videoUrl?'video':'image';return '<article class="card premium-media-item"><div class="premium-media-preview">'+(imageUrl?'<img src="'+esc(imageUrl)+'" alt="" loading="lazy">':'<span>▶</span>')+'</div><div class="premium-media-meta"><b>'+esc(title||'رسنۍ')+'</b><small>'+esc(kind==='video'?'Video':'Image')+' · '+esc(m.created||m.t||'')+'</small><div class="set-actions"><button class="fol" type="button" data-act="premium-media-open" data-url="'+esc(url)+'">'+esc(t('openInApp'))+'</button><button class="fol" type="button" data-act="premium-media-download" data-url="'+esc(url)+'">'+esc(t('downloadVideo')||'Download')+'</button></div></div></article>';}).join(''):'<p class="hint">'+esc(t('premiumNoMedia'))+'</p>');
    sections.push('<section class="set-card"><h2>'+esc(t('premiumMedia'))+'</h2><form data-form="premium-media" class="set-row"><select class="set-select" name="type"><option value="all" '+((S.premiumMediaType||'all')==='all'?'selected':'')+'>All</option><option value="image" '+(S.premiumMediaType==='image'?'selected':'')+'>Images</option><option value="video" '+(S.premiumMediaType==='video'?'selected':'')+'>Videos</option></select><button class="fol" type="submit">'+esc(t('search'))+'</button></form>'+mediaHtml+'</section>');
    var giftRows=gifts.length?gifts.map(function(g){return '<div class="set-row"><div><b>'+esc(String(g.tier||'').toUpperCase())+' · '+esc(g.period||'')+'</b><small style="display:block">'+esc(g.sender&&g.sender.name||'')+' · '+esc(g.status||'')+'</small></div><span class="hint">'+fa(g.amount_afn||0)+' AFN</span></div>'}).join(''):'<p class="hint">'+esc(t('premiumNoGifts'))+'</p>';
    sections.push('<section class="set-card"><h2>'+esc(t('premiumGift'))+'</h2><p class="hint">Gold: ۱٬۰۰۰ AFN/month · ۱۲٬۰۰۰ AFN/year. Gray: ۵۰۰ AFN/month · ۶٬۰۰۰ AFN/year. ډالۍ د ادارې تر تایید وروسته د اخیستونکي د غوښتنې لپاره کریډیټ کېږي.</p><form data-form="premium-gift" class="set-grid"><label class="set-field">'+esc(t('premiumRecipient'))+'<input class="set-input" name="recipient_handle" dir="ltr" maxlength="24" required></label><label class="set-field">'+esc(t('premiumTier'))+'<select class="set-select" name="tier"><option value="gold">Gold</option><option value="gray">Gray</option></select></label><label class="set-field">'+esc(t('billingPeriod'))+'<select class="set-select" name="period"><option value="month">'+esc(t('premiumMonthly'))+'</option><option value="year">'+esc(t('premiumAnnual'))+'</option></select></label><label class="set-field">'+esc(t('paymentReceipt'))+'<input class="set-input" name="receipt" type="file" accept="image/jpeg,image/png,image/webp" required></label><button class="btn" type="submit">'+esc(t('premiumSubmit'))+'</button><div class="err" data-error="premium-gift"></div></form>'+giftRows+'</section>');
@@ -4602,17 +4622,29 @@ async function act(el,e){
    if(S.view==='post')return go('home');
    if(card)card.remove();showToast('پوسټ ړنګ شو');return;
   }
+  if(a==='format-article'){
+   e.preventDefault();var articleForm=el.closest('form'),articleField=articleForm&&articleForm.querySelector('textarea[name="body"]');if(!articleField)return;
+   var fmt=el.dataset.format||'bold',start=articleField.selectionStart||0,end=articleField.selectionEnd||start,chosen=articleField.value.slice(start,end),prefix=fmt==='bold'?'**':fmt==='italic'?'_':fmt==='heading'?'## ':'- ',suffix=(fmt==='bold'||fmt==='italic')?prefix:'';
+   articleField.setRangeText(prefix+chosen+suffix,start,end,'end');if(!chosen)articleField.setSelectionRange(start+prefix.length,start+prefix.length);
+   articleField.focus();articleField.dispatchEvent(new Event('input',{bubbles:true}));return;
+  }
+  if(a==='premium-media-open'||a==='premium-media-download'){
+   var mediaUrl=el.dataset.url||'';if(!/^https?:\\/\\//i.test(mediaUrl)){showToast('د رسنۍ لینک ناسم دی.');return;}
+   var mediaLink=document.createElement('a');mediaLink.href=mediaUrl;mediaLink.rel='noopener noreferrer';
+   if(a==='premium-media-open')mediaLink.target='_blank';else{mediaLink.download='';mediaLink.target='_blank';}
+   document.body.appendChild(mediaLink);mediaLink.click();mediaLink.remove();return;
+  }
   if(a==='premium-article-open'){
    try{
     var articleDetail=await api.articleGet(el.dataset.id);
-    openModal(esc(articleDetail.title||t('premiumArticles')),'<div style="white-space:pre-wrap;line-height:1.75;max-height:65vh;overflow:auto">'+esc(articleDetail.body||'')+'</div>'+(articleDetail.own?'<div class="set-actions"><button class="btn" type="button" data-act="premium-article-edit" data-id="'+esc(articleDetail.id)+'">'+esc(t('edit'))+'</button></div>':''));
+    openModal(esc(articleDetail.title||t('premiumArticles')),'<div style="max-height:72vh;overflow:auto">'+(/^https:\\/\\//i.test(String(articleDetail.cover_url||''))?'<img src="'+esc(articleDetail.cover_url)+'" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin-bottom:12px">':'')+premiumArticleBodyHtml(articleDetail.body||'')+'</div>'+(articleDetail.own?'<div class="set-actions"><button class="btn" type="button" data-act="premium-article-edit" data-id="'+esc(articleDetail.id)+'">'+esc(t('edit'))+'</button></div>':''));
    }catch(articleOpenError){showToast(articleOpenError.message)}
    return;
   }
   if(a==='premium-article-edit'){
    try{
     var articleEdit=await api.articleGet(el.dataset.id);
-    openModal(t('edit')+' · '+esc(articleEdit.title||''),'<form data-form="premium-article-edit"><input type="hidden" name="id" value="'+esc(articleEdit.id)+'"><label class="set-field">'+esc(t('premiumArticleTitle'))+'<input class="set-input" name="title" maxlength="180" value="'+esc(articleEdit.title||'')+'" required></label><label class="set-field">'+esc(t('premiumArticleExcerpt'))+'<input class="set-input" name="excerpt" maxlength="500" value="'+esc(articleEdit.excerpt||'')+'"></label><label class="set-field">'+esc(t('premiumArticleBody'))+'<textarea class="set-input set-textarea" name="body" rows="8" maxlength="50000" required>'+esc(articleEdit.body||'')+'</textarea></label><label class="set-field">Status<select class="set-select" name="status"><option value="published" '+(articleEdit.status==='published'?'selected':'')+'>'+esc(t('premiumPublish'))+'</option><option value="draft" '+(articleEdit.status==='draft'?'selected':'')+'>'+esc(t('premiumDraft'))+'</option></select></label><div class="err" data-error="premium-article"></div><div class="set-actions"><button class="btn" type="submit">'+esc(t('saveChanges'))+'</button><button class="fol" type="button" data-act="close-modal">'+esc(t('cancel'))+'</button></div></form>');
+    openModal(t('edit')+' · '+esc(articleEdit.title||''),'<form data-form="premium-article-edit"><input type="hidden" name="id" value="'+esc(articleEdit.id)+'"><label class="set-field">'+esc(t('premiumArticleTitle'))+'<input class="set-input" name="title" maxlength="180" value="'+esc(articleEdit.title||'')+'" required></label><label class="set-field">'+esc(t('premiumArticleExcerpt'))+'<input class="set-input" name="excerpt" maxlength="500" value="'+esc(articleEdit.excerpt||'')+'"></label><label class="set-field">'+esc(t('premiumArticleCover')||'د پوښ انځور HTTPS لینک')+'<input class="set-input" name="cover_url" type="url" dir="ltr" maxlength="500" value="'+esc(articleEdit.cover_url||'')+'"></label><div class="format-tools"><button type="button" class="fol" data-act="format-article" data-format="bold"><b>B</b></button><button type="button" class="fol" data-act="format-article" data-format="italic"><i>I</i></button><button type="button" class="fol" data-act="format-article" data-format="heading">H2</button><button type="button" class="fol" data-act="format-article" data-format="list">• List</button></div><label class="set-field">'+esc(t('premiumArticleBody'))+'<textarea class="set-input set-textarea" name="body" rows="8" maxlength="50000" required>'+esc(articleEdit.body||'')+'</textarea></label><label class="set-field">Status<select class="set-select" name="status"><option value="published" '+(articleEdit.status==='published'?'selected':'')+'>'+esc(t('premiumPublish'))+'</option><option value="draft" '+(articleEdit.status==='draft'?'selected':'')+'>'+esc(t('premiumDraft'))+'</option></select></label><div class="err" data-error="premium-article"></div><div class="set-actions"><button class="btn" type="submit">'+esc(t('saveChanges'))+'</button><button class="fol" type="button" data-act="close-modal">'+esc(t('cancel'))+'</button></div></form>');
    }catch(articleEditError){showToast(articleEditError.message)}
    return;
   }
@@ -5281,7 +5313,7 @@ document.addEventListener('submit',async function(e){
  if(form.dataset.form==='premium-article'||form.dataset.form==='premium-article-edit'){
   var errArticle=form.querySelector('[data-error="premium-article"]')||form.querySelector('.err');
   try{
-   await api.articleSave({id:f.id?f.id.value:'',title:f.title.value.trim(),excerpt:f.excerpt.value.trim(),body:f.body.value.trim(),status:f.status.value});
+   await api.articleSave({id:f.id?f.id.value:'',title:f.title.value.trim(),excerpt:f.excerpt.value.trim(),body:f.body.value.trim(),cover_url:f.cover_url?f.cover_url.value.trim():'',status:f.status.value});
    if(form.dataset.form==='premium-article-edit')closeModal();
    showToast(t('saveChanges'));return go('premiumFeatures');
   }catch(x){if(errArticle)errArticle.textContent=x.message;else showToast(x.message)}
@@ -5290,7 +5322,7 @@ document.addEventListener('submit',async function(e){
  if(form.dataset.form==='premium-radar'){
   var errRadar=form.querySelector('[data-error="premium-radar"]');
   try{
-   var resultRadar=await api.radarSearch({q:f.q.value.trim(),from:f.from.value.trim(),min_likes:Number(f.min_likes.value)||0,min_reposts:Number(f.min_reposts.value)||0,min_replies:Number(f.min_replies.value)||0,tier:f.tier.value,media:f.media.value,sort:f.sort.value});
+   var since=f.since&&f.since.value?Date.parse(f.since.value+'T00:00:00'):0,until=f.until&&f.until.value?Date.parse(f.until.value+'T23:59:59.999'):0;if(since&&until&&since>until)throw new Error('له نېټې باید تر نېټې مخکې وي.');var resultRadar=await api.radarSearch({q:f.q.value.trim(),from:f.from.value.trim(),min_likes:Number(f.min_likes.value)||0,min_reposts:Number(f.min_reposts.value)||0,min_replies:Number(f.min_replies.value)||0,tier:f.tier.value,media:f.media.value,sort:f.sort.value,since:since,until:until});
    S.premiumRadarItems=Array.isArray(resultRadar.items)?resultRadar.items:[];
    showToast(t('search'));return go('premiumFeatures');
   }catch(x){if(errRadar)errRadar.textContent=x.message}

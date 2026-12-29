@@ -6981,13 +6981,17 @@ try {
         guardSpammyText($text);
         moderateUserText($meId, $text, true);
         ensurePostEditHistoryTable(true);
+        ensurePollTables(true);
         throttle('edit-post:'.$meId,30,600);
 
         db()->beginTransaction();
         try {
             // Lock the source row so concurrent edits cannot exceed the five-edit quota.
-            $row=q('SELECT user_id,created,text FROM posts WHERE id=? FOR UPDATE',[$pid])->fetch();
+            $row=q('SELECT user_id,created,text,is_pinned,quote_post_id FROM posts WHERE id=? FOR UPDATE',[$pid])->fetch();
             if (!$row) fail('پوسټ ونه موندل شو',404);
+            if (!empty($row['is_pinned'])) fail('Pinned پوسټونه د سمون وړ نه دي؛ لومړی یې له پروفایل څخه Unpin کړئ.',409);
+            if ((int)q('SELECT COUNT(*) FROM post_polls WHERE post_id=?',[$pid])->fetchColumn() > 0) fail('د نظرپوښتنې لرونکي پوسټونه د سمون وړ نه دي.',409);
+            if ((int)q('SELECT COUNT(*) FROM comments WHERE post_id=? AND user_id=?',[$pid,$meId])->fetchColumn() > 0) fail('کله چې د پوسټ لیکوال په خپل بحث کې ځواب ورکړي، اصلي پوسټ نور نه شي سمېدای.',409);
             $isNawaQuestion = (bool)q('SELECT 1 FROM nawa_solved_questions WHERE post_id=? LIMIT 1',[$pid])->fetchColumn();
             if ($isNawaQuestion) {
                 requireNawaInnovationWriteAccess($meId);

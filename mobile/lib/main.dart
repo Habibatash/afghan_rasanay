@@ -24679,6 +24679,7 @@ class _VerificationPageState extends State<VerificationPage> {
       const SizedBox(height:16),SizedBox(width:double.infinity,child:FilledButton(onPressed:busy?null:submit,style:FilledButton.styleFrom(backgroundColor:blue,foregroundColor:Colors.white,minimumSize:const Size.fromHeight(52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),child:busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Text('غوښتنه واستوئ',style:TextStyle(fontWeight:FontWeight.w900)))),
     ]))),
   );
+  }
   @override
   void dispose() {
     name.dispose();

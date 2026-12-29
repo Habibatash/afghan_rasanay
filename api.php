@@ -385,12 +385,13 @@ function expirePaidBadgeRow(&$r) {
     $r['badge_source'] = 'none';
 }
 function postLimit($uid) {
-    $r = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?', [$uid])->fetch();
+    $r = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source,verification_review_status FROM users WHERE id=?', [$uid])->fetch();
     if (!$r) return 280;
     clearLegacyStaffBadge($r);
     expirePaidBadgeRow($r);
     $staff = in_array((string)($r['role'] ?? ''), ['admin','moderator'], true) || in_array(strtolower((string)($r['handle'] ?? '')), ['afghan_rasanay','afghanrasanay','nawa'], true);
     $tier = activeTier($r['verified_tier'] ?? ((int)$r['verified'] ? 'blue' : 'none'), $r['badge_expires_at'] ?? $r['verified_until'] ?? null);
+    if (!$staff && (string)($r['verification_review_status'] ?? 'approved') === 'pending_re_review') $tier = 'none';
     return ($staff || $tier !== 'none') ? 25000 : 280;
 }
 function len($v) { $v = (string) $v; if (function_exists('mb_strlen')) return mb_strlen($v, 'UTF-8'); $n = @preg_match_all('/./us', $v, $m); return $n === false ? strlen($v) : $n; }
@@ -709,11 +710,11 @@ function userJ($r) {
     $organizationSponsoredBlue = $org !== null && !$organizationAccount && $tier === 'blue' && (string)($r['badge_source'] ?? 'none') === 'org_sponsored';
     $displayTier = $reviewStatus==='pending_re_review' ? 'none' : $tier;
     $canManageInnovations = canManageNawaInnovationsFromUser($r);
-    $canLongPost = $staff || $tier !== 'none';
-    $canDownloadVideo = $staff || in_array($tier, ['gold', 'gray'], true);
-    // Paid Gold/Gray accounts receive reduced sponsored-feed exposure. Blue remains
-    // eligible for the shared publishing features but does not reduce ad frequency.
-    $reducedAds = $staff || ($reviewStatus !== 'pending_re_review' && in_array($tier, ['gold', 'gray'], true));
+    $perksActive = $staff || ($reviewStatus !== 'pending_re_review' && $tier !== 'none');
+    $canLongPost = $perksActive;
+    $canDownloadVideo = $perksActive;
+    $reducedAds = $perksActive;
+    $noCommercialAds = !$staff && $perksActive && $tier === 'gray';
     $entitlements = [
         'verified_tier' => $displayTier,
         'is_staff' => $staff ? 1 : 0,
@@ -724,6 +725,7 @@ function userJ($r) {
         'can_download_video' => $canDownloadVideo ? 1 : 0,
         'can_manage_nawa_innovations' => $canManageInnovations ? 1 : 0,
         'reduced_ads' => $reducedAds ? 1 : 0,
+        'no_commercial_ads' => $noCommercialAds ? 1 : 0,
     ];
     $orgLogo = null;
     $orgParentLogo = null;
@@ -811,6 +813,7 @@ function userJ($r) {
         'role' => $role,
         'can_manage_nawa_innovations' => $entitlements['can_manage_nawa_innovations'],
         'reduced_ads' => $entitlements['reduced_ads'],
+        'no_commercial_ads' => $entitlements['no_commercial_ads'],
         'entitlements' => $entitlements,
         'verified_tier' => $displayTier,
         'verified_until' => isset($r['verified_until']) ? ($r['verified_until'] === null ? null : (int)$r['verified_until']) : null,
@@ -1924,6 +1927,27 @@ function activeTier($tier, $expires) {
     if ($tier !== 'none' && $expires !== null && (int)$expires > 0 && (int)$expires < now()) return 'none';
     return $tier;
 }
+function verifiedPerkTier(int $userId): string {
+    if ($userId < 1) return 'none';
+    try {
+        $row = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source,verification_review_status FROM users WHERE id=? LIMIT 1', [$userId])->fetch();
+        if (!$row) return 'none';
+        clearLegacyStaffBadge($row);
+        expirePaidBadgeRow($row);
+        $role = strtolower(trim((string)($row['role'] ?? 'user')));
+        $handle = strtolower(trim((string)($row['handle'] ?? '')));
+        if (in_array($role, ['admin','moderator','staff'], true) || in_array($handle, ['afghan_rasanay','afghanrasanay','nawa'], true)) return 'staff';
+        if ((string)($row['verification_review_status'] ?? 'approved') === 'pending_re_review') return 'none';
+        $tier = activeTier($row['verified_tier'] ?? ((int)($row['verified'] ?? 0) ? 'blue' : 'none'), $row['badge_expires_at'] ?? $row['verified_until'] ?? null);
+        return $tier === 'none' && !empty($row['verified']) ? 'blue' : $tier;
+    } catch (Throwable $e) { return 'none'; }
+}
+function requireVerifiedPerkTier(int $userId, array $allowed, string $message = 'دا کار یوازې د فعالې تایید شوې نښې لپاره شونی دی.'): string {
+    $tier = verifiedPerkTier($userId);
+    if ($tier === 'staff') return $tier;
+    if (!in_array($tier, $allowed, true)) fail($message, 403);
+    return $tier;
+}
 function canManageNawaInnovationsFromUser(array $user): bool {
     $status = strtolower(trim((string)($user['account_status'] ?? 'active')));
     // Nawa Innovations are shared community features, not a Gold/Gray badge perk.
@@ -1942,7 +1966,7 @@ function userTier($userId): string {
     $id = (int)$userId;
     if ($id <= 0) return 'none';
     try {
-        $row = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=? LIMIT 1', [$id])->fetch();
+        $row = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source,verification_review_status FROM users WHERE id=? LIMIT 1', [$id])->fetch();
         if (!$row) return 'none';
         clearLegacyStaffBadge($row);
         expirePaidBadgeRow($row);
@@ -1950,6 +1974,7 @@ function userTier($userId): string {
         $handle = strtolower(trim((string)($row['handle'] ?? '')));
         // Internal upload allowance only; staff do not receive a visible checkmark.
         if (in_array($role, ['admin','moderator'], true) || in_array($handle, ['afghan_rasanay','afghanrasanay','nawa'], true)) return 'blue';
+        if ((string)($row['verification_review_status'] ?? 'approved') === 'pending_re_review') return 'none';
         $tier = activeTier($row['verified_tier'] ?? 'none', $row['badge_expires_at'] ?? $row['verified_until'] ?? null);
         if ($tier === 'none' && !empty($row['verified'])) return 'blue';
         return $tier;
@@ -5816,8 +5841,10 @@ try {
                 $viewerHandle = strtolower(trim((string)($viewerEntitlement['handle'] ?? '')));
                 $viewerStaff = in_array($viewerRole, ['admin','moderator','staff'], true) || in_array($viewerHandle, ['afghan_rasanay','afghanrasanay','nawa'], true);
                 $viewerTier = activeTier($viewerEntitlement['verified_tier'] ?? 'none', $viewerEntitlement['badge_expires_at'] ?? $viewerEntitlement['verified_until'] ?? null);
-                $viewerReducedAds = $viewerStaff || ((string)($viewerEntitlement['verification_review_status'] ?? 'approved') !== 'pending_re_review' && in_array($viewerTier, ['gold','gray'], true));
-                if ($viewerReducedAds) $serveSponsoredAds = (intdiv((int)$adNow, 600000) % 2) === 0;
+                $viewerInReview = (string)($viewerEntitlement['verification_review_status'] ?? 'approved') === 'pending_re_review';
+                $viewerReducedAds = !$viewerInReview && ($viewerStaff || in_array($viewerTier, ['blue','gold'], true));
+                if (!$viewerInReview && $viewerTier === 'gray') $serveSponsoredAds = false;
+                elseif ($viewerReducedAds) $serveSponsoredAds = (intdiv((int)$adNow, 600000) % 2) === 0;
             }
             if ($serveSponsoredAds) {
             $ads = q(
@@ -6905,9 +6932,10 @@ try {
 
     case 'editPost': {
         $meId=need(); requireCurrentTerms($meId); $b=body(); $pid=filter_var($b['pid'] ?? null,FILTER_VALIDATE_INT);
-        $eu = q('SELECT role,verified,verified_tier,verified_until,badge_expires_at FROM users WHERE id=?',[$meId])->fetch();
+        $eu = q('SELECT role,verified,verified_tier,verified_until,badge_expires_at,verification_review_status FROM users WHERE id=?',[$meId])->fetch();
         $eStaff = $eu && in_array((string)($eu['role'] ?? ''), ['admin','moderator'], true);
         $eTier = $eu ? activeTier($eu['verified_tier'] ?? ((int)$eu['verified'] ? 'blue' : 'none'), $eu['badge_expires_at'] ?? $eu['verified_until'] ?? null) : 'none';
+        if ($eu && (string)($eu['verification_review_status'] ?? 'approved') === 'pending_re_review') $eTier = 'none';
         $maxLen = postLimit($meId);
         $text=validText($b['text'] ?? null,1,$maxLen,'پوسټ باید ۱ تر ' . $maxLen . ' توري وي');
         guardSpammyText($text);
@@ -9361,6 +9389,7 @@ try {
         if (!$creator || $creator===$uid || !$amount || $amount<50 || $amount>50000 || len($note)>240) fail('د ملاتړ معلومات ناسم دي');
         $target=q("SELECT id FROM users WHERE id=? AND deactivated_at IS NULL AND (account_status='active' OR account_status IS NULL OR account_status='')",[$creator])->fetchColumn();
         if (!$target) fail('دا جوړوونکی حساب ونه موندل شو',404);
+        requireVerifiedPerkTier((int)$target, ['blue','gold'], 'د Creator ملاتړ ترلاسه کولو لپاره فعال Blue یا Gold تایید اړین دی.');
         requireAdultMonetization((int)$target);
         if (empty($b['payment_receipt'])) fail('د ملاتړ د بانکي رسيد انځور اړین دی');
         $receipt=privateImage($b['payment_receipt'],'receipt_');
@@ -9384,6 +9413,7 @@ try {
         if (!$creator || $creator===$uid || !$amount || $amount<50 || $amount>50000 || !in_array($plan,['month','year'],true)) fail('د ګډون معلومات ناسم دي');
         $target=q("SELECT id FROM users WHERE id=? AND deactivated_at IS NULL AND (account_status='active' OR account_status IS NULL OR account_status='')",[$creator])->fetchColumn();
         if (!$target) fail('دا جوړوونکی حساب ونه موندل شو',404);
+        requireVerifiedPerkTier((int)$target, ['blue','gold'], 'د Creator ملاتړ ترلاسه کولو لپاره فعال Blue یا Gold تایید اړین دی.');
         requireAdultMonetization((int)$target);
         if (q("SELECT 1 FROM creator_subscriptions WHERE subscriber_id=? AND creator_id=? AND status='pending' LIMIT 1",[$uid,$creator])->fetchColumn()) fail('ستاسې د دې جوړوونکي ګډون لا د تایید په تمه دی',409);
         if (empty($b['payment_receipt'])) fail('د ګډون د بانکي رسید انځور اړین دی');
@@ -9400,7 +9430,7 @@ try {
 
     case 'creatorPayoutRequest': {
         ensureCreatorMonetizationTables(true);
-        $uid=need(); requireCurrentTerms($uid); requireAdultMonetization($uid); $b=body();
+        $uid=need(); requireCurrentTerms($uid); requireVerifiedPerkTier($uid, ['blue','gold'], 'د Creator Payout لپاره فعال Blue یا Gold تایید اړین دی.'); requireAdultMonetization($uid); $b=body();
         throttle('creator-payout:'.$uid,3,86400);
         $amount=filter_var($b['amount_afn'] ?? null,FILTER_VALIDATE_INT);
         $method=s($b['method'] ?? '');
@@ -9453,8 +9483,10 @@ try {
         $allowedCategories = ['journalist','organization','public_figure','creator','government_official','government_organization','multilateral_organization','multilateral_official'];
         if (!in_array($category,$allowedCategories,true) || len($linksRaw)>2000 || len($details)>8000) fail('د تایید غوښتنې معلومات ناسم دي');
         if (!in_array($tier,['blue','gold','gray'],true) || !in_array($period,['month','year'],true)) fail('د تایید کچه یا موده ناسم انتخاب شوې ده');
-        $current = q('SELECT id,handle,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?',[$meId])->fetch();
+        $current = q('SELECT id,handle,name,avatar,email,email_verified,created,role,verified,verified_tier,verified_until,badge_expires_at,badge_source FROM users WHERE id=?',[$meId])->fetch();
         if (!$current) fail('حساب ونه موندل شو',404);
+        if (empty($current['email']) || (int)($current['email_verified'] ?? 0) !== 1) fail('د تایید غوښتنې لپاره لومړی خپل برېښنالیک تایید کړئ.',403);
+        if (trim((string)($current['name'] ?? '')) === '' || trim((string)($current['avatar'] ?? '')) === '') fail('د تایید غوښتنې مخکې خپل بشپړ نوم او پروفایل انځور بشپړ کړئ.',403);
         clearLegacyStaffBadge($current);
         $currentTier = activeTier($current['verified_tier'] ?? ((int)$current['verified'] ? 'blue' : 'none'), $current['badge_expires_at'] ?? $current['verified_until'] ?? null);
         if ($tier === 'blue' && $currentTier !== 'none') fail('ستاسې حساب لا دمخه تایید شوی دی',409);
@@ -9492,7 +9524,8 @@ try {
         // Validate all private evidence before consuming the attempt counters.
         if ($tier !== 'blue' && empty($b['id_image'])) fail('د تادیه شوې نښې لپاره د استازي پېژندپاڼه اړینه ده');
         if ($idVerificationOptIn && empty($b['id_image'])) fail('د هویت د تایید لپاره د پېژندپاڼې انځور اړین دی.');
-        if ($tier === 'gold' && empty($b['payment_receipt'])) fail('د Gold تایید لپاره د تازه بانکي تادیې رسید اړین دی');
+        $paidTier=in_array($tier,['gold','gray'],true);
+        if ($paidTier && empty($b['payment_receipt'])) fail('د Gold/Gray تایید لپاره د تازه بانکي تادیې رسید اړین دی');
         if ($tier !== 'blue' && empty($b['authority_document'])) fail('د استازي د واک یا صلاحیت سند اړین دی');
         if ($tier === 'gold' && $category === 'organization' && empty($b['registration_document'])) fail('د سازمان رسمي ثبت یا جواز سند اړین دی');
         if ($tier === 'gray' && in_array($category,['government_organization','multilateral_organization'],true) && empty($b['registration_document'])) fail('د ادارې رسمي ثبت یا جواز سند اړین دی');
@@ -9517,7 +9550,7 @@ try {
         }
         try {
             if (!empty($b['id_image'])) $file=privateImage($b['id_image'], 'verify_');
-            if ($tier === 'gold') $receipt=privateImage($b['payment_receipt'], 'receipt_');
+            if ($paidTier) $receipt=privateImage($b['payment_receipt'], 'receipt_');
             if (!empty($b['registration_document'])) $registrationFile=privateImage($b['registration_document'], 'registration_');
             if (!empty($b['authority_document'])) $authorityFile=privateImage($b['authority_document'], 'authority_');
         } catch (Throwable $uploadError) {
@@ -9528,15 +9561,15 @@ try {
         // Only a fully validated request consumes the per-user 3 / 24h and per-IP counters.
         throttleRecord($verificationThrottleKey);
         throttleRecord($verificationIpThrottleKey);
-        $amount = $tier === 'gold' ? ($period === 'year' ? 12000 : 1000) : 0;
+        $amount = $tier === 'gold' ? ($period === 'year' ? 12000 : 1000) : ($tier === 'gray' ? ($period === 'year' ? 6000 : 500) : 0);
         try {
-            q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,organization_email,website_url,parent_organization_id,parent_organization_handle,registration_document,authority_document,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$tier==='gold'?'pending':'not_required',$file,$organizationEmail?:null,$websiteUrl?:null,$parentOrganizationId,$parentHandle?:null,$registrationFile,$authorityFile,now(),now()]);
+            q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,organization_email,website_url,parent_organization_id,parent_organization_handle,registration_document,authority_document,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$paidTier?'pending':'not_required',$file,$organizationEmail?:null,$websiteUrl?:null,$parentOrganizationId,$parentHandle?:null,$registrationFile,$authorityFile,now(),now()]);
         } catch (Throwable $e) {
             foreach ([$file,$receipt,$registrationFile,$authorityFile] as $storedFile) if ($storedFile) deletePrivateImage($storedFile);
             throw $e;
         }
         q('UPDATE users SET id_verification_opt_in=?,id_verified=0 WHERE id=?',[$idVerificationOptIn?1:0,$meId]);
-        nawaStaffNotify('verification'); out(['submitted'=>true,'status'=>'pending','tier'=>$tier,'amount_afn'=>$amount,'payment_status'=>$tier==='gold'?'pending':'not_required','id_verification_opt_in'=>$idVerificationOptIn?1:0]);
+        nawaStaffNotify('verification'); out(['submitted'=>true,'status'=>'pending','tier'=>$tier,'amount_afn'=>$amount,'payment_status'=>$paidTier?'pending':'not_required','id_verification_opt_in'=>$idVerificationOptIn?1:0]);
     }
 
     case 'myAppeal': {
@@ -10124,6 +10157,7 @@ try {
             nawaStaffNotify('sponsored');
             out(['submitted'=>true,'status'=>'pending','sponsored_ad_id'=>$result['id'],'post_id'=>$result['post_id'],'amount_afn'=>1000,'credit_funded'=>true,'ads_credit_balance'=>$result['ads_credit_balance']]);
         }
+        requireVerifiedPerkTier($meId, ['blue','gold'], 'د خپل پوسټ د سپانسر کولو لپاره فعال Blue یا Gold تایید اړین دی.');
         if ((int)$post['user_id'] !== $meId) fail('یوازې خپل پوسټ سپانسر کولای شئ',403);
         $ownerState=q('SELECT private_account,account_status,deactivated_at FROM users WHERE id=?',[$meId])->fetch();
         if (!$ownerState || !empty($ownerState['private_account']) || !empty($ownerState['deactivated_at']) || ($ownerState['account_status'] ?? 'active') !== 'active') fail('شخصي یا محدود حسابونه پوسټ نه شي سپانسر کولای',403);
@@ -10144,7 +10178,7 @@ try {
     }
 
     case 'submitSponsoredAd': {
-        $meId=need(); $b=body(); throttle('sponsored-ad:'.$meId,4,86400);
+        $meId=need(); requireVerifiedPerkTier($meId, ['blue','gold'], 'د Sponsored Ads لپاره فعال Blue یا Gold تایید اړین دی.'); $b=body(); throttle('sponsored-ad:'.$meId,4,86400);
         $postId=filter_var($b['post_id'] ?? null,FILTER_VALIDATE_INT);
         $post=null; $image=null; $videoPath=null; $videoDuration=null;
         $link=s($b['link_url'] ?? '');

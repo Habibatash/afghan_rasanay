@@ -702,7 +702,17 @@ main,#main,.app,.profile-head,.profile-head *{min-width:0;max-width:100%}
 }
 
 </style>
-</head>
+<style>
+.plan-select-cards{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0}
+.plan-select-cards .prem{display:block;width:100%;min-width:0;box-sizing:border-box;border-radius:16px;padding:16px;text-align:start;background:var(--card);color:inherit}
+.plan-select-cards .prem.blue{border:1.5px solid #1d9bf0}.plan-select-cards .prem.gold{border:1.5px solid #d6a537}.plan-select-cards .prem.gray{border:1.5px solid #9299a1}
+.plan-select-cards .prem h3{margin:0 0 7px;font-size:17px}.plan-select-cards .prem strong{display:block;overflow-wrap:anywhere}.plan-status{border-radius:16px;padding:16px;overflow-wrap:anywhere}.plan-status p{margin:6px 0}
+.plan-upgrade-card{border:1.5px solid #d6a537;border-radius:18px;padding:16px;background:var(--card);display:grid;gap:10px;min-width:0}.plan-upgrade-card h3{margin:0;color:#d6a537}.gold-upgrade-sheet{display:grid;gap:12px;max-height:min(76vh,720px);overflow:auto;padding:4px}
+.gold-check{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:#d6a537;color:#151515;font-size:38px;font-weight:900;margin:auto}.gold-upgrade-sheet h2{text-align:center;color:#d6a537}
+.gold-perk-row{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:14px}.gold-square-avatar{width:44px;height:44px;border-radius:10px;background:#d6a537;color:#171717;display:grid;place-items:center;font-weight:900;font-size:19px}.gold-perk-row small{display:block;color:var(--muted);line-height:1.45;margin-top:4px}
+.format-tools{display:flex;gap:8px;margin:8px 0}.format-tools button{min-width:42px;min-height:38px}.ver-form{min-width:0}.ver-form input,.ver-form textarea,.ver-form select{max-width:100%;min-width:0;box-sizing:border-box}.bank-info-card{border-radius:16px;padding:14px}
+@media(max-width:380px){.prem-wrap{padding:12px}.plan-select-cards .prem{padding:14px}.gold-upgrade-sheet{padding:2px}}
+</style></head>
 <body data-auth="1">
 
 
@@ -1803,11 +1813,13 @@ function brandForProfile(u){return isOrgBrand(u)||u.mini_badge==='organization'|
 
 function btn(k,i,n,on,l,extra){return '<button class="'+k+(on?" on":"")+'" data-act="'+k+'" aria-label="'+esc(l)+'" '+(extra||'')+'>'+ic(i)+(n!=null&&n>0?'<span>'+fmtCount(n)+'</span>':"")+'</button>'}
 function richText(value){
- var text=String(value==null?'':value),out='',last=0,re=/(https?:\/\/[^\s<>"']+|#[\p{L}\p{N}_]{1,60}|@[a-zA-Z0-9_]{3,20})/giu,m;
+ var text=String(value==null?'':value),out='',last=0,re=/(\*\*[^*\n]+\*\*|(?<![\w*])_[^_\n]+_(?![\w*])|https?:\/\/[^\s<>"']+|#[\p{L}\p{N}_]{1,60}|@[a-zA-Z0-9_]{3,20})/giu,m;
  while((m=re.exec(text))!==null){
   out+=esc(text.slice(last,m.index)).replace(/\n/g,'<br>');
   var token=m[0];
-  if(/^https?:\/\//i.test(token)){
+  if(token.slice(0,2)==='**'&&token.slice(-2)==='**'){out+='<strong>'+esc(token.slice(2,-2))+'</strong>';}
+  else if(token.charAt(0)==='_'&&token.slice(-1)==='_'){out+='<em>'+esc(token.slice(1,-1))+'</em>';}
+  else if(/^https?:\/\//i.test(token)){
    var url=token,suffix='';
    while(url.length&&'.,!?;:)]}'.indexOf(url.slice(-1))!==-1){suffix=url.slice(-1)+suffix;url=url.slice(0,-1)}
    out+='<a class="inline-url" href="'+esc(url)+'" data-act="post-url" data-url="'+esc(url)+'" rel="noopener noreferrer"><bdi dir="ltr">'+esc(url)+'</bdi></a>'+esc(suffix);
@@ -2586,51 +2598,30 @@ function notifRowH(x){
 }
 
 function premiumHtml(me,v){
- var pending=v&&v.status==='pending',selected=S.vTier;
- var plans=[
-  ['blue','blueCheckmark','وړیا','د ادارې له تایید وروسته','blueBadgeDescription'],
-  ['gold','goldCheckmark','goldMonthlyPrice','goldAnnualPrice','goldBadgeDescription'],
-  ['gray','grayCheckmark','grayMonthlyPrice','grayAnnualPrice','grayBadgeDescription']
- ];
- var h='<p class="prem-member">'+esc(t('blueCurrentPolicyNote'))+'</p>'+
-  '<p class="hint">'+esc(t('manualRenewalNote'))+'</p>'+
-  '<p class="hint">'+esc(t('badgeSharedBenefits'))+'</p>'+
-  '<p class="hint">'+esc(t('affiliationBadgeDescription'))+'</p>'+
-  '<button type="button" class="fol" data-act="badge-comparison">'+esc(t('badgeCompareAction'))+'</button>'+
-  plans.map(function(p){
-   var same=String(me.verified_tier||'')===p[0];
-   return '<section class="prem '+p[0]+(selected===p[0]?' on':'')+'"><h2>'+esc(t(p[1]))+' '+ic('ver')+'</h2><strong>'+esc(t(p[2]))+'</strong><small>'+esc(t(p[3]))+'</small><p>'+esc(t(p[4]))+'</p>'+(pending||same?'':'<button type="button" class="prem-go" data-act="v-tier" data-t="'+p[0]+'">'+esc(t('applyVerification'))+'</button>')+'</section>';
-  }).join('');
- if(selected&&!pending){
-  var cats={
-   blue:[['journalist',t('journalistCategory')],['organization',t('organizationCategory')],['public_figure',t('publicFigureCategory')],['creator',t('creatorCategory')]],
-   gold:[['organization',t('organizationCategory')]],
-   gray:[['government_official',t('governmentOfficial')],['government_organization',t('governmentOrganization')],['multilateral_organization',t('multilateralOrganization')],['multilateral_official',t('multilateralOfficial')]]
-  };
-  var paid=selected==='gold',requiresId=selected==='gold'||selected==='gray',defaultCategory=selected==='gold'?'organization':(S.vCategory|| (selected==='gray'?'government_official':'journalist')),orgDetails=selected==='gold'||(selected==='gray'&&['government_organization','multilateral_organization'].indexOf(defaultCategory)>-1),fld=function(label,field){return '<label class="set-field">'+esc(label)+field+'</label>'};
-  h+='<form class="ver-form" id="prem-form" data-form="verification"><input type="hidden" name="tier" value="'+esc(selected)+'">'+
-   fld(t('fullName'),'<input class="set-input" name="full_name" maxlength="100" required>')+
-   fld(t('verificationCategory'),'<select class="set-select" name="category" data-verification-category>'+switchOptions(defaultCategory,cats[selected])+'</select>')+
-   fld(t('proofLinks'),'<textarea class="set-input" name="proof_links" maxlength="2000"></textarea>')+
-   '<small class="hint">'+esc(t('privateIdNote'))+'</small>'+
-   fld(t('idPhoto'),'<input type="file" id="verify-id" accept="image/*"'+(requiresId?' required':'')+'>')+
-   '<div id="verify-preview"></div><label class="set-check"><input type="checkbox" name="id_verification_opt_in"> '+esc(t('optInIdVerification'))+'</label><small class="hint">'+esc(t('idVerificationConsentNote'))+'</small>'+
-   (requiresId?(
-    '<div id="verification-org-fields" '+(orgDetails?'':'hidden')+'>'+
-      fld(t('organizationEmail'),'<input class="set-input" name="organization_email" type="email" maxlength="254" dir="ltr" placeholder="name@organization.org" data-org-required '+(orgDetails?'required':'')+'>')+
-      fld(t('organizationWebsite'),'<input class="set-input" name="website_url" type="url" maxlength="200" dir="ltr" placeholder="https://organization.org" data-org-required '+(orgDetails?'required':'')+'>')+
-      fld(t('registrationDocument'),'<input type="file" name="registration_document" accept="image/*" data-org-required '+(orgDetails?'required':'')+'>')+
-    '</div>'+
-    (selected==='gold'?fld(t('parentOrganizationHandle'),'<input class="set-input" name="parent_organization_handle" maxlength="32" dir="ltr" placeholder="@parent_handle">'):'')+
-    fld(t('authorityDocument'),'<input type="file" name="authority_document" accept="image/*" required>')+
-    (selected==='gold'?fld(t('billingPeriod'),'<select class="set-select" name="period"><option value="month">'+esc(t('monthly'))+'</option><option value="year">'+esc(t('yearly'))+'</option></select>')+
-      fld(t('paymentReceipt'),'<input type="file" name="receipt" accept="image/*" required>'):'')
-   ):'')+
-   '<button class="btn" type="submit">'+esc(t('applyVerification'))+'</button><div class="err" role="alert" data-error="verification"></div></form>';
+ var pending=v&&v.status==='pending',tier=S.vTier||'blue',paid=tier!=='blue';
+ var trv=function(ps,fa,en,ar,ur){var lang=(S.lang||'ps').toLowerCase();return lang==='fa'?fa:lang==='ar'?ar:lang==='ur'?ur:lang==='en'?en:ps;};
+ var plans=[['blue','آبي نښه','وړیا · د ادارې له تایید وروسته'],['gold','طلايي نښه','۱٬۰۰۰ افغانۍ / میاشت · ۱۲٬۰۰۰ افغانۍ / کال'],['gray','خړه نښه','۵۰۰ افغانۍ / میاشت · ۶٬۰۰۰ افغانۍ / کال']];
+ var names={pending:'تر ارزونې لاندې',approved:'تایید شوی',rejected:'رد شوی',needs_info:'اسنادو ته اړتیا ده',pending_re_review:'بیا ارزونې ته په تمه'};
+ var status=v?'<section class="set-card plan-status"><h3>د غوښتنې حالت</h3><p>'+esc(names[v.status]||v.status||'—')+'</p>'+(v.full_name?'<p>قانوني نوم: '+esc(v.full_name)+'</p>':'')+(v.category?'<p>ډول: '+esc(v.category)+'</p>':'')+(v.requested_tier?'<p>نښه: '+esc(v.requested_tier)+'</p>':'')+(Number(v.amount_afn)>0?'<p>مبلغ: '+fa(v.amount_afn)+' افغانۍ</p>':'')+(v.payment_status?'<p>د تادیې حالت: '+esc(v.payment_status)+'</p>':'')+(v.staff_note?'<p>د ادارې یادونه: '+esc(v.staff_note)+'</p>':'')+'</section>':'';
+ var html='<section class="set-card"><h2>'+trv('پریمیم / خپل پلان وټاکئ','پریمیوم / طرح خود را انتخاب کنید','Premium / Choose your plan','بريميوم / اختر خطتك','پریمیم / اپنا منصوبہ منتخب کریں')+'</h2><p class="hint" dir="auto">'+trv('بشپړ قانوني نوم، روښانه انځور، په تېرو ۳۰ ورځو کې فعالیت او تایید شوی برېښنالیک اړین دي؛ SMS/تلیفون نه غواړي.','نام کامل، تصویر روشن، فعالیت در ۳۰ روز اخیر و ایمیل تأییدشده لازم است؛ SMS/تلفن لازم نیست.','Complete legal name, clear photo, recent activity within 30 days and verified email are required; no phone/SMS.','يلزم الاسم القانوني والصورة الواضحة والنشاط خلال ٣٠ يوماً والبريد المؤكد؛ لا يلزم الهاتف أو الرسائل.','مکمل قانونی نام، واضح تصویر، گزشتہ ۳۰ دن کی سرگرمی اور تصدیق شدہ ای میل ضروری ہیں؛ فون/SMS نہیں۔')+'</p><button class="fol" data-act="verification-plans">د نښو ګټې پرتله کړئ</button></section>'+
+ '<div class="plan-select-cards">'+plans.map(function(p){return '<button type="button" class="prem '+p[0]+(tier===p[0]?' on':'')+'" data-act="v-tier" data-t="'+p[0]+'"><h3>'+p[1]+'</h3><strong>'+p[2]+'</strong></button>';}).join('')+'</div>'+status;
+ if(tier&&!pending){
+  var cat=tier==='gold'?'organization':tier==='gray'?'government_official':'journalist';
+  html+='<form class="ver-form" id="prem-form" data-form="verification"><input type="hidden" name="tier" value="'+tier+'">'+
+   '<label class="set-field"><span>بشپړ قانوني نوم</span><input class="set-input" name="full_name" maxlength="100" required></label>'+
+   '<label class="set-field"><span>د حساب ډول</span><select class="set-select" name="category" data-verification-category>'+ (tier==='blue'?'<option value="journalist">خبریال / رسنۍ</option><option value="organization">سازمان / شرکت</option><option value="public_figure">عامه څېره</option><option value="creator">منځپانګه جوړوونکی</option>':tier==='gold'?'<option value="organization">سازمان / شرکت</option>':'<option value="government_official">دولتي چارواکی</option><option value="government_organization">دولتي اداره</option><option value="multilateral_organization">څو اړخیزه اداره</option><option value="multilateral_official">د څو اړخیزې ادارې چارواکی</option>')+'</select></label>'+
+   (paid?'<div id="verification-org-fields"><label class="set-field"><span>رسمي ډومېن برېښنالیک</span><input class="set-input" name="organization_email" type="email" dir="ltr" maxlength="254" placeholder="name@organization.org" '+(tier==='gold'?'required':'')+'></label><label class="set-field"><span>رسمي وېبپاڼه</span><input class="set-input" name="website_url" type="url" dir="ltr" maxlength="200" placeholder="https://organization.org" '+(tier==='gold'?'required':'')+'></label></div>':'')+
+   (tier==='gold'?'<label class="set-field"><span>د اصلي سازمان @کارن نوم (اختیاري)</span><input class="set-input" name="parent_organization_handle" dir="ltr" maxlength="32"></label>':'')+
+   (paid?'<label class="set-field"><span>د استازي د واک/صلاحیت سند (اړین)</span><input type="file" name="authority_document" accept="image/*" required></label>':'')+
+   '<label class="set-field"><span>د پېژندپاڼې انځور '+(paid?'(اړین)':'(اختیاري)')+'</span><input type="file" id="verify-id" accept="image/*" '+(paid?'required':'')+'></label>'+
+   '<div id="verify-preview"></div><label class="set-check"><input type="checkbox" name="id_verification_opt_in"> د ID Verified اختیاري نښه فعاله کړم</label>'+
+   '<label class="set-field"><span>د ثبوت لینکونه</span><textarea class="set-input" name="proof_links" maxlength="2000" rows="3" dir="auto"></textarea></label>'+
+   '<label class="set-field"><span>تفصیلي وضاحت</span><textarea class="set-input" id="verify-details" name="details" maxlength="8000" rows="5" dir="auto"></textarea><small><span id="verification-details-counter">0</span>/8000</small></label>'+
+   (paid?'<section class="set-card bank-info-card"><h3>د بانکي تادیې معلومات</h3><p class="hint">د نوا د موجودو رسمي بانکي معلوماتو له مخې تادیه وکړئ او د لېږد رسید ضمیمه کړئ.</p></section><label class="set-field"><span>د تادیې موده</span><select class="set-select" name="period"><option value="month">میاشتنی</option><option value="year">کلنی</option></select></label><label class="set-field"><span>د بانک تادیې رسید (اړین)</span><input type="file" name="receipt" accept="image/*" required></label>':'')+
+   '<button class="btn plan-cta" type="submit">'+trv('غوښتنه واستوئ','ارسال درخواست','Submit application','إرسال الطلب','درخواست بھیجیں')+'</button><div class="err" role="alert" data-error="verification"></div></form>';
  }
- return '<div class="prem-wrap">'+h+'</div>';
-}
-function settingsPage(cfg,me,requests,sessions,lists,verification){
+ return '<div class="prem-wrap">'+html+'</div>';
+}function settingsPage(cfg,me,requests,sessions,lists,verification){
  var reqHtml=requests.length?requests.map(function(r){return '<div class="req-row">'+av(r.user)+'<div class="who"><b>'+esc(r.user.n)+'</b><small>'+bidiHandle(r.user.h)+' <span class="sep">·</span> <span class="time-rel">'+ago(r.t)+'</span></small></div><button class="fol" data-act="review-follow" data-id="'+esc(r.user.id)+'" data-choice="approve">منل</button><button class="fol set-danger" data-act="review-follow" data-id="'+esc(r.user.id)+'" data-choice="reject">رد</button></div>'}).join(''):'<p class="hint">اوس د تعقیب غوښتنه نشته.</p>';
  var sesHtml=sessions.length?sessions.map(function(x){return '<div class="set-row"><div><b>'+esc(x.device)+'</b><small style="display:block">وروستی فعالیت: '+esc(dateLabel(x.last_seen))+'</small><small>د ننوتلو نېټه: '+esc(dateLabel(x.created))+'</small></div>'+(x.current?'<span class="badge">'+i18n.currentDevice+'</span>':'<button class="fol set-danger" data-act="revoke-session" data-id="'+esc(x.id)+'" data-current="0">وتل</button>')+'</div>'}).join(''):'<p class="hint">فعالې ناستې ونه موندل شوې.</p>';
  var blockHtml=(lists.blocked||[]).map(function(u){return '<div class="req-row">'+av(u)+'<div class="who"><b>'+esc(u.n)+'</b><small>'+bidiHandle(u.h)+'</small></div><button class="fol" data-act="unblock-user" data-id="'+esc(u.id)+'">بلاک لرې کول</button></div>'}).join('')||'<p class="hint">تاسې هېڅ حساب نه دی بلاک کړی.</p>';
@@ -3324,96 +3315,30 @@ V.creator=async function(){
 
 V.verificationPlans=async function(){
  var me=S.me;if(!me)return V.login();
- var activeTier=String(me.verified_tier||'none').toLowerCase();
- var active=!!Number(me.v||me.verified||0)&&['blue','gold','gray'].indexOf(activeTier)>-1;
- var tier=['blue','gold','gray','growth'].indexOf(String(S.planTier||''))>-1?String(S.planTier):(['blue','gold','gray'].indexOf(activeTier)>-1?activeTier:'blue');
- var period=S.planPeriod==='year'?'year':'month';
- var status=null,readiness=null;
+ var activeTier=String(me.verified_tier||'none').toLowerCase(),active=!!Number(me.v||me.verified||0)&&['blue','gold','gray'].includes(activeTier);
+ var tier=['blue','gold','gray','growth'].includes(String(S.planTier||''))?String(S.planTier):(['blue','gold','gray'].includes(activeTier)?activeTier:'blue');
+ var status=null,expiry=Number(me.badge_expires_at||me.verified_until||0),expiryText=expiry?dateLabel(expiry):'';
  try{status=await api.verificationStatus()}catch(_){}
- if(tier==='growth'){try{readiness=await api.creatorReadiness()}catch(_){}}
- var statusNames={pending:'تر ارزونې لاندې',approved:'تایید شوی',rejected:'رد شوی',needs_info:'اسنادو ته اړتیا ده',pending_re_review:'بیا ارزونې ته په تمه'};
- var statusText=status&&status.status?('د غوښتنې حالت: '+(statusNames[status.status]||status.status)):'';
- var tiers=[
-  ['blue',i18n.planBlue,'آبي'],
-  ['gold',i18n.planGold,'طلایي'],
-  ['gray',i18n.planGray,'خړ'],
-  ['growth',i18n.planGrowth,'وده']
- ];
- function check(items){return '<ul class="plan-checklist">'+items.map(function(x){return '<li><span aria-hidden="true">✓</span><span>'+x+'</span></li>'}).join('')+'</ul>'}
- function card(title,content){return '<section class="set-card plan-card"><h3>'+title+'</h3>'+content+'</section>'}
- var perks={
- blue:[
-  'تایید شوی آبي نښان او د پوسټ سمون',
-  'تر ۲۵٬۰۰۰ تورو پوسټونه او تر '+Math.floor(Number(me.verified_max_video_seconds||600)/60)+' دقیقو ویډیو',
-  'د ویډیو ډاونلوډ اجازه د حساب د اجازې له مخې',
-  'لږ اعلانونه، د ځواب او فیډ درجه‌بندۍ لومړیتوب',
-  'Bookmark Folders او Creator Dashboard وړتیا',
-  'د Tips، Subscriptions او Post Sponsoring لپاره د شرایطو غوښتنه'
- ],
- gold:[
-  'رسمي طلایي نښان او د سازمان مربع Avatar چوکاټ',
-  'د Blue ټول امتیازات او د ۲۵٬۰۰۰ تورو پوسټونه',
-  'د ویډیو لوړه موده او د ویډیو ډاونلوډ اجازه',
-  'د وابسته (Affiliates) غړو مدیریت او د Sponsor Badge کنټرول',
-  'لومړیتوب سازماني ملاتړ، د ټیم برانډنګ او لوړه سپانسر لاسرسی',
-  'د sponsoredAds له لارې د اعلانونو کتنه او مدیریت'
- ],
- gray:[
-  'د دولتي ادارو او چارواکو لپاره وړیا رسمي خړه نښه',
-  'د رسمي هویت او دندې لاسي ارزونه او د جعل پر وړاندې ساتنه',
-  'اصلي پوسټ او ویډیو حدود؛ د تجارتي اعلانونو امتیاز نه لري',
-  'د بانکي رسید یا تجارتي ګډون اړتیا نشته'
- ],
- growth:[
-  'د Creator Readiness د وړتیا چک‌لېسټ او سروري حالت',
-  'Creator Dashboard، عاید او د فعالیت راپورونه',
-  'د Tips او Subscriptions غوښتنې د اداري رسید له لارې',
-  'د Payout غوښتنه د سرور د وړتیا او لاسي ارزونې تابع ده'
- ]
+ var st=status||{},names={pending:'تر ارزونې لاندې',approved:'تایید شوی',rejected:'رد شوی',needs_info:'اسنادو ته اړتیا ده',pending_re_review:'بیا ارزونې ته په تمه'};
+ var features={
+ blue:['د بشپړ نوم، انځور او برېښنالیک له لاسي ارزونې وروسته آبي نښه.','تر ۱ ساعت پورې د پوسټ سمون؛ ۲۵٬۰۰۰ توري او ۱۰ دقیقې ویډیو.','Bold/Italic، د ویډیو ډاونلوډ، Bookmark فولډرونه او ID Verified اختیاري لیبل.','لږ اعلانونه، د ځوابونو لومړیتوب او د فیډ درجه‌بندۍ پیاوړتیا.','Post Sponsoring او Creator Dashboard، Tips، Subscriptions او Payout د شرایطو له مخې.'],
+ gold:['رسمي طلایي نښه او د سازمان مربع Avatar چوکاټ.','د آبي نښې ټول امتیازات؛ ۲۵٬۰۰۰ توري، ۱۰ دقیقې ویډیو او ډاونلوډ.','Affiliates بلنه، تایید/لرې کول او د سازمان Mini-logo Sponsor Badge.','لومړیتوب سازماني ملاتړ، ټیم برانډنګ، لوړ اعلان/سپانسر حدود، پرمختللي Analytics.','د جعل/Impersonation ساتنه.'],
+ gray:['د دولتي ادارو او چارواکو لپاره لوړباوره رسمي خړه نښه.','د رسمي هویت، دندې او واک لاسي ارزونه؛ د جعل/Impersonation ساتنه.','رسمي پوسټ او ویډیو حدود، ویډیو ډاونلوډ او ۲۵٬۰۰۰ توري.','له سوداګریزو اعلانونو پاک فیډ؛ Gray میاشتنی/کلنی فیس او رسید.'],
+ growth:['د Creator Readiness سروري چک‌لېسټ او د وړتیا کتنه.','Creator Dashboard او د فعالیت/عاید راپورونه.','Tips، Subscriptions او Payout د Blue/Gold، عمر او پالیسۍ شرطونو تابع.']
  };
- var eligibility={
- blue:['بشپړ او اصلي حساب، د پېژندلو وړ نوم او پروفایل.','د نوم، فعالیت او عامه پېژندنې د ثبوت لینکونه.','غوښتنه د نوا د ادارې له خوا لاسي ارزول کېږي.'],
- gold:['یوازې د ثبت شوي سازمان یا شرکت اصلي حساب.','قانوني نوم، رسمي ډومېن برېښنالیک، وېبپاڼه، د ثبت سند او د استازي واک.','میاشتنی یا کلنی AFN فیس او بانکي رسید؛ لاسي تایید.'],
- gray:['دولتي اداره، دولتي چارواکی یا وړ رسمي څو اړخیز بنسټ.','د رسمي هویت، دندې او واک باوري اسناد.','وړیا دی؛ بانکي رسید یا تجارتي ګډون نه غواړي.'],
- growth:['حساب باید د Creator Readiness د عمر، عاید او پالیسي شرایط پوره کړي.','د Tips، subscriptions او payout اختیارونه د سروري ارزونې له پایلې سره فعالېږي.']
- };
- var annual=12000,monthly=1000,saving=Math.max(0,Math.round((1-annual/(monthly*12))*100));
- var price= tier==='gold'
-  ? (period==='year'?'۱۲٬۰۰۰ افغانۍ / کال · AFN 12,000':'۱٬۰۰۰ افغانۍ / میاشت · AFN 1,000')
-  : tier==='growth'?'د وړتیا له مخې'
-  :'وړیا · AFN 0';
- var priceHtml='<div class="plan-price-grid">'+
-  '<button type="button" class="plan-price '+(period==='month'?'selected':'')+'" data-act="plan-period-select" data-period="month"><b>'+i18n.planMonthly+'</b><strong>'+(tier==='gold'?'۱٬۰۰۰ AFN':'وړیا')+'</strong><small>'+(tier==='gold'?'هره میاشت':'د رسمي نښې لپاره')+'</small></button>'+
-  '<button type="button" class="plan-price '+(period==='year'?'selected':'')+'" data-act="plan-period-select" data-period="year"><b>'+i18n.planAnnual+'</b><strong>'+(tier==='gold'?'۱۲٬۰۰۰ AFN':'وړیا')+'</strong><small>'+(tier==='gold'?(saving>0?'سپما '+saving+'٪':'د اوسنۍ بیې له مخې ۰٪ سپما'):'د رسمي نښې لپاره')+'</small></button></div>';
- var tierTabs='<div class="plan-segmented" role="group" aria-label="'+i18n.planChoose+'">'+tiers.map(function(x){return '<button type="button" class="'+(tier===x[0]?'active':'')+'" data-act="plan-tier-select" data-tier="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>';
- var formCategory=tier==='gold'?'organization':tier==='gray'?'government_official':'journalist';
- var button=tier==='growth'
-  ? '<button class="btn plan-cta" data-act="creator-dashboard">'+i18n.planCreatorDashboard+'</button>'
-  : '<button class="btn plan-cta" data-act="plan-apply" data-tier="'+tier+'" data-category="'+formCategory+'">'+(tier==='gold'?i18n.planApplyGold:tier==='gray'?i18n.planApplyGray:i18n.planApplyBlue)+'</button>';
- var growthReady=readiness&&Array.isArray(readiness.checks)?readiness.checks:[];
- var growthStatus=readiness?(readiness.eligible?'لومړني شرایط پوره دي؛ وروستۍ پرېکړه د ادارې/سرور له مخې ده.':'شرایط لا بشپړ نه دي؛ د Dashboard له لارې یې وګورئ.'):'د وړتیا معلومات اوس نه دي ترلاسه شوي؛ Dashboard پرانیستلای شئ.';
- var growthPanel=tier==='growth'
-  ? card('د جوړوونکي وړتیا', '<p class="hint">'+esc(growthStatus)+'</p>'+check(growthReady.slice(0,8).map(function(x){return typeof x==='string'?x:(x.label||x.message||'د وړتیا معیار')}))+
-     '<div class="plan-actions"><button class="fol" data-act="creator-readiness-check">وړتیا تازه وګورئ</button><button class="fol" data-act="creator-support-prompt">Tip یا ګډون</button><button class="fol" data-act="creator-dashboard">Creator Dashboard</button></div>')
-  : '';
- var orgActions=tier==='gold'
-  ? '<div class="plan-actions"><button class="fol" data-act="open-organization">وابسته (Affiliates) او Sponsor Badge</button><button class="fol" data-act="sponsored-ads">سازماني اعلانونه او سپانسر</button></div>'
-  : '';
- var blueActions=tier==='blue'
-  ? '<div class="plan-actions"><button class="fol" data-act="nav" data-v="profile">خپل پوسټونه پرانیزئ؛ د پوسټ مېنو څخه Boost/Post Sponsor وټاکئ</button><button class="fol" data-act="creator-dashboard">Creator Dashboard وړتیا</button></div>'
-  : '';
- return hdr('<button class="back-btn" data-act="back2">→</button>د ویریفای امتیازات او پلانونه')+
-  '<div class="settings-wrap plan-layout">'+
-   '<section class="set-card plan-status"><h2>'+esc(active?('فعاله نښه: '+activeTier):'اوس مهال فعاله نښه نه لرئ')+'</h2><p class="hint">'+esc(statusText||'نښې د اسنادو له لاسي ارزونې وروسته فعالېږي؛ وړیا نښې بانکي رسید نه غواړي.')+'</p></section>'+
-   card(i18n.planChoose,tierTabs)+
-   card('بیه او د تادیې موده',priceHtml+'<p class="hint">'+(tier==='gold'?'بیه په افغانۍ ده؛ د GitHub/اپ دننه بهرنۍ تادیه نه ترسره کېږي. رسید د نوا له موجود بانکي مسیر څخه سپارل کېږي.':tier==='growth'?'د عاید اختیارونه د Creator Readiness او اداري ارزونې تابع دي.':'د Blue او Gray رسمي نښه وړیا ده؛ بانکي رسید ته اړتیا نشته.')+'</p>')+
-   card(i18n.planBenefits,check(perks[tier]))+
-   card(i18n.planEligibility,check(eligibility[tier]))+
-   growthPanel+orgActions+blueActions+
-   button+
-  '</div>';
+ var common=['بشپړ قانوني نوم او روښانه پروفایل انځور.','حساب باید په تېرو ۳۰ ورځو کې فعال وي.','تایید شوی برېښنالیک اړین دی؛ د تلیفون/SMS تایید نشته.'];
+ var eligibility={blue:common.concat(['د پېژندنې باوري ثبوت لینکونه؛ وروستۍ پرېکړه د ادارې لاسي ارزونه ده.']),gold:common.concat(['یوازې د ثبت شوي سازمان/شرکت حساب.','قانوني نوم، رسمي ډومېن ایمیل، وېبپاڼه، د ثبت او استازي صلاحیت سند.','۱٬۰۰۰ افغانۍ/میاشت یا ۱۲٬۰۰۰ افغانۍ/کال؛ بانکي رسید.']),gray:common.concat(['دولتي اداره، رسمي دولتي چارواکی یا وړ څو اړخیز بنسټ.','د رسمي دندې، هویت او واک اسناد.','۵۰۰ افغانۍ/میاشت یا ۶٬۰۰۰ افغانۍ/کال؛ بانکي رسید.']),growth:['د Creator عاید د عمر، فعالیت او پالیسۍ له مخې د سرور لخوا ارزول کېږي.']};
+ function check(a){return '<ul class="plan-checklist">'+a.map(x=>'<li><span>✓</span><span>'+esc(x)+'</span></li>').join('')+'</ul>'}
+ function card(t,b){return '<section class="set-card plan-card"><h3>'+t+'</h3>'+b+'</section>'}
+ var prices={blue:['وړیا','وړیا'],gold:['۱٬۰۰۰ افغانۍ','۱۲٬۰۰۰ افغانۍ'],gray:['۵۰۰ افغانۍ','۶٬۰۰۰ افغانۍ'],growth:['د وړتیا له مخې','د وړتیا له مخې']};
+ var statusHtml='<section class="set-card plan-status"><h2>'+(active?'✓ تایید شوی حساب · '+activeTier.toUpperCase():'اوس مهال فعاله نښه نه لرئ')+'</h2>'+(expiryText?'<p>د نښې پای نېټه: '+esc(expiryText)+'</p>':'')+(st.status?'<p>د غوښتنې حالت: '+esc(names[st.status]||st.status)+'</p>':'')+(st.full_name?'<p>قانوني نوم: '+esc(st.full_name)+'</p>':'')+(st.category?'<p>ډول: '+esc(st.category)+'</p>':'')+(st.requested_tier?'<p>غوښتل شوې نښه: '+esc(st.requested_tier)+'</p>':'')+(Number(st.amount_afn)>0?'<p>مبلغ: '+fa(st.amount_afn)+' افغانۍ</p>':'')+(st.payment_status?'<p>د تادیې حالت: '+esc(st.payment_status)+'</p>':'')+(st.staff_note?'<p>د ادارې یادونه: '+esc(st.staff_note)+'</p>':'')+(active&&activeTier!=='gold'?'<button class="fol" data-act="gold-upgrade">ارتقا</button>':'')+'</section>';
+ var buttons=[['blue','آبي نښه'],['gold','طلايي نښه'],['gray','خړه نښه'],['growth','Creator']];
+ var tabs='<div class="plan-segmented">'+buttons.map(x=>'<button type="button" class="'+(tier===x[0]?'active':'')+'" data-act="plan-tier-select" data-tier="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+ var billing='<div class="plan-price-grid"><div class="plan-price"><b>میاشتنی</b><strong>'+prices[tier][0]+'</strong></div><div class="plan-price"><b>کلنی</b><strong>'+prices[tier][1]+'</strong></div></div>';
+ var cta=tier==='growth'?'<button class="btn plan-cta" data-act="creator-dashboard">Creator Dashboard</button>':'<button class="btn plan-cta" data-act="plan-apply" data-tier="'+tier+'" data-category="'+(tier==='gold'?'organization':tier==='gray'?'government_official':'journalist')+'">اوس غوښتنه وکړئ</button>';
+ var upgrade='<section class="plan-upgrade-card"><h3>طلايي تایید / سوداګري ته ارتقا</h3><p>د سازمان مربع Avatar، Affiliates، لوړې سپانسر اسانتیاوې، پرمختللي Analytics او د جعل ساتنه.</p><button class="btn" data-act="gold-upgrade">طلايي ګټې وګورئ</button></section>';
+ return hdr('<button class="back-btn" data-act="back2">→</button>تایید / پریمیم')+'<div class="settings-wrap plan-layout">'+statusHtml+card('خپل پلان وټاکئ',tabs)+card('بیه او د تادیې موده',billing)+card('اسانتیاوې او ګټې',check(features[tier]))+card('د وړتیا شرایط',check(eligibility[tier]))+cta+upgrade+'</div>';
 };
-
 V.sponsoredAds=async function(){
  var me=S.me;if(!me)return V.login();
  var rows=await api.sponsoredAds();
@@ -4112,10 +4037,12 @@ async function act(el,e){
    try{await api.deleteComment(el.dataset.id);showToast('ځواب ړنګ شو.');closeModal();return go('nawa')}
    catch(deleteAnswerError){showToast(deleteAnswerError.message);return}
   }
-  if(a==='verification-plans')return go('verificationPlans');
+  if(a==='gold-upgrade'){openModal('طلايي تایید / سوداګري','<div class="gold-upgrade-sheet"><div class="gold-check">✓</div><h2>طلايي تایید / سوداګري</h2><p>د ثبت شوي سازمان او شرکت لپاره رسمي نښه او سوداګریزې اسانتیاوې.</p><div class="gold-perk-row"><span class="gold-square-avatar">ن</span><span><b>مربع Avatar او طلایي نښه</b><small>د سازمان لوګو او د ټیم برانډنګ.</small></span></div><div class="gold-perk-row"><span class="gold-square-avatar">✓</span><span><b>Affiliates، ویډیو او لوړ حدود</b><small>وابسته غړي، ویډیو ډاونلوډ او لوړې محدودې.</small></span></div><div class="gold-perk-row"><span class="gold-square-avatar">↗</span><span><b>Analytics او د جعل ساتنه</b><small>ژور راپورونه او Impersonation محافظت.</small></span></div><p>۱٬۰۰۰ افغانۍ / میاشت · ۱۲٬۰۰۰ افغانۍ / کال.</p><button class="btn plan-cta" data-act="plan-apply" data-tier="gold" data-category="organization">اوس غوښتنه وکړئ</button></div>');return;}
+   if(a==='format-text'){e.preventDefault();var fm=el.closest('form'),field=fm&&fm.querySelector('textarea[name="text"]');if(!field)return;var mark=el.dataset.format==='italic'?'_':'**',st=field.selectionStart||0,en=field.selectionEnd||st,chosen=field.value.slice(st,en);field.setRangeText(mark+chosen+mark,st,en,'end');if(!chosen)field.setSelectionRange(st+mark.length,st+mark.length);field.focus();field.dispatchEvent(new Event('input',{bubbles:true}));return;}
+   if(a==='verification-plans')return go('verificationPlans');
   if(a==='plan-tier-select'){
    var selectedPlan=['blue','gold','gray','growth'].includes(el.dataset.tier)?el.dataset.tier:'blue';
-   S.planTier=selectedPlan;if(selectedPlan!=='gold')S.planPeriod='month';
+   S.planTier=selectedPlan;if(!['gold','gray'].includes(selectedPlan))S.planPeriod='month';
    return go('verificationPlans');
   }
   if(a==='plan-period-select'){S.planPeriod=el.dataset.period==='year'?'year':'month';return go('verificationPlans')}
@@ -4471,7 +4398,7 @@ async function act(el,e){
   }
   if(a==='edit-post'){
    closePop();var ep=S.postsById[el.dataset.id];if(!ep)return;
-   openModal('پوسټ سمول','<form data-form="edit-post-modal" data-id="'+esc(ep.id)+'"><textarea class="set-input set-textarea" name="text" maxlength="'+maxPostLen()+'" required>'+esc(ep.text)+'</textarea><div class="err" data-error="edit-post-modal"></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button><button class="fol" type="button" data-act="close-modal">لغوه</button></div></form>');return;
+   openModal('پوسټ سمول','<form data-form="edit-post-modal" data-id="'+esc(ep.id)+'"><textarea class="set-input set-textarea" name="text" maxlength="'+maxPostLen()+'" required>'+esc(ep.text)+'</textarea><div class="format-tools" role="group" aria-label="د متن بڼه"><button type="button" class="fol" data-act="format-text" data-format="bold" aria-label="Bold"><b>B</b></button><button type="button" class="fol" data-act="format-text" data-format="italic" aria-label="Italic"><i>I</i></button></div><div class="err" data-error="edit-post-modal"></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button><button class="fol" type="button" data-act="close-modal">لغوه</button></div></form>');return;
   }
   if(a==='quote'){
    closePop();var qp=S.postsById[el.dataset.id];
@@ -4561,9 +4488,14 @@ async function act(el,e){
    var comparisonRows=[
     ['badgePostLimit','yesLabel','yesLabel','yesLabel'],
     ['badgeVideoLength','yesLabel','yesLabel','yesLabel'],
-    ['badgeVideoDownload','noLabel','yesLabel','yesLabel'],
-    ['badgeReducedAds','noLabel','yesLabel','yesLabel'],
-    ['badgeNawaInnovations','noLabel','yesLabel','yesLabel']
+    ['badgeVideoDownload','yesLabel','yesLabel','yesLabel'],
+    ['badgeReducedAds','yesLabel','yesLabel','yesLabel'],
+    ['د ځوابونو لومړیتوب','yesLabel','yesLabel','yesLabel'],
+    ['Bookmark فولډرونه','yesLabel','yesLabel','yesLabel'],
+    ['Creator monetization','yesLabel','yesLabel','noLabel'],
+    ['د سازمان Affiliates','noLabel','yesLabel','noLabel'],
+    ['له سوداګریزو اعلانونو پاک فیډ','noLabel','noLabel','yesLabel'],
+    ['badgeNawaInnovations','yesLabel','yesLabel','yesLabel']
    ];
    var comparisonHtml='<div class="verified-info-sheet"><p class="hint">'+esc(t('badgeComparisonTitle'))+'</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:center"><thead><tr><th style="text-align:start">'+esc(t('badgeFeature'))+'</th><th>'+esc(t('badgeBlue'))+'</th><th>'+esc(t('badgeGold'))+'</th><th>'+esc(t('badgeGray'))+'</th></tr></thead><tbody>'+comparisonRows.map(function(row){return '<tr style="border-top:1px solid var(--line)"><th style="text-align:start;padding:9px 4px">'+esc(t(row[0]))+'</th>'+row.slice(1).map(function(value){return '<td style="padding:9px 4px">'+esc(t(value))+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div></div>';
    openModal(t('badgeComparisonTitle'),comparisonHtml);return;
@@ -4656,7 +4588,7 @@ async function act(el,e){
   if(a==='compose'){
    if(window.innerWidth>700 && S.view==='home'){var composerFocusField=$('#t');if(composerFocusField){composerFocusField.scrollIntoView({block:'center'});composerFocusField.focus();return}}
    S.images=[];S.videoFile=null;
-   openModal('نوی پوسټ','<form data-form="compose-modal"><textarea id="modal-t" class="set-input set-textarea" name="text" maxlength="'+maxPostLen()+'" placeholder="'+esc(i18n.composePlaceholder)+'" style="min-height:120px"></textarea><div id="modal-prev" class="preview-gallery"></div><div id="modal-video-prev"></div>'+pollEditorHtml('modal-poll-fields')+'<label class="hint" style="display:block;padding:5px 0"><input type="checkbox" name="ai_generated"> '+i18n.aiGenerated+'</label><div class="row" style="margin-top:8px"><label class="lnk" style="cursor:pointer" aria-label="تر څلورو انځورونو ورګډول">'+ic('img')+'<input type="file" id="modal-f" accept="image/*" multiple hidden></label><label class="lnk" style="cursor:pointer" aria-label="تر ۳ دقیقو / د تایید شوي حساب لپاره تر ۱۰ دقیقو ویډیو ورګډول">'+ic('video')+'<input type="file" id="modal-vf" accept="video/mp4,video/quicktime,.mp4,.mov" hidden></label><button type="button" class="fol" data-act="poll-toggle" data-target="modal-poll-fields">نظرپوښتنه</button><span><small id="modal-n" class="char-rem">'+fa(maxPostLen())+'</small><button class="btn" id="modal-go" type="submit" disabled>'+i18n.navPost+'</button></span></div><div class="err" data-error="compose-modal"></div></form>');
+   openModal('نوی پوسټ','<form data-form="compose-modal"><textarea id="modal-t" class="set-input set-textarea" name="text" maxlength="'+maxPostLen()+'" placeholder="'+esc(i18n.composePlaceholder)+'" style="min-height:120px"></textarea><div class="format-tools" role="group" aria-label="د متن بڼه"><button type="button" class="fol" data-act="format-text" data-format="bold" aria-label="Bold"><b>B</b></button><button type="button" class="fol" data-act="format-text" data-format="italic" aria-label="Italic"><i>I</i></button></div><div id="modal-prev" class="preview-gallery"></div><div id="modal-video-prev"></div>'+pollEditorHtml('modal-poll-fields')+'<label class="hint" style="display:block;padding:5px 0"><input type="checkbox" name="ai_generated"> '+i18n.aiGenerated+'</label><div class="row" style="margin-top:8px"><label class="lnk" style="cursor:pointer" aria-label="تر څلورو انځورونو ورګډول">'+ic('img')+'<input type="file" id="modal-f" accept="image/*" multiple hidden></label><label class="lnk" style="cursor:pointer" aria-label="تر ۳ دقیقو / د تایید شوي حساب لپاره تر ۱۰ دقیقو ویډیو ورګډول">'+ic('video')+'<input type="file" id="modal-vf" accept="video/mp4,video/quicktime,.mp4,.mov" hidden></label><button type="button" class="fol" data-act="poll-toggle" data-target="modal-poll-fields">نظرپوښتنه</button><span><small id="modal-n" class="char-rem">'+fa(maxPostLen())+'</small><button class="btn" id="modal-go" type="submit" disabled>'+i18n.navPost+'</button></span></div><div class="err" data-error="compose-modal"></div></form>');
    var mt=$('#modal-t');if(mt)mt.focus();
    return;
   }
@@ -5324,8 +5256,8 @@ document.addEventListener('submit',async function(e){
    if(tier!=='blue'&&!authorityFile)throw new Error(t('authorityDocumentRequired'));
    if((tier==='gold'&&category==='organization'||tier==='gray'&&['government_organization','multilateral_organization'].includes(category))&&!registrationFile)throw new Error(t('registrationDocumentRequired'));
    if(requiresOrganizationDetails&&(!f.organization_email||!f.organization_email.value.trim()||!f.website_url||!f.website_url.value.trim()))throw new Error(t('organizationDomainRequired'));
-   if(tier==='gold'&&!receiptFile)throw new Error(t('paymentReceiptRequired'));
-   await api.requestVerification({full_name:f.full_name.value,category:category,proof_links:f.proof_links.value,details:'',id_image:S.verificationImage,tier:tier,period:f.period?f.period.value:'month',payment_receipt:receiptFile,organization_email:f.organization_email?f.organization_email.value.trim():'',website_url:f.website_url?f.website_url.value.trim():'',parent_organization_handle:f.parent_organization_handle?f.parent_organization_handle.value.trim():'',registration_document:registrationFile,authority_document:authorityFile,id_verification_opt_in:!!(f.id_verification_opt_in&&f.id_verification_opt_in.checked)});
+   if(tier!=='blue'&&!receiptFile)throw new Error(t('paymentReceiptRequired'));
+   await api.requestVerification({full_name:f.full_name.value,category:category,proof_links:f.proof_links.value,details:f.details?f.details.value:'',id_image:S.verificationImage,tier:tier,period:f.period?f.period.value:'month',payment_receipt:receiptFile,organization_email:f.organization_email?f.organization_email.value.trim():'',website_url:f.website_url?f.website_url.value.trim():'',parent_organization_handle:f.parent_organization_handle?f.parent_organization_handle.value.trim():'',registration_document:registrationFile,authority_document:authorityFile,id_verification_opt_in:!!(f.id_verification_opt_in&&f.id_verification_opt_in.checked)});
    S.verificationImage=null;S.vTier=null;return render()
   }catch(x){errV.textContent=x.message}return;
  }
@@ -5352,6 +5284,7 @@ document.addEventListener('submit',async function(e){
  finally{webAuthSubmitting=false;if(authSubmitButton&&authSubmitButton.isConnected)authSubmitButton.disabled=false}
 });
 
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='verify-details'){var c=document.getElementById('verification-details-counter');if(c)c.textContent=Array.from(e.target.value||'').length;}});
 var NAWA_TOPICS=[['','ټول','همه','All'],['news','خبرونه','خبرها','News'],['tech','ټکنالوژي','فناوری','Tech'],['edu','زده‌کړه','آموزش','Education'],['lit','ادب','ادبیات','Literature'],['sport','ورزش','ورزش','Sport']];
 function nawaL(ps,fa,en){var l=activeI18nLanguage(),key=I18N_SOURCE[ps]||I18N_SOURCE[fa];if(l==='ar'||l==='ur')return key?t(key):en;return l==='fa'?fa:l==='en'?en:ps}
 function nawaLegalHref(path){var clean=String(path||'');while(clean.charAt(0)==='/')clean=clean.slice(1);return clean+'?lang='+encodeURIComponent(activeI18nLanguage())}

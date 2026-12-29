@@ -65,12 +65,47 @@ jobs:
           php scripts/feed-visibility-smoke.php
           find backend -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
 
-      - name: Check JavaScript syntax
+      - name: Check all JavaScript and inline web scripts
         shell: bash
         run: |
           set -euo pipefail
-          node --check sw.js
-          node --check nawa-enhancements.js
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(find . -type f -name '*.js' -not -path './.git/*' -print0)
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          import subprocess
+          from pathlib import Path
+          class InlineScripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_script = False
+                  self.external = False
+                  self.current = []
+                  self.count = 0
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      self.in_script = True
+                      self.external = any(k.lower() == "src" for k, _ in attrs)
+                      self.current = []
+              def handle_data(self, data):
+                  if self.in_script and not self.external:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.in_script:
+                      if not self.external:
+                          code = "".join(self.current)
+                          if code.strip():
+                              subprocess.run(["node", "--check"], input=code, text=True, check=True)
+                              self.count += 1
+                      self.in_script = False
+                      self.external = False
+                      self.current = []
+          for filename in ("index.html", "help.html"):
+              parser = InlineScripts()
+              parser.feed(Path(filename).read_text(encoding="utf-8"))
+              print(f"{filename}: checked {parser.count} inline script block(s)")
+          PY
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2

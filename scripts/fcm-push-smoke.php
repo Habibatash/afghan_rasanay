@@ -76,7 +76,7 @@ check(strpos($api, "'priority' => $pushPriority") !== false &&
     'Gold/Gray high-priority push entitlement is not enforced.');
 check(strpos($api, '$viewerTier === \'blue\' && $viewerOrganizationAffiliate') !== false,
     'Blue ad-reduction policy must not grant all Blue users a fully ad-free feed.');
-check(strpos($api, "'verified_tier'=>$r['verified_tier']") !== false,
+check(strpos($api, '\'verified_tier\'=>\$r[\'verified_tier\']') !== false,
     'Comment author badge tier must be hydrated before reply ranking.');
 check(strpos($pushService, '_initializeOnce()') !== false &&
     strpos($pushService, '_registeredToken') !== false,

@@ -8919,8 +8919,13 @@ class _PostCardState extends State<PostCard> {
     }
     note.dispose();
   }
-}
 
+  @override
+  void dispose() {
+    _homeImpressionTimer?.cancel();
+    super.dispose();
+  }
+}
 
 String truncatePostAt(String value, int limit) {
   final points = value.runes.toList();
@@ -8931,8 +8936,6 @@ String truncatePostAt(String value, int limit) {
   final boundary = spaceAt > lineAt ? spaceAt : lineAt;
   return (boundary >= limit - 20 ? head.substring(0, boundary) : head)
       .trimRight();
-  @override
-  void dispose(){_homeImpressionTimer?.cancel();super.dispose();}
 }
 
 String? firstPostUrl(String value) {

@@ -436,11 +436,11 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
               } catch (e) { toast(e); }
             },
             itemBuilder: (_) => [
-              if (type == 'gift') const PopupMenuItem(value:'approve',child:Text('Approve')),
-              if (type == 'gift') const PopupMenuItem(value:'reject',child:Text('Reject')),
-              if (type == 'support') const PopupMenuItem(value:'in_progress',child:Text('In progress')),
-              if (type == 'support') const PopupMenuItem(value:'resolve',child:Text('Resolve')),
-              if (type == 'impersonation') const PopupMenuItem(value:'review',child:Text('Review')),
+              if (type == 'gift') PopupMenuItem(value:'approve',child:Text('Approve')),
+              if (type == 'gift') PopupMenuItem(value:'reject',child:Text('Reject')),
+              if (type == 'support') PopupMenuItem(value:'in_progress',child:Text('In progress')),
+              if (type == 'support') PopupMenuItem(value:'resolve',child:Text('Resolve')),
+              if (type == 'impersonation') PopupMenuItem(value:'review',child:Text('Review')),
               if (type == 'impersonation') const PopupMenuItem(value:'resolve',child:Text('Resolve')),
               if (type == 'impersonation') const PopupMenuItem(value:'reject',child:Text('Reject')),
             ],
@@ -497,7 +497,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
             title: Text('${RasanayApi.str(g['tier']).toUpperCase()} · ${RasanayApi.str(g['period'])}'),
             subtitle: Text('${RasanayApi.str(g['sender'] is Map ? RasanayApi.map(g['sender'])['name'] : '')} · $status'),
             trailing: status == 'approved' ? TextButton(
-              onPressed: () => toast('ډالۍ تایید شوې ده؛ د Verification فورم کې د ډالۍ #${RasanayApi.str(g['id']) وټاکئ.'),
+              onPressed: () => toast('ډالۍ تایید شوې ده؛ د Verification فورم کې د ډالۍ #${RasanayApi.str(g['id'])} وټاکئ.'),
               child: Text(s('تایید شوې')),
             ) : null,
           ));

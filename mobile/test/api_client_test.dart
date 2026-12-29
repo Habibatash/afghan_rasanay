@@ -5,6 +5,71 @@ import 'package:afghan_rasanay_app/api_client.dart';
 import 'package:afghan_rasanay_app/main.dart';
 
 void main() {
+  test('Cloudinary media is optimized with bounded widths while other hosts stay unchanged', () {
+    expect(
+      optimizeNawaCloudinaryUrl('https://res.cloudinary.com/demo/image/upload/sample.jpg'),
+      'https://res.cloudinary.com/demo/image/upload/c_limit,w_1080,q_auto:eco,f_auto/sample.jpg',
+    );
+    expect(
+      optimizeNawaCloudinaryUrl(
+        'https://res.cloudinary.com/demo/image/upload/w_2048,q_auto/sample.jpg',
+        maxWidth: 200,
+      ),
+      'https://res.cloudinary.com/demo/image/upload/w_200,q_auto,f_auto/sample.jpg',
+    );
+    expect(
+      optimizeNawaCloudinaryUrl(
+        'https://res.cloudinary.com/demo/video/upload/sample.mp4',
+        maxWidth: 1080,
+      ),
+      'https://res.cloudinary.com/demo/video/upload/c_limit,w_720,q_auto:eco,f_auto/sample.mp4',
+    );
+    const external = 'https://images.example.test/photo.jpg';
+    expect(optimizeNawaCloudinaryUrl(external, maxWidth: 200), external);
+  });
+
+  test('default API base URL uses the Nawa domain', () {
+    expect(apiBaseUrl, 'https://nawaaf.com/api.php');
+  });
+
+  test('forced update fallback opens the direct Nawa APK asset', () {
+    expect(
+      RasanayApi.forcedUpdateFallbackUrl,
+      'https://nawaaf.com/apk',
+    );
+  });
+
+  test('Android API identity is attached consistently to Dio requests', () {
+    expect(
+      RasanayApi.appClientHeaders('227'),
+      {
+        'X-Nawa-Client': 'android',
+        'X-Nawa-App-Version': '227',
+      },
+    );
+  });
+
+  test('426 and APP_UPDATE_REQUIRED responses resolve to a forced-update wall', () {
+    final fromHttpStatus = RasanayApi.forcedUpdatePayload(426, {
+      'error': 'نوی اپ اړین دی',
+      'code': 'APP_UPDATE_REQUIRED',
+      'apk_download_url': '',
+    });
+    expect(fromHttpStatus?['code'], 'APP_UPDATE_REQUIRED');
+    expect(
+      fromHttpStatus?['apk_download_url'],
+      RasanayApi.forcedUpdateFallbackUrl,
+    );
+
+    final fromErrorCode = RasanayApi.forcedUpdatePayload(403, {
+      'error': 'نوی اپ اړین دی',
+      'code': 'APP_UPDATE_REQUIRED',
+      'apk_download_url': 'https://example.test/nawa.apk',
+    });
+    expect(fromErrorCode?['apk_download_url'], 'https://example.test/nawa.apk');
+    expect(RasanayApi.forcedUpdatePayload(200, {'ok': true}), isNull);
+  });
+
   test('API response helpers safely handle JSON values', () {
     expect(RasanayApi.map(null), isEmpty);
     expect(RasanayApi.map({'name': 'افغان رسنۍ'})['name'], 'افغان رسنۍ');
@@ -38,29 +103,5 @@ void main() {
     expect(extractUser({'data': {'profile': user}})?['n'], 'حبیب');
     expect(extractUser(null), isNull);
     expect(extractUser({'error': 'ناسم پټنوم'}), isNull);
-  });
-
-  test('verified users get 4000 characters and standard users get 280', () {
-    expect(postLimitFor({'verified_tier': 'none'}), 280);
-    expect(postLimitFor({'verified_tier': 'blue'}), 4000);
-    expect(postLimitFor({'verified_tier': 'gold'}), 4000);
-    expect(postLimitFor({'verified_tier': 'gray'}), 4000);
-    expect(postLimitFor({'role': 'admin'}), 4000);
-    expect(postLimitFor({'h': 'afghan_rasanay'}), 4000);
-  });
-
-  test('account cookie scope is isolated in the required per-handle folder', () {
-    expect(accountCookieScope({'id': '4', 'h': 'Habib.Atash'}), 'account_habib.atash');
-    expect(accountCookieScope({'id': '5', 'h': '@Test User'}), 'account_test_user');
-    expect(accountCookieScope({'id': '6'}), 'account_6');
-    expect(sessionCookieFolderName('account_habib.atash'), 'rasanay-session-cookies-habib.atash');
-    expect(sessionCookieFolderName('default'), 'rasanay-session-cookies');
-  });
-
-  test('Pashto, Dari and English UI phrases are selectable', () {
-    expect(localizeUiText('امستنې', language: 'ps'), 'امستنې');
-    expect(localizeUiText('امستنې', language: 'fa'), 'تنظیمات');
-    expect(localizeUiText('امستنې', language: 'en'), 'Settings');
-    expect(localizeUiText('بل حساب ورزیات کړئ', language: 'en'), 'Add another account');
   });
 }

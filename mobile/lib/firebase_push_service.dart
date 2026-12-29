@@ -17,6 +17,8 @@ class FirebasePushService {
   FirebasePushService._();
 
   static bool _ready = false;
+  static bool _notificationAllowed = false;
+  static Future<bool>? _permissionRequest;
   static RasanayApi? _api;
   static String? _accountId;
   static String? _token;
@@ -54,26 +56,31 @@ class FirebasePushService {
     _accountId = normalizedId;
 
     try {
-      await RasanayNotifications.requestPermission();
-      await FirebaseMessaging.instance.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      ).timeout(const Duration(seconds: 5));
-
-      final token = await FirebaseMessaging.instance
-          .getToken()
+      // Binding an account must never display a permission prompt. Query the
+      // existing notification state and register only after the user opts in.
+      final settings = await FirebaseMessaging.instance
+          .getNotificationSettings()
           .timeout(const Duration(seconds: 5));
-      if (token != null && token.trim().isNotEmpty) {
-        _token = token.trim();
-        await _registerToken(_token!);
+      _notificationAllowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+      if (_notificationAllowed) {
+        final token = await FirebaseMessaging.instance
+            .getToken()
+            .timeout(const Duration(seconds: 5));
+        if (token != null && token.trim().isNotEmpty) {
+          _token = token.trim();
+          await _registerToken(_token!);
+        }
       }
     } catch (_) {
-      // Permission/token failure is non-fatal; token refresh may recover later.
+      _notificationAllowed = false;
+      // Permission/token lookup failure is non-fatal; foreground app still works.
     }
 
     _tokenSubscription ??= FirebaseMessaging.instance.onTokenRefresh.listen(
       (token) {
+        if (!_notificationAllowed) return;
         _token = token;
         _registerToken(token);
       },
@@ -98,9 +105,84 @@ class FirebasePushService {
     } catch (_) {}
   }
 
+  static Future<bool?> areNotificationsEnabled() async {
+    if (!Platform.isAndroid) return true;
+    if (!_ready) await initialize();
+    if (!_ready) return null;
+    try {
+      final settings = await FirebaseMessaging.instance
+          .getNotificationSettings()
+          .timeout(const Duration(seconds: 5));
+      _notificationAllowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+      if (_notificationAllowed) {
+        final token = await FirebaseMessaging.instance
+            .getToken()
+            .timeout(const Duration(seconds: 5));
+        if (token != null && token.trim().isNotEmpty) {
+          _token = token.trim();
+          await _registerToken(_token!);
+        }
+      }
+      return _notificationAllowed;
+    } catch (_) {
+      // If Firebase cannot report permission state, defer the opt-in prompt.
+      return null;
+    }
+  }
+
+  static Future<bool> requestPermission() {
+    final pending = _permissionRequest;
+    if (pending != null) return pending;
+    final request = _requestPermission();
+    _permissionRequest = request;
+    return request.whenComplete(() {
+      if (identical(_permissionRequest, request)) _permissionRequest = null;
+    });
+  }
+
+  static Future<bool> _requestPermission() async {
+    if (!Platform.isAndroid) return false;
+    if (!_ready) await initialize();
+    if (!_ready) return false;
+    try {
+      await RasanayNotifications.initialize();
+      var settings = await FirebaseMessaging.instance
+          .getNotificationSettings()
+          .timeout(const Duration(seconds: 5));
+      _notificationAllowed =
+          settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+
+      // Do not ask Android again when POST_NOTIFICATIONS is already granted.
+      if (!_notificationAllowed) {
+        settings = await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+        ).timeout(const Duration(seconds: 8));
+        _notificationAllowed =
+            settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
+      }
+      if (!_notificationAllowed) return false;
+      final token = await FirebaseMessaging.instance.getToken()
+          .timeout(const Duration(seconds: 8));
+      if (token != null && token.trim().isNotEmpty) {
+        _token = token.trim();
+        await _registerToken(_token!);
+      }
+      return true;
+    } catch (_) {
+      _notificationAllowed = false;
+      return false;
+    }
+  }
+
   static Future<void> _registerToken(String token) async {
     final api = _api;
-    if (!_ready || api == null || _accountId == null || token.trim().isEmpty) {
+    if (!_ready || !_notificationAllowed || api == null || _accountId == null || token.trim().isEmpty) {
       return;
     }
     try {
@@ -165,13 +247,22 @@ class FirebasePushService {
       return;
     }
     await advanceFallbackCursor(data, accountId: activeAccountId);
-    final type = _value(data['type'], 'message');
+    final type = _value(
+      data['notification_type'],
+      _value(data['type'], 'message'),
+    );
     final sender = _value(
-      data['sender_name'],
-      message.notification?.title ?? 'افغان رسنۍ',
+      data['actor_name'],
+      _value(data['sender_name'], message.notification?.title ?? 'نوا'),
     );
     final detail = _value(data['body'], message.notification?.body ?? '');
-    final avatar = _value(data['sender_avatar']);
+    final actorHandle = _value(data['actor_handle'], _value(data['sender_handle']));
+    final avatar = _value(
+      data['actor_avatar_url'],
+      _value(data['sender_avatar']),
+    );
+    final recipientHandle = _value(data['recipient_handle']);
+    final postImage = _value(data['post_image_url']);
     final id = _value(
       data['message_id'],
       _value(data['notification_id'], message.messageId ?? DateTime.now().millisecondsSinceEpoch.toString()),
@@ -186,6 +277,9 @@ class FirebasePushService {
       sender: sender,
       body: detail.isEmpty ? 'تاسې ته نوې خبرتیا راغلې ده.' : detail,
       avatarUrl: avatar,
+      actorHandle: actorHandle,
+      recipientHandle: recipientHandle,
+      postImageUrl: postImage,
       payloadData: payload,
     );
   }

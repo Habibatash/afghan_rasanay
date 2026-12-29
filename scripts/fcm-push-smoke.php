@@ -16,7 +16,7 @@ function check(bool $condition, string $message): void {
     if (!$condition) $failures[] = $message;
 }
 check(strpos($api, "require_once __DIR__ . '/backend/fcm_push.php';") !== false, 'Private FCM worker is not loaded.');
-check(substr_count($api, 'fcmSendToUser(') === 1 && substr_count($worker, 'fcmSendToUser(') === 1, 'FCM delivery must be invoked only inside the queue worker.');
+check(substr_count($api, 'function fcmSendToUser(') === 1 && substr_count($api, 'fcmSendToUser(') === 2 && substr_count($worker, 'fcmSendToUser(') === 1, 'FCM delivery must be invoked only by the queue worker and the authenticated self-test route.');
 check(strpos($api, 'fcmQueuePush($to, $type, $fromId') !== false, 'Notification event triggers are not queued.');
 check(strpos($api, 'fcmQueuePush($o, ') !== false && strpos($api, "'message'") !== false, 'DM event is not queued.');
 check(strpos($api, 'push-token-register:') !== false && strpos($api, 'push-token-remove:') !== false, 'Token routes are not rate-limited.');

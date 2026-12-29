@@ -9668,9 +9668,11 @@ try {
             db()->beginTransaction();
             try {
                 q("INSERT INTO verification_requests (user_id,full_name,category,proof_links,details,requested_tier,billing_period,amount_afn,payment_receipt,status,payment_status,private_id_file,organization_email,website_url,parent_organization_id,parent_organization_handle,registration_document,authority_document,staff_note,created,updated) VALUES (?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,'',?,?)",[$meId,$full,$category,$links,$details,$tier,$period,$amount,$receipt,$paidTier?'pending':'not_required',$file,$organizationEmail?:null,$websiteUrl?:null,$parentOrganizationId,$parentHandle?:null,$registrationFile,$authorityFile,now(),now()]);
+                $verificationRequestId=(int)db()->lastInsertId();
                 if ($giftRow) {
                     $redeemed=q("UPDATE nawa_premium_gifts SET status='redeemed',updated=? WHERE id=? AND recipient_id=? AND status='approved'",[now(),$giftId,$meId])->rowCount();
                     if ($redeemed!==1) fail('دا د ډالۍ کریډیټ لا دمخه کارول شوی یا نور اعتبار نه لري.',409);
+                    q("INSERT INTO nawa_premium_gift_redemptions (gift_id,verification_request_id,recipient_id,status,created,updated) VALUES (?,?,?,'pending',?,?)",[$giftId,$verificationRequestId,$meId,now(),now()]);
                 }
                 db()->commit();
             } catch (Throwable $insertError) {
@@ -10182,6 +10184,7 @@ try {
 
     case 'adminVerificationAction': {
         ensureOrganizationAffiliationTables(true);
+        nawaPremiumParityEnsureTables(true);
         $staff=needStaff(['admin']); throttle('admin-verification-action:'.$staff['id'],60,600); $b=body(); $id=filter_var($b['id'] ?? null,FILTER_VALIDATE_INT);
         $action=isset($b['action']) && is_string($b['action']) ? $b['action'] : '';
         $reason=isset($b['reason']) && is_string($b['reason']) ? trim($b['reason']) : '';
@@ -10201,6 +10204,15 @@ try {
         }
         db()->beginTransaction();
         q('UPDATE verification_requests SET status=?,payment_status=CASE WHEN ?=\'approve\' AND requested_tier<>\'blue\' THEN \'approved\' WHEN ?=\'reject\' AND requested_tier<>\'blue\' THEN \'rejected\' ELSE payment_status END,staff_note=?,reviewer_id=?,updated=? WHERE id=?',[$status,$action,$action,$reason,$staff['id'],now(),$id]);
+        $giftRedemption=q("SELECT gift_id,status FROM nawa_premium_gift_redemptions WHERE verification_request_id=? LIMIT 1 FOR UPDATE",[$id])->fetch();
+        if($giftRedemption && ($giftRedemption['status']??'')==='pending'){
+            if($action==='reject'){
+                q("UPDATE nawa_premium_gifts SET status='approved',updated=? WHERE id=? AND recipient_id=? AND status='redeemed'",[now(),(int)$giftRedemption['gift_id'],(int)$r['user_id']]);
+                q("UPDATE nawa_premium_gift_redemptions SET status='refunded',updated=? WHERE verification_request_id=? AND status='pending'",[now(),$id]);
+            } else {
+                q("UPDATE nawa_premium_gift_redemptions SET status='consumed',updated=? WHERE verification_request_id=? AND status='pending'",[now(),$id]);
+            }
+        }
         if ($action === 'approve') {
             $expiry = null;
             if ($tier !== 'blue') $expiry = now() + (($r['billing_period'] ?? 'month') === 'year' ? 365 : 30) * 86400000;

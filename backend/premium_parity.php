@@ -166,7 +166,7 @@ function nawaHandlePremiumParityRead(string $route): void {
             if($since>0){$where[]='p.created>=:radar_since';$args['radar_since']=$since;}
             if($until>0){$where[]='p.created<=:radar_until';$args['radar_until']=$until;}
             if($tier!=='all'){
-                if($tier==='none')$where[]="(u.verified_tier IS NULL OR u.verified_tier='none' OR (u.badge_expires_at IS NOT NULL AND u.badge_expires_at>0 AND u.badge_expires_at<=:radar_now))";
+                if($tier==='none'){$where[]="(u.verified_tier IS NULL OR u.verified_tier='none' OR (u.badge_expires_at IS NOT NULL AND u.badge_expires_at>0 AND u.badge_expires_at<=:radar_now))";$args['radar_now']=now();}
                 else {$where[]='u.verified_tier=:radar_tier';$args['radar_tier']=$tier;$where[]='(u.badge_expires_at IS NULL OR u.badge_expires_at=0 OR u.badge_expires_at>:radar_expiry_now)';$args['radar_expiry_now']=now();}
             }
             if($media==='video')$where[]="p.video_path IS NOT NULL AND p.video_path<>''";

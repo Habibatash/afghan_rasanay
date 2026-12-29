@@ -10858,17 +10858,6 @@ class _ComposePageState extends State<ComposePage> {
     }
   }
 
-  void _wrapSelectedText(String marker) {
-    final selection = text.selection;
-    final start = selection.isValid ? selection.start : text.text.length;
-    final end = selection.isValid ? selection.end : start;
-    final chosen = text.text.substring(start, end);
-    final replacement = '$marker$chosen$marker';
-    text.value = text.value.copyWith(text: text.text.replaceRange(start,end,replacement),selection:TextSelection.collapsed(offset:start+replacement.length),composing:TextRange.empty);
-    if(chosen.isEmpty)text.selection=TextSelection.collapsed(offset:start+marker.length);
-    _onTextChanged(text.text);
-  }
-
   void _onTextChanged(String value) {
     if (value != trackedText) {
       undoStack.add(trackedText);

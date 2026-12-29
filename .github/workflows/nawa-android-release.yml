@@ -18,6 +18,7 @@ on:
       - "sw.js"
       - "database_migrations/**"
       - ".github/workflows/nawa-android-release.yml"
+      - "scripts/configure_android_release.py"
   workflow_dispatch:
 
 permissions:
@@ -786,6 +787,56 @@ jobs:
           flutter build apk --release --target-platform android-arm64 --split-per-abi --tree-shake-icons --analyze-size --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://nawaaf.com/api.php --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID:-}" --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
           flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=API_BASE_URL=https://nawaaf.com/api.php --dart-define=GOOGLE_WEB_CLIENT_ID="${GOOGLE_WEB_CLIENT_ID:-}" --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ secrets.FIREBASE_APP_ID }} --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }}
           echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify APK native libraries are compressed
+        if: steps.release.outputs.built == 'true'
+        working-directory: mobile-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          apk = Path("build/app/outputs/flutter-apk/app-arm64-v8a-release.apk")
+          if not apk.is_file() or apk.stat().st_size == 0:
+              raise SystemExit("Signed ARM64 release APK is missing.")
+
+          with ZipFile(apk) as archive:
+              native = [entry for entry in archive.infolist() if entry.filename.endswith(".so")]
+              if not native:
+                  raise SystemExit("No native libraries were found in the APK.")
+              uncompressed = [
+                  entry.filename
+                  for entry in native
+                  if entry.compress_type != ZIP_DEFLATED
+              ]
+              if uncompressed:
+                  raise SystemExit(
+                      "Native libraries must be compressed in the APK: "
+                      + ", ".join(uncompressed)
+                  )
+              raw_bytes = sum(entry.file_size for entry in native)
+              packed_bytes = sum(entry.compress_size for entry in native)
+
+          if packed_bytes >= raw_bytes:
+              raise SystemExit("Native-library compression did not reduce APK payload size.")
+
+          apk_mib = apk.stat().st_size / (1024 * 1024)
+          saving = (1 - packed_bytes / raw_bytes) * 100
+          print(
+              f"Compressed {len(native)} native libraries: "
+              f"{raw_bytes / (1024 * 1024):.2f} MiB -> "
+              f"{packed_bytes / (1024 * 1024):.2f} MiB ({saving:.1f}% smaller)."
+          )
+          print(
+              f"Final ARM64 APK: {apk_mib:.2f} MiB "
+              f"({apk.stat().st_size / 1_000_000:.2f} MB)."
+          )
+          if apk.stat().st_size > 26 * 1024 * 1024:
+              raise SystemExit("APK is larger than the 26 MiB compressed-size guardrail.")
+          PY
+          echo "APK native libraries are compressed; required feature libraries remain packaged." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify signed ARM64 release APK
         if: steps.release.outputs.built == 'true'

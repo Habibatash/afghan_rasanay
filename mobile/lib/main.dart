@@ -21098,12 +21098,14 @@ class _SettingsPageState extends State<SettingsPage> {
     IconData icon,
     VoidCallback onTap, {
     String? subtitle,
+    String? trailingText,
     Color? iconColor,
   }) => XSettingsRow(
         title: title,
         icon: icon,
         onTap: onTap,
         subtitle: subtitle,
+        trailingText: trailingText,
         iconColor: iconColor,
       );
 
@@ -22143,164 +22145,195 @@ class _SettingsPageState extends State<SettingsPage> {
               body: _ErrorPanel(message: error!, retry: load),
             );
           }
+          final activeTier = txt(widget.me['verified_tier'], 'none').toLowerCase();
+          final isAdmin = txt(widget.me['role']).toLowerCase() == 'admin';
+          final isOrgAccount = isAdmin ||
+              yes(widget.me['can_manage_organization']) ||
+              activeTier == 'gold' ||
+              activeTier == 'gray';
+          final handleText = txt(widget.me['h']).trim();
+          final bg = _xTimelineBackground(context);
+          final onBg = Theme.of(context).colorScheme.onSurface;
           return Scaffold(
-            
-            appBar: AppBar(surfaceTintColor: Colors.transparent, title: Text(tr('امستنې'))),
-            body: ListView(
-              padding: EdgeInsets.fromLTRB(
-                12, 8, 12, 24 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
-                  child: XSettingsSearchPill(
-                    controller: search,
-                    hintText: tr('په امستنو کې لټون'),
-                    onChanged: (_) => setState(() {}),
+            backgroundColor: bg,
+            body: SafeArea(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 8, 12, 6),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: tr('شاته'),
+                          icon: Icon(
+                            AppLanguage.direction == TextDirection.rtl
+                                ? Icons.arrow_forward
+                                : Icons.arrow_back,
+                            color: onBg,
+                          ),
+                          onPressed: () => Navigator.maybePop(context),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: XSettingsSearchPill(
+                            controller: search,
+                            hintText: tr('تنظیمات لټول'),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                                if (visible('حساب your account account information logout')) ...[
-                  _settingsRow(
-                    'حساب',
-                    Icons.person_outline_rounded,
-                    _openAccount,
-                    subtitle: '@' + txt(widget.me['h']),
-                  ),
-                  
-                ],
-                if (txt(widget.me['role']) == 'admin' && visible('فونټونه font fonts admin اپ')) ...[
-                  _settingsRow(
-                    'د اپ فونټونه (اډمین)',
-                    Icons.font_download_outlined,
-                    () => open(AdminFontSettingsPage(api: widget.api)),
-                    subtitle: tr('د ټولو کارنانو لپاره ۵۰ فونټونه'),
-                  ),
-                ],
-                if (visible('امنیت او لاسرسی security account access sessions')) ...[
-                  _settingsRow(
-                    'امنیت او لاسرسی',
-                    Icons.security_outlined,
-                    _openSecurity,
-                  ),
-                  
-                ],
-                if (visible('محرمیت privacy private mute block')) ...[
-                  _settingsRow(
-                    'محرمیت',
-                    Icons.lock_outline_rounded,
-                    _openPrivacy,
-                  ),
-                  
-                ],
-                if (visible('خبرتیاوې notifications alerts')) ...[
-                  _settingsRow(
-                    'خبرتیاوې',
-                    Icons.notifications_none_rounded,
-                    _openNotifications,
-                  ),
-                  
-                ],
-                if (visible('سازماني تړاو organization affiliation employees invitations team'))
-                  _settingsRow('سازماني تړاو', Icons.business_outlined,
-                    () => open(
-                      OrganizationAffiliationsPage(
-                        api: widget.api,
-                        onMeChanged: widget.onMeChanged,
+                  Expanded(
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        4, 2, 4, 24 + MediaQuery.viewInsetsOf(context).bottom,
                       ),
-                      cleanTransition: true,
-                    )),
-                if (visible('جوړوونکي عاید creator monetization dashboard tips subscriptions payout'))
-                  _settingsRow('د جوړوونکي ډشبورډ', Icons.insights_outlined,
-                    () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me))),
-                if (visible('Premium Tools Articles Radar Media Studio VIP Support Gifts'))
-                  _settingsRow('Premium Tools', Icons.auto_awesome_outlined,
-                    () => open(PremiumFeaturesPage(api: widget.api, currentUser: widget.me))),
-                if (visible('د ویریفای امتیازات او پلانونه verification verified premium blue gold gray')) ...[
-                  _settingsRow(
-                    'د ویریفای امتیازات او پلانونه',
-                    Icons.verified_outlined,
-                    () => open(VerificationHubPage(api: widget.api, user: widget.me)),
-                  ),
-                  _settingsRow(
-                    'زما سپانسر شوي پوسټونه او اعلانونه',
-                    Icons.campaign_outlined,
-                    () => open(
-                      SponsoredAdsPage(api: widget.api),
-                      cleanTransition: true,
+                      children: [
+                        if (visible('حساب your account account information logout ستاسو حساب'))
+                          _settingsRow(
+                            'حساب',
+                            Icons.person_outline_rounded,
+                            _openAccount,
+                            trailingText: handleText.isEmpty ? null : '@$handleText',
+                          ),
+                        if (visible('امنیت او لاسرسی security account access sessions 2fa passkey'))
+                          _settingsRow(
+                            'امنیت او لاسرسی',
+                            Icons.lock_outline_rounded,
+                            _openSecurity,
+                          ),
+                        if (visible('محرمیت او خوندیتوب privacy safety private mute block'))
+                          _settingsRow(
+                            'محرمیت او خوندیتوب',
+                            Icons.verified_user_outlined,
+                            _openPrivacy,
+                          ),
+                        if (visible('خبرتیاوې notifications alerts'))
+                          _settingsRow(
+                            'خبرتیاوې',
+                            Icons.notifications_none_rounded,
+                            _openNotifications,
+                          ),
+                        if (visible('اشتراک ویریفای پلانونه آبي طلايي خړ subscription verification plans premium'))
+                          _settingsRow(
+                            'اشتراک',
+                            Icons.verified_outlined,
+                            () => open(VerificationHubPage(api: widget.api, user: widget.me)),
+                          ),
+                        if (visible('وخت‌لیکه مهالوېش timeline feed home'))
+                          _settingsRow(
+                            'وخت‌لیکه',
+                            Icons.view_agenda_outlined,
+                            _openDisplay,
+                          ),
+                        if (visible('چټ پیغامونه chat messages dm'))
+                          _settingsRow(
+                            'چټ',
+                            Icons.chat_bubble_outline_rounded,
+                            _openChat,
+                          ),
+                        if (visible('عاید پیسې creator monetization dashboard tips payouts'))
+                          _settingsRow(
+                            'عاید / پیسې',
+                            Icons.attach_money_rounded,
+                            () => open(CreatorDashboardPage(api: widget.api, currentUser: widget.me)),
+                          ),
+                        if (visible('سپړنه explore trends search'))
+                          _settingsRow(
+                            'سپړنه',
+                            Icons.search_rounded,
+                            () => open(const ExploreSettingsPage()),
+                          ),
+                        if (visible('د خبرو خونې spaces audio rooms live'))
+                          _settingsRow(
+                            'د خبرو خونې',
+                            Icons.mic_none_rounded,
+                            _openNotifications,
+                          ),
+                        if (visible('لاسرسی وړتیا accessibility text size motion'))
+                          _settingsRow(
+                            'لاسرسی وړتیا',
+                            Icons.accessibility_new_outlined,
+                            () => open(const AccessibilitySettingsPage()),
+                          ),
+                        if (visible('بڼه display theme appearance colors font'))
+                          _settingsRow(
+                            'بڼه',
+                            Icons.tune_rounded,
+                            _openDisplay,
+                          ),
+                        if (visible('ژبې languages app language'))
+                          _settingsRow(
+                            'ژبې',
+                            Icons.language_outlined,
+                            _openLanguages,
+                          ),
+                        if (visible('ذخیره او ډیټا ذخیره او ډېټا data usage storage video autoplay'))
+                          _settingsRow(
+                            'ذخیره او ډیټا',
+                            Icons.storage_outlined,
+                            _openDataUsage,
+                          ),
+                        if (visible('نورې سرچینې additional resources help legal terms privacy'))
+                          _settingsRow(
+                            'نورې سرچینې',
+                            Icons.more_horiz_rounded,
+                            _openResources,
+                          ),
+                        if (isOrgAccount && visible('سازماني تړاو organization affiliation employees team'))
+                          _settingsRow(
+                            'سازماني تړاو',
+                            Icons.business_outlined,
+                            () => open(
+                              OrganizationAffiliationsPage(
+                                api: widget.api,
+                                onMeChanged: widget.onMeChanged,
+                              ),
+                              cleanTransition: true,
+                            ),
+                          ),
+                        if (isOrgAccount && visible('سپانسر شوي پوسټونه اعلانونه sponsored ads boost'))
+                          _settingsRow(
+                            'زما سپانسر شوي پوسټونه',
+                            Icons.campaign_outlined,
+                            () => open(
+                              SponsoredAdsPage(api: widget.api),
+                              cleanTransition: true,
+                            ),
+                          ),
+                        if (isAdmin && visible('فونټونه font fonts admin ادمین اپ'))
+                          _settingsRow(
+                            'د اپ فونټونه (ادمین)',
+                            Icons.font_download_outlined,
+                            () => open(AdminFontSettingsPage(api: widget.api)),
+                          ),
+                        const SizedBox(height: 18),
+                        FutureBuilder<PackageInfo>(
+                          future: PackageInfo.fromPlatform(),
+                          builder: (context, snapshot) => snapshot.hasData
+                              ? Center(
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        snapshot.data!.version + '-prod.' + snapshot.data!.buildNumber,
+                                        textDirection: TextDirection.ltr,
+                                        style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12.5),
+                                      ),
+                                      TextButton(
+                                        onPressed: _checkForUpdates,
+                                        child: Text(_nawaUi('د تازه کولو پلټنه', 'بررسی به‌روزرسانی', 'Check for updates')),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-                if (visible('بڼه display theme appearance')) ...[
-                  _settingsRow(
-                    'بڼه',
-                    Icons.palette_outlined,
-                    _openDisplay,
-                  ),
-                  
-                ],
-                if (visible('لاسرسی وړتیا accessibility text size motion'))
-                  _settingsRow(
-                    'لاسرسی وړتیا',
-                    Icons.accessibility_new_outlined,
-                    () => open(const AccessibilitySettingsPage()),
-                  ),
-                if (visible('بهرني لینکونه links browser'))
-                  _settingsRow('بهرني لینکونه', Icons.open_in_browser, () async {
-                    final value = await showDialog<bool>(
-                      context: context,
-                      builder: (dialog) => SimpleDialog(title: const Text('بهرني لینکونه'), children: [
-                        SimpleDialogOption(onPressed: () => Navigator.pop(dialog, true), child: const Text('د اپ دننه براوزر')),
-                        SimpleDialogOption(onPressed: () => Navigator.pop(dialog, false), child: const Text('بهرنی براوزر')),
-                      ]),
-                    );
-                    if (value != null) (await SharedPreferences.getInstance()).setBool('links_in_app', value);
-                  }),
-                if (visible('چټ پیغام chat message'))
-                  _settingsRow('چټ', Icons.chat_bubble_outline, _openChat),
-                if (visible('ژبې languages app language')) ...[
-                  _settingsRow(
-                    'ژبې',
-                    Icons.language_outlined,
-                    _openLanguages,
-                  ),
-                  
-                ],
-                if (visible('ذخیره او ډېټا data usage storage video autoplay')) ...[
-                  _settingsRow(
-                    'ذخیره او ډېټا',
-                    Icons.storage_outlined,
-                    _openDataUsage,
-                  ),
-                  
-                ],
-                if (visible('نورې سرچینې additional resources help legal terms privacy')) ...[
-                  _settingsRow(
-                    'نورې سرچینې',
-                    Icons.help_outline_rounded,
-                    _openResources,
-                  ),
-                ],
-                const SizedBox(height: 14),
-                FutureBuilder<PackageInfo>(
-                  future: PackageInfo.fromPlatform(),
-                  builder: (context, snapshot) => snapshot.hasData
-                      ? Center(
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 10,
-                            children: [
-                              Text(snapshot.data!.version + '-prod.' + snapshot.data!.buildNumber,
-                                textDirection: TextDirection.ltr,
-                                style: TextStyle(color: Theme.of(context).hintColor)),
-                              TextButton(onPressed: _checkForUpdates,
-                                child: Text(_nawaUi('د تازه کولو پلټنه', 'بررسی به‌روزرسانی', 'Check for updates'))),
-                            ],
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
+              ),
             ),
           );
         },
@@ -23919,283 +23952,509 @@ class VerificationPlanSelector extends StatelessWidget {
   final ValueChanged<String> onTierChanged;
   final ValueChanged<String> onPeriodChanged;
 
-  int get _monthlyAfn => selectedTier == 'gold' ? 1000 : selectedTier == 'gray' ? 500 : 0;
-  int get _annualAfn => selectedTier == 'gold' ? 12000 : selectedTier == 'gray' ? 6000 : 0;
-  int get _savingsPercent {
-    if (_monthlyAfn == 0 || _annualAfn == 0) return 0;
-    final total = _monthlyAfn * 12;
-    return (((total - _annualAfn) / total) * 100).round().clamp(0, 100);
+  Color get _accent {
+    switch (selectedTier) {
+      case 'gold':
+        return const Color(0xFFF5B82E);
+      case 'gray':
+        return const Color(0xFF9AA6B2);
+      case 'growth':
+        return const Color(0xFF00BA7C);
+      default:
+        return const Color(0xFF1D9BF0);
+    }
   }
 
-  String _price(String period) {
-    if (selectedTier == 'growth') {
-      return _verificationUi('د وړتیا له مخې', 'بر پایهٔ شرایط', 'Eligibility based', 'حسب الأهلية', 'اہلیت کے مطابق');
+  String get _tierTitle {
+    switch (selectedTier) {
+      case 'gold':
+        return 'طلايي نښه · ثبت شوي سازمانونه';
+      case 'gray':
+        return 'خړه نښه · دولتي او رسمي ارګانونه';
+      case 'growth':
+        return 'وده · د جوړوونکو عاید او وسایل';
+      default:
+        return 'آبي نښه · اشخاص او خبریالان';
     }
-    if (selectedTier == 'blue') {
-      return _verificationUi('وړیا', 'رایگان', 'Free', 'مجاناً', 'مفت');
+  }
+
+  String get _tierAudience {
+    switch (selectedTier) {
+      case 'gold':
+        return 'د شرکتونو، رسنیو، غیر دولتي ادارو او سوداګریزو برانډونو لپاره.';
+      case 'gray':
+        return 'د وزارتونو، دولتي ادارو، سفارتونو، چارواکو او څو‌اړخیزو ارګانونو لپاره.';
+      case 'growth':
+        return 'د هغو فعالو لیکوالانو او خبریالانو لپاره چې خپلې محتوا ته وده ورکوي.';
+      default:
+        return 'د افرادو، خبریالانو، لیکوالانو، څېړونکو او محتوا جوړوونکو لپاره.';
+    }
+  }
+
+  String get _tierTag {
+    switch (selectedTier) {
+      case 'gold':
+        return 'مربع پروفایل چوکاټ';
+      case 'gray':
+        return 'رسمي دولتي حیثیت';
+      case 'growth':
+        return 'د جوړوونکي ډشبورډ';
+      default:
+        return 'شخصي تایید';
+    }
+  }
+
+  bool get _isPaid => selectedTier == 'gold' || selectedTier == 'gray';
+
+  String get _priceLabel {
+    if (selectedTier == 'gold') {
+      return selectedPeriod == 'year' ? '۱۲٬۰۰۰ افغانۍ / کال' : '۱٬۰۰۰ افغانۍ / میاشت';
     }
     if (selectedTier == 'gray') {
-      return period == 'year' ? _verificationUi('۶٬۰۰۰ افغانۍ / کال','۶٬۰۰۰ افغانی / سال','AFN 6,000 / year','٦٬٠٠٠ أفغاني / سنة','۶،۰۰۰ افغانی / سال') : _verificationUi('۵۰۰ افغانۍ / میاشت','۵۰۰ افغانی / ماه','AFN 500 / month','٥٠٠ أفغاني / شهرياً','۵۰۰ افغانی / ماہ');
+      return selectedPeriod == 'year' ? '۶٬۰۰۰ افغانۍ / کال' : '۵۰۰ افغانۍ / میاشت';
     }
-    if (period == 'year') {
-      return _verificationUi('۱۲٬۰۰۰ افغانۍ / کال', '۱۲٬۰۰۰ افغانی / سال', 'AFN 12,000 / year', '١٢٬٠٠٠ أفغاني / سنة', '۱۲،۰۰۰ افغانی / سال');
+    if (selectedTier == 'growth') {
+      return 'د وړتیا له مخې فعال';
     }
-    return _verificationUi('۱٬۰۰۰ افغانۍ / میاشت', '۱٬۰۰۰ افغانی / ماه', 'AFN 1,000 / month', '١٬٠٠٠ أفغاني / شهرياً', '۱،۰۰۰ افغانی / ماہ');
+    return 'وړیا';
   }
 
-  List<String> get _features {
-    final identity = selectedTier == 'gold'
-        ? _verificationUi('طلایي نښه، د ثبت شوي سازمان رسمي مربع Avatar او د ټیم هویت.', 'نشان طلایی، آواتار مربع رسمی سازمان ثبت‌شده و هویت تیم.', 'Gold check, official square avatar for a registered organization and team identity.', 'شارة Gold وصورة رمزية مربعة للمؤسسة المسجلة وهوية الفريق.', 'گولڈ چیک، رجسٹرڈ ادارے کا سرکاری مربع اوتار اور ٹیم شناخت۔')
-        : selectedTier == 'gray'
-            ? _verificationUi('رسمي خړه نښه؛ د دولتي/څو اړخیزې ادارې، دندې او واک سخت لاس‌کتل.', 'نشان Gray رسمی؛ بررسی دقیق نهاد دولتی/چندجانبه، سمت و اختیار.', 'Official Gray check; strict review of government/multilateral entity, role and authority.', 'شارة Gray رسمية؛ مراجعة دقيقة للجهة الحكومية/متعددة الأطراف والمنصب والصلاحية.', 'سرکاری گرے چیک؛ سرکاری/کثیرالجہتی ادارے، عہدے اور اختیار کی سخت جانچ۔')
-            : _verificationUi('آبي نښه؛ د شخص، خبریال او منځپانګه جوړوونکي د هویت لاسي ارزونه.', 'نشان Blue؛ بررسی دستی هویت فرد، خبرنگار و تولیدکننده محتوا.', 'Blue check; manual identity review for individuals, journalists and creators.', 'شارة Blue؛ مراجعة يدوية لهوية الأفراد والصحفيين وصناع المحتوى.', 'بلیو چیک؛ فرد، صحافی اور مواد تخلیق کار کی شناخت کی دستی جانچ۔');
-    return [
-      identity,
-      _verificationUi('د درې واړو رنګونو ګډ امتیاز: تر ۲۵٬۰۰۰ تورو پوسټونه، په ۶۰ دقیقو کې تر ۵ سمونونه او د پوسټ یو ساعت د سمون موده.', 'مزیت مشترک سه رنگ: پست تا ۲۵٬۰۰۰ نویسه، تا ۵ ویرایش در ۶۰ دقیقه و پنجره ویرایش یک‌ساعته.', 'Shared by all three colors: posts up to 25,000 characters, up to 5 edits per 60 minutes and a 1-hour edit window.', 'ميزة مشتركة للألوان الثلاثة: منشورات حتى ٢٥٬٠٠٠ حرفاً، و٥ تعديلات خلال ٦٠ دقيقة، ونافذة تعديل ساعة واحدة.', 'تینوں رنگوں کا مشترکہ فائدہ: ۲۵،۰۰۰ حروف تک پوسٹس، ۶۰ منٹ میں ۵ ترامیم، اور ایک گھنٹے کی ترمیمی مدت۔'),
-      _verificationUi('Bold/Italic، Bookmark Folders، د پوسټ سپانسر کول او د ویډیو ډاونلوډ.', 'قالب Bold/Italic، پوشه‌های نشانک، اسپانسر پست و دانلود ویدیو.', 'Bold/Italic formatting, bookmark folders, post sponsoring and video downloads.', 'تنسيق Bold/Italic ومجلدات المحفوظات ورعاية المنشورات وتنزيل الفيديو.', 'Bold/Italic فارمیٹنگ، بک مارک فولڈرز، پوسٹ اسپانسرنگ اور ویڈیو ڈاؤن لوڈ۔'),
-      _verificationUi('د نوا د ویډیو حد تر \${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقیقو دی؛ دا د دریو رنګونو لپاره یو شان دی.', 'حد ویدیوی نوا تا \${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقیقه است؛ برای هر سه رنگ یکسان است.', 'Nawa video duration is limited to \${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} minutes; the same limit applies to all three colors.', 'مدة الفيديو في نوا محدودة بـ \${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقائق؛ والحد موحد للألوان الثلاثة.', 'Nawa کی ویڈیو مدت \${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} منٹ تک محدود ہے؛ تینوں رنگوں کے لیے یہی حد ہے۔'),
-      _verificationUi('د Articles خپرول او لوستل، Radar Search فلټرونه، او د Media Studio له لارې د خپلو رسنیو لېست، پرانیستل او خوندي کول.', 'انتشار و خواندن Articles، فیلترهای Radar Search و فهرست/بازکردن/ذخیره رسانه‌های خود در Media Studio.', 'Publish and read Articles, use Radar Search filters, and list/open/save your media through Media Studio.', 'نشر وقراءة Articles وفلاتر Radar Search وإدارة وفتح وحفظ وسائطك عبر Media Studio.', 'Articles شائع و مطالعہ، Radar Search فلٹرز، اور Media Studio میں اپنی میڈیا فہرست، کھولنا اور محفوظ کرنا۔'),
-      _verificationUi('د ځوابونو او فیډ درجه‌بندي کې د ټولو فعالو رنګونو یو شان لومړیتوب؛ اړوندتیا او خوندیتوب لا هم د ترتیب معیارونه دي.', 'اولویت یکسان برای همه رنگ‌های فعال در رتبه‌بندی پاسخ و فید؛ ارتباط و ایمنی همچنان معیار رتبه‌بندی‌اند.', 'Equal reply and feed-ranking boost for every active color; relevance and safety still affect ranking.', 'أولوية متساوية في ترتيب الردود والخلاصة لكل الألوان النشطة؛ وتظل الصلة والسلامة مؤثرتين.', 'تمام فعال رنگوں کے لیے جوابات اور فیڈ رینکنگ میں یکساں ترجیح؛ متعلقہ مواد اور حفاظت پھر بھی معیار ہیں۔'),
-      _verificationUi('په اصلي Home feed کې د تجارتي سپانسر کارتونو مخنیوی؛ د اپ د هرې برخې یا بهرنیو ځایونو د ټولو اعلانونو د لرې کېدو معنا نه لري.', 'جلوگیری از کارت‌های تبلیغاتی تجاری در فید اصلی؛ به معنای حذف همه تبلیغات از تمام بخش‌ها یا منابع بیرونی نیست.', 'No commercial sponsored cards in the main Home feed; this does not remove every ad from every app surface or external source.', 'منع بطاقات الرعاية التجارية في الخلاصة الرئيسية؛ ولا يعني إزالة كل الإعلانات من جميع أجزاء التطبيق أو المصادر الخارجية.', 'مرکزی Home فیڈ میں تجارتی اسپانسر کارڈز نہیں؛ اس کا مطلب یہ نہیں کہ ایپ کے ہر حصے یا بیرونی ذرائع کے تمام اشتہارات ختم ہیں۔'),
-      _verificationUi('د Creator Dashboard، Tips، Subscriptions، د ۹۰ ورځو Home impressions راپور او Payout غوښتنه؛ د عمر، تایید شوو Followers او پالیسۍ شرطونه لري.', 'Creator Dashboard، Tips، Subscriptions، گزارش Home impressions در ۹۰ روز و درخواست Payout؛ تابع سن، دنبال‌کنندگان تأییدشده و سیاست‌ها.', 'Creator Dashboard, Tips, Subscriptions, 90-day Home impressions reporting and payout requests; age, verified-follower and policy requirements apply.', 'لوحة المبدع وTips والاشتراكات وتقارير مشاهدات Home خلال ٩٠ يوماً وطلبات السحب؛ وفق شروط العمر والمتابعين المؤكدين والسياسات.', 'Creator Dashboard، Tips، Subscriptions، ۹۰ دن کے Home impressions رپورٹ اور Payout درخواست؛ عمر، تصدیق شدہ فالوورز اور پالیسی شرائط لاگو ہیں۔'),
-      _verificationUi('اختیاري ID Verified لیبل، د جعل راپور/اداري بیاکتنه، او د ټکټ له لارې VIP لومړیتوب ملاتړ.', 'برچسب اختیاری ID Verified، گزارش/بررسی اداری جعل و پشتیبانی اولویت‌دار از طریق تیکت.', 'Optional ID Verified label, impersonation reporting/admin review and VIP priority support tickets.', 'شارة ID Verified اختيارية وبلاغات/مراجعة الانتحال ودعم VIP ذي الأولوية عبر التذاكر.', 'اختیاری ID Verified لیبل، جعل سازی رپورٹ/انتظامی جائزہ، اور ٹکٹ کے ذریعے VIP ترجیحی مدد۔'),
-      if (selectedTier == 'gold' || selectedTier == 'gray')
-        _verificationUi('یوازې د تایید شوو سازماني حسابونو مدیران: Affiliates بلنه، تایید او لرې کول؛ Mini-logo نښې او ټیم برانډنګ.', 'فقط مدیران حساب‌های سازمانی تأییدشده: دعوت، تأیید و حذف Affiliates؛ نشان Mini-logo و برندینگ تیم.', 'Only approved organization-account managers: invite, approve and remove affiliates; mini-logo badges and team branding.', 'فقط مديرو الحسابات المؤسسية المعتمدة: دعوة المنتسبين والموافقة عليهم وإزالتهم وشارات Mini-logo وهوية الفريق.', 'صرف منظور شدہ ادارہ جاتی اکاؤنٹ کے منتظمین: Affiliates دعوت، منظوری اور ہٹانا؛ Mini-logo بیجز اور ٹیم برانڈنگ۔'),
-    ];
+  String get _paymentNote {
+    switch (selectedTier) {
+      case 'gold':
+        return 'د بانکي رسید تایید وروسته فعالېږي';
+      case 'gray':
+        return 'د رسمي اسنادو او تایید وروسته فعالېږي';
+      case 'growth':
+        return 'د شرطونو په پوره کېدو سره مستقیم خلاصېږي';
+      default:
+        return 'د ادارې له ارزونې او تایید وروسته';
+    }
   }
 
-  List<String> get _eligibility => switch (selectedTier) {
-    'gold' => [
-      _verificationUi('بشپړ قانوني نوم، روښانه انځور او تایید شوی برېښنالیک اړین دي؛ د اسنادو او صلاحیت وروستۍ پرېکړه د نوا لاسي ارزونه کوي.',
-        'نام قانونی کامل، تصویر واضح و ایمیل تأییدشده لازم است؛ بررسی نهایی مدارک و صلاحیت را اداره نوا دستی انجام می‌دهد.',
-        'Complete legal name, clear photo and verified email are required; Nawa staff manually review evidence and eligibility.',
-        'يلزم الاسم القانوني الكامل والصورة الواضحة والبريد الإلكتروني المؤكد؛ وتراجع إدارة نوا المستندات والأهلية يدوياً.',
-        'مکمل قانونی نام، واضح تصویر اور تصدیق شدہ ای میل ضروری ہیں؛ دستاویزات اور اہلیت کا حتمی جائزہ Nawa انتظامیہ دستی طور پر لیتی ہے۔'),
-      _verificationUi('یوازې د ثبت شوي سازمان یا شرکت اصلي حساب؛ شخصي حساب نه منل کېږي.', 'فقط حساب اصلی سازمان یا شرکت ثبت‌شده؛ حساب شخصی پذیرفته نیست.', 'Primary account of a registered organization or company; personal accounts are not eligible.', 'الحساب الرئيسي لمؤسسة أو شركة مسجلة؛ الحسابات الشخصية غير مؤهلة.', 'رجسٹرڈ ادارے یا کمپنی کا بنیادی اکاؤنٹ؛ ذاتی اکاؤنٹ اہل نہیں۔'),
-      _verificationUi('قانوني نوم، د سازمان ډومېن ایمیل، وېبپاڼه، د ثبت سند او د استازي واک اړین دي.', 'نام قانونی، ایمیل هم‌دامنه، وب‌سایت، سند ثبت و اختیار نماینده لازم است.', 'Legal name, domain email, website, registration and representative authority are required.', 'يلزم الاسم القانوني والبريد المؤسسي والموقع والتسجيل وتفويض الممثل.', 'قانونی نام، ڈومین ای میل، ویب سائٹ، رجسٹریشن اور نمائندے کا اختیار ضروری ہے۔'),
-      _verificationUi('میاشتنی یا کلنی AFN فیس او بانکي رسید؛ لاسي تایید.', 'هزینه ماهانه یا سالانه AFN و رسید بانکی؛ تأیید دستی.', 'Monthly or annual AFN fee and bank receipt; manual approval.', 'رسوم شهرية أو سنوية وإيصال بنكي وموافقة يدوية.', 'ماہانہ یا سالانہ AFN فیس اور بینک رسید؛ دستی منظوری۔'),
-    ],
-    'gray' => [
-      _verificationUi('بشپړ قانوني نوم، روښانه انځور او تایید شوی برېښنالیک اړین دي؛ د اسنادو او صلاحیت وروستۍ پرېکړه د نوا لاسي ارزونه کوي.',
-        'نام قانونی کامل، تصویر واضح و ایمیل تأییدشده لازم است؛ بررسی نهایی مدارک و صلاحیت را اداره نوا دستی انجام می‌دهد.',
-        'Complete legal name, clear photo and verified email are required; Nawa staff manually review evidence and eligibility.',
-        'يلزم الاسم القانوني الكامل والصورة الواضحة والبريد الإلكتروني المؤكد؛ وتراجع إدارة نوا المستندات والأهلية يدوياً.',
-        'مکمل قانونی نام، واضح تصویر اور تصدیق شدہ ای میل ضروری ہیں؛ دستاویزات اور اہلیت کا حتمی جائزہ Nawa انتظامیہ دستی طور پر لیتی ہے۔'),
-      _verificationUi('دولتي اداره، دولتي چارواکی یا وړ څو اړخیز رسمي بنسټ.', 'نهاد دولتی، مقام دولتی یا نهاد رسمی چندجانبه واجد شرایط.', 'Government entity, government official or eligible multilateral body.', 'جهة حكومية أو مسؤول حكومي أو مؤسسة متعددة الأطراف مؤهلة.', 'سرکاری ادارہ، سرکاری عہدیدار یا اہل کثیرالجہتی ادارہ۔'),
-      _verificationUi('د رسمي هویت، دندې، واک او سازماني اړیکې باوري اسناد.', 'اسناد معتبر هویت، سمت، اختیار و ارتباط سازمانی.', 'Reliable evidence of official identity, role, authority and affiliation.', 'مستندات موثوقة للهوية والمنصب والصلاحية والارتباط.', 'سرکاری شناخت، عہدے، اختیار اور وابستگی کے مستند شواہد۔'),
-      _verificationUi('۵۰۰ افغانۍ / میاشت یا ۶٬۰۰۰ افغانۍ / کال؛ بانکي رسید اړین دی.', '۵۰۰ افغانی / ماه یا ۶٬۰۰۰ افغانی / سال؛ رسید بانکی لازم است.', 'AFN 500/month or AFN 6,000/year; bank receipt required.', '٥٠٠ أفغاني شهرياً أو ٦٬٠٠٠ سنوياً؛ الإيصال البنكي مطلوب.', '۵۰۰ افغانی ماہانہ یا ۶،۰۰۰ سالانہ؛ بینک رسید اړین دی.'),
-    ],
-    'growth' => [
-      _verificationUi('حساب باید د عاید د عمر، شرایطو او پالیسیو معیار پوره کړي.', 'حساب باید شرایط سن، درآمد و سیاست‌ها را برآورده کند.', 'Account must meet monetization age, eligibility and policy requirements.', 'يجب أن يستوفي الحساب متطلبات العمر والأهلية والسياسات.', 'اکاؤنٹ کو آمدنی کی عمر، اہلیت اور پالیسی شرائط پوری کرنا ہوں گی۔'),
-      _verificationUi('د عاید هر ډول او Payout د سرور د Creator Readiness پایلې له مخې فعالېږي.', 'هر نوع درآمد و برداشت بر اساس نتیجه Creator Readiness فعال می‌شود.', 'Earning and payout options depend on the server-side Creator Readiness result.', 'تُتاح خيارات الأرباح والسحب وفق نتيجة أهلية المبدع على الخادم.', 'آمدنی اور ادائیگی کے اختیارات سرور کے Creator Readiness نتیجے پر منحصر ہیں۔'),
-    ],
-    _ => [
-      _verificationUi('بشپړ قانوني نوم، روښانه انځور او تایید شوی برېښنالیک اړین دي؛ د اسنادو او صلاحیت وروستۍ پرېکړه د نوا لاسي ارزونه کوي.',
-        'نام قانونی کامل، تصویر واضح و ایمیل تأییدشده لازم است؛ بررسی نهایی مدارک و صلاحیت را اداره نوا دستی انجام می‌دهد.',
-        'Complete legal name, clear photo and verified email are required; Nawa staff manually review evidence and eligibility.',
-        'يلزم الاسم القانوني الكامل والصورة الواضحة والبريد الإلكتروني المؤكد؛ وتراجع إدارة نوا المستندات والأهلية يدوياً.',
-        'مکمل قانونی نام، واضح تصویر اور تصدیق شدہ ای میل ضروری ہیں؛ دستاویزات اور اہلیت کا حتمی جائزہ Nawa انتظامیہ دستی طور پر لیتی ہے۔'),
-      _verificationUi('حساب بشپړ، رښتینی او د عامه پېژندنې وړ وي.', 'حساب کامل، واقعی و قابل شناسایی عمومی باشد.', 'Account must be complete, authentic and publicly identifiable.', 'يجب أن يكون الحساب مكتملاً وحقيقياً وقابلاً للتعرف علناً.', 'اکاؤنٹ مکمل، حقیقی اور عوامی طور پر قابل شناخت ہو۔'),
-      _verificationUi('د نوم، پروفایل، بایو او معتبر ثبوت لینکونه برابر کړئ.', 'نام، تصویر، معرفی و پیوندهای معتبر شواهد را ارائه کنید.', 'Provide a clear name, profile photo, bio and credible evidence links.', 'قدّم اسماً وصورة وسيرة وروابط أدلة موثوقة.', 'واضح نام، پروفائل تصویر، بائیو اور معتبر ثبوت لنکس دیں۔'),
-      _verificationUi('غوښتنه د نوا د ادارې له خوا لاسي ارزول کېږي.', 'درخواست توسط تیم نوا به‌صورت دستی بررسی می‌شود.', 'Applications are manually reviewed by Nawa.', 'تراجع نوا الطلبات يدوياً.', 'نوا کی انتظامیہ درخواست کا دستی جائزہ لے گی۔'),
-    ],
-  };
+  String get _reqTitle {
+    switch (selectedTier) {
+      case 'gold':
+        return 'د طلايي نښې لپاره اړین اسناد او شرایط';
+      case 'gray':
+        return 'د خړې نښې لپاره اړین اسناد او شرایط';
+      case 'growth':
+        return 'د ودې او عاید برخې شرایط';
+      default:
+        return 'د آبي نښې لپاره اړین اسناد او شرایط';
+    }
+  }
 
-  Widget _infoCard(BuildContext context, {required String title, required Widget child}) =>
-      Card(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: Theme.of(context).dividerColor.withOpacity(.7)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
-              child,
-            ],
-          ),
-        ),
-      );
+  List<_VPItem> get _requirements {
+    switch (selectedTier) {
+      case 'gold':
+        return const [
+          _VPItem(Icons.badge_outlined, 'د استازي پېژندپاڼه', 'د سازمان د رسمي مسؤل یا استازي د تذکرې/پاسپورټ انځور.', 'حتمي', _VPTag.must),
+          _VPItem(Icons.description_outlined, 'د استازي د واک / صلاحیت سند', 'رسمي لیک چې دا کس د سازمان په استازیتوب غوښتنه کوي.', 'حتمي', _VPTag.must),
+          _VPItem(Icons.apartment_rounded, 'رسمي ثبت یا جواز سند', 'د شرکت، رسنۍ یا ادارې د فعالیت باوري جواز.', 'حتمي', _VPTag.must),
+          _VPItem(Icons.crop_square_rounded, 'د سازمان رسمي مربع لوګو', 'واضحه مربع نښه (په بدلون کې بیا ارزونه ترسره کېږي).', 'حتمي', _VPTag.must),
+          _VPItem(Icons.receipt_long_outlined, 'د بانکي تادیې رسید', 'د میاشتني یا کلني فیس د سپارلو روښانه انځور.', 'حتمي', _VPTag.must),
+          _VPItem(Icons.language_rounded, 'رسمي ډومېن برېښنالیک او ویبپاڼه', 'د هویت د چټک تایید لپاره د ادارې رسمي لینکونه.', 'سپارښتنه', _VPTag.opt),
+        ];
+      case 'gray':
+        return const [
+          _VPItem(Icons.badge_outlined, 'د استازي یا ویاند پېژندپاڼه', 'د رسمي معرفي شوي کس باوري پېژندپاڼه.', 'حتمي', _VPTag.must),
+          _VPItem(Icons.article_outlined, 'رسمي دولتي معرفي‌لیک', 'پر رسمي لیک‌لړۍ د ادارې د تایید او واک مکتوب.', 'حتمي', _VPTag.must),
+          _VPItem(Icons.account_balance_outlined, 'د ارګان رسمي پېژندنه', 'د وزارت، ادارې یا سفارت د رسمیت ثبوت.', 'حتمي', _VPTag.must),
+          _VPItem(Icons.crop_square_rounded, 'د ادارې رسمي مربع لوګو', 'د ارګان رسمي مربع نښه (د بدلون پر مهال بیا ارزول کېږي).', 'حتمي', _VPTag.must),
+          _VPItem(Icons.receipt_long_outlined, 'د بانکي تادیې رسید', 'د ټاکلې میاشتنۍ یا کلنۍ تادیې رسید.', 'حتمي', _VPTag.must),
+        ];
+      case 'growth':
+        return const [
+          _VPItem(Icons.verified_outlined, 'فعاله تایید نښه (آبي یا طلايي)', 'د عاید او بخشش برخې د فعالېدو لپاره لومړنی شرط.', 'بشپړ', _VPTag.ok),
+          _VPItem(Icons.mail_outline_rounded, 'تایید شوی برېښنالیک او بشپړ پروفایل', 'د تادیې د امنیت او اړیکې لپاره.', 'بشپړ', _VPTag.ok),
+          _VPItem(Icons.bar_chart_rounded, 'د منظمو پوسټونو فعالیت', 'له قوانینو سره سم فعاله محتوا خپرول.', 'بشپړ', _VPTag.ok),
+        ];
+      default:
+        return const [
+          _VPItem(Icons.person_outline_rounded, 'بشپړ پروفایل (نوم او انځور)', 'حقیقي نوم او روښانه پروفایل انځور باید اضافه شوی وي.', 'بشپړ', _VPTag.ok),
+          _VPItem(Icons.mail_outline_rounded, 'تایید شوی برېښنالیک', 'یوازې د برېښنالیک تایید بس دی (د تلیفون/پیغام اړتیا نشته).', 'بشپړ', _VPTag.ok),
+          _VPItem(Icons.schedule_rounded, 'په وروستیو ۳۰ ورځو کې فعالیت', 'حساب باید فعال وي او د جعلي یا سپیم نښې ونلري.', 'بشپړ', _VPTag.ok),
+          _VPItem(Icons.badge_outlined, 'د پېژندپاڼې انځور', 'که غواړئ «د هویت تایید شوی» لیبل هم ولرئ.', 'اختیاري', _VPTag.opt),
+        ];
+    }
+  }
 
-  Widget _priceOption(BuildContext context, String period) {
-    final selected = selectedPeriod == period;
-    final isYear = period == 'year';
-    final label = isYear
-        ? _verificationUi('کلنی', 'سالانه', 'Annual', 'سنوي', 'سالانہ')
-        : _verificationUi('میاشتنی', 'ماهانه', 'Monthly', 'شهري', 'ماہانہ');
-    final price = _price(period);
-    final detail = selectedTier == 'gold'
-        ? _verificationUi('د محلي نوا بیه', 'قیمت محلی نوا', 'Nawa local price', 'السعر المحلي لنوا', 'نوا کی مقامی قیمت')
-        : selectedTier == 'gray'
-            ? _verificationUi('خړه نښه تادیه لري؛ بانکي رسید اړین دی', 'نشان خاکستری پولی است؛ رسید بانکی لازم است', 'Gray is a paid tier; bank receipt required', 'الشارة الرمادية مدفوعة؛ الإيصال مطلوب', 'گرے بیج بامعاوضہ ہے؛ بینک رسید ضروری ہے')
-        : selectedTier == 'growth'
-            ? _verificationUi('د Creator له شرایطو سره تړلې', 'وابسته به شرایط سازنده', 'Depends on creator eligibility', 'وفق أهلية المبدع', 'Creator اہلیت پر منحصر')
-            : _verificationUi('رسمي نښه وړیا ده', 'نشان رسمی رایگان است', 'Official checkmark is free', 'الشارة الرسمية مجانية', 'سرکاری چیک مفت ہے');
+  List<_VPPerk> get _perks {
+    switch (selectedTier) {
+      case 'gold':
+        return const [
+          _VPPerk(Icons.crop_square_rounded, 'طلايي نښه او مربع پروفایل انځور', 'ستاسو سازمان له شخصي حسابونو څخه په څرګند ډول جلا کوي.'),
+          _VPPerk(Icons.groups_outlined, 'د تړلو حسابونو مدیریت', 'کارمندان او څانګې د اصلي ادارې له کوچنۍ لوګو سره وتړئ.'),
+          _VPPerk(Icons.campaign_outlined, 'پراخه سپانسرشپ او ځانګړی ملاتړ', 'د پوسټ سپانسر لوړ حدود او په اداري برخه کې لومړیتوب ملاتړ.'),
+          _VPPerk(Icons.shield_outlined, 'د جعلي هویت پر وړاندې ساتنه', 'د نقل شویو پاڼو چټکه ارزونه او لرې کول.'),
+          _VPPerk(Icons.auto_awesome_outlined, 'د آبي ټول امتیازات شامل دي', 'اوږدې لیکنې، پوسټ سمول، اوږدې ویډیوګانې او مقالې.'),
+        ];
+      case 'gray':
+        return const [
+          _VPPerk(Icons.account_balance_outlined, 'رسمي خړه نښه او مربع چوکاټ', 'د عامو خلکو د باور لپاره روښانه دولتي او رسمي حیثیت.'),
+          _VPPerk(Icons.shield_outlined, 'د رسمي هویت جدي ساتنه', 'د جعلي او نقل شویو دولتي حسابونو چټک بندول.'),
+          _VPPerk(Icons.block_rounded, 'بې له سوداګریزو اعلانونو', 'پاک او رسمي فیډ بې له سوداګریزو اعلانونو.'),
+          _VPPerk(Icons.link_rounded, 'د ویاندویانو او څانګو نښلول', 'د اړوندو رسمي مسؤلینو حسابونه په منظمه توګه تړل.'),
+        ];
+      case 'growth':
+        return const [
+          _VPPerk(Icons.insights_rounded, 'د جوړوونکي تحلیلي ډشبورډ', 'د لیدنو، تعامل او تعقیبوونکو د ودې دقیق ارقام.'),
+          _VPPerk(Icons.volunteer_activism_outlined, 'بخشش او اشتراکونه', 'له مینوالو څخه ملاتړ ترلاسه کول او ځانګړې لیکنې.'),
+          _VPPerk(Icons.account_balance_wallet_outlined, 'د عاید ایستلو غوښتنه', 'د ټاکلي حد پوره کېدو وروسته مستقیمه غوښتنه.'),
+        ];
+      default:
+        return const [
+          _VPPerk(Icons.edit_outlined, 'د پوسټ سمول (تر ۱ ساعت پورې)', 'تر خپرېدو وروسته د املايي یا معلوماتو سمون اسانتیا.'),
+          _VPPerk(Icons.notes_rounded, 'اوږدې لیکنې (۲۵٬۰۰۰ توري)', 'په یوه پوسټ کې د غټ/کږه فارمټینګ سره اوږده لیکنه.'),
+          _VPPerk(Icons.video_library_outlined, 'اوږدې ویډیوګانې او ډاونلوډ', 'د اوږدو ویډیوګانو پورته کول او د ویډیو خوندي کولو تڼۍ.'),
+          _VPPerk(Icons.bolt_rounded, 'کم اعلانونه او په ځوابونو کې لومړیتوب', 'پاک فیډ او ستاسو تبصرو ته په بحثونو کې لوړ ځای.'),
+          _VPPerk(Icons.bookmark_outline_rounded, 'خوندي فولډرونه او د جوړوونکي وړتیا', 'د پوسټونو منظمول، مقالو خپرول او د عاید وسایلو ته لاسرسی.'),
+        ];
+    }
+  }
+
+  Widget _tabPill(BuildContext context, String id, String label, Color dot) {
+    final active = selectedTier == id;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: selectedTier == 'growth' ? null : () => onPeriodChanged(period),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 112),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: selected ? Theme.of(context).colorScheme.primary.withOpacity(.08) : Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor,
-              width: selected ? 1.8 : 1,
+      child: Material(
+        color: active ? dot : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => onTierChanged(id),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: active
+                      ? (id == 'gold' ? const Color(0xFF141414) : Colors.white)
+                      : (isDark ? const Color(0xFFAEBAC4) : const Color(0xFF536471)),
+                ),
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800))),
-                if (selected) Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 18),
-              ]),
-              const SizedBox(height: 10),
-              Text(price, softWrap: true, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              Text(detail, softWrap: true, style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
-              if (selectedTier == 'gold' && isYear && _savingsPercent == 0)
-                Text(_verificationUi('کلنۍ بیه', 'قیمت سالانه', 'Annual price', 'السعر السنوي', 'سالانہ قیمت'), style: TextStyle(fontSize: 10, color: Theme.of(context).hintColor)),
-              if (selectedTier == 'gold' && isYear && _savingsPercent > 0)
-                Text(_verificationUi('سپما $_savingsPercent٪', 'صرفه‌جویی $_savingsPercent٪', 'Save $_savingsPercent%', 'وفّر $_savingsPercent٪', '$_savingsPercent٪ بچت'), style: const TextStyle(color: Colors.green, fontSize: 11, fontWeight: FontWeight.w800)),
-            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _checks(BuildContext context, List<String> items) => Column(
-    children: items.map((item) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.check_circle_rounded, size: 18, color: Color(0xFF1D9BF0)),
-          const SizedBox(width: 9),
-          Expanded(child: Text(item, softWrap: true, style: const TextStyle(fontSize: 13, height: 1.4))),
-        ],
-      ),
-    )).toList(),
-  );
-
-  Widget _tierCard(
-    BuildContext context, {
-    required String tier,
-    required String title,
-    required String price,
-    required String subtitle,
-    required Color accent,
-  }) {
-    final selected = selectedTier == tier;
-    final theme = Theme.of(context);
-    return Card(
-      elevation: selected ? 1 : 0,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: selected ? accent : theme.dividerColor, width: selected ? 2 : 1),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => onTierChanged(tier),
-        child: Padding(
-          padding: const EdgeInsets.all(15),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(color: accent.withOpacity(.13), borderRadius: BorderRadius.circular(13)),
-                child: Icon(Icons.verified_rounded, color: accent, size: 24),
+  Widget _periodBtn(BuildContext context, String period, String label) {
+    final active = selectedPeriod == period;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Expanded(
+      child: Material(
+        color: active ? _accent : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => onPeriodChanged(period),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: active
+                      ? (selectedTier == 'gold' ? const Color(0xFF141414) : Colors.white)
+                      : (isDark ? const Color(0xFFBDC7D1) : const Color(0xFF536471)),
+                ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 15)),
-                  const SizedBox(height: 5),
-                  Text(price, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                  const SizedBox(height: 4),
-                  Text(subtitle, style: TextStyle(color: theme.hintColor, fontSize: 12, height: 1.4)),
-                ]),
-              ),
-              if (selected) Icon(Icons.check_circle_rounded, color: accent),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _surfaceCard(BuildContext context, {required Widget child, Color? borderColor}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF121519) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: borderColor ?? (isDark ? const Color(0xFF262B31) : const Color(0xFFE5EAEE)),
+          width: 1,
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _tagPill(String label, _VPTag kind) {
+    Color bg;
+    Color fg;
+    switch (kind) {
+      case _VPTag.must:
+        bg = const Color(0xFFF4212E).withOpacity(0.14);
+        fg = const Color(0xFFFF6B76);
+        break;
+      case _VPTag.opt:
+        bg = const Color(0xFF1D9BF0).withOpacity(0.14);
+        fg = const Color(0xFF58B8F7);
+        break;
+      case _VPTag.ok:
+        bg = const Color(0xFF00BA7C).withOpacity(0.14);
+        fg = const Color(0xFF2DD49A);
+        break;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Text(label, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w800)),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(_verificationUi('پلان وټاکئ', 'طرح را انتخاب کنید', 'Choose a plan', 'اختر خطة', 'منصوبہ منتخب کریں'),
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 10),
-      _tierCard(
-        context,
-        tier:'blue',
-        title:_verificationUi('آبي نښه · اشخاص او عامه څېرې','نشان آبی · افراد و چهره‌های عمومی','Blue · individuals and public figures','الأزرق · الأفراد والشخصيات العامة','بلیو · افراد اور عوامی شخصیات'),
-        price:_verificationUi('وړیا','رایگان','Free','مجاناً','مفت'),
-        subtitle:_verificationUi('د اشخاصو او عامه څېرو لپاره؛ د نوا لاسي ارزونه. ID Verified جلا اختیاري تایید دی.','برای افراد و چهره‌های عمومی؛ بررسی دستی نوا. ID Verified تأیید جداگانه و اختیاری است.','For individuals and public figures after Nawa manual review. ID Verified is separate and optional.','للأفراد والشخصيات العامة بعد مراجعة نوا اليدوية؛ وID Verified تحقق اختياري منفصل.','افراد اور عوامی شخصیات کے لیے؛ Nawa کی دستی جانچ کے بعد۔ ID Verified الگ اختیاری تصدیق ہے。'),
-        accent:verifiedBlue,
-      ),
-      const SizedBox(height:9),
-      _tierCard(
-        context,
-        tier:'gold',
-        title:_verificationUi('طلايي نښه · ثبت شوي سازمانونه','نشان طلایی · سازمان‌های ثبت‌شده','Gold · registered organizations','الذهبي · المؤسسات المسجلة','گولڈ · رجسٹرڈ ادارے'),
-        price:_verificationUi('۱٬۰۰۰ افغانۍ / میاشت · ۱۲٬۰۰۰ / کال','۱٬۰۰۰ افغانی / ماه · ۱۲٬۰۰۰ / سال','AFN 1,000/month · 12,000/year','١٬٠٠٠ أفغاني شهرياً · ١٢٬٠٠٠ سنوياً','۱،۰۰۰ افغانی ماہانہ · ۱۲،۰۰۰ سالانہ'),
-        subtitle:_verificationUi('مربع Avatar، Affiliates او د ټیم هویت؛ په اصلي فیډ کې تجارتي سپانسر کارتونه نه ښکاري. اضافي Analytics، ملاتړ او کوټه د ادارې فعالولو ته اړتیا لري.','آواتار مربعی، Affiliates و هویت تیم؛ آگهی تجاری در فید اصلی نمایش داده نمی‌شود. Analytics، پشتیبانی و سهمیه اضافی نیازمند فعال‌سازی اداره است.','Square avatar, Affiliates and team identity; no commercial sponsored cards in the main feed. Extra analytics, support and quotas require Nawa staff activation.','صورة مربعة ومنتسبون وهوية فريق؛ لا تظهر الإعلانات التجارية الممولة في الخلاصة الرئيسية. تتطلب التحليلات والدعم والحصص الإضافية تفعيل الإدارة.','مربع اوتار، Affiliates اور ٹیم شناخت؛ مرکزی فیڈ میں تجارتی اسپانسر کارڈ نہیں۔ اضافی Analytics، مدد اور کوٹہ انتظامیہ کے فعال کرنے پر ملیں گے。'),
-        accent:const Color(0xFFD6B15A),
-      ),
-      const SizedBox(height:9),
-      _tierCard(
-        context,
-        tier:'gray',
-        title:_verificationUi('خړه نښه · دولتي او څو اړخیزې ادارې','نشان خاکستری · نهادهای دولتی و چندجانبه','Gray · government and multilateral entities','الرمادي · الجهات الحكومية ومتعددة الأطراف','گرے · سرکاری اور کثیرالجہتی ادارے'),
-        price:_verificationUi('۵۰۰ افغانۍ / میاشت · ۶٬۰۰۰ / کال','۵۰۰ افغانی / ماه · ۶٬۰۰۰ / سال','AFN 500/month · 6,000/year','٥٠٠ أفغاني شهرياً · ٦٬٠٠٠ سنوياً','۵۰۰ افغانی ماہانہ · ۶،۰۰۰ سالانہ'),
-        subtitle:_verificationUi('رسمي دولتي/څو اړخیز هویت؛ Affiliates د اصلي سازماني حسابونو لپاره؛ سوداګریز سپانسر کارتونه په اصلي فیډ کې نه ښکاري.','هویت رسمی دولتی/چندجانبه؛ Affiliates برای حساب اصلی نهاد؛ تبلیغات تجاری در فید اصلی نمایش داده نمی‌شود.','Official government/multilateral identity; Affiliates for primary organization accounts; commercial sponsored cards are excluded from the main feed.','هوية حكومية/متعددة الأطراف؛ المنتسبون للحسابات المؤسسية الرئيسية؛ تُحجب الإعلانات التجارية من الخلاصة الرئيسية.','سرکاری/کثیرالجہتی شناخت؛ بنیادی ادارہ جاتی اکاؤنٹس کے لیے Affiliates؛ مرکزی فیڈ میں تجارتی اسپانسرڈ کارڈ نہیں دکھائے جاتے۔'),
-        accent:const Color(0xFF9299A3),
-      ),
-      const SizedBox(height: 14),
-      _infoCard(
-        context,
-        title: _verificationUi('بیه او د تادیې موده', 'قیمت و دوره پرداخت', 'Price and billing period', 'السعر وفترة الدفع', 'قیمت اور ادائیگی کی مدت'),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _priceOption(context, 'month'),
-            const SizedBox(width: 10),
-            _priceOption(context, 'year'),
-          ],
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final trackColor = isDark ? const Color(0xFF181C21) : const Color(0xFFEFF3F4);
+    final muted = isDark ? const Color(0xFF8B98A5) : const Color(0xFF536471);
+    final isSquareTier = selectedTier == 'gold' || selectedTier == 'gray';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 4-tab pill selector: آبي | طلايي | خړ | وده
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: trackColor,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            children: [
+              _tabPill(context, 'blue', 'آبي', const Color(0xFF1D9BF0)),
+              _tabPill(context, 'gold', 'طلايي', const Color(0xFFF5B82E)),
+              _tabPill(context, 'gray', 'خړ', const Color(0xFF9AA6B2)),
+              _tabPill(context, 'growth', 'وده', const Color(0xFF00BA7C)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Single clean hero card for selected tier
+        _surfaceCard(
+          context,
+          borderColor: _accent.withOpacity(0.55),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: _accent.withOpacity(0.16),
+                      borderRadius: BorderRadius.circular(isSquareTier ? 12 : 999),
+                    ),
+                    child: Icon(
+                      selectedTier == 'growth' ? Icons.insights_rounded : Icons.verified_rounded,
+                      color: _accent,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_tierTitle, style: TextStyle(color: _accent, fontSize: 16.5, fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 4),
+                        Text(_tierAudience, style: TextStyle(color: muted, fontSize: 12.5, height: 1.45)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _accent.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(_tierTag, style: TextStyle(color: _accent, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                  ),
+                  const Spacer(),
+                  Text(_priceLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(_paymentNote, style: TextStyle(color: muted, fontSize: 12)),
+              if (_isPaid) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: trackColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    children: [
+                      _periodBtn(context, 'month', 'میاشتنی'),
+                      _periodBtn(context, 'year', 'کلنی'),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Required documents & conditions checklist
+        _surfaceCard(
+          context,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(_reqTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 10),
+              ..._requirements.map((item) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(item.icon, size: 19, color: _accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(item.title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _tagPill(item.tag, item.kind),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(item.desc, style: TextStyle(color: muted, fontSize: 12, height: 1.4)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  )),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Real perks list
+        _surfaceCard(
+          context,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('حقیقي امتیازات او سهولتونه', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 10),
+              ..._perks.map((p) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(p.icon, size: 19, color: _accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(p.title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 2),
+                              Text(p.desc, style: TextStyle(color: muted, fontSize: 12, height: 1.4)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  )),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Compact comparison table
+        _surfaceCard(
+          context,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('د نښو لنډه پرتله', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 10),
+              _compRow(context, 'ځانګړتیا', 'آبي', 'طلايي', 'خړ', header: true),
+              _compRow(context, 'فیس', 'وړیا', '۱٬۰۰۰', '۵۰۰'),
+              _compRow(context, 'مربع لوګو', '—', '✓', '✓'),
+              _compRow(context, 'تړلي حسابونه', '—', '✓', '✓'),
+              _compRow(context, 'پوسټ سمول', '✓', '✓', '✓'),
+              _compRow(context, 'بانکي رسید', '—', 'حتمي', 'حتمي'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _compRow(BuildContext context, String label, String b, String g, String gr, {bool header = false}) {
+    final style = TextStyle(
+      fontSize: header ? 12 : 12.5,
+      fontWeight: header ? FontWeight.w900 : FontWeight.w600,
+      color: header ? Theme.of(context).hintColor : Theme.of(context).colorScheme.onSurface,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).dividerColor.withOpacity(0.35), width: 0.6),
         ),
       ),
-      const SizedBox(height: 14),
-      _infoCard(
-        context,
-        title: _verificationUi('د پلان امتیازات', 'مزایای طرح', 'Plan benefits', 'مزايا الخطة', 'منصوبے کے فوائد'),
-        child: _checks(context, _features),
+      child: Row(
+        children: [
+          Expanded(flex: 3, child: Text(label, style: style)),
+          Expanded(flex: 2, child: Center(child: Text(b, style: style))),
+          Expanded(flex: 2, child: Center(child: Text(g, style: style))),
+          Expanded(flex: 2, child: Center(child: Text(gr, style: style))),
+        ],
       ),
-      const SizedBox(height: 14),
-      _infoCard(
-        context,
-        title: _verificationUi('د وړتیا شرایط', 'شرایط واجد بودن', 'Eligibility requirements', 'شروط الأهلية', 'اہلیت کی شرائط'),
-        child: _checks(context, _eligibility),
-      ),
-    ],
-  );
+    );
+  }
+}
+
+enum _VPTag { ok, must, opt }
+
+class _VPItem {
+  const _VPItem(this.icon, this.title, this.desc, this.tag, this.kind);
+  final IconData icon;
+  final String title;
+  final String desc;
+  final String tag;
+  final _VPTag kind;
+}
+
+class _VPPerk {
+  const _VPPerk(this.icon, this.title, this.desc);
+  final IconData icon;
+  final String title;
+  final String desc;
 }
 
 class VerificationHubPage extends StatefulWidget {
@@ -24437,141 +24696,129 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
   @override
   Widget build(BuildContext context) {
     final tier=selectedTier;
-    final orgManager=yes(widget.user['can_manage_organization']);
-    final currentTier=txt(widget.user['verified_tier'],'none').toLowerCase();
-    final activeBadge=yes(widget.user['v'])&&const {'blue','gold','gray'}.contains(currentTier);
-    final pendingApplication=txt(obj(status)['status'])=='pending';
-    final canApply=!pendingApplication&&(!activeBadge||(currentTier=='blue'&&tier!='blue'));
-    final category=tier=='gold'?'organization':tier=='gray'?'government_official':'journalist';
+    final orgManager = yes(widget.user['can_manage_organization']);
+    final currentTier = txt(widget.user['verified_tier'], 'none').toLowerCase();
+    final activeBadge = yes(widget.user['v']) && const {'blue', 'gold', 'gray'}.contains(currentTier);
+    final pendingApplication = txt(obj(status)['status']) == 'pending';
+    final isGrowth = selectedTier == 'growth';
+    final canApply = isGrowth || (!pendingApplication && (!activeBadge || (currentTier == 'blue' && tier != 'blue')));
+    final category = tier == 'gold' ? 'organization' : tier == 'gray' ? 'government_official' : 'journalist';
+    final bg = _xTimelineBackground(context);
+    final accent = tier == 'gold'
+        ? const Color(0xFFF5B82E)
+        : tier == 'gray'
+            ? const Color(0xFF9AA6B2)
+            : isGrowth
+                ? const Color(0xFF00BA7C)
+                : const Color(0xFF1D9BF0);
+    final ctaLabel = isGrowth
+        ? 'د جوړوونکي چمتووالی وګورئ'
+        : pendingApplication
+            ? 'غوښتنه تر ارزونې لاندې ده'
+            : !canApply
+                ? 'ستاسو نښه فعاله ده'
+                : tier == 'gold'
+                    ? 'د طلايي نښې غوښتنه وکړئ'
+                    : tier == 'gray'
+                        ? 'د خړې نښې غوښتنه وکړئ'
+                        : 'د آبي نښې غوښتنه وکړئ';
+
     return Scaffold(
-      backgroundColor:_xTimelineBackground(context),
-      appBar:AppBar(
-        backgroundColor:_xTimelineBackground(context),
-        surfaceTintColor:Colors.transparent,
-        title:Text(_verificationUi('د ویریفای امتیازات او پلانونه','مزایا و طرح‌های تأیید','Verification Benefits & Plans','مزايا وخطط التوثيق','تصدیق کے فوائد اور منصوبے')),
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: const Text('ویریفای او پلانونه', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
-      body:SafeArea(
-        top:false,
-        child:SingleChildScrollView(
-          padding:const EdgeInsets.fromLTRB(16,12,16,24),
-          child:Column(
-            crossAxisAlignment:CrossAxisAlignment.stretch,
-            children:[
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               _statusCard(context),
-              const SizedBox(height:10),
-              Card(
-                elevation:0,
-                margin:EdgeInsets.zero,
-                color:Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.45),
-                shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),
-                child:Padding(
-                  padding:const EdgeInsets.all(14),
-                  child:Text(_verificationUi(
-                    'یادونه: د نوا آبي نښه د نوا د لاسي ارزونې له لارې ورکول کېږي؛ د Nawa Premium ګډون یا د دولتي هویت نښه نه ده. Gold د ثبت شوو سوداګریزو سازمانونو او Gray د دولتي/څو اړخیزو ادارو لپاره دی. بیې د نوا محلي پلانونه دي.',
-                    'یادآوری: نشان آبی نوا پس از بررسی دستی نوا داده می‌شود؛ اشتراک Nawa Premium یا نشان هویت دولتی نیست. Gold برای سازمان‌های تجاری ثبت‌شده و Gray برای نهادهای دولتی/چندجانبه است. قیمت‌ها طرح محلی نوا هستند.',
-                    'Note: Nawa Blue is granted after Nawa manual review; it is not an Nawa Premium subscription or a government identity mark. Gold is for registered business organizations and Gray for government/multilateral entities. Prices are Nawa-local plans.',
-                    'ملاحظة: شارة Nawa الزرقاء تُمنح بعد مراجعة Nawa اليدوية؛ وليست اشتراك Nawa Premium أو شارة هوية حكومية. Gold للمؤسسات التجارية المسجلة وGray للجهات الحكومية/متعددة الأطراف. الأسعار محلية خاصة بنوا.',
-                    'نوٹ: Nawa Blue، Nawa کی دستی جانچ کے بعد ملتا ہے؛ یہ Nawa Premium سبسکرپشن یا سرکاری شناختی نشان نہیں۔ Gold رجسٹرڈ کاروباری اداروں اور Gray سرکاری/کثیرالجہتی اداروں کے لیے ہے۔ قیمتیں Nawa کے مقامی منصوبے ہیں۔',
-                  ),style:TextStyle(fontSize:12.5,height:1.5,color:Theme.of(context).hintColor)),
-                ),
-              ),
-              const SizedBox(height:16),
+              const SizedBox(height: 12),
               VerificationPlanSelector(
-                selectedTier:selectedTier,
-                selectedPeriod:selectedPeriod,
-                onTierChanged:(value)=>setState(()=>selectedTier=value),
-                onPeriodChanged:(value)=>setState(()=>selectedPeriod=value),
+                selectedTier: selectedTier,
+                selectedPeriod: selectedPeriod,
+                onTierChanged: (value) => setState(() => selectedTier = value),
+                onPeriodChanged: (value) => setState(() => selectedPeriod = value),
               ),
-              const SizedBox(height:14),
-              Card(
-                elevation:0,
-                margin:EdgeInsets.zero,
-                shape:RoundedRectangleBorder(
-                  borderRadius:BorderRadius.circular(18),
-                  side:BorderSide(color:Theme.of(context).dividerColor.withOpacity(.75)),
-                ),
-                child:Padding(
-                  padding:const EdgeInsets.all(16),
-                  child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                    Row(children:[
-                      const Icon(Icons.insights_rounded,color:verifiedBlue),
-                      const SizedBox(width:9),
-                      Expanded(child:Text(_verificationUi('د جوړوونکي اسانتیاوې','امکانات سازنده','Creator tools','أدوات المبدعين','Creator سہولیات'),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16))),
-                    ]),
-                    const SizedBox(height:6),
-                    Text(_verificationUi(
-                      'دا د Blue، Gold او Gray رنګونو څلورم ډول نه دی؛ د Creator Dashboard جلا برخه ده. د Tips، ګډونونو او Payout صلاحیت د عمر، فعال Blue/Gold نښې، شرایطو او اداري ارزونې تابع دی.',
-                      'این یک رنگ چهارم نیست؛ بخش جداگانهٔ داشبورد سازنده است. Tips، اشتراک و برداشت به سن، نشان فعال Blue/Gold، شرایط و بررسی اداره وابسته است.',
-                      'This is not a fourth badge color. Creator Dashboard is separate; Tips, subscriptions and payouts depend on age, active Blue/Gold status, eligibility and review.',
-                      'هذه ليست شارة رابعة؛ لوحة المبدع منفصلة، وتخضع الإكراميات والاشتراكات والسحب للعمر وأهلية Blue/Gold والمراجعة.',
-                      'یہ چوتھا بیج رنگ نہیں؛ Creator Dashboard الگ ہے۔ ٹپس، سبسکرپشن اور ادائیگی عمر، فعال Blue/Gold، اہلیت اور جائزے سے مشروط ہیں۔',
-                    ),style:TextStyle(fontSize:12.5,height:1.5,color:Theme.of(context).hintColor)),
-                    const SizedBox(height:10),
-                    _growthReadiness(context),
-                    const SizedBox(height:8),
+              if (isGrowth) ...[
+                const SizedBox(height: 14),
+                _growthReadiness(context),
+              ],
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => PremiumFeaturesPage(api: widget.api, currentUser: widget.user)),
+                    ),
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                    label: const Text('پریمیم وسایل'),
+                  ),
+                  if (tier == 'blue')
                     OutlinedButton.icon(
-                      onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CreatorDashboardPage(api:widget.api,currentUser:widget.user))),
-                      icon:const Icon(Icons.dashboard_outlined),
-                      label:Text(_verificationUi('Creator Dashboard پرانیزئ','باز کردن داشبورد سازنده','Open Creator Dashboard','فتح لوحة المبدع','Creator Dashboard کھولیں')),
+                      onPressed: _boostLoading ? null : _choosePostToBoost,
+                      icon: const Icon(Icons.campaign_outlined, size: 18),
+                      label: const Text('پوسټ سپانسر کړئ'),
+                    ),
+                  if ((tier == 'gold' || tier == 'gray') && orgManager) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => OrganizationAffiliationsPage(api: widget.api, onMeChanged: (_) {})),
+                      ),
+                      icon: const Icon(Icons.groups_outlined, size: 18),
+                      label: const Text('تړلي حسابونه'),
                     ),
                     OutlinedButton.icon(
-                      onPressed:_supportCreator,
-                      icon:const Icon(Icons.favorite_border_rounded),
-                      label:Text(_verificationUi('بل جوړوونکي ته Tip یا ګډون','حمایت یا اشتراک سازنده دیگر','Tip or subscribe to another creator','ادعم أو اشترك مع مبدع آخر','کسی دوسرے Creator کو ٹپ یا سبسکرائب کریں')),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => SponsoredAdsPage(api: widget.api)),
+                      ),
+                      icon: const Icon(Icons.campaign_outlined, size: 18),
+                      label: const Text('سپانسر او اعلانونه'),
                     ),
-                  ]),
-                ),
+                  ],
+                  if (isGrowth)
+                    OutlinedButton.icon(
+                      onPressed: _supportCreator,
+                      icon: const Icon(Icons.favorite_border_rounded, size: 18),
+                      label: const Text('بل جوړوونکي ته ملاتړ'),
+                    ),
+                ],
               ),
-              if(tier=='blue')...[
-                const SizedBox(height:10),
-                OutlinedButton.icon(
-                  onPressed:_boostLoading?null:_choosePostToBoost,
-                  icon:const Icon(Icons.campaign_outlined),
-                  label:Text(_verificationUi('خپل پوسټ سپانسر کړئ','پست خود را حمایت کنید','Sponsor one of your posts','روّج أحد منشوراتك','اپنی پوسٹ اسپانسر کریں')),
-                ),
-              ],
-              if((tier=='gold'||tier=='gray')&&orgManager)...[
-                const SizedBox(height:10),
-                OutlinedButton.icon(
-                  onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>OrganizationAffiliationsPage(api:widget.api,onMeChanged:(_){}) )),
-                  icon:const Icon(Icons.groups_outlined),
-                  label:Text(_verificationUi('وابسته غړي اداره کړئ','مدیریت اعضای وابسته','Manage affiliates','إدارة المنتسبين','منسلک اراکین کا انتظام')),
-                ),
-                OutlinedButton.icon(
-                  onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SponsoredAdsPage(api:widget.api))),
-                  icon:const Icon(Icons.campaign_outlined),
-                  label:Text(_verificationUi('د سازمان سپانسر او اعلانونه','تبلیغات و حمایت سازمان','Organization sponsorship and ads','رعاية وإعلانات المؤسسة','ادارے کی اسپانسرشپ اور اشتہارات')),
-                ),
-              ],
-              const SizedBox(height:18),
+              const SizedBox(height: 18),
               FilledButton.icon(
-                onPressed:canApply?()=>_request(tier,category):null,
-                icon:const Icon(Icons.verified_outlined),
-                style:FilledButton.styleFrom(
-                  minimumSize:const Size.fromHeight(52),
-                  shape:const StadiumBorder(),
-                  padding:const EdgeInsets.symmetric(horizontal:18,vertical:14),
+                onPressed: canApply
+                    ? () {
+                        if (isGrowth) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => CreatorDashboardPage(api: widget.api, currentUser: widget.user)),
+                          );
+                        } else {
+                          _request(tier, category);
+                        }
+                      }
+                    : null,
+                icon: Icon(isGrowth ? Icons.dashboard_outlined : Icons.verified_outlined),
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: tier == 'gold' ? const Color(0xFF141414) : Colors.white,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                 ),
-                label:Text(pendingApplication
-                  ?_verificationUi('غوښتنه تر ارزونې لاندې ده','درخواست در حال بررسی است','Application is under review','الطلب قيد المراجعة','درخواست زیرِ جائزہ ہے')
-                  :!canApply
-                    ?_verificationUi('ستاسې نښه فعاله ده','نشان شما فعال است','Your badge is active','شارتك نشطة','آپ کا بیج فعال ہے')
-                    :tier=='gold'
-                    ?_verificationUi('د Gold غوښتنه','درخواست Gold','Apply for Gold','طلب Gold','گولڈ کے لیے درخواست')
-                    :tier=='gray'
-                      ?_verificationUi('د Gray رسمي نښې غوښتنه','درخواست نشان رسمی خاکستری','Apply for the official Gray check','طلب الشارة الرمادية الرسمية','سرکاری گرے چیک کے لیے درخواست')
-                      :_verificationUi('د Blue تایید غوښتنه','درخواست تأیید آبی','Apply for Blue verification','طلب التحقق الأزرق','بلیو تصدیق کے لیے درخواست'),
-                  style:const TextStyle(fontWeight:FontWeight.w800),
-                ),
+                label: Text(ctaLabel),
               ),
-              if(!pendingApplication&&tier!='gold'&&(!activeBadge||currentTier=='blue'))...[
-                const SizedBox(height:16),
-                Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFD6B15A),width:1.5)),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                  const Text('طلايي تایید / سوداګري ته ارتقا',style:TextStyle(color:Color(0xFFD6B15A),fontWeight:FontWeight.w900,fontSize:16)),
-                  const SizedBox(height:6),const Text('د سازمان مربع Avatar، Affiliates، پرمختللي Analytics او د جعل ساتنه.'),
-                  const SizedBox(height:10),FilledButton(onPressed:_showGoldDetail,style:FilledButton.styleFrom(backgroundColor:const Color(0xFFD6B15A),foregroundColor:const Color(0xFF151515),minimumSize:const Size.fromHeight(48)),child:const Text('طلايي ګټې وګورئ')),
-                ]))),
-              ],
             ],
           ),
         ),

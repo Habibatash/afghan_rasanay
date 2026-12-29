@@ -42,29 +42,54 @@ class XSettingsSearchPill extends StatelessWidget {
 }
 
 class XSettingsRow extends StatelessWidget {
-  const XSettingsRow({super.key, required this.title, required this.icon, required this.onTap, this.subtitle, this.iconColor});
+  const XSettingsRow({super.key, required this.title, required this.icon, required this.onTap, this.subtitle, this.trailingText, this.iconColor});
   final String title;
   final IconData icon;
   final VoidCallback onTap;
   final String? subtitle;
+  final String? trailingText;
   final Color? iconColor;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-    minVerticalPadding: 16,
-    leading: Icon(icon, color: iconColor ?? Theme.of(context).hintColor),
-    title: Text(app.tr(title), style: const TextStyle(fontWeight: FontWeight.w600)),
-    subtitle: subtitle == null ? null : Directionality(
-      textDirection: subtitle!.startsWith('@') ? TextDirection.ltr : app.AppLanguage.direction,
-      child: Text(subtitle!),
-    ),
-    trailing: Icon(
+  Widget build(BuildContext context) {
+    final chevron = Icon(
       app.AppLanguage.direction == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
-      color: Theme.of(context).hintColor,
-    ),
-    onTap: onTap,
-  );
+      color: Theme.of(context).hintColor.withOpacity(0.85),
+      size: 20,
+    );
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+      minVerticalPadding: 14,
+      leading: Icon(icon, color: iconColor ?? Theme.of(context).colorScheme.onSurface.withOpacity(0.88), size: 22),
+      title: Text(
+        app.tr(title),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5),
+      ),
+      subtitle: subtitle == null ? null : Directionality(
+        textDirection: subtitle!.startsWith('@') ? TextDirection.ltr : app.AppLanguage.direction,
+        child: Text(subtitle!, style: TextStyle(color: Theme.of(context).hintColor, fontSize: 12.5)),
+      ),
+      trailing: trailingText == null
+          ? chevron
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Directionality(
+                  textDirection: trailingText!.startsWith('@') ? TextDirection.ltr : app.AppLanguage.direction,
+                  child: Text(
+                    trailingText!,
+                    style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13.5),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                chevron,
+              ],
+            ),
+      onTap: onTap,
+    );
+  }
 }
 
 class XSettingsOutlinePill extends StatelessWidget {

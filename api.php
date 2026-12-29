@@ -716,6 +716,11 @@ function userJ($r) {
     // Nawa Blue mirrors Premium's reduced-ad timeline; Gold/Gray organizations and their affiliates mirror Premium+ ad-free timelines.
     $reducedAds = $staff || ($perksActive && $tier === 'blue' && !$organizationSponsoredBlue);
     $noCommercialAds = !$staff && $perksActive && (in_array($tier, ['gold','gray'], true) || $organizationSponsoredBlue);
+    $canEditPosts = $perksActive;
+    $priorityReplies = $perksActive;
+    $priorityNotifications = $perksActive;
+    $canSponsorPosts = $staff || ($perksActive && in_array($tier, ['blue','gold'], true));
+    $canManageOrganization = $org !== null && in_array($orgMemberRole, ['owner','admin'], true);
     $entitlements = [
         'verified_tier' => $displayTier,
         'is_staff' => $staff ? 1 : 0,
@@ -724,6 +729,13 @@ function userJ($r) {
         'can_upload_long_video' => $canLongPost ? 1 : 0,
         'max_video_seconds' => $canLongPost ? 600 : 60,
         'can_download_video' => $canDownloadVideo ? 1 : 0,
+        'can_edit_posts' => $canEditPosts ? 1 : 0,
+        'max_post_edits_per_hour' => $canEditPosts ? 5 : 0,
+        'post_edit_window_seconds' => $canEditPosts ? 3600 : 0,
+        'priority_replies' => $priorityReplies ? 1 : 0,
+        'priority_notifications' => $priorityNotifications ? 1 : 0,
+        'can_sponsor_posts' => $canSponsorPosts ? 1 : 0,
+        'can_manage_organization' => $canManageOrganization ? 1 : 0,
         'can_manage_nawa_innovations' => $canManageInnovations ? 1 : 0,
         'reduced_ads' => $reducedAds ? 1 : 0,
         'no_commercial_ads' => $noCommercialAds ? 1 : 0,
@@ -813,6 +825,12 @@ function userJ($r) {
         'parody_account' => (int)($r['parody_account'] ?? 0),
         'role' => $role,
         'can_manage_nawa_innovations' => $entitlements['can_manage_nawa_innovations'],
+        'can_edit_posts' => $entitlements['can_edit_posts'],
+        'max_post_edits_per_hour' => $entitlements['max_post_edits_per_hour'],
+        'post_edit_window_seconds' => $entitlements['post_edit_window_seconds'],
+        'priority_replies' => $entitlements['priority_replies'],
+        'priority_notifications' => $entitlements['priority_notifications'],
+        'can_sponsor_posts' => $entitlements['can_sponsor_posts'],
         'reduced_ads' => $entitlements['reduced_ads'],
         'no_commercial_ads' => $entitlements['no_commercial_ads'],
         'entitlements' => $entitlements,
@@ -3194,6 +3212,22 @@ function savePostImages($postId, $items) {
 function postOne($id) {
     $a = posts('p.id = :pid', ['pid' => (int) $id], 1);
     return $a ? $a[0] : null;
+}
+
+/** Persist edit history and enforce the verified-post edit quota on every installation. */
+function ensurePostEditHistoryTable(bool $strict = false): bool {
+    static $ready = null;
+    if ($ready === true) return true;
+    $ready = safeCreateTable("CREATE TABLE IF NOT EXISTS post_edits (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        post_id INT UNSIGNED NOT NULL,
+        old_text MEDIUMTEXT NOT NULL,
+        created BIGINT NOT NULL,
+        PRIMARY KEY (id),
+        KEY idx_post_edits_post_created (post_id, created)
+    )");
+    if (!$ready && $strict) fail('د پوسټ د سمون تاریخچه اوس نه شي فعالېدای؛ بیا هڅه وکړئ.', 503);
+    return (bool)$ready;
 }
 
 function nawaSaveTopic($pid, $topic) {
@@ -6935,6 +6969,7 @@ try {
 
     case 'editPost': {
         $meId=need(); requireCurrentTerms($meId); $b=body(); $pid=filter_var($b['pid'] ?? null,FILTER_VALIDATE_INT);
+        if (!$pid) fail('پوسټ ونه موندل شو',404);
         $eu = q('SELECT role,verified,verified_tier,verified_until,badge_expires_at,verification_review_status FROM users WHERE id=?',[$meId])->fetch();
         $eStaff = $eu && in_array((string)($eu['role'] ?? ''), ['admin','moderator'], true);
         $eTier = $eu ? activeTier($eu['verified_tier'] ?? ((int)$eu['verified'] ? 'blue' : 'none'), $eu['badge_expires_at'] ?? $eu['verified_until'] ?? null) : 'none';
@@ -6943,21 +6978,33 @@ try {
         $text=validText($b['text'] ?? null,1,$maxLen,'پوسټ باید ۱ تر ' . $maxLen . ' توري وي');
         guardSpammyText($text);
         moderateUserText($meId, $text, true);
-        if (!$pid) fail('پوسټ ونه موندل شو',404);
-        $row=q('SELECT user_id,created FROM posts WHERE id=?',[$pid])->fetch();
-        if (!$row) fail('پوسټ ونه موندل شو',404);
-        $isNawaQuestion = (bool)q('SELECT 1 FROM nawa_solved_questions WHERE post_id=? LIMIT 1',[$pid])->fetchColumn();
-        if ($isNawaQuestion) {
-            requireNawaInnovationWriteAccess($meId);
-        } elseif (!$eStaff && $eTier === 'none') {
-            fail('د پوسټ سمول یوازې د تایید شوو (آبي، طلایي یا خړه نښه) حسابونو لپاره دي', 403);
-        }
-        if ((int)$row['user_id']!==$meId) fail('یوازې خپل پوسټ سمولای شئ',403);
-        if (now()-(int)$row['created']>3600000) fail('د پوسټ د سمون ۱ ساعت وخت پای ته رسېدلی دی',409);
+        ensurePostEditHistoryTable(true);
         throttle('edit-post:'.$meId,30,600);
-        try { q('INSERT INTO post_edits (post_id,old_text,created) SELECT id,text,? FROM posts WHERE id=?',[now(),$pid]); }
-        catch (PDOException $ignored) {} // editing still works before migration 18
-        q('UPDATE posts SET text=?,edited=? WHERE id=?',[$text,now(),$pid]);
+
+        db()->beginTransaction();
+        try {
+            // Lock the source row so concurrent edits cannot exceed the five-edit quota.
+            $row=q('SELECT user_id,created,text FROM posts WHERE id=? FOR UPDATE',[$pid])->fetch();
+            if (!$row) fail('پوسټ ونه موندل شو',404);
+            $isNawaQuestion = (bool)q('SELECT 1 FROM nawa_solved_questions WHERE post_id=? LIMIT 1',[$pid])->fetchColumn();
+            if ($isNawaQuestion) {
+                requireNawaInnovationWriteAccess($meId);
+            } elseif (!$eStaff && $eTier === 'none') {
+                fail('د پوسټ سمول یوازې د تایید شوو (آبي، طلایي یا خړه نښه) حسابونو لپاره دي', 403);
+            }
+            if ((int)$row['user_id'] !== $meId) fail('یوازې خپل پوسټ سمولای شئ',403);
+            $stamp=now();
+            if ($stamp-(int)$row['created']>3600000) fail('د پوسټ د سمون ۱ ساعت وخت پای ته رسېدلی دی',409);
+            if ((string)$row['text'] === $text) fail('په پوسټ کې نوی بدلون نشته.',409);
+            $recentEdits=(int)q('SELECT COUNT(*) FROM post_edits WHERE post_id=? AND created>=?',[$pid,$stamp-3600000])->fetchColumn();
+            if ($recentEdits >= 5) fail('دا پوسټ په تېرو ۶۰ دقیقو کې پنځه ځله سم شوی؛ د پاتې مودې تر ختمېدو وروسته بیا هڅه وکړئ.',429);
+            q('INSERT INTO post_edits (post_id,old_text,created) VALUES (?,?,?)',[$pid,(string)$row['text'],$stamp]);
+            q('UPDATE posts SET text=?,edited=? WHERE id=?',[$text,$stamp,$pid]);
+            db()->commit();
+        } catch (Throwable $editError) {
+            if (db()->inTransaction()) db()->rollBack();
+            throw $editError;
+        }
         q('DELETE FROM post_hashtags WHERE post_id=?',[$pid]);
         registerPostEntities($text,$meId,$pid);
         out(postOne($pid));
@@ -6966,9 +7013,8 @@ try {
     case 'postHistory': {
         $pid=filter_var($_GET['pid'] ?? null,FILTER_VALIDATE_INT);
         if (!$pid || !postOne($pid)) fail('پوسټ ونه موندل شو',404);
-        $items=[];
-        try { $items=q('SELECT old_text AS text,created AS t FROM post_edits WHERE post_id=? ORDER BY id DESC LIMIT 20',[$pid])->fetchAll(); }
-        catch (PDOException $ignored) {}
+        ensurePostEditHistoryTable(true);
+        $items=q('SELECT old_text AS text,created AS t FROM post_edits WHERE post_id=? ORDER BY id DESC LIMIT 20',[$pid])->fetchAll();
         out(['items'=>$items]);
     }
 
@@ -8268,7 +8314,19 @@ try {
                 'mine'=>(int)$r['uid']===$meId,
                 'user'=>userJ(['id'=>$r['uid'],'handle'=>$r['handle'],'name'=>$r['name'],'bio'=>$r['bio'],'verified'=>$r['verified'],'avatar'=>$r['avatar'],'cover'=>$r['cover'],'website'=>$r['website'],'location'=>$r['location'],'private_account'=>$r['private_account']])
             ];
-        }usort($items,function($x,$y){$r=function($i){$u=$i['user'];return (($u['verified_tier']??'none')!=='none'||!empty($u['v']))?1:0;};return $r($y)<=>$r($x);});$items=enrichCommentsEngagement($items,$meId);out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
+        }
+        usort($items, function($x, $y) {
+            $priority = static function($item): int {
+                $user = $item['user'] ?? [];
+                return !empty($user['v']) && ($user['verified_tier'] ?? 'none') !== 'none' ? 1 : 0;
+            };
+            $priorityOrder = $priority($y) <=> $priority($x);
+            if ($priorityOrder !== 0) return $priorityOrder;
+            $timeOrder = (int)($y['t'] ?? 0) <=> (int)($x['t'] ?? 0);
+            return $timeOrder !== 0 ? $timeOrder : ((int)$y['id'] <=> (int)$x['id']);
+        });
+        $items=enrichCommentsEngagement($items,$meId);
+        out(['items'=>$items,'next_cursor'=>$rows?(int)end($rows)['id']:null,'has_more'=>$more]);
     }
 
     case 'reactComment': {

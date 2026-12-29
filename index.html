@@ -710,6 +710,28 @@ main,#main,.app,.profile-head,.profile-head *{min-width:0;max-width:100%}
 .plan-upgrade-card{border:1.5px solid #d6a537;border-radius:18px;padding:16px;background:var(--card);display:grid;gap:10px;min-width:0}.plan-upgrade-card h3{margin:0;color:#d6a537}.gold-upgrade-sheet{display:grid;gap:12px;max-height:min(76vh,720px);overflow:auto;padding:4px}
 .gold-check{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:#d6a537;color:#151515;font-size:38px;font-weight:900;margin:auto}.gold-upgrade-sheet h2{text-align:center;color:#d6a537}
 .gold-perk-row{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:14px}.gold-square-avatar{width:44px;height:44px;border-radius:10px;background:#d6a537;color:#171717;display:grid;place-items:center;font-weight:900;font-size:19px}.gold-perk-row small{display:block;color:var(--muted);line-height:1.45;margin-top:4px}
+/* Premium verification: compact, clear tier hierarchy and responsive spacing. */
+.verification-hero{border:1px solid var(--line);border-radius:20px;padding:18px;background:linear-gradient(145deg,var(--card),color-mix(in srgb,var(--card) 72%,var(--bg)));display:grid;gap:9px}
+.verification-hero h2{margin:0;font-size:20px;font-weight:900;line-height:1.35}
+.verification-hero p{margin:0;color:var(--muted);line-height:1.65}
+.verification-tier-card{position:relative;display:grid;gap:8px;text-align:start;min-width:0;padding:17px;border-radius:18px;background:var(--card);color:var(--text);border:1px solid var(--line);transition:border-color .16s,transform .16s,background .16s}
+.verification-tier-card:active{transform:scale(.99)}
+.verification-tier-card.blue{--tier-accent:#1D9BF0}
+.verification-tier-card.gold{--tier-accent:#D6B15A}
+.verification-tier-card.gray{--tier-accent:#9299A3}
+.verification-tier-card.on{border:1.7px solid var(--tier-accent);background:color-mix(in srgb,var(--tier-accent) 7%,var(--card));box-shadow:0 8px 24px color-mix(in srgb,var(--tier-accent) 10%,transparent)}
+.verification-tier-card h3{margin:0;color:var(--tier-accent);font-size:17px;font-weight:900}
+.verification-tier-card strong{font-size:14px;line-height:1.5}
+.verification-tier-card small{color:var(--muted);line-height:1.55}
+.verification-tier-mark{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:color-mix(in srgb,var(--tier-accent) 15%,transparent);color:var(--tier-accent);font-size:23px}
+.verification-note{border-inline-start:3px solid var(--brand);padding:9px 12px;background:color-mix(in srgb,var(--brand) 7%,var(--card));border-radius:10px;color:var(--muted);font-size:12px;line-height:1.65}
+.verification-creator-card{border:1px solid var(--line);border-radius:18px;padding:16px;background:var(--card);display:grid;gap:9px}
+.verification-creator-card h3{margin:0;font-size:16px}
+.verification-creator-card p{margin:0;color:var(--muted);line-height:1.6}
+.ver-form .set-field input[type=file]{max-width:100%;min-height:42px}
+.ver-form .set-field[hidden]{display:none!important}
+@media(min-width:680px){.plan-select-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.verification-tier-card{min-height:190px}.prem-wrap{max-width:920px;margin-inline:auto}}
+
 .format-tools{display:flex;gap:8px;margin:8px 0}.format-tools button{min-width:42px;min-height:38px}.ver-form{min-width:0}.ver-form input,.ver-form textarea,.ver-form select{max-width:100%;min-width:0;box-sizing:border-box}.bank-info-card{border-radius:16px;padding:14px}
 @media(max-width:380px){.prem-wrap{padding:12px}.plan-select-cards .prem{padding:14px}.gold-upgrade-sheet{padding:2px}}
 </style></head>
@@ -1941,7 +1963,13 @@ document.addEventListener('change',function(event){
  if(!org)return;
  var show=select.value==='organization'||select.value==='government_organization'||select.value==='multilateral_organization';
  org.hidden=!show;
- org.querySelectorAll('[data-org-required]').forEach(function(input){input.required=show});
+ var plan=form.elements.tier?form.elements.tier.value:'blue';
+ org.querySelectorAll('[data-org-required]').forEach(function(input){input.required=show&&plan==='gold'});
+ var registrationWrap=org.querySelector('[data-registration-wrap]');
+ var registration=org.querySelector('[data-registration-required]');
+ var needsRegistration=plan==='gold'&&select.value==='organization'||plan==='gray'&&['government_organization','multilateral_organization'].includes(select.value);
+ if(registrationWrap)registrationWrap.hidden=!needsRegistration;
+ if(registration)registration.required=needsRegistration;
 });
 document.addEventListener('click',function(e){var b=e.target.closest('[data-cn]');if(!b)return;e.preventDefault();e.stopPropagation();openNotes(b.dataset.cn).catch(function(err){showToast(err.message)})},true);
 function pkEnc(b){return btoa(String.fromCharCode.apply(null,new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
@@ -2610,7 +2638,7 @@ function premiumHtml(me,v){
   html+='<form class="ver-form" id="prem-form" data-form="verification"><input type="hidden" name="tier" value="'+tier+'">'+
    '<label class="set-field"><span>بشپړ قانوني نوم</span><input class="set-input" name="full_name" maxlength="100" required></label>'+
    '<label class="set-field"><span>د حساب ډول</span><select class="set-select" name="category" data-verification-category>'+ (tier==='blue'?'<option value="journalist">خبریال / رسنۍ</option><option value="organization">سازمان / شرکت</option><option value="public_figure">عامه څېره</option><option value="creator">منځپانګه جوړوونکی</option>':tier==='gold'?'<option value="organization">سازمان / شرکت</option>':'<option value="government_official">دولتي چارواکی</option><option value="government_organization">دولتي اداره</option><option value="multilateral_organization">څو اړخیزه اداره</option><option value="multilateral_official">د څو اړخیزې ادارې چارواکی</option>')+'</select></label>'+
-   (paid?'<div id="verification-org-fields"><label class="set-field"><span>رسمي ډومېن برېښنالیک</span><input class="set-input" name="organization_email" type="email" dir="ltr" maxlength="254" placeholder="name@organization.org" '+(tier==='gold'?'required':'')+'></label><label class="set-field"><span>رسمي وېبپاڼه</span><input class="set-input" name="website_url" type="url" dir="ltr" maxlength="200" placeholder="https://organization.org" '+(tier==='gold'?'required':'')+'></label></div>':'')+
+   (paid?'<div id="verification-org-fields" '+(tier==='gray'&&cat==='government_official'?'hidden':'')+'><label class="set-field"><span>رسمي ډومېن برېښنالیک</span><input class="set-input" name="organization_email" data-org-required type="email" dir="ltr" maxlength="254" placeholder="name@organization.org" '+(tier==='gold'?'required':'')+'></label><label class="set-field"><span>رسمي وېبپاڼه</span><input class="set-input" name="website_url" data-org-required type="url" dir="ltr" maxlength="200" placeholder="https://organization.org" '+(tier==='gold'?'required':'')+'></label><label class="set-field" data-registration-wrap '+(tier==='gold'||(tier==='gray'&&['government_organization','multilateral_organization'].includes(cat))?'':'hidden')+'><span>د رسمي ثبت یا جواز سند (اړین)</span><input type="file" name="registration_document" data-registration-required accept="image/jpeg,image/png,image/webp"></label></div>':'')+
    (tier==='gold'?'<label class="set-field"><span>د اصلي سازمان @کارن نوم (اختیاري)</span><input class="set-input" name="parent_organization_handle" dir="ltr" maxlength="32"></label>':'')+
    (paid?'<label class="set-field"><span>د استازي د واک/صلاحیت سند (اړین)</span><input type="file" name="authority_document" accept="image/*" required></label>':'')+
    '<label class="set-field"><span>د پېژندپاڼې انځور '+(paid?'(اړین)':'(اختیاري)')+'</span><input type="file" id="verify-id" accept="image/*" '+(paid?'required':'')+'></label>'+
@@ -3316,7 +3344,7 @@ V.creator=async function(){
 V.verificationPlans=async function(){
  var me=S.me;if(!me)return V.login();
  var activeTier=String(me.verified_tier||'none').toLowerCase(),active=!!Number(me.v||me.verified||0)&&['blue','gold','gray'].includes(activeTier);
- var tier=['blue','gold','gray','growth'].includes(String(S.planTier||''))?String(S.planTier):(['blue','gold','gray'].includes(activeTier)?activeTier:'blue');
+ var tier=['blue','gold','gray'].includes(String(S.planTier||''))?String(S.planTier):(['blue','gold','gray'].includes(activeTier)?activeTier:'blue');
  var status=null,expiry=Number(me.badge_expires_at||me.verified_until||0),expiryText=expiry?dateLabel(expiry):'';
  try{status=await api.verificationStatus()}catch(_){}
  var st=status||{},names={pending:'تر ارزونې لاندې',approved:'تایید شوی',rejected:'رد شوی',needs_info:'اسنادو ته اړتیا ده',pending_re_review:'بیا ارزونې ته په تمه'};
@@ -3330,14 +3358,15 @@ V.verificationPlans=async function(){
  var eligibility={blue:common.concat(['د پېژندنې باوري ثبوت لینکونه؛ وروستۍ پرېکړه د ادارې لاسي ارزونه ده.']),gold:common.concat(['یوازې د ثبت شوي سازمان/شرکت حساب.','قانوني نوم، رسمي ډومېن ایمیل، وېبپاڼه، د ثبت او استازي صلاحیت سند.','۱٬۰۰۰ افغانۍ/میاشت یا ۱۲٬۰۰۰ افغانۍ/کال؛ بانکي رسید.']),gray:common.concat(['دولتي اداره، رسمي دولتي چارواکی یا وړ څو اړخیز بنسټ.','د رسمي دندې، هویت او واک اسناد.','۵۰۰ افغانۍ/میاشت یا ۶٬۰۰۰ افغانۍ/کال؛ بانکي رسید.']),growth:['د Creator عاید د عمر، فعالیت او پالیسۍ له مخې د سرور لخوا ارزول کېږي.']};
  function check(a){return '<ul class="plan-checklist">'+a.map(x=>'<li><span>✓</span><span>'+esc(x)+'</span></li>').join('')+'</ul>'}
  function card(t,b){return '<section class="set-card plan-card"><h3>'+t+'</h3>'+b+'</section>'}
- var prices={blue:['وړیا','وړیا'],gold:['۱٬۰۰۰ افغانۍ','۱۲٬۰۰۰ افغانۍ'],gray:['۵۰۰ افغانۍ','۶٬۰۰۰ افغانۍ'],growth:['د وړتیا له مخې','د وړتیا له مخې']};
+ var prices={blue:['وړیا','وړیا'],gold:['۱٬۰۰۰ افغانۍ','۱۲٬۰۰۰ افغانۍ'],gray:['۵۰۰ افغانۍ','۶٬۰۰۰ افغانۍ']};
  var statusHtml='<section class="set-card plan-status"><h2>'+(active?'✓ تایید شوی حساب · '+activeTier.toUpperCase():'اوس مهال فعاله نښه نه لرئ')+'</h2>'+(expiryText?'<p>د نښې پای نېټه: '+esc(expiryText)+'</p>':'')+(st.status?'<p>د غوښتنې حالت: '+esc(names[st.status]||st.status)+'</p>':'')+(st.full_name?'<p>قانوني نوم: '+esc(st.full_name)+'</p>':'')+(st.category?'<p>ډول: '+esc(st.category)+'</p>':'')+(st.requested_tier?'<p>غوښتل شوې نښه: '+esc(st.requested_tier)+'</p>':'')+(Number(st.amount_afn)>0?'<p>مبلغ: '+fa(st.amount_afn)+' افغانۍ</p>':'')+(st.payment_status?'<p>د تادیې حالت: '+esc(st.payment_status)+'</p>':'')+(st.staff_note?'<p>د ادارې یادونه: '+esc(st.staff_note)+'</p>':'')+(active&&activeTier!=='gold'?'<button class="fol" data-act="gold-upgrade">ارتقا</button>':'')+'</section>';
- var buttons=[['blue','آبي نښه'],['gold','طلايي نښه'],['gray','خړه نښه'],['growth','Creator']];
+ var buttons=[['blue','آبي نښه'],['gold','طلايي نښه'],['gray','خړه نښه']];
  var tabs='<div class="plan-segmented">'+buttons.map(x=>'<button type="button" class="'+(tier===x[0]?'active':'')+'" data-act="plan-tier-select" data-tier="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
  var billing='<div class="plan-price-grid"><div class="plan-price"><b>میاشتنی</b><strong>'+prices[tier][0]+'</strong></div><div class="plan-price"><b>کلنی</b><strong>'+prices[tier][1]+'</strong></div></div>';
- var cta=tier==='growth'?'<button class="btn plan-cta" data-act="creator-dashboard">Creator Dashboard</button>':'<button class="btn plan-cta" data-act="plan-apply" data-tier="'+tier+'" data-category="'+(tier==='gold'?'organization':tier==='gray'?'government_official':'journalist')+'">اوس غوښتنه وکړئ</button>';
+ var cta='<button class="btn plan-cta" data-act="plan-apply" data-tier="'+tier+'" data-category="'+(tier==='gold'?'organization':tier==='gray'?'government_official':'journalist')+'">اوس غوښتنه وکړئ</button>';
+ var creatorCard='<section class="verification-creator-card"><h3>د جوړوونکي اسانتیاوې (جلا له رنګه نښې)</h3><p>Creator Dashboard د عاید د وړتیا، Tips، ګډونونو او Payout حالت ښيي. د عاید او پیسو ایستلو صلاحیت د عمر، فعال Blue/Gold نښې، شرایطو او اداري ارزونې تابع دی؛ یوازې د ډشبورډ لیدل د عاید حق نه درکوي.</p><button class="fol" data-act="creator-dashboard">Creator Dashboard پرانیزئ</button></section>';
  var upgrade='<section class="plan-upgrade-card"><h3>طلايي تایید / سوداګري ته ارتقا</h3><p>د سازمان مربع Avatar، Affiliates، لوړې سپانسر اسانتیاوې، پرمختللي Analytics او د جعل ساتنه.</p><button class="btn" data-act="gold-upgrade">طلايي ګټې وګورئ</button></section>';
- return hdr('<button class="back-btn" data-act="back2">→</button>تایید / پریمیم')+'<div class="settings-wrap plan-layout">'+statusHtml+card('خپل پلان وټاکئ',tabs)+card('بیه او د تادیې موده',billing)+card('اسانتیاوې او ګټې',check(features[tier]))+card('د وړتیا شرایط',check(eligibility[tier]))+cta+upgrade+'</div>';
+ return hdr('<button class="back-btn" data-act="back2">→</button>تایید / پریمیم')+'<div class="settings-wrap plan-layout">'+statusHtml+'<section class="set-card verification-hero"><h2>د نوا د تایید نښې</h2><p>آبي د اشخاصو او عامه څېرو لپاره، طلايي د ثبت شوو سازمانونو لپاره، او خړه د دولتي/څو اړخیزو ادارو لپاره ده. د هرې نښې اسناد، صلاحیتونه او موده جلا ارزول کېږي.</p><div class="verification-note">د نوا آبي نښه د نوا د لاسي ارزونې نښه ده؛ دا د X Premium ګډون یا د دولتي هویت تصدیق نه دی. د X رنګونه د حساب ډول ښيي؛ د نوا بیې او امتیازات خپل محلي شرایط لري.</div></section>'+card('خپل پلان وټاکئ',tabs)+card('بیه او د تادیې موده',billing)+card('اسانتیاوې او ګټې',check(features[tier]))+card('د وړتیا شرایط',check(eligibility[tier]))+cta+creatorCard+upgrade+'</div>';
 };
 V.sponsoredAds=async function(){
  var me=S.me;if(!me)return V.login();

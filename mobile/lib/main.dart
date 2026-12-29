@@ -26560,6 +26560,9 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
 
   Future<void> _showTierBenefits(String tier) async {
     final isGray = tier == 'gray';
+    final currentTier = txt(widget.user['verified_tier'], 'none').toLowerCase();
+    final isAlreadyActive = yes(widget.user['v']) && currentTier == tier;
+    final canManageOrganization = yes(widget.user['can_manage_organization']);
     final accent = isGray ? const Color(0xFF9299A3) : const Color(0xFFD6B15A);
     final title = isGray
         ? _verificationUi('خړه نښه · دولتي او څو اړخیزې ادارې','نشان خاکستری · نهادهای دولتی و چندجانبه','Gray · government and multilateral entities','الرمادي · الجهات الحكومية ومتعددة الأطراف','گرے · سرکاری اور کثیرالجہتی ادارے')
@@ -26622,8 +26625,22 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
               const SizedBox(height: 12),
               SizedBox(width: double.infinity, child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: const Color(0xFF151515), minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                onPressed: () { Navigator.pop(sheetContext); _request(tier, isGray ? 'government_official' : 'organization'); },
-                child: Text(_verificationUi('اوس غوښتنه وکړئ','اکنون درخواست دهید','Apply now','قدّم الآن','اب درخواست دیں'), style: const TextStyle(fontWeight: FontWeight.w900)),
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  if (isAlreadyActive && canManageOrganization) {
+                    Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => OrganizationAffiliationsPage(api: widget.api, onMeChanged: (_) {}),
+                    ));
+                  } else if (!isAlreadyActive) {
+                    _request(tier, isGray ? 'government_official' : 'organization');
+                  }
+                },
+                child: Text(isAlreadyActive
+                  ? (canManageOrganization
+                    ? _verificationUi('د سازمان غړي مدیریت کړئ','مدیریت اعضای سازمان','Manage organization members','إدارة أعضاء المؤسسة','ادارے کے ارکان کا انتظام')
+                    : _verificationUi('بندول','بستن','Close','إغلاق','بند کریں'))
+                  : _verificationUi('اوس غوښتنه وکړئ','اکنون درخواست دهید','Apply now','قدّم الآن','اب درخواست دیں'),
+                  style: const TextStyle(fontWeight: FontWeight.w900)),
               )),
             ],
           ),

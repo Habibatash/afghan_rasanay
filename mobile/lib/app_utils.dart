@@ -1995,6 +1995,10 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'رسید وګورئ': {'ps':'رسید وګورئ','fa':'مشاهده رسید','en':'View receipt','ar':'عرض الإيصال','ur':'رسید دیکھیں'},
   "Report a problem": {"ps":"ستونزه راپور کړئ","fa":"گزارش مشکل","en":"Report a problem","ar":"الإبلاغ عن مشكلة","ur":"مسئلہ رپورٹ کریں"},
   "د هېواد یا سیمې د ناسم ښودلو راپور ورکړئ.": {"ps":"د هېواد یا سیمې د ناسم ښودلو راپور ورکړئ.","fa":"گزارش نمایش نادرست کشور یا منطقه.","en":"Report an incorrect country or region display.","ar":"الإبلاغ عن عرض غير صحيح للبلد أو المنطقة.","ur":"ملک یا علاقے کے غلط دکھائے جانے کی رپورٹ کریں۔"},
+  'premiumArticleGoldGrayOnly': {'ps':'د مقالو خپرول د Gold/Gray فعال پلان لپاره دي. خپرې شوې مقالې د ټولو لپاره عامې دي.','fa':'انتشار مقاله به طرح فعال Gold/Gray نیاز دارد؛ مقاله‌های منتشرشده برای همه قابل خواندن‌اند.','en':'Publishing Articles requires an active Gold/Gray plan. Published articles are public.','ar':'يتطلب نشر المقالات خطة Gold/Gray نشطة؛ والمقالات المنشورة متاحة للجميع.','ur':'مضامین شائع کرنے کے لیے فعال Gold/Gray پلان درکار ہے؛ شائع شدہ مضامین سب کے لیے ہیں۔'},
+  'premiumRadarGoldGrayOnly': {'ps':'Radar Search یوازې د Gold/Gray فعال پلان لپاره دی.','fa':'جستجوی Radar فقط برای طرح فعال Gold/Gray است.','en':'Radar Search requires an active Gold/Gray plan.','ar':'يتطلب بحث Radar خطة Gold/Gray نشطة.','ur':'Radar Search کے لیے فعال Gold/Gray پلان ضروری ہے۔'},
+  'premiumArticlesPublicNote': {'ps':'خپرې شوې مقالې د ټولو لپاره د لوستلو وړ دي؛ د خپرولو وسیله د Gold/Gray فعال پلان غواړي.','fa':'مقاله‌های منتشرشده برای همه قابل خواندن‌اند؛ ابزار انتشار به طرح فعال Gold/Gray نیاز دارد.','en':'Published articles are readable by everyone; publishing tools require an active Gold/Gray plan.','ar':'المقالات المنشورة متاحة للجميع؛ وتتطلب أدوات النشر خطة Gold/Gray نشطة.','ur':'شائع شدہ مضامین سب پڑھ سکتے ہیں؛ اشاعت کے لیے فعال Gold/Gray پلان ضروری ہے۔'},
+  'رسید وګورئ': {'ps':'رسید وګورئ','fa':'مشاهده رسید','en':'View receipt','ar':'عرض الإيصال','ur':'رسید دیکھیں'},
 };
 
 const Map<String, Map<String, String>> _arUrTranslations = {

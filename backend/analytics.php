@@ -31,7 +31,9 @@ function creatorReadinessSnapshot(int $uid): array {
         ? activeTier($account['verified_tier'] ?? ((int)($account['verified']??0) ? 'blue' : 'none'), $account['badge_expires_at'] ?? $account['verified_until'] ?? null)
         : strtolower((string)($account['verified_tier'] ?? 'none'));
     $role = strtolower(trim((string)($account['role'] ?? 'user')));
-    $creatorTypeEligible = in_array($tier, ['blue','gold'], true)
+    // All three active verification tiers can use Creator monetization. Existing
+    // age, account-status, audience and public-office policy checks still apply.
+    $creatorTypeEligible = in_array($tier, ['blue','gold','gray'], true)
         && !in_array($role, ['government','government_official','politician','political'], true);
     $originalRewardsReady = $adult && $accountActive && $creatorTypeEligible
         && $verifiedFollowers >= 500 && $impressions90 >= 500000;

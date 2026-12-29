@@ -4890,9 +4890,9 @@ async function act(el,e){
     ['badgeReducedAds','yesLabel','yesLabel','yesLabel'],
     ['د ځوابونو لومړیتوب','yesLabel','yesLabel','yesLabel'],
     ['Bookmark فولډرونه','yesLabel','yesLabel','yesLabel'],
-    ['Creator monetization','yesLabel','yesLabel','noLabel'],
-    ['د سازمان Affiliates','noLabel','yesLabel','noLabel'],
-    ['له سوداګریزو اعلانونو پاک فیډ','noLabel','noLabel','yesLabel'],
+    ['Creator monetization','yesLabel','yesLabel','yesLabel'],
+    ['د سازمان Affiliates','noLabel','yesLabel','yesLabel'],
+    ['له سوداګریزو اعلانونو پاک فیډ','noLabel','yesLabel','yesLabel'],
     ['badgeNawaInnovations','yesLabel','yesLabel','yesLabel']
    ];
    var comparisonHtml='<div class="verified-info-sheet"><p class="hint">'+esc(t('badgeComparisonTitle'))+'</p><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:center"><thead><tr><th style="text-align:start">'+esc(t('badgeFeature'))+'</th><th>'+esc(t('badgeBlue'))+'</th><th>'+esc(t('badgeGold'))+'</th><th>'+esc(t('badgeGray'))+'</th></tr></thead><tbody>'+comparisonRows.map(function(row){return '<tr style="border-top:1px solid var(--line)"><th style="text-align:start;padding:9px 4px">'+esc(t(row[0]))+'</th>'+row.slice(1).map(function(value){return '<td style="padding:9px 4px">'+esc(t(value))+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div></div>';

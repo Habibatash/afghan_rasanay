@@ -23937,6 +23937,13 @@ class _SettingsPageState extends State<SettingsPage> {
                             Icons.verified_outlined,
                             () => open(VerificationHubPage(api: widget.api, user: widget.me)),
                           ),
+                        if (const {'blue','gold','gray'}.contains(activeTier) &&
+                            visible('Premium Tools پریمیم وسایل Radar Search Media Studio Articles VIP Support'))
+                          _settingsRow(
+                            'Premium Tools',
+                            Icons.auto_awesome_outlined,
+                            () => open(PremiumFeaturesPage(api: widget.api, currentUser: widget.me)),
+                          ),
                         if (visible('وخت‌لیکه مهالوېش timeline feed home'))
                           _settingsRow(
                             'وخت‌لیکه',
@@ -24143,7 +24150,8 @@ class _SettingsPageState extends State<SettingsPage> {
                             Icons.chat_bubble_outline_rounded,
                             _openChat,
                           ),
-                        if (visible('عاید پیسې creator monetization dashboard tips payouts'))
+                        if (const {'blue','gold','gray'}.contains(activeTier) &&
+                            visible('عاید پیسې creator monetization dashboard tips payouts'))
                           _settingsRow(
                             'عاید او وده',
                             Icons.attach_money_rounded,
@@ -26550,26 +26558,92 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
     }
   }
 
-  Future<void> _showGoldDetail() async {
-    final gold=const Color(0xFFD6B15A);
-    await showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,showDragHandle:true,builder:(sheetContext)=>SafeArea(child:SingleChildScrollView(
-      padding:EdgeInsets.fromLTRB(18,8,18,MediaQuery.viewInsetsOf(sheetContext).bottom+20),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-        Center(child:Container(width:68,height:68,decoration:BoxDecoration(color:gold,borderRadius:BorderRadius.circular(20)),child:const Icon(Icons.verified_rounded,size:42,color:Color(0xFF151515)))),
-        const SizedBox(height:12),Text('طلايي تایید / سوداګري',textAlign:TextAlign.center,style:TextStyle(fontSize:20,fontWeight:FontWeight.w900,color:gold)),
-        const SizedBox(height:8),const Text('د ثبت شوي سازمان او شرکت لپاره رسمي نښه، د ټیم هویت او لوړې سوداګریزې اسانتیاوې.',textAlign:TextAlign.center),
-        const SizedBox(height:14),_goldPerkRow(Icons.crop_square_rounded,'مربع Avatar او طلایي نښه','د سازمان اصلي لوګو او د ټیم برانډنګ.'),
-        _goldPerkRow(Icons.groups_rounded,'Affiliates، ویډیو او لوړ حدود','وابسته حسابونه، د ویډیو ډاونلوډ او اوږدې ویډیوګانې.'),
-        _goldPerkRow(Icons.analytics_outlined,'Analytics او سازماني ملاتړ','اضافي Analytics، لومړیتوب ملاتړ او لوړې کوټې یوازې د نوا اداره د سازمان لپاره فعالولای شي؛ د جعل راپورونه په لاسي ډول ارزول کېږي.'),
-        const SizedBox(height:12),const Text('۱٬۰۰۰ افغانۍ / میاشت · ۱۲٬۰۰۰ افغانۍ / کال. بانکي رسید او د ادارې لاسي تایید اړین دي.'),
-        const SizedBox(height:14),SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:gold,foregroundColor:const Color(0xFF151515),minimumSize:const Size.fromHeight(52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),onPressed:(){Navigator.pop(sheetContext);_request('gold','organization');},child:const Text('اوس غوښتنه وکړئ',style:TextStyle(fontWeight:FontWeight.w900)))),
-      ]),
-    )));
+  Future<void> _showTierBenefits(String tier) async {
+    final isGray = tier == 'gray';
+    final accent = isGray ? const Color(0xFF9299A3) : const Color(0xFFD6B15A);
+    final title = isGray
+        ? _verificationUi('خړه نښه · دولتي او څو اړخیزې ادارې','نشان خاکستری · نهادهای دولتی و چندجانبه','Gray · government and multilateral entities','الرمادي · الجهات الحكومية ومتعددة الأطراف','گرے · سرکاری اور کثیرالجہتی ادارے')
+        : _verificationUi('طلايي نښه · ثبت شوي سازمانونه','نشان طلایی · سازمان‌های ثبت‌شده','Gold · registered organizations','الذهبي · المؤسسات المسجلة','گولڈ · رجسٹرڈ ادارے');
+    final price = isGray
+        ? _verificationUi('۵۰۰ افغانۍ / میاشت · ۶٬۰۰۰ افغانۍ / کال','۵۰۰ افغانی / ماه · ۶٬۰۰۰ افغانی / سال','AFN 500 / month · 6,000 / year','٥٠٠ أفغاني شهرياً · ٦٬٠٠٠ سنوياً','۵۰۰ افغانی ماہانہ · ۶،۰۰۰ سالانہ')
+        : _verificationUi('۱٬۰۰۰ افغانۍ / میاشت · ۱۲٬۰۰۰ افغانۍ / کال','۱٬۰۰۰ افغانی / ماه · ۱۲٬۰۰۰ افغانی / سال','AFN 1,000 / month · 12,000 / year','١٬٠٠٠ أفغاني شهرياً · ١٢٬٠٠٠ سنوياً','۱،۰۰۰ افغانی ماہانہ · ۱۲،۰۰۰ سالانہ');
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(18, 8, 18, MediaQuery.viewInsetsOf(sheetContext).bottom + 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(child: Container(
+                width: 68, height: 68,
+                decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(20)),
+                child: const Icon(Icons.verified_rounded, size: 42, color: Color(0xFF151515)),
+              )),
+              const SizedBox(height: 12),
+              Text(title, textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: accent)),
+              const SizedBox(height: 8),
+              Text(isGray
+                ? _verificationUi('د دولتي او څو اړخیزو ادارو د رسمي هویت او صلاحیت نښه. د Gold په شان ګډ ډیجیټلي امتیازات لري.','نشان هویت و صلاحیت رسمی نهادهای دولتی و چندجانبه؛ با مزایای دیجیتال مشترک Gold.','Official identity and authority badge for government and multilateral entities, with the same shared digital benefits as Gold.','شارة الهوية والصلاحية الرسمية للجهات الحكومية ومتعددة الأطراف، مع المزايا الرقمية المشتركة نفسها مثل Gold.','سرکاری اور کثیرالجہتی اداروں کے لیے سرکاری شناخت و اختیار کا نشان، Gold جیسے مشترکہ ڈیجیٹل فوائد کے ساتھ۔')
+                : _verificationUi('د ثبت شوي سازمان او شرکت د اصلي حساب نښه؛ د Gray په شان ګډ ډیجیټلي امتیازات لري.','نشان حساب اصلی سازمان یا شرکت ثبت‌شده؛ با مزایای دیجیتال مشترک Gray.','Primary-account badge for registered organizations and companies, with the same shared digital benefits as Gray.','شارة الحساب الرئيسي للمؤسسات والشركات المسجلة، مع المزايا الرقمية المشتركة نفسها مثل Gray.','رجسٹرڈ اداروں اور کمپنیوں کے بنیادی اکاؤنٹ کا نشان، Gray جیسے مشترکہ ڈیجیٹل فوائد کے ساتھ۔'),
+                textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              _tierPerkRow(accent, Icons.edit_note_rounded,
+                _verificationUi('اوږده لیکنې او ویډیو','نوشته و ویدیو طولانی','Long posts and video','منشورات وفيديو طويل','طویل پوسٹس اور ویڈیو'),
+                _verificationUi('تر ۲۵٬۰۰۰ تورو پوسټونه، تر ۱۰ دقیقو ویډیو او د ویډیو ډاونلوډ.','پست تا ۲۵٬۰۰۰ نویسه، ویدیو تا ۱۰ دقیقه و دانلود ویدیو.','Posts up to 25,000 characters, videos up to 10 minutes and video downloads.','منشورات حتى ٢٥٬٠٠٠ حرف وفيديو حتى ١٠ دقائق وتنزيل الفيديو.','۲۵،۰۰۰ حروف تک پوسٹس، ۱۰ منٹ تک ویڈیو اور ویڈیو ڈاؤن لوڈ۔')),
+              _tierPerkRow(accent, Icons.bolt_rounded,
+                _verificationUi('د پوسټ سمون او لومړیتوب','ویرایش و اولویت پست','Post editing and priority','تعديل المنشورات والأولوية','پوسٹ ترمیم اور ترجیح'),
+                _verificationUi('په ۶۰ دقیقو کې تر ۵ سمونونه، د ځوابونو او خبرتیاوو لوړ لومړیتوب.','تا ۵ ویرایش در ۶۰ دقیقه و اولویت بالاتر پاسخ‌ها و اعلان‌ها.','Up to 5 edits per 60 minutes, with higher reply and notification priority.','حتى ٥ تعديلات خلال ٦٠ دقيقة مع أولوية أعلى للردود والإشعارات.','۶۰ منٹ میں ۵ تک ترامیم، جوابات اور نوٹیفکیشنز میں ترجیح۔')),
+              _tierPerkRow(accent, Icons.block_rounded,
+                _verificationUi('له سوداګریزو سپانسر کارتونو پاک فیډ','فید بدون کارت‌های تجاری حمایتی','No commercial sponsored cards in the main feed','خلاصة بلا بطاقات إعلانية تجارية ممولة','مرکزی فیڈ میں تجارتی اسپانسر کارڈ نہیں'),
+                _verificationUi('د فعال Gold او Gray حسابونو په اصلي فیډ کې تجارتي سپانسر کارتونه نه ښودل کېږي.','در فید اصلی حساب‌های فعال Gold و Gray کارت‌های تجاری حمایتی نمایش داده نمی‌شود.','Active Gold and Gray accounts do not see commercial sponsored cards in the main feed.','لا تظهر بطاقات الإعلانات التجارية الممولة في الخلاصة الرئيسية لحسابات Gold وGray النشطة.','فعال Gold اور Gray اکاؤنٹس کی مرکزی فیڈ میں تجارتی اسپانسر کارڈ نہیں دکھائے جاتے۔')),
+              _tierPerkRow(accent, Icons.bookmarks_outlined,
+                _verificationUi('Bookmark فولډرونه','پوشه‌های نشانک','Bookmark folders','مجلدات العلامات المرجعية','بک مارک فولڈرز'),
+                _verificationUi('خوندي شوي پوسټونه په شخصي فولډرونو کې تنظیم کړئ.','نشانک‌های ذخیره‌شده را در پوشه‌های شخصی تنظیم کنید.','Organize saved posts in private folders.','نظّم المنشورات المحفوظة في مجلدات خاصة.','محفوظ پوسٹس کو ذاتی فولڈرز میں ترتیب دیں۔')),
+              _tierPerkRow(accent, Icons.auto_awesome_outlined,
+                _verificationUi('Premium Tools','ابزارهای Premium','Premium Tools','أدوات Premium','Premium Tools'),
+                _verificationUi('Articles، Radar Search، Media Studio، د VIP ملاتړ او د جعل راپور ورکول؛ د فعالې نښې له لارې سرور یې اجازه کنټرولوي.','مقاله‌ها، Radar Search، Media Studio، پشتیبانی VIP و گزارش جعل؛ سرور دسترسی نشان فعال را کنترل می‌کند.','Articles, Radar Search, Media Studio, VIP support and impersonation reports; the server enforces active-badge access.','المقالات وRadar Search وMedia Studio ودعم VIP وبلاغات الانتحال؛ ويتحقق الخادم من صلاحية الشارة النشطة.','مضامین، Radar Search، Media Studio، VIP سپورٹ اور جعل سازی کی رپورٹ؛ سرور فعال نشان کے مطابق رسائی دیتا ہے۔')),
+              _tierPerkRow(accent, Icons.groups_outlined,
+                _verificationUi('سازماني تړاو او Affiliates','وابستگی سازمانی و اعضای وابسته','Organization affiliation and affiliates','الانتساب المؤسسي والمنتسبون','ادارہ جاتی وابستگی اور Affiliates'),
+                _verificationUi('د سازمان مالک/مدیر د غړو بلنه، منل، رول بدلول او لرې کولای شي؛ د سازمان د رول او فعال پلان تابع دي.','مالک/مدیر سازمان می‌تواند اعضا را دعوت، تأیید، نقش‌دهی و حذف کند؛ تابع نقش و طرح فعال سازمان است.','Organization owners/admins can invite, approve, assign roles and remove members, subject to the organization role and active plan.','يمكن لمالك المؤسسة أو مسؤولها دعوة الأعضاء وقبولهم وتعيين أدوارهم وإزالتهم وفق دور المؤسسة وخطتها النشطة.','ادارے کے مالک/منتظم ارکان کو دعوت، منظوری، کردار تفویض اور خارج کر سکتے ہیں؛ فعال پلان اور کردار کے مطابق۔')),
+              _tierPerkRow(accent, Icons.account_balance_wallet_outlined,
+                _verificationUi('Creator Dashboard او عاید','داشبورد سازنده و درآمد','Creator Dashboard and earnings','لوحة المبدع والأرباح','Creator Dashboard اور آمدنی'),
+                _verificationUi('Tips، Subscriptions او د پیسو ایستلو غوښتنې؛ عمر ۱۸+، د حساب شرایط او د عاید د پروګرام معیارونه اړین دي.','Tips، اشتراک‌ها و درخواست برداشت؛ سن ۱۸+، وضعیت حساب و معیارهای برنامه درآمد لازم است.','Tips, subscriptions and payout requests; age 18+, account standing and program eligibility are required.','الإكراميات والاشتراكات وطلبات السحب؛ يشترط عمر ١٨+ وسلامة الحساب واستيفاء أهلية البرنامج.','Tips، سبسکرپشنز اور ادائیگی کی درخواستیں؛ عمر ۱۸+، اکاؤنٹ کی شرائط اور پروگرام کی اہلیت لازم ہے۔')),
+              _tierPerkRow(accent, Icons.campaign_outlined,
+                _verificationUi('سازماني سپانسر او اعلانونه','حمایت و تبلیغات سازمانی','Organization sponsorship and ads','الرعاية والإعلانات المؤسسية','ادارہ جاتی اسپانسرشپ اور اشتہارات'),
+                _verificationUi('د سازمان د مالک/مدیر له لارې د فعال پلان د ورځنۍ، میاشتني او کلني کوټې مطابق؛ اضافي کریډیټ د ادارې له تایید وروسته.','از طریق مالک/مدیر سازمان و مطابق سهمیه روزانه، ماهانه و سالانه طرح فعال؛ اعتبار اضافی پس از تأیید مدیریت.','Managed by organization owners/admins within active daily, monthly and annual plan quotas; extra credits require admin approval.','يديرها مالك المؤسسة أو مسؤولها ضمن حصص الخطة اليومية والشهرية والسنوية؛ وتتطلب الأرصدة الإضافية موافقة الإدارة.','ادارے کے مالک/منتظم کے ذریعے فعال پلان کے روزانہ، ماہانہ اور سالانہ کوٹے کے مطابق؛ اضافی کریڈٹ کے لیے انتظامیہ کی منظوری ضروری ہے۔')),
+              const SizedBox(height: 12),
+              Text(price, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              SizedBox(width: double.infinity, child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: const Color(0xFF151515), minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                onPressed: () { Navigator.pop(sheetContext); _request(tier, isGray ? 'government_official' : 'organization'); },
+                child: Text(_verificationUi('اوس غوښتنه وکړئ','اکنون درخواست دهید','Apply now','قدّم الآن','اب درخواست دیں'), style: const TextStyle(fontWeight: FontWeight.w900)),
+              )),
+            ],
+          ),
+        ),
+      ),
+    );
   }
-  Widget _goldPerkRow(IconData icon,String title,String subtitle)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Container(width:46,height:46,decoration:BoxDecoration(color:const Color(0xFFD6B15A).withOpacity(.18),borderRadius:BorderRadius.circular(12)),child:Icon(icon,color:const Color(0xFFD6B15A))),
-    const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:const TextStyle(fontWeight:FontWeight.w800)),const SizedBox(height:3),Text(subtitle,style:TextStyle(fontSize:12,height:1.35,color:Theme.of(context).hintColor))])),
-  ]));
+
+  Widget _tierPerkRow(Color accent, IconData icon, String title, String subtitle) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(width: 46, height: 46, decoration: BoxDecoration(color: accent.withOpacity(.18), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: accent)),
+      const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 3),
+        Text(subtitle, style: TextStyle(fontSize: 12, height: 1.35, color: Theme.of(context).hintColor)),
+      ])),
+    ]),
+  );
 
   Widget _statusCard(BuildContext context) {
     final tier=txt(widget.user['verified_tier'],'none').toLowerCase();
@@ -26593,7 +26667,11 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
               : _verificationUi('اوس مهال فعاله نښه نه لرئ','در حال حاضر نشان فعالی ندارید','No active checkmark at the moment','لا توجد شارة نشطة حالياً','اس وقت کوئی فعال چیک نہیں'),
               style:const TextStyle(fontWeight:FontWeight.w800)),
             if(active&&expiryLabel.isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),child:Text('د نښې پای نېټه: $expiryLabel',style:TextStyle(fontSize:12,color:Theme.of(context).hintColor))),
-            if(active&&tier=='blue')Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:_showGoldDetail,icon:const Icon(Icons.upgrade_rounded),label:const Text('ارتقا'))),
+            if(active)Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(
+              onPressed:()=>_showTierBenefits(tier=='gray'?'gray':'gold'),
+              icon:Icon(tier=='blue'?Icons.upgrade_rounded:Icons.info_outline_rounded),
+              label:Text(tier=='blue'?'ارتقا':'امتیازات'),
+            )),
             if(statusText.isNotEmpty)Padding(
               padding:const EdgeInsets.only(top:4),
               child:Text(_verificationUi('د غوښتنې حالت: ','وضعیت درخواست: ','Application status: ','حالة الطلب: ','درخواست کی حالت: ')+verificationStatusLabel(statusText),

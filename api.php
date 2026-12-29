@@ -714,9 +714,11 @@ function userJ($r) {
     $perksActive = $staff || ($reviewStatus !== 'pending_re_review' && $tier !== 'none');
     $canLongPost = $perksActive;
     $canDownloadVideo = $perksActive;
-    // Nawa Blue mirrors Premium's reduced-ad timeline; Gold/Gray organizations and their affiliates mirror Premium+ ad-free timelines.
+    // Blue receives the reduced-ad experience. Gold/Gray organizations and their active
+    // organization-sponsored Blue affiliates receive the commercial-ad-free main feed.
     $reducedAds = $perksActive;
-    $noCommercialAds = !$staff && $perksActive;
+    $noCommercialAds = !$staff && $perksActive &&
+        (in_array($tier, ['gold','gray'], true) || $organizationSponsoredBlue);
     $canEditPosts = $perksActive;
     $priorityReplies = $perksActive;
     $priorityNotifications = $perksActive;
@@ -4671,7 +4673,7 @@ function nawaCreatorRewardsEligible(int $creatorId): bool {
     if($creatorId<1)return false;
     try{
         $tier=verifiedPerkTier($creatorId);
-        if(!in_array($tier,['blue','gold'],true))return false;
+        if(!in_array($tier,['blue','gold','gray'],true))return false;
         if(parentalAge($creatorId)<18)return false;
         $row=q("SELECT account_status,deactivated_at,role FROM users WHERE id=? LIMIT 1",[$creatorId])->fetch()?:[];
         $status=strtolower(trim((string)($row['account_status']??'active')));

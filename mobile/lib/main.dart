@@ -24739,7 +24739,7 @@ class _VerificationPageState extends State<VerificationPage> {
 
   Widget _planCard(String plan,String title,String subtitle,Color accent,String defaultCategory) {
     final selected=tier==plan;
-    return Card(elevation:0,margin:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:selected?accent:Theme.of(context).dividerColor,width:selected?2:1)),child:InkWell(borderRadius:BorderRadius.circular(16),onTap:busy?null:()=>setState((){tier=plan;category=defaultCategory;}),child:Padding(padding:const EdgeInsets.all(16),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    return Card(elevation:0,margin:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:BorderSide(color:selected?accent:Theme.of(context).dividerColor,width:selected?2:1)),child:InkWell(borderRadius:BorderRadius.circular(16),onTap:busy?null:()=>setState((){tier=plan;category=defaultCategory;selectedGiftId=null;}),child:Padding(padding:const EdgeInsets.all(16),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Icon(Icons.verified_rounded,color:accent,size:27),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:TextStyle(fontWeight:FontWeight.w900,color:accent,fontSize:16)),const SizedBox(height:5),Text(subtitle,softWrap:true,style:const TextStyle(fontSize:13,height:1.35))])),if(selected)Icon(Icons.check_circle_rounded,color:accent),
     ]))));
   }
@@ -24787,7 +24787,7 @@ class _VerificationPageState extends State<VerificationPage> {
           const SizedBox(height:10),TextField(controller:parentOrganizationHandle,textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:_verificationUi('د اصلي سازمان @کارن نوم (اختیاري)','نام کاربری سازمان مادر (اختیاری)','Parent organization @handle (optional)','معرّف المؤسسة الأم (اختياري)','اصل ادارے کا @ہینڈل (اختیاری)'),hintText:'@parent_handle',border:OutlineInputBorder())),
         ],
         if(paid)...[
-          const SizedBox(height:10),DropdownButtonFormField<String>(value:period,isExpanded:true,decoration:InputDecoration(labelText:_verificationUi('د تادیې موده','دوره پرداخت','Billing period','فترة الدفع','ادائیگی کی مدت'),border:OutlineInputBorder()),items:[DropdownMenuItem(value:'month',child:Text(_verificationUi('میاشتنی','ماهانه','Monthly','شهري','ماہانہ'))),DropdownMenuItem(value:'year',child:Text(_verificationUi('کلنی','سالانه','Annual','سنوي','سالانہ')))],onChanged:busy?null:(v){if(v!=null)setState(()=>period=v);}),
+          const SizedBox(height:10),DropdownButtonFormField<String>(value:period,isExpanded:true,decoration:InputDecoration(labelText:_verificationUi('د تادیې موده','دوره پرداخت','Billing period','فترة الدفع','ادائیگی کی مدت'),border:OutlineInputBorder()),items:[DropdownMenuItem(value:'month',child:Text(_verificationUi('میاشتنی','ماهانه','Monthly','شهري','ماہانہ'))),DropdownMenuItem(value:'year',child:Text(_verificationUi('کلنی','سالانه','Annual','سنوي','سالانہ')))],onChanged:busy?null:(v){if(v!=null)setState(()=>{period=v;selectedGiftId=null;});}),
           const SizedBox(height:8),Text('میاشتنی: ${tier=='gold'?'۱٬۰۰۰':'۵۰۰'} افغانۍ · کلنی: ${tier=='gold'?'۱۲٬۰۰۰':'۶٬۰۰۰'} افغانۍ'),
           if(giftCredits.any((raw) => obj(raw)['tier'] == tier && obj(raw)['period'] == period))...[
             const SizedBox(height:10),

@@ -2180,7 +2180,7 @@ class _AppShellState extends State<AppShell> {
     final senderId = (payload['sender_id'] ?? '').trim();
     if (type == 'message' && senderId.isNotEmpty) {
       setState(() { index = 4; _showTopBar = true; counts['messages'] = 0; });
-      await _markMessagesReadOnThreadOpen();
+      unawaited(_markMessagesReadOnThreadOpen());
       Navigator.push(context, MaterialPageRoute(
         builder: (_) => ThreadPage(
           api: widget.api,

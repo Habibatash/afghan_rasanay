@@ -1718,6 +1718,80 @@ class RasanayApi {
 
   Future<dynamic> verificationStatus() => get('verificationStatus');
 
+  Future<Map<String, dynamic>> premiumArticleList({String query = ''}) async =>
+      map(await get('articleList', {'q': query}));
+
+  Future<Map<String, dynamic>> premiumArticleGet(String id) async =>
+      map(await get('articleGet', {'id': id}));
+
+  Future<Map<String, dynamic>> premiumArticleSave({
+    String? id, required String title, String excerpt = '',
+    required String body, String status = 'draft',
+  }) async => map(await send('articleSave', {
+    if (id != null && id.isNotEmpty) 'id': id,
+    'title': title, 'excerpt': excerpt, 'body': body, 'status': status,
+  }));
+
+  Future<void> premiumArticleDelete(String id) async =>
+      send('articleDelete', {'id': id});
+
+  Future<Map<String, dynamic>> radarSearch({
+    String query = '', String from = '', int minLikes = 0,
+    int minReposts = 0, int minReplies = 0, String tier = 'all',
+    String media = 'all', String sort = 'latest',
+    int since = 0, int until = 0,
+  }) async => map(await get('radarSearch', {
+    'q': query, 'from': from, 'min_likes': minLikes,
+    'min_reposts': minReposts, 'min_replies': minReplies,
+    'tier': tier, 'media': media, 'sort': sort,
+    'since': since, 'until': until,
+  }));
+
+  Future<Map<String, dynamic>> mediaStudio({String type = 'all'}) async =>
+      map(await get('mediaStudio', {'type': type}));
+
+  Future<List<dynamic>> premiumGiftList() async =>
+      list(await get('premiumGiftList'));
+
+  Future<Map<String, dynamic>> premiumGiftRequest({
+    required String recipientHandle, required String tier,
+    required String period, required String receiptDataUri,
+  }) async => map(await send('premiumGiftRequest', {
+    'recipient_handle': recipientHandle, 'tier': tier,
+    'period': period, 'payment_receipt': receiptDataUri,
+  }));
+
+  Future<List<dynamic>> premiumSupportList() async =>
+      list(await get('premiumSupportList'));
+
+  Future<Map<String, dynamic>> premiumSupportCreate({
+    required String category, required String subject,
+    required String details,
+  }) async => map(await send('premiumSupportCreate', {
+    'category': category, 'subject': subject, 'details': details,
+  }));
+
+  Future<List<dynamic>> impersonationReportList() async =>
+      list(await get('impersonationReportList'));
+
+  Future<Map<String, dynamic>> impersonationReportCreate({
+    required String targetHandle, String targetUrl = '',
+    String evidenceUrl = '', required String details,
+  }) async => map(await send('impersonationReportCreate', {
+    'target_handle': targetHandle, 'target_url': targetUrl,
+    'evidence_url': evidenceUrl, 'details': details,
+  }));
+
+  Future<Map<String, dynamic>> premiumParityAdminQueue() async =>
+      map(await get('premiumParityAdminQueue'));
+
+  Future<Map<String, dynamic>> premiumParityAdminAction({
+    required String type, required String id,
+    required String action, String note = '',
+  }) async => map(await send('premiumParityAdminAction', {
+    'type': type, 'id': id, 'action': action, 'note': note,
+  }));
+
   Future<Map<String, dynamic>> myAppeal() async => map(await get('myAppeal'));
 
   Future<void> submitAppeal(
@@ -1750,6 +1824,7 @@ class RasanayApi {
     String websiteUrl = '',
     String parentOrganizationHandle = '',
     bool idVerificationOptIn = false,
+    String? giftId,
   }) async {
     if (!const {'blue', 'gold', 'gray'}.contains(tier)) {
       throw const ApiException('د تایید نښې کچه ناسم انتخاب شوی.');
@@ -1779,6 +1854,7 @@ class RasanayApi {
       'website_url': websiteUrl.trim(),
       'parent_organization_handle': parentOrganizationHandle.trim(),
       'id_verification_opt_in': idVerificationOptIn,
+        if (giftId != null && giftId.isNotEmpty) 'gift_id': giftId,
       if (paymentReceipt != null && paymentReceipt.isNotEmpty)
         'payment_receipt': paymentReceipt,
       if (idImage != null && idImage.isNotEmpty) 'id_image': idImage,

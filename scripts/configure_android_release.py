@@ -60,12 +60,89 @@ def matching_brace(source: str, opening: int) -> int:
     raise RuntimeError("Unbalanced braces while locating Android release build type.")
 
 
+
+def enable_native_library_compression(source: str) -> str:
+    """Compress native .so libraries inside the downloadable APK."""
+    android_match = re.search(r"(?m)^([ ]*)android[ ]*\\{", source)
+    if not android_match:
+        raise SystemExit("Could not locate the Android DSL block for native-library packaging.")
+
+    android_open = source.find("{", android_match.start())
+    android_close = matching_brace(source, android_open)
+    android_body = source[android_open + 1 : android_close]
+
+    packaging_match = re.search(
+        r"(?m)^([ ]*)packaging(?:Options)?[ ]*\\{", android_body
+    )
+    if not packaging_match:
+        indent = android_match.group(1) + "    "
+        addition = (
+            f"\\n{indent}packaging {{\\n"
+            f"{indent}    jniLibs {{\\n"
+            f"{indent}        useLegacyPackaging = true\\n"
+            f"{indent}    }}\\n"
+            f"{indent}}}\\n"
+        )
+        android_body = android_body.rstrip() + addition
+    else:
+        packaging_open = android_body.find("{", packaging_match.start())
+        packaging_close = matching_brace(android_body, packaging_open)
+        packaging_body = android_body[packaging_open + 1 : packaging_close]
+        jni_match = re.search(r"(?m)^([ ]*)jniLibs[ ]*\\{", packaging_body)
+
+        if not jni_match:
+            indent = packaging_match.group(1) + "    "
+            addition = (
+                f"\\n{indent}jniLibs {{\\n"
+                f"{indent}    useLegacyPackaging = true\\n"
+                f"{indent}}}\\n"
+            )
+            packaging_body = packaging_body.rstrip() + addition
+        else:
+            jni_open = packaging_body.find("{", jni_match.start())
+            jni_close = matching_brace(packaging_body, jni_open)
+            jni_body = packaging_body[jni_open + 1 : jni_close]
+            setting = re.compile(
+                r"(?m)^([ ]*)useLegacyPackaging[ ]*=[ ]*(?:true|false)[ ]*$"
+            )
+            if setting.search(jni_body):
+                jni_body = setting.sub(
+                    r"\\1useLegacyPackaging = true", jni_body, count=1
+                )
+            else:
+                indent = jni_match.group(1) + "    "
+                jni_body = (
+                    jni_body.rstrip()
+                    + f"\\n{indent}useLegacyPackaging = true\\n"
+                )
+            packaging_body = (
+                packaging_body[: jni_open + 1]
+                + jni_body
+                + packaging_body[jni_close:]
+            )
+
+        android_body = (
+            android_body[: packaging_open + 1]
+            + packaging_body
+            + android_body[packaging_close:]
+        )
+
+    updated = (
+        source[: android_open + 1]
+        + android_body
+        + source[android_close:]
+    )
+    if "useLegacyPackaging = true" not in updated:
+        raise SystemExit("Failed to enable compressed Android native-library packaging.")
+    return updated
+
 def configure(project_root: Path, rules_file: Path) -> None:
     gradle = project_root / "android" / "app" / "build.gradle.kts"
     if not gradle.is_file():
         raise SystemExit(f"Missing generated Android Gradle file: {gradle}")
 
     source = gradle.read_text(encoding="utf-8")
+    source = enable_native_library_compression(source)
     build_types = re.search(r"\bbuildTypes\s*\{", source)
     if not build_types:
         raise SystemExit("Could not locate buildTypes block in app/build.gradle.kts.")
@@ -119,7 +196,9 @@ def configure(project_root: Path, rules_file: Path) -> None:
     for required in ("isMinifyEnabled = true", "isShrinkResources = true", "proguard-android-optimize.txt", "proguard-rules.pro"):
         if required not in release_slice:
             raise SystemExit(f"Failed to enable required R8 release setting: {required}")
-    print("R8 enabled: code shrinking, resource shrinking, optimized defaults, and app ProGuard rules.")
+    if "useLegacyPackaging = true" not in check:
+        raise SystemExit("Native Android libraries are not configured for compressed APK packaging.")
+    print("R8 enabled: code/resource shrinking and compressed native-library APK packaging.")
 
 
 def main() -> None:

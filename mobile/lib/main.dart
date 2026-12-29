@@ -8576,7 +8576,10 @@ class _PostCardState extends State<PostCard> {
     }
     if (mine) {
       add('boost', Icons.campaign_outlined, 'سپانسر کول');
-      if (DateTime.now().millisecondsSinceEpoch - numOf(post['t']) <= 3600000) {
+      final editTier=txt(widget.me?['verified_tier'],'none').toLowerCase();
+      final editRole=txt(widget.me?['role']).toLowerCase();
+      final canEditPost=(yes(widget.me?['v'])&&const {'blue','gold','gray'}.contains(editTier))||const {'admin','moderator'}.contains(editRole);
+      if (canEditPost && DateTime.now().millisecondsSinceEpoch - numOf(post['t']) <= 3600000) {
         add('edit', Icons.edit_outlined, 'پوسټ سمول');
       }
       add('pin', Icons.push_pin_outlined,

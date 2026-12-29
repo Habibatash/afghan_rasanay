@@ -24058,6 +24058,55 @@ class VerificationPlanSelector extends StatelessWidget {
     )).toList(),
   );
 
+  Widget _tierCard(
+    BuildContext context, {
+    required String tier,
+    required String title,
+    required String price,
+    required String subtitle,
+    required Color accent,
+  }) {
+    final selected = selectedTier == tier;
+    final theme = Theme.of(context);
+    return Card(
+      elevation: selected ? 1 : 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: selected ? accent : theme.dividerColor, width: selected ? 2 : 1),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => onTierChanged(tier),
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(color: accent.withOpacity(.13), borderRadius: BorderRadius.circular(13)),
+                child: Icon(Icons.verified_rounded, color: accent, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 15)),
+                  const SizedBox(height: 5),
+                  Text(price, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                  const SizedBox(height: 4),
+                  Text(subtitle, style: TextStyle(color: theme.hintColor, fontSize: 12, height: 1.4)),
+                ]),
+              ),
+              if (selected) Icon(Icons.check_circle_rounded, color: accent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -24065,20 +24114,31 @@ class VerificationPlanSelector extends StatelessWidget {
       Text(_verificationUi('پلان وټاکئ', 'طرح را انتخاب کنید', 'Choose a plan', 'اختر خطة', 'منصوبہ منتخب کریں'),
         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       const SizedBox(height: 10),
-      SegmentedButton<String>(
-        showSelectedIcon: false,
-        style: ButtonStyle(
-          visualDensity: VisualDensity.compact,
-          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4, vertical: 12)),
-          textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-        ),
-        segments: [
-          ButtonSegment(value: 'blue', label: Text(_verificationUi('آبي','آبی','Blue','أزرق','بلیو'))),
-          ButtonSegment(value: 'gold', label: Text(_verificationUi('طلايي','طلایی','Gold','ذهبي','گولڈ'))),
-          ButtonSegment(value: 'gray', label: Text(_verificationUi('خړ','خاکستری','Gray','رمادي','گرے'))),
-        ],
-        selected: {selectedTier},
-        onSelectionChanged: (values) { if (values.isNotEmpty) onTierChanged(values.first); },
+      _tierCard(
+        context,
+        tier:'blue',
+        title:_verificationUi('آبي نښه · اشخاص او عامه څېرې','نشان آبی · افراد و چهره‌های عمومی','Blue · individuals and public figures','الأزرق · الأفراد والشخصيات العامة','بلیو · افراد اور عوامی شخصیات'),
+        price:_verificationUi('وړیا','رایگان','Free','مجاناً','مفت'),
+        subtitle:_verificationUi('د نوا له لاسي ارزونې وروسته؛ د شخصي حساب لپاره.','پس از بررسی دستی نوا؛ برای حساب شخصی.','After Nawa manual review; for personal accounts.','بعد مراجعة نوا اليدوية؛ للحسابات الشخصية.','Nawa کی دستی جانچ کے بعد؛ ذاتی اکاؤنٹس کے لیے۔'),
+        accent:verifiedBlue,
+      ),
+      const SizedBox(height:9),
+      _tierCard(
+        context,
+        tier:'gold',
+        title:_verificationUi('طلايي نښه · ثبت شوي سازمانونه','نشان طلایی · سازمان‌های ثبت‌شده','Gold · registered organizations','الذهبي · المؤسسات المسجلة','گولڈ · رجسٹرڈ ادارے'),
+        price:_verificationUi('۱٬۰۰۰ افغانۍ / میاشت · ۱۲٬۰۰۰ / کال','۱٬۰۰۰ افغانی / ماه · ۱۲٬۰۰۰ / سال','AFN 1,000/month · 12,000/year','١٬٠٠٠ أفغاني شهرياً · ١٢٬٠٠٠ سنوياً','۱،۰۰۰ افغانی ماہانہ · ۱۲،۰۰۰ سالانہ'),
+        subtitle:_verificationUi('مربع سازماني Avatar، Affiliates، بې‌اعلانه فیډ او پرمختللي سازماني امتیازات.','آواتار مربعی سازمان، Affiliates، فید بدون تبلیغ و مزایای پیشرفته سازمانی.','Square organization avatar, Affiliates, ad-free feed and advanced organization benefits.','صورة مؤسسة مربعة ومنتسبون وخلاصة بلا إعلانات ومزايا مؤسسية متقدمة.','مربع ادارہ جاتی اوتار، Affiliates، اشتہارات سے پاک فیڈ اور جدید ادارہ جاتی فوائد۔'),
+        accent:const Color(0xFFD6B15A),
+      ),
+      const SizedBox(height:9),
+      _tierCard(
+        context,
+        tier:'gray',
+        title:_verificationUi('خړه نښه · دولتي او څو اړخیزې ادارې','نشان خاکستری · نهادهای دولتی و چندجانبه','Gray · government and multilateral entities','الرمادي · الجهات الحكومية ومتعددة الأطراف','گرے · سرکاری اور کثیرالجہتی ادارے'),
+        price:_verificationUi('۵۰۰ افغانۍ / میاشت · ۶٬۰۰۰ / کال','۵۰۰ افغانی / ماه · ۶٬۰۰۰ / سال','AFN 500/month · 6,000/year','٥٠٠ أفغاني شهرياً · ٦٬٠٠٠ سنوياً','۵۰۰ افغانی ماہانہ · ۶،۰۰۰ سالانہ'),
+        subtitle:_verificationUi('رسمي دولتي هویت، Affiliates د سازماني حسابونو لپاره او بې‌اعلانه فیډ.','هویت رسمی دولتی، Affiliates برای حساب‌های سازمانی و فید بدون تبلیغ.','Official government identity, Affiliates for organization accounts and ad-free feed.','هوية حكومية رسمية ومنتسبون للحسابات المؤسسية وخلاصة بلا إعلانات.','سرکاری شناخت، ادارہ جاتی اکاؤنٹس کے لیے Affiliates اور اشتہارات سے پاک فیڈ۔'),
+        accent:const Color(0xFF9299A3),
       ),
       const SizedBox(height: 14),
       _infoCard(

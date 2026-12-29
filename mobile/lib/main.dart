@@ -8578,7 +8578,7 @@ class _PostCardState extends State<PostCard> {
       add('boost', Icons.campaign_outlined, 'سپانسر کول');
       final editTier=txt(widget.me?['verified_tier'],'none').toLowerCase();
       final editRole=txt(widget.me?['role']).toLowerCase();
-      final canEditPost=(yes(widget.me?['v'])&&const {'blue','gold','gray'}.contains(editTier))||const {'admin','moderator'}.contains(editRole);
+      final canEditPost=AppEntitlements.fromUser(widget.me).canEditPosts||const {'admin','moderator'}.contains(editRole);
       if (canEditPost && DateTime.now().millisecondsSinceEpoch - numOf(post['t']) <= 3600000) {
         add('edit', Icons.edit_outlined, 'پوسټ سمول');
       }
@@ -8817,7 +8817,11 @@ class _PostCardState extends State<PostCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('پوسټ سمول'),
-            content: TextField(controller: c, maxLines: 4, maxLength: verifiedPostLimit(widget.me)),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('د خپرېدو له وخت څخه تر ۱ ساعت پورې؛ په هر ۶۰ دقیقو کې تر ۵ سمونونو پورې.'),
+              const SizedBox(height: 10),
+              TextField(controller: c, maxLines: 4, maxLength: verifiedPostLimit(widget.me)),
+            ]),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('لغوه'))),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خوندي کول')),
@@ -23911,15 +23915,15 @@ class VerificationPlanSelector extends StatelessWidget {
       _verificationUi('رسمي طلایي نښه، مربع سازماني Avatar، د ټیم برانډنګ او د جعل راپور/اداري بیاکتنه', 'نشان طلایی رسمی، قاب مربع آواتار سازمان و گزارش/بررسی اداری جعل', 'Official Gold badge, square organization avatar, team branding and impersonation reporting/review', 'شارة Gold رسمية وصورة مؤسسة مربعة وهوية فريق ومراجعة بلاغات الانتحال', 'سرکاری گولڈ بیج، مربع ادارہ جاتی اوتار، ٹیم برانڈنگ اور جعل سازی کی رپورٹ/انتظامی جانچ'),
       _verificationUi('د آبي پلان ټولې وړتیاوې او د ۲۵٬۰۰۰ تورو پوسټونه', 'همه مزایای آبی و پست تا ۲۵٬۰۰۰ نویسه', 'All Blue benefits, including 25,000-character posts', 'كل مزايا الأزرق ومنشورات حتى ٢٥٬٠٠٠ حرف', 'بلیو کے تمام فوائد، ۲۵،۰۰۰ حروف تک پوسٹس'),
       _verificationUi('تر ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقیقو ویډیو او د ویډیو ډاونلوډ', 'ویدیوی تا ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقیقه و دانلود ویدیو', 'Videos up to ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} minutes and video downloads', 'فيديو حتى ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقائق وتنزيل الفيديو', '${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} منٹ تک ویڈیو اور ویڈیو ڈاؤن لوڈ'),
-      _verificationUi('وابسته (Affiliates) غړي، د ټیم برانډنګ او لومړیتوب سازماني ملاتړ', 'اعضای وابسته، برندینگ تیم و پشتیبانی سازمانی اولویت‌دار', 'Manage affiliates, team branding and priority organization support', 'إدارة المنتسبين وهوية الفريق ودعم مؤسسي ذي أولوية', 'منسلک اراکین، ٹیم برانڈنگ اور ترجیحی ادارہ جاتی مدد'),
-      _verificationUi('د سازمان Affiliates مدیریت، د ځوابونو لوړ لومړیتوب، لوړ سپانسر محدودیتونه او پرمختللي Analytics', 'مدیریت اعضای وابسته، اولویت بالاتر پاسخ‌ها، سقف بالاتر حمایت و تحلیل پیشرفته', 'Manage affiliates, higher reply priority, higher sponsorship limits and advanced analytics', 'إدارة المنتسبين وأولوية أعلى للردود وحدود رعاية أعلى وتحليلات متقدمة', 'Affiliates مینجمنٹ، جوابات کی زیادہ ترجیح، زیادہ اسپانسر حدود اور جدید Analytics'),
+      _verificationUi('د سازمان Affiliates بلنه، منل او لرې کول؛ د فعالو غړو Mini-logo. لومړیتوب سازماني ملاتړ یوازې د ادارې له فعالولو وروسته.', 'دعوت، پذیرش و حذف Affiliates و نشان Mini-logo؛ پشتیبانی اولویت‌دار فقط با فعال‌سازی اداره.', 'Invite, approve and remove Affiliates with member mini-logos; priority organization support requires Nawa staff activation.', 'دعوة المنتسبين وقبولهم وإزالتهم مع شارة مصغرة؛ الدعم ذي الأولوية يتطلب تفعيل الإدارة.', 'Affiliates کو مدعو، منظور اور ہٹائیں؛ Mini-logo بیج؛ ترجیحی ادارہ جاتی مدد انتظامیہ کے فعال کرنے پر۔'),
+      _verificationUi('د ځوابونو لومړیتوب د Blue او Gray په شان دی؛ اضافي سپانسر کوټه او Analytics یوازې د نوا اداره د سازمان لپاره فعالولای شي.', 'اولویت پاسخ‌ها مانند Blue و Gray است؛ سهمیه اسپانسر و Analytics اضافی فقط با فعال‌سازی اداره ارائه می‌شود.', 'Reply priority is the same as Blue and Gray; extra sponsorship quotas and analytics require Nawa staff activation.', 'أولوية الردود مثل Blue وGray؛ تتطلب حصص الرعاية والتحليلات الإضافية تفعيل الإدارة.', 'جوابات کی ترجیح Blue اور Gray جیسی ہے؛ اضافی اسپانسر کوٹہ اور Analytics انتظامیہ کے فعال کرنے پر ملیں گے۔'),
       _verificationUi('د سازمان د اعلانونو او سپانسر لاسرسی د اداري شرایطو له مخې', 'دسترسی سازمانی به تبلیغات و اسپانسر با شرایط مدیریتی', 'Higher organization ad and sponsorship access, subject to admin rules', 'وصول أوسع لإعلانات ورعاية المؤسسة وفق شروط الإدارة', 'انتظامی شرائط کے مطابق ادارہ جاتی اشتہارات اور اسپانسرشپ رسائی'),
-      _verificationUi('د Gold سازمان او د هغه د Affiliates لپاره له سپانسر شویو اعلانونو پاک فیډ.', 'فید بدون تبلیغات حمایتی برای سازمان Gold و اعضای وابسته آن.', 'Ad-free sponsored timeline for Gold organizations and their affiliates.', 'خلاصة بلا إعلانات ممولة لمؤسسات Gold والمنتسبين إليها.', 'Gold ادارے اور اس کے Affiliates کے لیے اسپانسرڈ اشتہارات سے پاک فیڈ۔'),
+      _verificationUi('په فیډ کې د سپانسر شویو اعلانونو تکرار د Blue په څېر کمېږي؛ Gold فیډ په بشپړ ډول له اعلانونو پاک نه دی.', 'نمایش آگهی‌های حمایتی مانند Blue کمتر می‌شود؛ فید Gold کاملاً بدون تبلیغ نیست.', 'Sponsored placements are reduced as with Blue; Gold is not completely ad-free.', 'تقل الإعلانات الممولة كما في Blue؛ Gold ليست خالية تماماً من الإعلانات.', 'اسپانسرڈ پوسٹس Blue کی طرح کم دکھائی دیتی ہیں؛ Gold مکمل طور پر اشتہارات سے پاک نہیں۔'),
     ],
     'gray' => [
       _verificationUi('د دولتي ادارو او چارواکو لپاره لوړباوره رسمي خړه نښه؛ د نوا محلي تادیه او بانکي رسید لري.', 'نشان خاکستری رسمی برای نهادها و مقام‌های واجد شرایط؛ در نوا هزینهٔ محلی و رسید بانکی دارد.', 'High-trust official Gray check for eligible government entities and officials; Nawa local pricing and bank receipt apply.', 'شارة رمادية رسمية للجهات والمسؤولين المؤهلين؛ تطبق رسوم نوا المحلية وإيصال الدفع.', 'اہل سرکاری اداروں اور عہدیداروں کے لیے سرکاری گرے چیک؛ نوا کی مقامی فیس اور بینک رسید لاگو ہیں۔'),
       _verificationUi('د رسمي هویت، دندې او واک لاسي تایید؛ د جعل راپور او اداري بیاکتنه.', 'تأیید دستی هویت، سمت و اختیار رسمی؛ گزارش جعل و بررسی اداری.', 'Manual official identity, role and authority review; impersonation reporting and administrative review.', 'مراجعة يدوية للهوية والمنصب والصلاحية الرسمية؛ مع الإبلاغ عن الانتحال والمراجعة الإدارية.', 'سرکاری شناخت، عہدے اور اختیار کی دستی تصدیق؛ جعل سازی کی رپورٹ اور انتظامی جائزہ۔'),
-      _verificationUi('د ځوابونو تر ټولو لوړ لومړیتوب، تر ۲۵٬۰۰۰ تورو پوسټونه، تر ۱۰ دقیقو ویډیو او ډاونلوډ؛ سوداګریز سپانسر شوي اعلانونه په فیډ کې نه ښکاري.', 'بالاترین اولویت پاسخ‌ها، پست تا ۲۵٬۰۰۰ نویسه، ویدیوی ۱۰ دقیقه‌ای و دانلود؛ تبلیغات تجاری حمایتی در فید نمایش داده نمی‌شود.', 'Highest reply priority, posts up to 25,000 characters, 10-minute videos and downloads; commercial sponsored ads are excluded from the feed.', 'أعلى أولوية للردود، ومنشورات حتى ٢٥٬٠٠٠ حرف وفيديو ١٠ دقائق وتنزيل؛ لا تظهر الإعلانات التجارية الممولة في الخلاصة.', 'جوابات کی سب سے زیادہ ترجیح، ۲۵،۰۰۰ حروف تک پوسٹس، ۱۰ منٹ ویڈیو اور ڈاؤن لوڈ؛ فیڈ میں تجارتی اسپانسرڈ اشتہارات نہیں دکھائے جاتے۔'),
+      _verificationUi('د تبصرو لومړیتوب د Blue او Gold په شان دی؛ د Gray ځانګړی امتیاز دا دی چې سوداګریز سپانسر کارتونه په اصلي فیډ کې نه ښکاري.', 'اولویت پاسخ‌ها مانند Blue و Gold است؛ مزیت Gray حذف تبلیغات تجاری از فید اصلی است.', 'Reply ranking is the same as Blue and Gold; Gray’s distinctive benefit is excluding commercial sponsored cards from the main feed.', 'ترتيب الردود مثل Blue وGold؛ ميزة Gray استبعاد الإعلانات التجارية الممولة من الخلاصة الرئيسية.', 'جوابات کی ترجیح Blue اور Gold جیسی ہے؛ Gray کا خاص فائدہ مرکزی فیڈ سے تجارتی اسپانسرڈ کارڈ ہٹانا ہے۔'),
       _verificationUi('د دولتي/څو اړخیزو سازماني حسابونو لپاره د وابسته غړو مدیریت او رسمي Mini-badge.', 'مدیریت اعضای وابسته و نشان سازمانی برای حساب‌های نهادهای دولتی/چندجانبه.', 'Affiliate management and organization mini-badges for government/multilateral organization accounts.', 'إدارة المنتسبين وشارة المؤسسة المصغرة لحسابات الجهات الحكومية ومتعددة الأطراف.', 'سرکاری/کثیرالجہتی اداروں کے اکاؤنٹس کے لیے وابستہ اراکین اور تنظیمی Mini-badge۔'),
     ],
     'growth' => [
@@ -23928,9 +23932,9 @@ class VerificationPlanSelector extends StatelessWidget {
       _verificationUi('د عاید موجوده بیلانس او د Payout غوښتنه؛ لاسي ارزونه کېږي', 'مشاهدهٔ موجودی درآمد و درخواست برداشت با بررسی دستی', 'View earnings and request payouts, subject to manual review', 'عرض الأرباح وطلب السحب بعد المراجعة اليدوية', 'آمدنی دیکھیں اور ادائیگی کی درخواست دیں؛ دستی جانچ کے تابع'),
     ],
     _ => [
-      _verificationUi('د هویت له اداري ارزونې وروسته آبي نښه', 'نشان آبی پس از بررسی هویت توسط اداره', 'Blue checkmark after identity review', 'شارة زرقاء بعد مراجعة الهوية', 'شناخت کی انتظامی جانچ کے بعد بلیو چیک'),
-      _verificationUi('تر ۲۵٬۰۰۰ تورو پوسټونه، د ویډیو ډاونلوډ او تر ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقیقو ویډیو', 'پست تا ۲۵٬٠٠٠ نویسه و ویدیو تا ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقیقه', 'Posts up to 25,000 characters and videos up to ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} minutes', 'منشورات حتى ٢٥٬٠٠٠ حرف وفيديو حتى ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقائق', '۲۵،۰۰۰ حروف تک پوسٹس اور ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} منٹ تک ویڈیوز'),
-      _verificationUi('د تبصرو/ځوابونو په ترتیب کې لږ لومړیتوب او د فیډ د سپانسر شویو اعلانونو کم تکرار.', 'اولویت بیشتر در ترتیب پاسخ‌ها و نمایش کمتر تبلیغات حمایتی در فید.', 'Slight priority in reply ranking and fewer sponsored placements in the feed.', 'أفضلية طفيفة في ترتيب الردود وظهور أقل للإعلانات الممولة في الخلاصة.', 'جوابات کی ترتیب میں معمولی ترجیح اور فیڈ میں کم اسپانسرڈ اشتہارات۔'),
+      _verificationUi('د نوا د ادارې له لاسي ارزونې وروسته آبي نښه؛ دا د X Premium ګډون یا د دولتي ID تایید نه دی.', 'نشان آبی پس از بررسی دستی نوا؛ اشتراک X Premium یا تأیید هویت دولتی نیست.', 'Blue check after Nawa manual review; it is not an X Premium subscription or government ID verification.', 'شارة زرقاء بعد مراجعة نوا اليدوية؛ وليست اشتراك X Premium أو توثيق هوية حكومية.', 'Nawa کی دستی جانچ کے بعد بلیو چیک؛ یہ X Premium سبسکرپشن یا سرکاری ID تصدیق نہیں۔'),
+      _verificationUi('تر ۲۵٬۰۰۰ تورو پوسټونه، په ۶۰ دقیقو کې تر ۵ سمونونه، د ویډیو ډاونلوډ او تر ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقیقو ویډیو.', 'پست تا ۲۵٬۰۰۰ نویسه، ۵ ویرایش در ۶۰ دقیقه، دانلود ویدیو و ویدیو تا ${VERIFIED_VIDEO_SECONDS ~/ 60} دقیقه.', 'Posts up to 25,000 characters, up to 5 edits per 60 minutes, video downloads and videos up to ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} minutes.', 'منشورات حتى ٢٥٬٠٠٠ حرف و٥ تعديلات خلال ٦٠ دقيقة وتنزيل الفيديو وفيديو حتى ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} دقائق.', '۲۵،۰۰۰ حروف تک پوسٹس، ۶۰ منٹ میں ۵ تک ترامیم، ویڈیو ڈاؤن لوڈ اور ${VERIFIED_MAX_VIDEO_SECONDS ~/ 60} منٹ تک ویڈیو۔'),
+      _verificationUi('د تبصرو په ترتیب کې ټولې فعالې رنګه نښې یو شان لومړیتوب لري؛ Blue او Gold په اصلي فیډ کې د سپانسر کارتونو کم تکرار لري.', 'همه نشان‌های فعال در پاسخ‌ها اولویت یکسان دارند؛ Blue و Gold آگهی حمایتی کمتری در فید اصلی دارند.', 'All active badge colors share the same verified-comment priority; Blue and Gold receive fewer sponsored placements in the main feed.', 'تتمتع الشارات النشطة بأولوية متساوية في الردود؛ وتظهر إعلانات ممولة أقل في خلاصة Blue وGold.', 'تمام فعال بیجز کو تبصروں میں یکساں ترجیح ملتی ہے؛ Blue اور Gold کی مرکزی فیڈ میں اسپانسرڈ پوسٹس کم ہیں۔'),
       _verificationUi('Bookmark Folders، اختیاري ID Verified لیبل، Post Sponsoring او Creator Tips/Subscriptions/Payout', 'پوشه‌های نشانک، شرایط داشبورد سازنده و حمایت از پست', 'Bookmark folders, Creator Dashboard eligibility and post sponsoring', 'مجلدات المحفوظات وأهلية لوحة المبدع ورعاية المنشورات', 'بک مارک فولڈرز، Creator Dashboard اہلیت اور پوسٹ اسپانسر کرنا'),
     ],
   };
@@ -24119,7 +24123,7 @@ class VerificationPlanSelector extends StatelessWidget {
         tier:'blue',
         title:_verificationUi('آبي نښه · اشخاص او عامه څېرې','نشان آبی · افراد و چهره‌های عمومی','Blue · individuals and public figures','الأزرق · الأفراد والشخصيات العامة','بلیو · افراد اور عوامی شخصیات'),
         price:_verificationUi('وړیا','رایگان','Free','مجاناً','مفت'),
-        subtitle:_verificationUi('د نوا له لاسي ارزونې وروسته؛ د شخصي حساب لپاره.','پس از بررسی دستی نوا؛ برای حساب شخصی.','After Nawa manual review; for personal accounts.','بعد مراجعة نوا اليدوية؛ للحسابات الشخصية.','Nawa کی دستی جانچ کے بعد؛ ذاتی اکاؤنٹس کے لیے۔'),
+        subtitle:_verificationUi('د اشخاصو او عامه څېرو لپاره؛ د نوا لاسي ارزونه. ID Verified جلا اختیاري تایید دی.','برای افراد و چهره‌های عمومی؛ بررسی دستی نوا. ID Verified تأیید جداگانه و اختیاری است.','For individuals and public figures after Nawa manual review. ID Verified is separate and optional.','للأفراد والشخصيات العامة بعد مراجعة نوا اليدوية؛ وID Verified تحقق اختياري منفصل.','افراد اور عوامی شخصیات کے لیے؛ Nawa کی دستی جانچ کے بعد۔ ID Verified الگ اختیاری تصدیق ہے。'),
         accent:verifiedBlue,
       ),
       const SizedBox(height:9),
@@ -24128,7 +24132,7 @@ class VerificationPlanSelector extends StatelessWidget {
         tier:'gold',
         title:_verificationUi('طلايي نښه · ثبت شوي سازمانونه','نشان طلایی · سازمان‌های ثبت‌شده','Gold · registered organizations','الذهبي · المؤسسات المسجلة','گولڈ · رجسٹرڈ ادارے'),
         price:_verificationUi('۱٬۰۰۰ افغانۍ / میاشت · ۱۲٬۰۰۰ / کال','۱٬۰۰۰ افغانی / ماه · ۱۲٬۰۰۰ / سال','AFN 1,000/month · 12,000/year','١٬٠٠٠ أفغاني شهرياً · ١٢٬٠٠٠ سنوياً','۱،۰۰۰ افغانی ماہانہ · ۱۲،۰۰۰ سالانہ'),
-        subtitle:_verificationUi('مربع سازماني Avatar، Affiliates، بې‌اعلانه فیډ او پرمختللي سازماني امتیازات.','آواتار مربعی سازمان، Affiliates، فید بدون تبلیغ و مزایای پیشرفته سازمانی.','Square organization avatar, Affiliates, ad-free feed and advanced organization benefits.','صورة مؤسسة مربعة ومنتسبون وخلاصة بلا إعلانات ومزايا مؤسسية متقدمة.','مربع ادارہ جاتی اوتار، Affiliates، اشتہارات سے پاک فیڈ اور جدید ادارہ جاتی فوائد۔'),
+        subtitle:_verificationUi('مربع Avatar، Affiliates او د ټیم هویت؛ سپانسر کارتونه لږ. اضافي Analytics، ملاتړ او کوټه یوازې د ادارې له فعالولو وروسته.','آواتار مربعی، Affiliates و هویت تیم؛ آگهی حمایتی کمتر. Analytics، پشتیبانی و سهمیه اضافی فقط با فعال‌سازی اداره.','Square avatar, Affiliates and team identity; fewer sponsored placements. Extra analytics, support and quotas require Nawa staff activation.','صورة مربعة ومنتسبون وهوية فريق وإعلانات أقل؛ تتطلب التحليلات والدعم والحصص الإضافية تفعيل الإدارة.','مربع اوتار، Affiliates اور ٹیم شناخت؛ کم اسپانسرڈ پوسٹس۔ اضافی Analytics، مدد اور کوٹہ انتظامیہ کے فعال کرنے پر۔'),
         accent:const Color(0xFFD6B15A),
       ),
       const SizedBox(height:9),
@@ -24137,7 +24141,7 @@ class VerificationPlanSelector extends StatelessWidget {
         tier:'gray',
         title:_verificationUi('خړه نښه · دولتي او څو اړخیزې ادارې','نشان خاکستری · نهادهای دولتی و چندجانبه','Gray · government and multilateral entities','الرمادي · الجهات الحكومية ومتعددة الأطراف','گرے · سرکاری اور کثیرالجہتی ادارے'),
         price:_verificationUi('۵۰۰ افغانۍ / میاشت · ۶٬۰۰۰ / کال','۵۰۰ افغانی / ماه · ۶٬۰۰۰ / سال','AFN 500/month · 6,000/year','٥٠٠ أفغاني شهرياً · ٦٬٠٠٠ سنوياً','۵۰۰ افغانی ماہانہ · ۶،۰۰۰ سالانہ'),
-        subtitle:_verificationUi('رسمي دولتي هویت، Affiliates د سازماني حسابونو لپاره او بې‌اعلانه فیډ.','هویت رسمی دولتی، Affiliates برای حساب‌های سازمانی و فید بدون تبلیغ.','Official government identity, Affiliates for organization accounts and ad-free feed.','هوية حكومية رسمية ومنتسبون للحسابات المؤسسية وخلاصة بلا إعلانات.','سرکاری شناخت، ادارہ جاتی اکاؤنٹس کے لیے Affiliates اور اشتہارات سے پاک فیڈ۔'),
+        subtitle:_verificationUi('رسمي دولتي/څو اړخیز هویت؛ Affiliates د اصلي سازماني حسابونو لپاره؛ سوداګریز سپانسر کارتونه په اصلي فیډ کې نه ښکاري.','هویت رسمی دولتی/چندجانبه؛ Affiliates برای حساب اصلی نهاد؛ تبلیغات تجاری در فید اصلی نمایش داده نمی‌شود.','Official government/multilateral identity; Affiliates for primary organization accounts; commercial sponsored cards are excluded from the main feed.','هوية حكومية/متعددة الأطراف؛ المنتسبون للحسابات المؤسسية الرئيسية؛ تُحجب الإعلانات التجارية من الخلاصة الرئيسية.','سرکاری/کثیرالجہتی شناخت؛ بنیادی ادارہ جاتی اکاؤنٹس کے لیے Affiliates؛ مرکزی فیڈ میں تجارتی اسپانسرڈ کارڈ نہیں دکھائے جاتے۔'),
         accent:const Color(0xFF9299A3),
       ),
       const SizedBox(height: 14),
@@ -24309,7 +24313,7 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
         const SizedBox(height:8),const Text('د ثبت شوي سازمان او شرکت لپاره رسمي نښه، د ټیم هویت او لوړې سوداګریزې اسانتیاوې.',textAlign:TextAlign.center),
         const SizedBox(height:14),_goldPerkRow(Icons.crop_square_rounded,'مربع Avatar او طلایي نښه','د سازمان اصلي لوګو او د ټیم برانډنګ.'),
         _goldPerkRow(Icons.groups_rounded,'Affiliates، ویډیو او لوړ حدود','وابسته حسابونه، د ویډیو ډاونلوډ او اوږدې ویډیوګانې.'),
-        _goldPerkRow(Icons.analytics_outlined,'پرمختللي Analytics او د جعل ساتنه','ژور راپورونه، سازماني ملاتړ او د جعلي حسابونو ضد ساتنه.'),
+        _goldPerkRow(Icons.analytics_outlined,'Analytics او سازماني ملاتړ','اضافي Analytics، لومړیتوب ملاتړ او لوړې کوټې یوازې د نوا اداره د سازمان لپاره فعالولای شي؛ د جعل راپورونه په لاسي ډول ارزول کېږي.'),
         const SizedBox(height:12),const Text('۱٬۰۰۰ افغانۍ / میاشت · ۱۲٬۰۰۰ افغانۍ / کال. بانکي رسید او د ادارې لاسي تایید اړین دي.'),
         const SizedBox(height:14),SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:gold,foregroundColor:const Color(0xFF151515),minimumSize:const Size.fromHeight(52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),onPressed:(){Navigator.pop(sheetContext);_request('gold','organization');},child:const Text('اوس غوښتنه وکړئ',style:TextStyle(fontWeight:FontWeight.w900)))),
       ]),

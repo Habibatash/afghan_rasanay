@@ -76,6 +76,18 @@ function nawaPremiumParityEnsureTables(bool $strict = false): bool {
             KEY idx_nawa_impersonation_target(target_user_id,created),
             KEY idx_nawa_impersonation_reporter(reporter_id,created)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS nawa_premium_gift_redemptions (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            gift_id BIGINT UNSIGNED NOT NULL,
+            verification_request_id BIGINT UNSIGNED NOT NULL,
+            recipient_id BIGINT UNSIGNED NOT NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'pending',
+            created BIGINT UNSIGNED NOT NULL,
+            updated BIGINT UNSIGNED NOT NULL,
+            UNIQUE KEY uq_nawa_gift_redemption_gift(gift_id),
+            UNIQUE KEY uq_nawa_gift_redemption_request(verification_request_id),
+            KEY idx_nawa_gift_redemption_recipient(recipient_id,status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $state = true;
         return true;
     } catch (Throwable $e) {
@@ -200,7 +212,7 @@ function nawaHandlePremiumParityRead(string $route): void {
             needStaff(['admin']);throttle('premium-parity-admin-queue',60,600);
             $tickets=q("SELECT t.*,u.name AS user_name,u.handle AS user_handle FROM nawa_premium_support_tickets t JOIN users u ON u.id=t.user_id WHERE t.status IN ('open','in_progress') ORDER BY FIELD(t.priority,'vip','priority','standard'),t.created ASC LIMIT 100")->fetchAll();
             $reports=q("SELECT r.*,u.name AS reporter_name,u.handle AS reporter_handle FROM nawa_impersonation_reports r JOIN users u ON u.id=r.reporter_id WHERE r.status IN ('open','reviewing') ORDER BY r.created ASC LIMIT 100")->fetchAll();
-            $gifts=q("SELECT g.*,s.name AS sender_name,s.handle AS sender_handle,r.name AS recipient_name FROM nawa_premium_gifts g JOIN users s ON s.id=g.sender_id JOIN users r ON r.id=g.recipient_id WHERE g.status='pending' ORDER BY g.created ASC LIMIT 100")->fetchAll();
+            $gifts=q("SELECT g.id,g.sender_id,g.recipient_id,g.recipient_handle,g.tier,g.billing_period,g.amount_afn,g.status,g.staff_note,g.created,s.name AS sender_name,s.handle AS sender_handle,r.name AS recipient_name FROM nawa_premium_gifts g JOIN users s ON s.id=g.sender_id JOIN users r ON r.id=g.recipient_id WHERE g.status='pending' ORDER BY g.created ASC LIMIT 100")->fetchAll();
             out(['support'=>$tickets,'impersonation'=>$reports,'gifts'=>$gifts]);
         }
         default: fail('لار ونه موندل شوه',404);

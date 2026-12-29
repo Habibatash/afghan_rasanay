@@ -44,6 +44,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
   String? giftReceipt;
 
   bool get isAdmin => widget.currentUser['role']?.toString() == 'admin';
+  bool get isPremiumPlus => const {'gold','gray'}.contains(RasanayApi.str(widget.currentUser['verified_tier']).toLowerCase());
   String s(String key) => tr(key);
   void toast(Object value) {
     if (mounted) showAppSnackBar(context, '$value');
@@ -260,8 +261,13 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
       Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
         onPressed: () { articleSearch = articleQuery.text.trim(); loadArticles(); },
         icon: const Icon(Icons.search), label: Text(s('لټون')))),
-      Align(alignment: AlignmentDirectional.centerEnd, child: FilledButton.icon(
-        onPressed: () => createArticle(), icon: const Icon(Icons.edit_note), label: Text(s('نوې مقاله ولیکئ')))),
+      if (isPremiumPlus)
+        Align(alignment: AlignmentDirectional.centerEnd, child: FilledButton.icon(
+          onPressed: () => createArticle(), icon: const Icon(Icons.edit_note), label: Text(s('نوې مقاله ولیکئ'))))
+      else
+        Card(child: ListTile(leading: const Icon(Icons.lock_outline),
+          title: Text(s('د مقالو خپرول د Gold/Gray پلانونو لپاره دي')),
+          subtitle: Text(s('خپرې شوې مقالې د ټولو لپاره د لوستلو وړ دي.')))),
       _error(errorArticles, loadArticles),
       if (loadingArticles) const LinearProgressIndicator(),
       if (!loadingArticles && articles.isEmpty) Center(child: Padding(
@@ -282,7 +288,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
                 content: SizedBox(width: 560, child: SingleChildScrollView(child:
                   Text(RasanayApi.str(detail['body'])))),
                 actions: [
-                  if (own) TextButton(onPressed: () {
+                  if (own && isPremiumPlus) TextButton(onPressed: () {
                     Navigator.pop(ctx);
                     createArticle(id: RasanayApi.str(detail['id']),
                       title: RasanayApi.str(detail['title']), excerpt: RasanayApi.str(detail['excerpt']),
@@ -297,7 +303,13 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
       }),
     ]));
 
-  Widget _radarTab() => RefreshIndicator(onRefresh: runRadar, child: ListView(
+  Widget _radarTab() {
+    if (!isPremiumPlus) return Center(child: Card(child: ListTile(
+      leading: const Icon(Icons.lock_outline),
+      title: Text(s('Radar Search د Gold/Gray پلانونو لپاره دی')),
+      subtitle: Text(s('د پرمختللي لټون لپاره Gold یا Gray فعال کړئ.')),
+    )));
+    return RefreshIndicator(onRefresh: runRadar, child: ListView(
     padding: const EdgeInsets.all(14), children: [
       Text(s('Radar Search · پرمختللی لټون'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
       const SizedBox(height: 8),
@@ -338,6 +350,7 @@ class _PremiumFeaturesPageState extends State<PremiumFeaturesPage>
         ));
       }),
     ]));
+  }
 
   Widget _mediaTab() => RefreshIndicator(onRefresh: loadMedia, child: ListView(
     padding: const EdgeInsets.all(14), children: [

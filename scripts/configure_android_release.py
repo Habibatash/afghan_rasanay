@@ -63,7 +63,7 @@ def matching_brace(source: str, opening: int) -> int:
 
 def enable_native_library_compression(source: str) -> str:
     """Compress native .so libraries inside the downloadable APK."""
-    android_match = re.search(r"(?m)^([ ]*)android[ ]*\\{", source)
+    android_match = re.search(r"(?m)^([ ]*)android[ ]*\{", source)
     if not android_match:
         raise SystemExit("Could not locate the Android DSL block for native-library packaging.")
 
@@ -72,30 +72,30 @@ def enable_native_library_compression(source: str) -> str:
     android_body = source[android_open + 1 : android_close]
 
     packaging_match = re.search(
-        r"(?m)^([ ]*)packaging(?:Options)?[ ]*\\{", android_body
+        r"(?m)^([ ]*)packaging(?:Options)?[ ]*\{", android_body
     )
     if not packaging_match:
         indent = android_match.group(1) + "    "
         addition = (
-            f"\\n{indent}packaging {{\\n"
-            f"{indent}    jniLibs {{\\n"
-            f"{indent}        useLegacyPackaging = true\\n"
-            f"{indent}    }}\\n"
-            f"{indent}}}\\n"
+            f"\n{indent}packaging {{\n"
+            f"{indent}    jniLibs {{\n"
+            f"{indent}        useLegacyPackaging = true\n"
+            f"{indent}    }}\n"
+            f"{indent}}}\n"
         )
         android_body = android_body.rstrip() + addition
     else:
         packaging_open = android_body.find("{", packaging_match.start())
         packaging_close = matching_brace(android_body, packaging_open)
         packaging_body = android_body[packaging_open + 1 : packaging_close]
-        jni_match = re.search(r"(?m)^([ ]*)jniLibs[ ]*\\{", packaging_body)
+        jni_match = re.search(r"(?m)^([ ]*)jniLibs[ ]*\{", packaging_body)
 
         if not jni_match:
             indent = packaging_match.group(1) + "    "
             addition = (
-                f"\\n{indent}jniLibs {{\\n"
-                f"{indent}    useLegacyPackaging = true\\n"
-                f"{indent}}}\\n"
+                f"\n{indent}jniLibs {{\n"
+                f"{indent}    useLegacyPackaging = true\n"
+                f"{indent}}}\n"
             )
             packaging_body = packaging_body.rstrip() + addition
         else:
@@ -107,13 +107,13 @@ def enable_native_library_compression(source: str) -> str:
             )
             if setting.search(jni_body):
                 jni_body = setting.sub(
-                    r"\\1useLegacyPackaging = true", jni_body, count=1
+                    r"\1useLegacyPackaging = true", jni_body, count=1
                 )
             else:
                 indent = jni_match.group(1) + "    "
                 jni_body = (
                     jni_body.rstrip()
-                    + f"\\n{indent}useLegacyPackaging = true\\n"
+                    + f"\n{indent}useLegacyPackaging = true\n"
                 )
             packaging_body = (
                 packaging_body[: jni_open + 1]
@@ -135,6 +135,7 @@ def enable_native_library_compression(source: str) -> str:
     if "useLegacyPackaging = true" not in updated:
         raise SystemExit("Failed to enable compressed Android native-library packaging.")
     return updated
+
 
 def configure(project_root: Path, rules_file: Path) -> None:
     gradle = project_root / "android" / "app" / "build.gradle.kts"

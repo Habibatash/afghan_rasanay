@@ -713,7 +713,8 @@ function userJ($r) {
     $perksActive = $staff || ($reviewStatus !== 'pending_re_review' && $tier !== 'none');
     $canLongPost = $perksActive;
     $canDownloadVideo = $perksActive;
-    $reducedAds = $perksActive;
+    // Match feed delivery: Blue/Gold see fewer sponsored placements; Gray receives no commercial sponsored ads.
+    $reducedAds = $staff || ($perksActive && in_array($tier, ['blue','gold'], true));
     $noCommercialAds = !$staff && $perksActive && $tier === 'gray';
     $entitlements = [
         'verified_tier' => $displayTier,

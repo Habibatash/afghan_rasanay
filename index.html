@@ -4588,6 +4588,31 @@ async function act(el,e){
    if(S.view==='post')return go('home');
    if(card)card.remove();showToast('پوسټ ړنګ شو');return;
   }
+  if(a==='premium-article-open'){
+   try{
+    var articleDetail=await api.articleGet(el.dataset.id);
+    openModal(esc(articleDetail.title||t('premiumArticles')),'<div style="white-space:pre-wrap;line-height:1.75;max-height:65vh;overflow:auto">'+esc(articleDetail.body||'')+'</div>'+(articleDetail.own?'<div class="set-actions"><button class="btn" type="button" data-act="premium-article-edit" data-id="'+esc(articleDetail.id)+'">'+esc(t('edit'))+'</button></div>':''));
+   }catch(articleOpenError){showToast(articleOpenError.message)}
+   return;
+  }
+  if(a==='premium-article-edit'){
+   try{
+    var articleEdit=await api.articleGet(el.dataset.id);
+    openModal(t('edit')+' · '+esc(articleEdit.title||''),'<form data-form="premium-article-edit"><input type="hidden" name="id" value="'+esc(articleEdit.id)+'"><label class="set-field">'+esc(t('premiumArticleTitle'))+'<input class="set-input" name="title" maxlength="180" value="'+esc(articleEdit.title||'')+'" required></label><label class="set-field">'+esc(t('premiumArticleExcerpt'))+'<input class="set-input" name="excerpt" maxlength="500" value="'+esc(articleEdit.excerpt||'')+'"></label><label class="set-field">'+esc(t('premiumArticleBody'))+'<textarea class="set-input set-textarea" name="body" rows="8" maxlength="50000" required>'+esc(articleEdit.body||'')+'</textarea></label><label class="set-field">Status<select class="set-select" name="status"><option value="published" '+(articleEdit.status==='published'?'selected':'')+'>'+esc(t('premiumPublish'))+'</option><option value="draft" '+(articleEdit.status==='draft'?'selected':'')+'>'+esc(t('premiumDraft'))+'</option></select></label><div class="err" data-error="premium-article"></div><div class="set-actions"><button class="btn" type="submit">'+esc(t('saveChanges'))+'</button><button class="fol" type="button" data-act="close-modal">'+esc(t('cancel'))+'</button></div></form>');
+   }catch(articleEditError){showToast(articleEditError.message)}
+   return;
+  }
+  if(a==='premium-article-delete'){
+   if(!confirm(t('delete')+'?'))return;
+   try{await api.articleDelete(el.dataset.id);showToast(t('delete'));return go('premiumFeatures')}catch(articleDeleteError){showToast(articleDeleteError.message)}
+   return;
+  }
+  if(a==='premium-admin-action'){
+   var adminNote=prompt(t('optionalNote')||'یادونه (اختیاري)')||'';
+   try{await api.premiumParityAdminAction({type:el.dataset.type,id:el.dataset.id,action:el.dataset.choice,note:adminNote});showToast(t('saveChanges'));return go('premiumFeatures')}
+   catch(adminParityError){showToast(adminParityError.message)}
+   return;
+  }
   if(a==='edit-post'){
    closePop();var ep=S.postsById[el.dataset.id];if(!ep)return;
    openModal('پوسټ سمول','<form data-form="edit-post-modal" data-id="'+esc(ep.id)+'"><p class="hint">'+esc('د خپرېدو له وخت څخه تر ۱ ساعت پورې؛ په هر ۶۰ دقیقو کې تر ۵ سمونونو پورې.')+'</p><textarea class="set-input set-textarea" name="text" maxlength="'+maxPostLen()+'" required>'+esc(ep.text)+'</textarea><div class="format-tools" role="group" aria-label="د متن بڼه"><button type="button" class="fol" data-act="format-text" data-format="bold" aria-label="Bold"><b>B</b></button><button type="button" class="fol" data-act="format-text" data-format="italic" aria-label="Italic"><i>I</i></button></div><div class="err" data-error="edit-post-modal"></div><div class="set-actions"><button class="btn" type="submit">ثبتول</button><button class="fol" type="button" data-act="close-modal">لغوه</button></div></form>');return;

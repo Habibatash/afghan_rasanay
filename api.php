@@ -10402,7 +10402,7 @@ try {
             nawaStaffNotify('sponsored');
             out(['submitted'=>true,'status'=>'pending','sponsored_ad_id'=>$result['id'],'post_id'=>$result['post_id'],'amount_afn'=>1000,'credit_funded'=>true,'ads_credit_balance'=>$result['ads_credit_balance']]);
         }
-        requireVerifiedPerkTier($meId, ['blue','gold'], 'د خپل پوسټ د سپانسر کولو لپاره فعال Blue یا Gold تایید اړین دی.');
+        requireVerifiedPerkTier($meId, ['blue','gold','gray'], 'د خپل پوسټ د سپانسر کولو لپاره فعاله تایید شوې نښه اړینه ده.');
         if ((int)$post['user_id'] !== $meId) fail('یوازې خپل پوسټ سپانسر کولای شئ',403);
         $ownerState=q('SELECT private_account,account_status,deactivated_at FROM users WHERE id=?',[$meId])->fetch();
         if (!$ownerState || !empty($ownerState['private_account']) || !empty($ownerState['deactivated_at']) || ($ownerState['account_status'] ?? 'active') !== 'active') fail('شخصي یا محدود حسابونه پوسټ نه شي سپانسر کولای',403);
@@ -10423,7 +10423,7 @@ try {
     }
 
     case 'submitSponsoredAd': {
-        $meId=need(); requireVerifiedPerkTier($meId, ['blue','gold'], 'د Sponsored Ads لپاره فعال Blue یا Gold تایید اړین دی.'); $b=body(); throttle('sponsored-ad:'.$meId,4,86400);
+        $meId=need(); requireVerifiedPerkTier($meId, ['blue','gold','gray'], 'د Sponsored Ads لپاره فعاله تایید شوې نښه اړینه ده.'); $b=body(); throttle('sponsored-ad:'.$meId,4,86400);
         $postId=filter_var($b['post_id'] ?? null,FILTER_VALIDATE_INT);
         $post=null; $image=null; $videoPath=null; $videoDuration=null;
         $link=s($b['link_url'] ?? '');

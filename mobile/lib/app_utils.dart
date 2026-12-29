@@ -2760,6 +2760,14 @@ class AppEntitlements {
     required this.canUploadLongVideo,
     required this.maxVideoSeconds,
     required this.canDownloadVideo,
+    required this.canEditPosts,
+    required this.maxPostEditsPerHour,
+    required this.postEditWindowSeconds,
+    required this.priorityReplies,
+    required this.priorityNotifications,
+    required this.canSponsorPosts,
+    required this.canManageOrganization,
+    required this.noCommercialAds,
     required this.canManageNawaInnovations,
     required this.reducedAds,
   });
@@ -2771,6 +2779,14 @@ class AppEntitlements {
   final bool canUploadLongVideo;
   final int maxVideoSeconds;
   final bool canDownloadVideo;
+  final bool canEditPosts;
+  final int maxPostEditsPerHour;
+  final int postEditWindowSeconds;
+  final bool priorityReplies;
+  final bool priorityNotifications;
+  final bool canSponsorPosts;
+  final bool canManageOrganization;
+  final bool noCommercialAds;
   final bool canManageNawaInnovations;
   final bool reducedAds;
 
@@ -2780,6 +2796,10 @@ class AppEntitlements {
         verifiedTier: 'none', isStaff: false, canLongPost: false,
         maxPostCharacters: 280, canUploadLongVideo: false,
         maxVideoSeconds: 60, canDownloadVideo: false,
+        canEditPosts: false, maxPostEditsPerHour: 0,
+        postEditWindowSeconds: 0, priorityReplies: false,
+        priorityNotifications: false, canSponsorPosts: false,
+        canManageOrganization: false, noCommercialAds: false,
         canManageNawaInnovations: false, reducedAds: false,
       );
     }
@@ -2805,18 +2825,29 @@ class AppEntitlements {
     final accountActive = !_verifiedBool(user['_restricted']) &&
         (accountStatus.isEmpty || accountStatus == 'active');
     final reviewPending = (user['verification_review_status'] ?? '').toString() == 'pending_re_review';
-    final eligibleOrgTier = !reviewPending && (tier == 'gold' || tier == 'gray');
     final hasBadge = tier != 'none' || _verifiedBool(user['v'] ?? user['verified']);
+    final badgeEligible = accountActive && (staff || hasBadge);
+    final paidOrganizationTier = !reviewPending && (tier == 'gold' || tier == 'gray');
+    final canSponsor = accountActive && (staff || (!reviewPending && (tier == 'blue' || tier == 'gold')));
     return AppEntitlements(
       verifiedTier: tier,
       isStaff: flag('is_staff', staff),
-      canLongPost: flag('can_long_post', accountActive && (staff || hasBadge)),
-      maxPostCharacters: number('max_post_characters', accountActive && (staff || hasBadge) ? 25000 : 280).clamp(280, 25000).toInt(),
-      canUploadLongVideo: flag('can_upload_long_video', accountActive && (staff || hasBadge)),
-      maxVideoSeconds: number('max_video_seconds', accountActive && (staff || hasBadge) ? 600 : 60).clamp(60, 600).toInt(),
-      canDownloadVideo: flag('can_download_video', accountActive && (staff || tier == 'gold' || tier == 'gray')),
+      canLongPost: flag('can_long_post', badgeEligible),
+      maxPostCharacters: number('max_post_characters', badgeEligible ? 25000 : 280).clamp(280, 25000).toInt(),
+      canUploadLongVideo: flag('can_upload_long_video', badgeEligible),
+      maxVideoSeconds: number('max_video_seconds', badgeEligible ? 600 : 60).clamp(60, 600).toInt(),
+      canDownloadVideo: flag('can_download_video', badgeEligible),
+      canEditPosts: flag('can_edit_posts', badgeEligible),
+      maxPostEditsPerHour: number('max_post_edits_per_hour', badgeEligible ? 5 : 0).clamp(0, 5).toInt(),
+      postEditWindowSeconds: number('post_edit_window_seconds', badgeEligible ? 3600 : 0).clamp(0, 3600).toInt(),
+      priorityReplies: flag('priority_replies', badgeEligible),
+      priorityNotifications: flag('priority_notifications', badgeEligible),
+      canSponsorPosts: flag('can_sponsor_posts', canSponsor),
+      canManageOrganization: flag('can_manage_organization', _verifiedBool(user['can_manage_organization'])),
+      noCommercialAds: flag('no_commercial_ads', accountActive && paidOrganizationTier && tier == 'gray'),
       canManageNawaInnovations: accountActive,
-      reducedAds: flag('reduced_ads', accountActive && (staff || eligibleOrgTier)),
+      // Blue and Gold receive reduced commercial feed placements; Gray excludes them.
+      reducedAds: flag('reduced_ads', accountActive && (staff || (!reviewPending && (tier == 'blue' || tier == 'gold')))),
     );
   }
 }

@@ -7748,6 +7748,22 @@ class _PostCardState extends State<PostCard> {
   bool relationBusy = false;
   bool expandedText = false;
   static final Map<String, Map<String, dynamic>?> _linkPreviewCache = {};
+  Timer? _homeImpressionTimer;
+  bool _homeImpressionSent = false;
+
+  void _onHomePostVisibilityChanged(VisibilityInfo info) {
+    final token=txt(post['impression_token']);
+    if(token.isEmpty||_homeImpressionSent||widget.me==null)return;
+    if(info.visibleFraction<0.60){_homeImpressionTimer?.cancel();_homeImpressionTimer=null;return;}
+    if(_homeImpressionTimer!=null)return;
+    _homeImpressionTimer=Timer(const Duration(seconds:1),()async{
+      _homeImpressionTimer=null;
+      if(!mounted||_homeImpressionSent)return;
+      _homeImpressionSent=true;
+      try{await widget.api.recordHomeImpression(id:txt(post['id']),token:token);}
+      catch(_){_homeImpressionSent=false;}
+    });
+  }
 
   Future<void> _showVideoLongPressMenu(String rawVideoUrl) async {
     final canDownloadOffline = AppEntitlements.fromUser(widget.me).canDownloadVideo;
@@ -7848,6 +7864,9 @@ class _PostCardState extends State<PostCard> {
   @override
   void didUpdateWidget(covariant PostCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (txt(oldWidget.post['id']) != txt(widget.post['id']) || txt(oldWidget.post['impression_token']) != txt(widget.post['impression_token'])) {
+      _homeImpressionTimer?.cancel();_homeImpressionTimer=null;_homeImpressionSent=false;
+    }
     if (oldWidget.post != widget.post) {
       final oldId = txt(oldWidget.post['id']);
       final oldText = txt(post['text']);
@@ -8396,7 +8415,10 @@ class _PostCardState extends State<PostCard> {
         ? txt(post['video'])
         : txt(post['video_path']);
     final reposted = post['reposted_by'] != null;
-    return GestureDetector(
+    return VisibilityDetector(
+      key: ValueKey('nawa-home-impression-${txt(post['id'])}'),
+      onVisibilityChanged: _onHomePostVisibilityChanged,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
@@ -8560,7 +8582,7 @@ class _PostCardState extends State<PostCard> {
           ]),
         ]),
       ),
-    )));
+    ))));
   }
 
   Future<void> _showPostOptions() async {
@@ -8920,6 +8942,9 @@ String? firstPostUrl(String value) {
     url = url.substring(0, url.length - 1);
   }
   return url.isEmpty ? null : url;
+  @override
+  void dispose(){_homeImpressionTimer?.cancel();super.dispose();}
+
 }
 
 class _LinkifiedPostText extends StatefulWidget {

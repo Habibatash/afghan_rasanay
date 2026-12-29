@@ -4594,8 +4594,110 @@ if (in_array($nawaLang, ['ps','fa','en','ar','ur'], true) && me() && ($_SESSION[
         $_SESSION['nawa_lang'] = $nawaLang;
     } catch (Throwable $e) {}
 }
+function nawaEnsureCreatorImpressionTables(bool $strict=false): bool {
+    static $state=null;
+    if($state===true)return true;
+    if($state===false){if($strict)fail('د Creator Rewards د لیدنو جدولونه چمتو نه دي.',503);return false;}
+    try{
+        q("CREATE TABLE IF NOT EXISTS nawa_home_impression_grants (
+            token_hash CHAR(64) NOT NULL PRIMARY KEY,
+            viewer_id BIGINT UNSIGNED NOT NULL,
+            post_id BIGINT UNSIGNED NOT NULL,
+            creator_id BIGINT UNSIGNED NOT NULL,
+            created BIGINT UNSIGNED NOT NULL,
+            expires_at BIGINT UNSIGNED NOT NULL,
+            used_at BIGINT UNSIGNED NULL,
+            KEY idx_nawa_impression_grants_viewer (viewer_id,expires_at,used_at),
+            KEY idx_nawa_impression_grants_post (post_id,creator_id,expires_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        q("CREATE TABLE IF NOT EXISTS nawa_creator_home_impressions (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            viewer_id BIGINT UNSIGNED NOT NULL,
+            creator_id BIGINT UNSIGNED NOT NULL,
+            post_id BIGINT UNSIGNED NOT NULL,
+            occurred_at BIGINT UNSIGNED NOT NULL,
+            day_key DATE NOT NULL,
+            UNIQUE KEY uq_nawa_creator_home_impression (viewer_id,post_id,day_key),
+            KEY idx_nawa_creator_impressions_window (creator_id,occurred_at),
+            KEY idx_nawa_creator_impressions_viewer (viewer_id,occurred_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $state=true;return true;
+    }catch(Throwable $e){
+        $state=false;
+        error_log('[afghan-rasanay] Creator home-impression schema init failed.');
+        if($strict)fail('د Creator Rewards د لیدنو جدولونه نه شول چمتو کېدای.',503);
+        return false;
+    }
+}
+function nawaCreatorRewardsEligible(int $creatorId): bool {
+    if($creatorId<1)return false;
+    try{
+        $tier=verifiedPerkTier($creatorId);
+        if(!in_array($tier,['blue','gold'],true))return false;
+        if(parentalAge($creatorId)<18)return false;
+        $row=q("SELECT account_status,deactivated_at,role FROM users WHERE id=? LIMIT 1",[$creatorId])->fetch()?:[];
+        $status=strtolower(trim((string)($row['account_status']??'active')));
+        $role=strtolower(trim((string)($row['role']??'user')));
+        return empty($row['deactivated_at']) && in_array($status,['active',''],true)
+            && !in_array($role,['government','government_official','politician','political'],true);
+    }catch(Throwable $e){return false;}
+}
+function nawaAttachHomeImpressionTokens(array $items,int $viewerId): array {
+    if($viewerId<1 || !in_array(verifiedPerkTier($viewerId),['blue','gold','gray'],true))return $items;
+    if(!nawaEnsureCreatorImpressionTables(false))return $items;
+    $now=(int)now();
+    foreach($items as &$item){
+        if(!is_array($item)||!empty($item['sponsored']))continue;
+        $postId=filter_var($item['id']??null,FILTER_VALIDATE_INT);
+        if(!$postId)continue;
+        $user=is_array($item['user']??null)?$item['user']:[];
+        $creatorId=(int)($user['id']??$item['user_id']??0);
+        if($creatorId<1){
+            try{$creatorId=(int)q('SELECT user_id FROM posts WHERE id=? LIMIT 1',[$postId])->fetchColumn();}
+            catch(Throwable $e){continue;}
+        }
+        if($creatorId<1||$creatorId===$viewerId||!nawaCreatorRewardsEligible($creatorId))continue;
+        try{
+            $token=bin2hex(random_bytes(24));
+            q('INSERT INTO nawa_home_impression_grants (token_hash,viewer_id,post_id,creator_id,created,expires_at) VALUES (?,?,?,?,?,?)',
+                [hash('sha256',$token),$viewerId,$postId,$creatorId,$now,$now+600000]);
+            $item['impression_token']=$token;
+        }catch(Throwable $e){unset($item['impression_token']);}
+    }
+    unset($item);
+    return $items;
+}
+function nawaRecordHomeImpressions(int $viewerId,array $submitted): array {
+    if(!in_array(verifiedPerkTier($viewerId),['blue','gold','gray'],true))fail('د Home feed امتیازونو لپاره فعاله تایید شوې نښه اړینه ده.',403);
+    if(count($submitted)>40)fail('په یوه غوښتنه کې تر ۴۰ زیات Impression نه منل کېږي.');
+    nawaEnsureCreatorImpressionTables(true);
+    $now=(int)now();$day=gmdate('Y-m-d',(int)floor($now/1000));$recorded=0;
+    db()->beginTransaction();
+    try{
+        foreach($submitted as $entry){
+            if(!is_array($entry))continue;
+            $postId=filter_var($entry['id']??null,FILTER_VALIDATE_INT);
+            $token=trim((string)($entry['token']??''));
+            if(!$postId||!preg_match('/^[a-f0-9]{48}$/i',$token))continue;
+            $hash=hash('sha256',$token);
+            $grant=q('SELECT creator_id,expires_at,used_at FROM nawa_home_impression_grants WHERE token_hash=? AND viewer_id=? AND post_id=? AND expires_at>=? AND used_at IS NULL FOR UPDATE',
+                [$hash,$viewerId,$postId,$now])->fetch();
+            if(!$grant)continue;
+            $creatorId=(int)$grant['creator_id'];
+            $owner=(int)q('SELECT user_id FROM posts WHERE id=? LIMIT 1',[$postId])->fetchColumn();
+            if($owner<1||$owner!==$creatorId||!nawaCreatorRewardsEligible($creatorId))continue;
+            q('UPDATE nawa_home_impression_grants SET used_at=? WHERE token_hash=? AND used_at IS NULL',[$now,$hash]);
+            q('INSERT IGNORE INTO nawa_creator_home_impressions (viewer_id,creator_id,post_id,occurred_at,day_key) VALUES (?,?,?,?,?)',
+                [$viewerId,$creatorId,$postId,$now,$day]);
+            $recorded+=(int)db()->rowCount();
+        }
+        db()->commit();
+    }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+    return ['recorded'=>$recorded];
+}
+
 $POSTS = ['fadeSet','exCreate','exEdit','exStatus','exReport','exDelete',
-    'passkeyRegisterOptions','passkeyRegisterVerify','passkeyLoginOptions','passkeyLoginVerify','passkeyDelete','parentalInvite','parentalAccept','parentalUpdate','parentalUnlink','parentalPing','noteCreate','noteVote','mushairaCreate','mushairaAppend','mushairaLike','offlineActionsSync','pocketExport','questionCreate','questionSolve','questionReport','sendSignupCode','signup','login','logout','post','react','follow','comment','del','update','send',
+    'passkeyRegisterOptions','passkeyRegisterVerify','passkeyLoginOptions','passkeyLoginVerify','passkeyDelete','parentalInvite','parentalAccept','parentalUpdate','parentalUnlink','parentalPing','noteCreate','noteVote','mushairaCreate','mushairaAppend','mushairaLike','offlineActionsSync','pocketExport','questionCreate','questionSolve','questionReport','sendSignupCode','signup','login','logout','post','recordHomeImpressions','react','follow','comment','del','update','send',
     'saveSettings','updateAccount','changePassword','deleteAccount','reviewFollow',
     'revokeSession','logoutAll','logoutOtherSessions','blockUser','unblockUser','muteUser','unmuteUser','report',
     'requestVerification','adminReportAction','adminUserAction','adminVerificationAction','adminOrgBenefitsUpdate','adminOrgHandleAction','adminOrgImpersonationAction','adminOrganizationReReviewAction','idVerificationOptIn',
@@ -5975,6 +6077,10 @@ try {
         }
         } catch (Throwable $e) {
             error_log('[afghan-rasanay] Sponsored feed enrichment skipped.');
+        }
+        if(in_array($tab,['fy','fl'],true) && $meId){
+            try{$page['items']=nawaAttachHomeImpressionTokens(is_array($page['items']??null)?$page['items']:[],(int)$meId);}
+            catch(Throwable $impressionError){error_log('[afghan-rasanay] Home impression tokens skipped.');}
         }
         out($page);
         } catch (Throwable $feedError) {
@@ -9471,6 +9577,14 @@ try {
     case 'premiumParityAdminAction':
         nawaHandlePremiumParityWrite((string)$route);
         break;
+
+    case 'recordHomeImpressions': {
+        $uid=need();
+        throttle('home-impression:'.$uid,180,60);
+        $body=body();
+        $items=is_array($body['impressions']??null)?$body['impressions']:[];
+        out(nawaRecordHomeImpressions((int)$uid,$items));
+    }
 
     case 'creatorReadiness':
     case 'creatorDashboard':

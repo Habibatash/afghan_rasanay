@@ -300,6 +300,11 @@ class RasanayApi {
   Future<Map<String, dynamic>> _post(String route, [Map<String, dynamic>? body]) async =>
       map(await send(route, body));
 
+  Future<int> recordHomeImpression({required String id, required String token}) async {
+    final result=map(await send('recordHomeImpressions',{'impressions':[{'id':id,'token':token}]}));
+    return int.tryParse(str(result['recorded']))??0;
+  }
+
   Future<dynamic> send(String route, [dynamic body]) {
     final actionKey = _guardedActionKey(route, body);
     if (actionKey == null) return _sendUnGuarded(route, body);

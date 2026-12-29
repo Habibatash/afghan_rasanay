@@ -24071,7 +24071,6 @@ class VerificationPlanSelector extends StatelessWidget {
           ButtonSegment(value: 'blue', label: Text(_verificationUi('آبي','آبی','Blue','أزرق','بلیو'))),
           ButtonSegment(value: 'gold', label: Text(_verificationUi('طلايي','طلایی','Gold','ذهبي','گولڈ'))),
           ButtonSegment(value: 'gray', label: Text(_verificationUi('خړ','خاکستری','Gray','رمادي','گرے'))),
-          ButtonSegment(value: 'growth', label: Text(_verificationUi('وده','رشد','Growth','النمو','گروتھ'))),
         ],
         selected: {selectedTier},
         onSelectionChanged: (values) { if (values.isNotEmpty) onTierChanged(values.first); },
@@ -24346,7 +24345,6 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
     final tier=selectedTier;
     final orgManager=yes(widget.user['can_manage_organization']);
     final category=tier=='gold'?'organization':tier=='gray'?'government_official':'journalist';
-    final isGrowth=tier=='growth';
     return Scaffold(
       backgroundColor:_xTimelineBackground(context),
       appBar:AppBar(
@@ -24369,16 +24367,46 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
                 onTierChanged:(value)=>setState(()=>selectedTier=value),
                 onPeriodChanged:(value)=>setState(()=>selectedPeriod=value),
               ),
-              if(isGrowth)...[
-                const SizedBox(height:14),
-                _growthReadiness(context),
-                const SizedBox(height:10),
-                OutlinedButton.icon(
-                  onPressed:_supportCreator,
-                  icon:const Icon(Icons.favorite_border_rounded),
-                  label:Text(_verificationUi('بل جوړوونکي ته Tip یا ګډون','حمایت یا اشتراک سازنده دیگر','Tip or subscribe to another creator','ادعم أو اشترك مع مبدع آخر','کسی دوسرے Creator کو ٹپ یا سبسکرائب کریں')),
+              const SizedBox(height:14),
+              Card(
+                elevation:0,
+                margin:EdgeInsets.zero,
+                shape:RoundedRectangleBorder(
+                  borderRadius:BorderRadius.circular(18),
+                  side:BorderSide(color:Theme.of(context).dividerColor.withOpacity(.75)),
                 ),
-              ],
+                child:Padding(
+                  padding:const EdgeInsets.all(16),
+                  child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                    Row(children:[
+                      const Icon(Icons.insights_rounded,color:verifiedBlue),
+                      const SizedBox(width:9),
+                      Expanded(child:Text(_verificationUi('د جوړوونکي اسانتیاوې','امکانات سازنده','Creator tools','أدوات المبدعين','Creator سہولیات'),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16))),
+                    ]),
+                    const SizedBox(height:6),
+                    Text(_verificationUi(
+                      'دا د Blue، Gold او Gray رنګونو څلورم ډول نه دی؛ د Creator Dashboard جلا برخه ده. د Tips، ګډونونو او Payout صلاحیت د عمر، فعال Blue/Gold نښې، شرایطو او اداري ارزونې تابع دی.',
+                      'این یک رنگ چهارم نیست؛ بخش جداگانهٔ داشبورد سازنده است. Tips، اشتراک و برداشت به سن، نشان فعال Blue/Gold، شرایط و بررسی اداره وابسته است.',
+                      'This is not a fourth badge color. Creator Dashboard is separate; Tips, subscriptions and payouts depend on age, active Blue/Gold status, eligibility and review.',
+                      'هذه ليست شارة رابعة؛ لوحة المبدع منفصلة، وتخضع الإكراميات والاشتراكات والسحب للعمر وأهلية Blue/Gold والمراجعة.',
+                      'یہ چوتھا بیج رنگ نہیں؛ Creator Dashboard الگ ہے۔ ٹپس، سبسکرپشن اور ادائیگی عمر، فعال Blue/Gold، اہلیت اور جائزے سے مشروط ہیں۔',
+                    ),style:TextStyle(fontSize:12.5,height:1.5,color:Theme.of(context).hintColor)),
+                    const SizedBox(height:10),
+                    _growthReadiness(context),
+                    const SizedBox(height:8),
+                    OutlinedButton.icon(
+                      onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CreatorDashboardPage(api:widget.api,currentUser:widget.user))),
+                      icon:const Icon(Icons.dashboard_outlined),
+                      label:Text(_verificationUi('Creator Dashboard پرانیزئ','باز کردن داشبورد سازنده','Open Creator Dashboard','فتح لوحة المبدع','Creator Dashboard کھولیں')),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed:_supportCreator,
+                      icon:const Icon(Icons.favorite_border_rounded),
+                      label:Text(_verificationUi('بل جوړوونکي ته Tip یا ګډون','حمایت یا اشتراک سازنده دیگر','Tip or subscribe to another creator','ادعم أو اشترك مع مبدع آخر','کسی دوسرے Creator کو ٹپ یا سبسکرائب کریں')),
+                    ),
+                  ]),
+                ),
+              ),
               if(tier=='blue')...[
                 const SizedBox(height:10),
                 OutlinedButton.icon(
@@ -24402,22 +24430,18 @@ class _VerificationHubPageState extends State<VerificationHubPage> {
               ],
               const SizedBox(height:18),
               FilledButton.icon(
-                onPressed:isGrowth
-                  ?()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CreatorDashboardPage(api:widget.api,currentUser:widget.user)))
-                  :()=>_request(tier,category),
-                icon:Icon(isGrowth?Icons.insights_outlined:Icons.verified_outlined),
+                onPressed:()=>_request(tier,category),
+                icon:const Icon(Icons.verified_outlined),
                 style:FilledButton.styleFrom(
                   minimumSize:const Size.fromHeight(52),
                   shape:const StadiumBorder(),
                   padding:const EdgeInsets.symmetric(horizontal:18,vertical:14),
                 ),
-                label:Text(isGrowth
-                  ?_verificationUi('Creator Dashboard پرانیزئ','باز کردن داشبورد سازنده','Open Creator Dashboard','فتح لوحة المبدع','Creator Dashboard کھولیں')
-                  :tier=='gold'
-                    ?_verificationUi('د Gold غوښتنه','درخواست Gold','Apply for Gold','طلب Gold','گولڈ کے لیے درخواست')
-                    :tier=='gray'
-                      ?_verificationUi('د وړیا Gray رسمي نښې غوښتنه','درخواست نشان رسمی رایگان','Request free official Gray check','طلب الشارة الرمادية الرسمية المجانية','مفت سرکاری گرے چیک کے لیے درخواست')
-                      :_verificationUi('د Blue تایید غوښتنه','درخواست تأیید آبی','Apply for Blue verification','طلب التحقق الأزرق','بلیو تصدیق کے لیے درخواست'),
+                label:Text(tier=='gold'
+                  ?_verificationUi('د Gold غوښتنه','درخواست Gold','Apply for Gold','طلب Gold','گولڈ کے لیے درخواست')
+                  :tier=='gray'
+                    ?_verificationUi('د Gray رسمي نښې غوښتنه','درخواست نشان رسمی خاکستری','Apply for the official Gray check','طلب الشارة الرمادية الرسمية','سرکاری گرے چیک کے لیے درخواست')
+                    :_verificationUi('د Blue تایید غوښتنه','درخواست تأیید آبی','Apply for Blue verification','طلب التحقق الأزرق','بلیو تصدیق کے لیے درخواست'),
                   style:const TextStyle(fontWeight:FontWeight.w800),
                 ),
               ),

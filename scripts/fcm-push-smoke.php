@@ -9,6 +9,7 @@ $mobileBuild = file_get_contents($root . '/.github/workflows/mobile-build.yml');
 $pushService = file_get_contents($root . '/mobile/lib/firebase_push_service.dart');
 $notifications = file_get_contents($root . '/mobile/lib/notifications_service.dart');
 $main = file_get_contents($root . '/mobile/lib/main.dart');
+$client = file_get_contents($root . '/mobile/lib/api_client.dart');
 $failures = [];
 function check(bool $condition, string $message): void {
     global $failures;
@@ -71,12 +72,12 @@ check(strpos($api, 'function fcmPushDiagnostics($userId): array') !== false &&
     strpos($api, "case 'pushDiagnostics'") !== false &&
     strpos($api, "case 'sendTestPush'") !== false,
     'Authenticated FCM diagnostics and test-push endpoints are missing.');
-check(strpos($api, "'priority' => $pushPriority") !== false &&
-    strpos($api, "'priority_notifications_level' => $priorityNotificationLevel") !== false,
+check(strpos($api, "'priority' => \$pushPriority") !== false &&
+    strpos($api, "'priority_notifications_level' => \$priorityNotificationLevel") !== false,
     'Gold/Gray high-priority push entitlement is not enforced.');
 check(strpos($api, '$viewerTier === \'blue\' && $viewerOrganizationAffiliate') !== false,
     'Blue ad-reduction policy must not grant all Blue users a fully ad-free feed.');
-check(strpos($api, '\'verified_tier\'=>\$r[\'verified_tier\']') !== false,
+check(strpos($api, "verified_tier'=>\$r['verified_tier']") !== false,
     'Comment author badge tier must be hydrated before reply ranking.');
 check(strpos($pushService, '_initializeOnce()') !== false &&
     strpos($pushService, '_registeredToken') !== false,

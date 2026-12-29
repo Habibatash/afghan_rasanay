@@ -31,6 +31,7 @@ require_once __DIR__ . '/backend/analytics.php';
 require_once __DIR__ . '/backend/jobs.php';
 require_once __DIR__ . '/backend/community_notes.php';
 require_once __DIR__ . '/backend/search.php';
+require_once __DIR__ . '/backend/premium_parity.php';
 require_once __DIR__ . '/backend/batch_b.php';
 
 $phpMailerPath = __DIR__ . '/vendor/PHPMailer/src/';
@@ -4607,7 +4608,8 @@ $POSTS = ['fadeSet','exCreate','exEdit','exStatus','exReport','exDelete',
     'startLiveSession','joinLiveSession','requestLiveSessionMic','setLiveSessionRole','setLiveSessionMic','leaveLiveSession','endLiveSession',
     'listCreate','listUpdate','listDelete','listPin','listMemberAdd','listMemberRemove',
     'createCommunity','joinCommunity','leaveCommunity','communityPost',
-    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','adminSaveAppFont','reactComment','accountData','editMessage','deleteMessageForMe','pinDmMessage','setDmThreadRead','markMessagesRead','submitContactRequest'
+    'relevanceFeedback','dmCall','deactivateAccount','pollVote','groupCreate','groupAddMember','groupRemoveMember','groupLeave','groupSend','groupReactMessage','groupDeleteMessage','groupRename','groupTransferOwnership','dmPublicKeySave','dmE2eeSet','groupE2eeSet','spaceModerateMember','spaceReaction','communityRoleSet','communityRulesUpdate','communityPinPost','communityPostDelete','communityMemberBan','communityMemberUnban','communityJoinRequestReview','communityJoinApproval','creatorTip','creatorSubscribe','creatorPayoutRequest','creatorPaymentReview','creatorPayoutReview','articleSave','articleDelete','premiumGiftRequest','premiumSupportCreate','impersonationReportCreate','premiumParityAdminAction',
+    'adminSaveAppFont','reactComment','accountData','editMessage','deleteMessageForMe','pinDmMessage','setDmThreadRead','markMessagesRead','submitContactRequest'
 ];
 
 function ensureHotQueryIndexes(): void {
@@ -9445,6 +9447,26 @@ try {
         }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
         nawaTell((int)$member['owner_user_id'],'organization_affiliate_left',(string)$member['name'],'organization');out(['saved'=>true]);
     }
+
+    case 'articleList':
+    case 'articleGet':
+    case 'radarSearch':
+    case 'mediaStudio':
+    case 'premiumGiftList':
+    case 'premiumSupportList':
+    case 'impersonationReportList':
+    case 'premiumParityAdminQueue':
+        nawaHandlePremiumParityRead((string)$route);
+        break;
+
+    case 'articleSave':
+    case 'articleDelete':
+    case 'premiumGiftRequest':
+    case 'premiumSupportCreate':
+    case 'impersonationReportCreate':
+    case 'premiumParityAdminAction':
+        nawaHandlePremiumParityWrite((string)$route);
+        break;
 
     case 'creatorReadiness':
     case 'creatorDashboard':

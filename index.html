@@ -2853,7 +2853,7 @@ var V={
    var controls=a.own&&premiumPlus
     ?'<button class="fol" type="button" data-act="premium-article-edit" data-id="'+esc(a.id)+'">'+esc(t('edit'))+'</button><button class="fol set-danger" type="button" data-act="premium-article-delete" data-id="'+esc(a.id)+'">'+esc(t('delete'))+'</button>'
     :'';
-   var coverUrl=String(a.cover_url||'');var coverHtml=/^https:\\/\\//i.test(coverUrl)?'<img class="premium-article-cover" src="'+esc(coverUrl)+'" alt="'+esc(a.title||'')+'" loading="lazy">':'';
+   var coverUrl=String(a.cover_url||'');var coverHtml=coverUrl.toLowerCase().startsWith('https://')?'<img class="premium-article-cover" src="'+esc(coverUrl)+'" alt="'+esc(a.title||'')+'" loading="lazy">':'';
    return '<article class="card premium-article-card" style="margin:8px 0;padding:14px">'+coverHtml+'<h3 style="margin:0 0 6px">'+esc(a.title)+'</h3><p class="hint">'+esc(a.excerpt||'')+'</p><div class="hint">'+esc(a.author&&a.author.n||'')+' · '+esc(a.status||'')+' · '+fa(a.views||0)+' views</div><div class="set-actions"><button class="fol" type="button" data-act="premium-article-open" data-id="'+esc(a.id)+'">'+esc(t('openInApp'))+'</button>'+controls+'</div></article>';
   }).join(''):'<p class="hint">'+esc(t('premiumNoArticles'))+'</p>';
   var articleComposer=premiumPlus
@@ -4629,7 +4629,7 @@ async function act(el,e){
    articleField.focus();articleField.dispatchEvent(new Event('input',{bubbles:true}));return;
   }
   if(a==='premium-media-open'||a==='premium-media-download'){
-   var mediaUrl=el.dataset.url||'';if(!/^https?:\\/\\//i.test(mediaUrl)){showToast('د رسنۍ لینک ناسم دی.');return;}
+   var mediaUrl=el.dataset.url||'';if(!(mediaUrl.toLowerCase().startsWith('https://')||mediaUrl.toLowerCase().startsWith('http://'))){showToast('د رسنۍ لینک ناسم دی.');return;}
    var mediaLink=document.createElement('a');mediaLink.href=mediaUrl;mediaLink.rel='noopener noreferrer';
    if(a==='premium-media-open')mediaLink.target='_blank';else{mediaLink.download='';mediaLink.target='_blank';}
    document.body.appendChild(mediaLink);mediaLink.click();mediaLink.remove();return;
@@ -4637,7 +4637,7 @@ async function act(el,e){
   if(a==='premium-article-open'){
    try{
     var articleDetail=await api.articleGet(el.dataset.id);
-    openModal(esc(articleDetail.title||t('premiumArticles')),'<div style="max-height:72vh;overflow:auto">'+(/^https:\\/\\//i.test(String(articleDetail.cover_url||''))?'<img src="'+esc(articleDetail.cover_url)+'" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin-bottom:12px">':'')+premiumArticleBodyHtml(articleDetail.body||'')+'</div>'+(articleDetail.own?'<div class="set-actions"><button class="btn" type="button" data-act="premium-article-edit" data-id="'+esc(articleDetail.id)+'">'+esc(t('edit'))+'</button></div>':''));
+    openModal(esc(articleDetail.title||t('premiumArticles')),'<div style="max-height:72vh;overflow:auto">'+(String(articleDetail.cover_url||'').toLowerCase().startsWith('https://')?'<img src="'+esc(articleDetail.cover_url)+'" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:14px;margin-bottom:12px">':'')+premiumArticleBodyHtml(articleDetail.body||'')+'</div>'+(articleDetail.own?'<div class="set-actions"><button class="btn" type="button" data-act="premium-article-edit" data-id="'+esc(articleDetail.id)+'">'+esc(t('edit'))+'</button></div>':''));
    }catch(articleOpenError){showToast(articleOpenError.message)}
    return;
   }

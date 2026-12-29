@@ -8318,7 +8318,10 @@ try {
         usort($items, function($x, $y) {
             $priority = static function($item): int {
                 $user = $item['user'] ?? [];
-                return !empty($user['v']) && ($user['verified_tier'] ?? 'none') !== 'none' ? 1 : 0;
+                if (empty($user['v'])) return 0;
+                $tier = strtolower((string)($user['verified_tier'] ?? 'none'));
+                if (in_array($tier, ['gold','gray'], true) || in_array((string)($user['mini_badge'] ?? ''), ['organization','organization_brand'], true)) return 2;
+                return $tier === 'blue' ? 1 : 0;
             };
             $priorityOrder = $priority($y) <=> $priority($x);
             if ($priorityOrder !== 0) return $priorityOrder;

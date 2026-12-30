@@ -3062,14 +3062,17 @@ class _AppShellState extends State<AppShell> {
                     },
                     child: child,
                   ),
-                  child: FloatingActionButton(
-                    backgroundColor: brand,
-                    foregroundColor: Colors.white,
-                    shape: const CircleBorder(),
-                    constraints: const BoxConstraints.tightFor(width: 56, height: 56),
-                    onPressed: _openFabMenu,
-                    tooltip: tr('نوی پوسټ'),
-                    child: const Icon(Icons.add_rounded, size: 27),
+                  child: SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: FloatingActionButton(
+                      backgroundColor: brand,
+                      foregroundColor: Colors.white,
+                      shape: const CircleBorder(),
+                      onPressed: _openFabMenu,
+                      tooltip: tr('نوی پوسټ'),
+                      child: const Icon(Icons.add_rounded, size: 27),
+                    ),
                   ),
                 ),
               )
@@ -4607,26 +4610,6 @@ Future<void> showBookmarkFolderPicker(
   } catch (error) {
     if (context.mounted) showAppSnackBar(context, '$error');
   }
-}
-
-void _showBookmarkToast(
-  BuildContext context,
-  RasanayApi api,
-  String postId,
-  bool added,
-) {
-  showAppSnackBar(
-    context,
-    AppLanguage.current == 'en'
-        ? (added ? 'Added to Bookmarks' : 'Removed from Bookmarks')
-        : (added ? 'پوسټ خوندي شو' : 'له نښه‌شویو لرې شو'),
-    actionLabel: added
-        ? (AppLanguage.current == 'en' ? 'Add to folder' : 'فولډر ته اضافه کړئ')
-        : null,
-    onAction: added
-        ? () => unawaited(showBookmarkFolderPicker(context, api, postId))
-        : null,
-  );
 }
 
 class VideoPlaybackCoordinator {

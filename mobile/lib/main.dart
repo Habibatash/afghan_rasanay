@@ -436,6 +436,45 @@ class RasanayNavigator {
       GlobalKey<NavigatorState>();
 }
 
+Future<void> _clearStaleSessionCaches({
+  String? userId,
+  String? handle,
+  bool clearAll = false,
+}) async {
+  // Keep general settings (language, theme, privacy choices and app options)
+  // intact. Remove only identity-dependent caches and stuck draft error flags.
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in prefs.getKeys()) {
+      final lower = key.toLowerCase();
+      final accountFeedCache = lower.startsWith('feed_cache_') &&
+          (clearAll || userId == null || lower.contains(userId.toLowerCase()));
+      final staleIdentity = lower == 'nawa_recent_profiles' ||
+          lower.contains('cached_user') ||
+          lower.contains('current_user') ||
+          lower.contains('user_profile') ||
+          lower.contains('profile_cache');
+      final draftError = lower.contains('draft') && lower.contains('error');
+      if (accountFeedCache || staleIdentity || draftError) {
+        await prefs.remove(key);
+      }
+    }
+  } catch (_) {}
+
+  try {
+    await AccountStore.clearCachedSessionState(
+      userId: clearAll ? null : userId,
+    );
+  } catch (_) {}
+  try {
+    await OfflineCacheStore.clearUserContent(
+      userId: userId,
+      handle: handle,
+      clearAll: clearAll || (userId == null && handle == null),
+    );
+  } catch (_) {}
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   RasanayApi? initialApi;
@@ -452,9 +491,18 @@ Future<void> main() async {
     SharedPreferences.getInstance().then<dynamic>((value) => value, onError: (_) => null),
     AppFontController.loadCached().then<dynamic>((_) => null, onError: (_) => null),
   ]);
-  final activeHandle = (localState[0] as String?)?.trim();
+  var activeHandle = (localState[0] as String?)?.trim();
   if (localState[1] is Map) initialUser = Map<String, dynamic>.from(localState[1] as Map);
   final preferences = localState[2] as SharedPreferences?;
+
+  // Secure-storage recovery may have deleted the encrypted account index.
+  // Never hydrate the separately cached display profile after that event.
+  if (SavedAccountStore.storageRecoveryRequired) {
+    activeHandle = null;
+    initialUser = null;
+    await _clearStaleSessionCaches(clearAll: true);
+  }
+
   final accountKey = activeHandle == null || activeHandle.isEmpty ? 'default' : activeHandle;
   final accountScope = accountKey.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
   if (preferences != null) {
@@ -472,6 +520,20 @@ Future<void> main() async {
 
   try {
     initialApi = await RasanayApi.create(accountKey: accountKey);
+
+    // A restored display profile is not proof of a live login. If the
+    // account-scoped session cookie is absent, start directly at AuthPage.
+    if (initialUser != null && !await initialApi.hasSessionCookie()) {
+      final staleId = txt(initialUser?['id'], txt(initialUser?['uid']));
+      final staleHandle = txt(initialUser?['h'], txt(initialUser?['handle']));
+      await _clearStaleSessionCaches(
+        userId: staleId.isEmpty ? null : staleId,
+        handle: staleHandle.isEmpty ? null : staleHandle,
+      );
+      await SavedAccountStore.clearActive();
+      initialUser = null;
+    }
+
     final userId = txt(initialUser?['id'], txt(initialUser?['uid']));
     if (preferences != null && userId.isNotEmpty) {
       final rawFeed = preferences.getString('feed_cache_${userId}_fy');
@@ -585,10 +647,13 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
   Map<String, String>? _pendingPushOpen;
   String? _pendingDeepLink;
   bool _deepLinkSessionReady = false;
+  bool _sessionInvalidationInProgress = false;
 
   @override
   void initState() {
     super.initState();
+    SavedAccountStore.onStorageRecovery = _handleSecureStorageRecovery;
+    RasanayApi.onSessionExpired = _handleSessionExpired;
     api = widget.initialApi;
     me = widget.initialUser;
     language = widget.initialLanguage;
@@ -923,17 +988,81 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         startupError = null;
       });
     }
+    // A stale account snapshot must never keep the app looking logged in
+    // when its account-scoped session cookie is missing.
+    if (!await activeClient.hasSessionCookie()) {
+      await _handleSessionExpired(activeClient);
+      return;
+    }
+
     // Render login/Home immediately; show an update wall only after a positive
     // forced-minimum response arrives from the background request.
     unawaited(checkForcedUpdate(activeClient, force: true));
     unawaited(_refreshSession(activeClient));
   }
 
+  Future<void> _handleSecureStorageRecovery() async {
+    await _clearStaleSessionCaches(clearAll: true);
+    await api?.clearSessionCookies();
+    _pendingPushOpen = null;
+    _pendingDeepLink = null;
+    _deepLinkSessionReady = true;
+    if (mounted) {
+      setState(() {
+        me = null;
+        startupError = null;
+      });
+    }
+  }
+
+  Future<void> _handleSessionExpired(RasanayApi client) async {
+    if (!identical(api, client) || _sessionInvalidationInProgress) return;
+    _sessionInvalidationInProgress = true;
+    try {
+      final staleUser = me;
+      var userId = txt(staleUser?['id'], txt(staleUser?['uid']));
+      if (userId.isEmpty) {
+        userId = (await AccountStore.activeAccountId()) ?? '';
+      }
+      var handle = txt(staleUser?['h'], txt(staleUser?['handle']));
+      if (handle.isEmpty && userId.isNotEmpty) {
+        handle = (await AccountStore.handleFor(userId)) ?? '';
+      }
+      if (handle.isEmpty && client.accountKey != 'default') {
+        handle = client.accountKey;
+      }
+
+      await SavedAccountStore.clearActive();
+      await _clearStaleSessionCaches(
+        userId: userId.isEmpty ? null : userId,
+        handle: handle.isEmpty ? null : handle,
+      );
+      await client.clearSessionCookies();
+
+      _pendingPushOpen = null;
+      _pendingDeepLink = null;
+      _deepLinkSessionReady = true;
+      if (mounted) {
+        setState(() {
+          me = null;
+          startupError = null;
+        });
+      }
+    } finally {
+      _sessionInvalidationInProgress = false;
+    }
+  }
+
   Future<void> _refreshSession(RasanayApi client) async {
     try {
       final response = await client.session().timeout(const Duration(seconds: 8));
       final user = extractUser(response);
-      if (user == null) return;
+      if (user == null) {
+        if (me != null || RasanayApi.isUnauthenticatedResponse(response)) {
+          await _handleSessionExpired(client);
+        }
+        return;
+      }
       final userId = txt(user['id'], txt(user['uid']));
       if (mounted) {
         setState(() {
@@ -959,14 +1088,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
         }());
       }
     } on ApiException catch (error) {
-      if (error.statusCode == 401) {
-        final staleUser = me;
-        if (mounted && staleUser != null) setState(() => me = null);
-        final handle = txt(staleUser?['h'], txt(staleUser?['handle']));
-        final userId = txt(staleUser?['id'], txt(staleUser?['uid']));
-        if (handle.isNotEmpty) unawaited(SavedAccountStore.remove(handle));
-        if (userId.isNotEmpty) unawaited(AccountStore.removeAccount(userId));
-        unawaited(AccountStore.setActiveAccountId(null));
+      if (error.statusCode == 401 ||
+          RasanayApi.isUnauthenticatedResponse(error.message)) {
+        await _handleSessionExpired(client);
       }
     } catch (_) {
       // Network failures keep the cached session available offline.
@@ -1367,6 +1491,8 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     AppCalendar.notifier.removeListener(_calendarChanged);
     RasanayNotifications.setNotificationOpenHandler(null);
     RasanayApi.onForcedUpdateRequired = null;
+    RasanayApi.onSessionExpired = null;
+    SavedAccountStore.onStorageRecovery = null;
     api?.close();
     super.dispose();
   }

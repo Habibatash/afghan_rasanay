@@ -4965,6 +4965,10 @@ function ensureHotQueryIndexes(): void {
             }catch(Throwable $infoSchemaColumnsError){
                 $cols=array_column(q('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_ASSOC),'Field');
             }
+            if(!$cols){
+                try{$cols=array_column(q('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_ASSOC),'Field');}
+                catch(Throwable $showColumnsError){$cols=[];}
+            }
             if(!$cols)continue;
 
             try{

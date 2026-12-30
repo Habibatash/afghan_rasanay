@@ -3917,204 +3917,38 @@ Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
   final uploadIndex = segments.indexOf('upload');
   if (uploadIndex < 0) return uri;
 
-  // PHP may already add transformations (for example c_limit,w_720,...)
-  // before the version segment. Find the version rather than assuming it
-  // immediately follows /upload/.
-  final versionIndex = segments.indexWhere(
-    (segment) => RegExp(r'^v\d+
-
-String? videoPosterSource(Map<String, dynamic> post) {
-  for (final key in const [
-    'poster', 'poster_url', 'thumbnail_url', 'video_thumbnail', 'thumbnail', 'img',
-  ]) {
-    final value = post[key];
-    if (value is String && value.trim().isNotEmpty) return value.trim();
-  }
-  final images = post['images'];
-  if (images is List) {
-    for (final value in images) {
-      if (value is String && value.trim().isNotEmpty) return value.trim();
-    }
-  }
-  return null;
-}
-
-class VideoPosterBox extends StatefulWidget {
-  const VideoPosterBox({
-    super.key, required this.url, this.posterUrl, required this.child,
+  // PHP may already add transformations before the version segment.
+  final versionIndex = segments.indexWhere((segment) {
+    if (!segment.startsWith('v')) return false;
+    return int.tryParse(segment.substring(1)) != null;
   });
-  final String? url;
-  final String? posterUrl;
-  final Widget child;
-
-  @override
-  State<VideoPosterBox> createState() => _VideoPosterBoxState();
-}
-
-class _VideoPosterBoxState extends State<VideoPosterBox>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _shimmer = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1350),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _shimmer.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final explicitPoster = widget.posterUrl?.trim();
-    final poster = (explicitPoster?.isNotEmpty ?? false)
-        ? explicitPoster
-        : cloudinaryPoster(widget.url);
-    final colors = Theme.of(context).colorScheme;
-    return ColoredBox(
-      color: colors.surfaceContainerHighest,
-      child: Stack(fit: StackFit.expand, children: [
-        AnimatedBuilder(
-          animation: _shimmer,
-          builder: (context, _) {
-            final offset = (_shimmer.value * 2.6) - 1.3;
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment(-1.5 + offset, -0.15),
-                  end: Alignment(1.5 + offset, 0.15),
-                  colors: [
-                    colors.surfaceContainerHighest,
-                    colors.surfaceContainerHigh,
-                    colors.surfaceContainerHighest,
-                  ],
-                  stops: const [0.25, 0.5, 0.75],
-                ),
-              ),
-            );
-          },
-        ),
-        if (poster != null && poster.isNotEmpty)
-          Image(
-            image: diskCachedImageProvider(poster),
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          ),
-        widget.child,
-      ]),
-    );
-  }
-}
-).hasMatch(segment),
-  );
   if (versionIndex <= uploadIndex) return uri;
 
-  // Keep safe crop/effect/trim directives, but replace size/format/codec and
-  // quality directives so the native player always receives an MP4/H.264 URL.
+  // Keep crop/effect/trim settings, replacing size/quality/format/codec
+  // so the native player consistently receives a compatible MP4/H.264 URL.
   final retained = <List<String>>[];
-  final replaced = RegExp(
-    r'^(?:w_\d+|q_[^,]+|f_[^,]+|vc_[^,]+)
-
-String? videoPosterSource(Map<String, dynamic> post) {
-  for (final key in const [
-    'poster', 'poster_url', 'thumbnail_url', 'video_thumbnail', 'thumbnail', 'img',
-  ]) {
-    final value = post[key];
-    if (value is String && value.trim().isNotEmpty) return value.trim();
-  }
-  final images = post['images'];
-  if (images is List) {
-    for (final value in images) {
-      if (value is String && value.trim().isNotEmpty) return value.trim();
+  bool isDeliverySetting(String token) {
+    if (token.startsWith('q_') || token.startsWith('f_') || token.startsWith('vc_')) {
+      return true;
     }
+    return token.startsWith('w_') &&
+        int.tryParse(token.substring(2)) != null;
   }
-  return null;
-}
-
-class VideoPosterBox extends StatefulWidget {
-  const VideoPosterBox({
-    super.key, required this.url, this.posterUrl, required this.child,
-  });
-  final String? url;
-  final String? posterUrl;
-  final Widget child;
-
-  @override
-  State<VideoPosterBox> createState() => _VideoPosterBoxState();
-}
-
-class _VideoPosterBoxState extends State<VideoPosterBox>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _shimmer = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1350),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _shimmer.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final explicitPoster = widget.posterUrl?.trim();
-    final poster = (explicitPoster?.isNotEmpty ?? false)
-        ? explicitPoster
-        : cloudinaryPoster(widget.url);
-    final colors = Theme.of(context).colorScheme;
-    return ColoredBox(
-      color: colors.surfaceContainerHighest,
-      child: Stack(fit: StackFit.expand, children: [
-        AnimatedBuilder(
-          animation: _shimmer,
-          builder: (context, _) {
-            final offset = (_shimmer.value * 2.6) - 1.3;
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment(-1.5 + offset, -0.15),
-                  end: Alignment(1.5 + offset, 0.15),
-                  colors: [
-                    colors.surfaceContainerHighest,
-                    colors.surfaceContainerHigh,
-                    colors.surfaceContainerHighest,
-                  ],
-                  stops: const [0.25, 0.5, 0.75],
-                ),
-              ),
-            );
-          },
-        ),
-        if (poster != null && poster.isNotEmpty)
-          Image(
-            image: diskCachedImageProvider(poster),
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          ),
-        widget.child,
-      ]),
-    );
-  }
-}
-,
-    caseSensitive: false,
-  );
   for (final component in segments.sublist(uploadIndex + 1, versionIndex)) {
     final tokens = component
         .split(',')
-        .where((token) => token.isNotEmpty && !replaced.hasMatch(token))
+        .where((token) => token.isNotEmpty && !isDeliverySetting(token))
         .toList();
     if (tokens.isNotEmpty) retained.add(tokens);
   }
 
-  // Mobile data gets a smaller rendition; Wi-Fi keeps the 720px ceiling.
+  // Reduce mobile-data dimensions; keep the existing 720px Wi-Fi ceiling.
   final width = mobileData ? 480 : 720;
   final first = retained.isEmpty ? <String>['c_limit'] : retained.removeAt(0);
   if (!first.any((token) => token.toLowerCase().startsWith('c_'))) {
     first.insert(0, 'c_limit');
   }
-  first.addAll(['w_$width', 'q_auto:eco', 'vc_h264', 'f_mp4']);
+  first.addAll(['w_' + width.toString(), 'q_auto:eco', 'vc_h264', 'f_mp4']);
 
   final rebuilt = <String>[
     ...segments.take(uploadIndex + 1),
@@ -4124,7 +3958,6 @@ class _VideoPosterBoxState extends State<VideoPosterBox>
   ];
   return uri.replace(pathSegments: rebuilt);
 }
-
 String? videoPosterSource(Map<String, dynamic> post) {
   for (final key in const [
     'poster', 'poster_url', 'thumbnail_url', 'video_thumbnail', 'thumbnail', 'img',

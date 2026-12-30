@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart';
 
 import 'disk_image_cache.dart';
 
@@ -2756,10 +2757,62 @@ class SavedAccountStore {
   static const String _accountsKey = 'rasanay_saved_accounts_v1';
   static const String _activeKey = 'rasanay_active_account_v1';
 
-  static Future<String?> activeHandle() => _storage.read(key: _activeKey);
+  /// Set when Android Keystore/EncryptedSharedPreferences cannot decrypt its
+  /// old values (for example BAD_DECRYPT after reinstall or backup restore).
+  /// main() checks this before restoring any cached profile.
+  static bool storageRecoveryRequired = false;
+  static Future<void> Function()? onStorageRecovery;
+  static Future<void>? _storageRecovery;
+
+  static Future<void> _recoverCorruptStorage(PlatformException error) async {
+    storageRecoveryRequired = true;
+    _storageRecovery ??= _purgeCorruptStorage();
+    await _storageRecovery;
+  }
+
+  static Future<void> _purgeCorruptStorage() async {
+    try {
+      await _storage.deleteAll();
+    } on PlatformException {
+      // The Keystore data may already be unusable. Never expose the native
+      // BadPaddingException/BAD_DECRYPT message to the login UI.
+    } catch (_) {}
+    try {
+      await onStorageRecovery?.call();
+    } catch (_) {}
+  }
+
+  static Future<String?> _read(String key) async {
+    try {
+      return await _storage.read(key: key);
+    } on PlatformException catch (error) {
+      await _recoverCorruptStorage(error);
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _write(String key, String value) async {
+    try {
+      await _storage.write(key: key, value: value);
+    } on PlatformException catch (error) {
+      await _recoverCorruptStorage(error);
+    } catch (_) {}
+  }
+
+  static Future<void> _delete(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } on PlatformException catch (error) {
+      await _recoverCorruptStorage(error);
+    } catch (_) {}
+  }
+
+  static Future<String?> activeHandle() => _read(_activeKey);
 
   static Future<List<Map<String, dynamic>>> all() async {
-    final raw = await _storage.read(key: _accountsKey);
+    final raw = await _read(_accountsKey);
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
@@ -2789,12 +2842,16 @@ class SavedAccountStore {
       'is_spokesperson': user['is_spokesperson'] ?? false,
       'organization_name': user['organization_name'] ?? '',
     });
-    await _storage.write(key: _accountsKey, value: jsonEncode(items));
+    await _write(_accountsKey, jsonEncode(items));
     await setActive(sessionKey ?? handle);
   }
 
   static Future<void> setActive(String sessionKey) =>
-      _storage.write(key: _activeKey, value: sessionKey.toLowerCase());
+      _write(_activeKey, sessionKey.toLowerCase());
+
+  /// Clears only the active pointer, preserving saved account choices for
+  /// the login chooser after a server-side session expires.
+  static Future<void> clearActive() => _delete(_activeKey);
 
   static Future<void> remove(String handle) async {
     final items = await all();
@@ -2806,10 +2863,10 @@ class SavedAccountStore {
       }
     }
     items.removeWhere((row) => (row['handle'] ?? '').toString().toLowerCase() == handle.toLowerCase());
-    await _storage.write(key: _accountsKey, value: jsonEncode(items));
+    await _write(_accountsKey, jsonEncode(items));
     if ((await activeHandle())?.toLowerCase() == sessionKey) {
       if (items.isEmpty) {
-        await _storage.delete(key: _activeKey);
+        await _delete(_activeKey);
       } else {
         await setActive((items.first['session_key'] ?? items.first['handle']).toString());
       }

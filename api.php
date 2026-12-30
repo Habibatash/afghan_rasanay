@@ -3151,6 +3151,7 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
         throw $e;
     }
     if(!$rows)return [];
+    // Visibility relationships are needed only for authors in this fetched candidate batch.
     $candidateAuthorIds=[];
     foreach($rows as $candidateRow){
         $candidateAuthorId=(int)($candidateRow['author_id']??$candidateRow['author']??0);

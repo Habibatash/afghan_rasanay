@@ -174,25 +174,43 @@ class AccountStore {
   /// Remove display-only account snapshots after the corresponding auth
   /// cookie has expired or secure storage had to be reset. Notification
   /// cursors for other accounts remain untouched.
-  static Future<void> clearCachedSessionState({String? userId}) =>
-      _serialized(() async {
-        final data = await _readUnlocked();
-        if (userId == null || userId.trim().isEmpty) {
-          data.remove('accounts');
-          data.remove('active_account_id');
-        } else {
-          final raw = data['accounts'];
-          if (raw is List) {
-            data['accounts'] = raw
-                .where((row) => row is Map && row['id']?.toString() != userId)
-                .toList();
-          }
-          if (data['active_account_id']?.toString() == userId) {
-            data.remove('active_account_id');
-          }
+  static Future<void> clearCachedSessionState({
+    String? userId,
+    String? handle,
+  }) => _serialized(() async {
+    final data = await _readUnlocked();
+    final id = userId?.trim() ?? '';
+    final cleanHandle = handle?.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase() ?? '';
+    if (id.isEmpty && cleanHandle.isEmpty) {
+      data.remove('accounts');
+      data.remove('active_account_id');
+    } else {
+      final raw = data['accounts'];
+      final rows = raw is List ? raw.whereType<Map>().toList() : <Map>[];
+      final removedIds = <String>{};
+      for (final row in rows) {
+        final rowId = row['id']?.toString() ?? '';
+        final rowHandle = (row['handle'] ?? '').toString()
+            .replaceFirst(RegExp(r'^@'), '').toLowerCase();
+        if ((id.isNotEmpty && rowId == id) ||
+            (cleanHandle.isNotEmpty && rowHandle == cleanHandle)) {
+          if (rowId.isNotEmpty) removedIds.add(rowId);
         }
-        await _writeUnlocked(data);
-      });
+      }
+      data['accounts'] = rows.where((row) {
+        final rowId = row['id']?.toString() ?? '';
+        final rowHandle = (row['handle'] ?? '').toString()
+            .replaceFirst(RegExp(r'^@'), '').toLowerCase();
+        return !((id.isNotEmpty && rowId == id) ||
+            (cleanHandle.isNotEmpty && rowHandle == cleanHandle));
+      }).toList();
+      final activeId = data['active_account_id']?.toString() ?? '';
+      if ((id.isNotEmpty && activeId == id) || removedIds.contains(activeId)) {
+        data.remove('active_account_id');
+      }
+    }
+    await _writeUnlocked(data);
+  });
 
   static Future<Map<String, int>> notificationCursors(String id) async {
     final all = (await _read())['notification_cursors'];

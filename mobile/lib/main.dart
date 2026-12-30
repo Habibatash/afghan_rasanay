@@ -14728,7 +14728,7 @@ class _ExplorePageState extends State<ExplorePage> {
     final idx = suggestions.indexOf(item);
     setState(() => suggestions.remove(item));
     try {
-      final res = obj(await widget.api.follow(uid));
+      await widget.api.follow(uid);
       // The suggestion remains dismissed for both a follow and a private-account request.
     } catch (e) {
       if (mounted) {
@@ -33578,7 +33578,7 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
           }
         }
         queue.confirmed = desired;
-        var visible = Map<String, dynamic>.from(desired);
+        final visible = Map<String, dynamic>.from(desired);
         for (var i = 0; i < queue.pendingToggles; i++) { _toggleNawaReaction(visible, 'like'); }
         setSheet(() => _copyNawaReaction(item, visible, 'like'));
         await _persistSavedPack();

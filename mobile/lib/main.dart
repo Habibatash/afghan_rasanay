@@ -8361,6 +8361,7 @@ class _PostCardState extends State<PostCard> {
   bool busy = false;
   bool relationBusy = false;
   final Map<String, _NawaOptimisticToggleQueue> _reactionQueues = {};
+  final Map<String, _NawaOptimisticToggleQueue> _authorFollowQueues = {};
   bool expandedText = false;
   static final Map<String, Map<String, dynamic>?> _linkPreviewCache = {};
   Timer? _homeImpressionTimer;
@@ -9313,6 +9314,67 @@ class _PostCardState extends State<PostCard> {
     }
   }
 
+  Future<void> _togglePostAuthorFollow(String userId) async {
+    if (userId.isEmpty) return;
+    final queue = _authorFollowQueues.putIfAbsent(userId, _NawaOptimisticToggleQueue.new);
+    final startWorker = !queue.running;
+    Map<String, dynamic> currentUser() => Map<String, dynamic>.from(obj(post['user']));
+    Map<String, dynamic> toggle(Map<String, dynamic> current) {
+      final next = Map<String, dynamic>.from(current);
+      if (yes(next['follow_requested'])) {
+        next['follow_requested'] = false;
+        next['following'] = false;
+        next['followed_by_me'] = false;
+      } else {
+        final following = !(yes(next['following']) || yes(next['followed_by_me']));
+        next['following'] = following;
+        next['followed_by_me'] = following;
+        next['followers'] = (numOf(next['followers']) + (following ? 1 : -1)).clamp(0, 999999999);
+      }
+      return next;
+    }
+    void apply(Map<String, dynamic> value) {
+      final updatedUser = currentUser()
+        ..['following'] = value['following']
+        ..['followed_by_me'] = value['followed_by_me']
+        ..['follow_requested'] = value['follow_requested']
+        ..['followers'] = value['followers'];
+      post['user'] = updatedUser;
+      if (mounted) setState(() {});
+      widget.onUpdated(Map<String, dynamic>.from(post));
+    }
+    if (startWorker) { queue.running = true; queue.confirmed = currentUser(); }
+    queue.pendingToggles++;
+    apply(toggle(currentUser()));
+    if (!startWorker) return;
+    try {
+      while (queue.pendingToggles > 0) {
+        queue.pendingToggles--;
+        final confirmed = Map<String, dynamic>.from(queue.confirmed ?? currentUser());
+        final desired = toggle(confirmed);
+        try {
+          final result = obj(await widget.api.follow(userId));
+          if (txt(result['status']) == 'requested') {
+            desired['following'] = false;
+            desired['followed_by_me'] = false;
+            desired['follow_requested'] = true;
+            desired['followers'] = numOf(confirmed['followers']);
+          } else {
+            desired['follow_requested'] = false;
+          }
+          queue.confirmed = desired;
+          var visible = Map<String, dynamic>.from(desired);
+          for (var i = 0; i < queue.pendingToggles; i++) { visible = toggle(visible); }
+          if (mounted) apply(visible);
+        } catch (_) {
+          queue.pendingToggles = 0;
+          if (mounted && queue.confirmed != null) apply(queue.confirmed!);
+          return;
+        }
+      }
+    } finally { queue.running = false; }
+  }
+
   Future<void> menuAction(String action) async {
     try {
       final userId = txt(obj(post['user'])['id']);
@@ -9365,40 +9427,9 @@ class _PostCardState extends State<PostCard> {
         return;
       }
       if (action == 'follow') {
-        if (relationBusy || userId.isEmpty) return;
         unawaited(HapticFeedback.selectionClick());
-        final beforeUser = Map<String, dynamic>.from(obj(post['user']));
-        final wasFollowing = yes(beforeUser['following']) || yes(beforeUser['followed_by_me']);
-        final oldFollowers = numOf(beforeUser['followers']);
-        final optimisticUser = Map<String, dynamic>.from(beforeUser)
-          ..['following'] = !wasFollowing
-          ..['followed_by_me'] = !wasFollowing
-          ..['followers'] = (oldFollowers + (wasFollowing ? -1 : 1)).clamp(0, 999999999);
-        if (mounted) setState(() {
-          relationBusy = true;
-          post['user'] = optimisticUser;
-        });
-        widget.onUpdated(Map<String, dynamic>.from(post));
-        try {
-          final result = await widget.api.follow(userId);
-          if (txt(obj(result)['status']) == 'requested') {
-            final requestedUser = Map<String, dynamic>.from(obj(post['user']))
-              ..['following'] = false
-              ..['followed_by_me'] = false
-              ..['follow_requested'] = true
-              ..['followers'] = oldFollowers;
-            if (mounted) setState(() => post['user'] = requestedUser);
-            widget.onUpdated(Map<String, dynamic>.from(post));
-            if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
-          }
-        } catch (e) {
-          final restored = Map<String, dynamic>.from(post)..['user'] = beforeUser;
-          if (mounted) setState(() => post = restored);
-          widget.onUpdated(restored);
-          if (mounted) showAppSnackBar(context, '$e');
-        } finally {
-          if (mounted) setState(() => relationBusy = false);
-        }
+        await _togglePostAuthorFollow(userId);
+        return;
       } else if (action == 'report') {
         await _reportDialog();
         if (mounted) showAppSnackBar(context, 'راپور ولېږل شو.');
@@ -13454,7 +13485,6 @@ class _PostDetailPageState extends State<PostDetailPage> {
   String commentSort = 'relevant';
   List<Map<String, dynamic>> discoverPosts = [];
   String sponsorFollowLabel = 'تعقیب کړئ';
-  bool sponsorFollowBusy = false;
   bool sponsorFollowAvailable = false;
   final Map<String, _NawaOptimisticToggleQueue> _commentReactionQueues = {};
 
@@ -13850,34 +13880,20 @@ class _PostDetailPageState extends State<PostDetailPage> {
   }
 
   Future<void> _followSponsoredAccount() async {
-    if (widget.me == null) {
-      await widget.onLogin();
-      return;
-    }
-    if (!sponsorFollowAvailable || sponsorFollowBusy || sponsorFollowLabel != 'تعقیب کړئ') return;
+    if (widget.me == null) { await widget.onLogin(); return; }
+    if (!sponsorFollowAvailable || sponsorFollowLabel != 'تعقیب کړئ') return;
     final targetId = txt(obj(post?['user'])['id']);
     if (targetId.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
-    final prevLabel = sponsorFollowLabel;
-    setState(() {
-      sponsorFollowBusy = true;
-      sponsorFollowLabel = 'تعقیب شوی';
-    });
+    final previous = sponsorFollowLabel;
+    setState(() => sponsorFollowLabel = 'تعقیب شوی');
     try {
       final response = obj(await widget.api.follow(targetId));
-      if (!mounted) return;
-      final requested = txt(response['status']) == 'requested';
-      if (requested) {
+      if (mounted && txt(response['status']) == 'requested') {
         setState(() => sponsorFollowLabel = 'غوښتنه لېږل شوې');
-        showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => sponsorFollowLabel = prevLabel);
-        showAppSnackBar(context, '$e');
-      }
-    } finally {
-      if (mounted) setState(() => sponsorFollowBusy = false);
+    } catch (_) {
+      if (mounted) setState(() => sponsorFollowLabel = previous);
     }
   }
   void startReply(String id, String handle) {
@@ -14025,7 +14041,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                     const Expanded(child: Text('سپانسر شوی پوسټ',
                       style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
                     FilledButton(
-                      onPressed: !sponsorFollowAvailable || sponsorFollowBusy || sponsorFollowLabel != 'تعقیب کړئ'
+                      onPressed: !sponsorFollowAvailable || sponsorFollowLabel != 'تعقیب کړئ'
                           ? null : _followSponsoredAccount,
                       style: FilledButton.styleFrom(
                         backgroundColor: brand, foregroundColor: Colors.white,
@@ -14033,10 +14049,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
                         shape: const StadiumBorder(),
                       ),
-                      child: sponsorFollowBusy
-                          ? const SizedBox(width: 15, height: 15,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : Text(sponsorFollowLabel),
+                      child: Text(sponsorFollowLabel),
                     ),
                   ]),
                 ),
@@ -14733,9 +14746,7 @@ class _ExplorePageState extends State<ExplorePage> {
     setState(() => suggestions.remove(item));
     try {
       final res = obj(await widget.api.follow(uid));
-      if (mounted && txt(res['status']) == 'requested') {
-        showAppSnackBar(context, 'د تعقیب غوښتنه ولېږل شوه.');
-      }
+      // The suggestion remains dismissed for both a follow and a private-account request.
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -14745,7 +14756,6 @@ class _ExplorePageState extends State<ExplorePage> {
             suggestions.add(item);
           }
         });
-        showAppSnackBar(context, '$e');
       }
     }
   }
@@ -16169,7 +16179,6 @@ class _ProfilePageState extends State<ProfilePage> {
         if (widget.me == null) { await widget.onLogin(); return; }
         if (action == 'follow') {
           await follow();
-          if (mounted) showAppSnackBar(context, 'د تعقیب غوښتنه ولېږل شوه.');
         } else if (action == 'mute') {
           if (mounted) showAppSnackBar(context, 'حساب خاموش شو.');
           await widget.api.relation('muteUser', id);
@@ -33432,6 +33441,7 @@ class _NawaTodayPackTab extends StatefulWidget {
 class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
   static const key='nawa.today.pack.v1';Map<String,dynamic> preview={};
   List<Map<String,dynamic>> saved=[];bool loading=false;int pending=0;
+  final Map<String, _NawaOptimisticToggleQueue> _packLikeQueues = {};
   StreamSubscription<List<ConnectivityResult>>? _packConnectivitySub;
   bool _syncingPackQueue=false;
   @override void initState(){super.initState();_loadSaved();_loadPreview();_initializePackQueueSync();}
@@ -33537,46 +33547,63 @@ class _NawaTodayPackTabState extends State<_NawaTodayPackTab> {
   ) async {
     final postId = txt(item['id']);
     if (postId.isEmpty) return;
-    final wasLiked = yes(item['liked']);
-    final wasCount = numOf(item['likes']);
-    final desired = !wasLiked;
-    setSheet(() {
-      item['liked'] = desired;
-      item['likes'] = (wasCount + (desired ? 1 : -1)).clamp(0, 999999999);
-    });
+    final queue = _packLikeQueues.putIfAbsent(postId, _NawaOptimisticToggleQueue.new);
+    final startWorker = !queue.running;
+    if (startWorker) {
+      queue.running = true;
+      queue.confirmed = <String, dynamic>{'liked': yes(item['liked']), 'likes': numOf(item['likes'])};
+    }
+    queue.pendingToggles++;
+    setSheet(() => _toggleNawaReaction(item, 'like'));
+    if (!startWorker) return;
     try {
-      final latest = await widget.api.react(postId, 'like');
-      setSheet(() {
-        item['liked'] = yes(latest['liked']);
-        item['likes'] = numOf(latest['likes']);
-      });
-      await _persistSavedPack();
-    } catch (error) {
-      if (nawaIsNetworkFailure(error)) {
+      while (queue.pendingToggles > 0) {
+        queue.pendingToggles--;
+        final confirmed = Map<String, dynamic>.from(queue.confirmed ?? <String, dynamic>{
+          'liked': yes(item['liked']), 'likes': numOf(item['likes']),
+        });
+        final desired = Map<String, dynamic>.from(confirmed);
+        _toggleNawaReaction(desired, 'like');
+        var savedOffline = false;
         try {
-          await NawaOfflineQueue.enqueue({
-            'client_action_id': _packActionId('like', postId),
-            'type': 'like',
-            'target_id': postId,
-            'desired_liked': desired,
-          });
-          await _persistSavedPack();
-          pending = await NawaOfflineQueue.pendingCount();
-          if (mounted) {
-            setState(() {});
-            showAppSnackBar(context, _nawaUi('خوښونه آفلاین خوندي شوه؛ د وصلېدو پر مهال به همغږي شي','پسند آفلاین ذخیره شد و پس از اتصال همگام می‌شود','Like saved offline; it will sync when connected'));
+          final latest = await widget.api.react(postId, 'like');
+          _copyNawaReaction(desired, latest, 'like');
+        } catch (error) {
+          if (nawaIsNetworkFailure(error)) {
+            try {
+              await NawaOfflineQueue.enqueue({
+                'client_action_id': _packActionId('like', postId),
+                'type': 'like',
+                'target_id': postId,
+                'desired_liked': yes(desired['liked']),
+              });
+              savedOffline = true;
+              pending = await NawaOfflineQueue.pendingCount();
+              queue.confirmed = desired;
+              await _persistSavedPack();
+              if (mounted) setState(() {});
+            } catch (_) {}
           }
-          return;
-        } catch (_) {}
+          if (!savedOffline) {
+            queue.pendingToggles = 0;
+            final rollback = queue.confirmed;
+            if (rollback != null) {
+              setSheet(() => _copyNawaReaction(item, rollback, 'like'));
+              await _persistSavedPack();
+            }
+            return;
+          }
+        }
+        queue.confirmed = desired;
+        var visible = Map<String, dynamic>.from(desired);
+        for (var i = 0; i < queue.pendingToggles; i++) { _toggleNawaReaction(visible, 'like'); }
+        setSheet(() => _copyNawaReaction(item, visible, 'like'));
+        await _persistSavedPack();
       }
-      setSheet(() {
-        item['liked'] = wasLiked;
-        item['likes'] = wasCount;
-      });
-      if (mounted) showAppSnackBar(context, _nawaFeatureErrorMessage(error), isError: true, preserveMessage: true);
+    } finally {
+      queue.running = false;
     }
   }
-
   Future<void> _replyToPackItem(Map<String, dynamic> item) async {
     final postId = txt(item['id']);
     if (postId.isEmpty) return;

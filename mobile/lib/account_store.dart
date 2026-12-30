@@ -171,6 +171,29 @@ class AccountStore {
     await _writeUnlocked(data);
   });
 
+  /// Remove display-only account snapshots after the corresponding auth
+  /// cookie has expired or secure storage had to be reset. Notification
+  /// cursors for other accounts remain untouched.
+  static Future<void> clearCachedSessionState({String? userId}) =>
+      _serialized(() async {
+        final data = await _readUnlocked();
+        if (userId == null || userId.trim().isEmpty) {
+          data.remove('accounts');
+          data.remove('active_account_id');
+        } else {
+          final raw = data['accounts'];
+          if (raw is List) {
+            data['accounts'] = raw
+                .where((row) => row is Map && row['id']?.toString() != userId)
+                .toList();
+          }
+          if (data['active_account_id']?.toString() == userId) {
+            data.remove('active_account_id');
+          }
+        }
+        await _writeUnlocked(data);
+      });
+
   static Future<Map<String, int>> notificationCursors(String id) async {
     final all = (await _read())['notification_cursors'];
     final row = all is Map ? all[id] : null;

@@ -4302,11 +4302,10 @@ class _VideoPosterBoxState extends State<VideoPosterBox>
         ),
         if (poster != null && poster.isNotEmpty)
           Image(
-            image: diskCachedImageProvider(poster),
+            image: ResizeImage(diskCachedImageProvider(poster), width: 1280),
             fit: BoxFit.cover,
             filterQuality: FilterQuality.high,
             gaplessPlayback: true,
-            cacheWidth: 1280,
             errorBuilder: (_, __, ___) => const SizedBox.shrink(),
           ),
         widget.child,

@@ -35,6 +35,7 @@ jobs:
           php scripts/feed-schema-compat-smoke.php
           php scripts/media-provider-fallback-smoke.php
           php scripts/fcm-push-smoke.php
+          php scripts/account-email-change-smoke.php
           php scripts/feed-visibility-smoke.php
       - name: Install Playwright and Chromium
         run: |

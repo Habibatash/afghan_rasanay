@@ -1420,6 +1420,25 @@ class RasanayApi {
     await send('sendEmailCode');
   }
 
+  Future<void> sendAccountEmailChangeCode() async {
+    await send('sendAccountEmailChangeCode');
+  }
+
+  Future<Map<String, dynamic>> verifyAccountEmailChangeCode(String code) async =>
+      map(await send('verifyAccountEmailChangeCode', {'code': code}));
+
+  Future<Map<String, dynamic>> changeAccountEmail({
+    required String email,
+    required String verificationToken,
+  }) async =>
+      map(await send('changeAccountEmail', {
+        'email': email.trim(),
+        'verification_token': verificationToken,
+      }));
+
+  Future<Map<String, dynamic>> updateAccountCountry(String country) async =>
+      map(await send('updateAccountCountry', {'country': country.trim()}));
+
   Future<void> verifyEmailCode(String code) async {
     await send('verifyEmailCode', {'code': code});
   }

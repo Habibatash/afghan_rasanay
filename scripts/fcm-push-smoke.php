@@ -22,7 +22,10 @@ check(strpos($api, 'fcmQueuePush($o, ') !== false && strpos($api, "'message'") !
 check(strpos($api, 'push-token-register:') !== false && strpos($api, 'push-token-remove:') !== false, 'Token routes are not rate-limited.');
 check(strpos($api, "case 'savePushToken':") !== false && strpos($api, "case 'removePushToken':") !== false && strpos($api, '$uid = need();') !== false, 'Token routes must require authenticated sessions.');
 check(strpos($api, "getenv('FCM_SERVICE_ACCOUNT_PATH')") === false, 'FCM credentials must not be read from environment variables.');
-check(strpos($api, 'strpos($realPath, rtrim($webRoot') !== false, 'FCM key path must be outside public htdocs.');
+check(strpos($api, '$webPrefix = rtrim($webRoot') !== false &&
+    strpos($api, '$hasApache24Deny') !== false &&
+    strpos($api, '$hasApache22Deny') !== false,
+    'FCM key path must allow only the deny-protected private_uploads subfolder inside htdocs.');
 check(strpos($worker, 'isBlockedPair($recipientId, $senderId)') !== false && strpos($worker, 'isMutedBy($recipientId, $senderId)') !== false, 'Block/mute rules are not rechecked before delivery.');
 check(strpos($worker, "'message' => 'notif_messages'") !== false, 'DM notification preference is not checked.');
 check(strpos($migration, 'CREATE TABLE IF NOT EXISTS fcm_push_queue') !== false, 'Idempotent FCM queue migration is missing.');

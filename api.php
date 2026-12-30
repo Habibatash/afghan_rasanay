@@ -566,6 +566,23 @@ function requireMailSent($result) {
         fail($message, 503);
     }
 }
+
+function ensureAccountEmailChangeCodesTable(): void {
+    q("CREATE TABLE IF NOT EXISTS user_email_change_codes (
+        user_id INT UNSIGNED NOT NULL,
+        current_email VARCHAR(254) NOT NULL,
+        code_hash VARCHAR(255) NULL,
+        expires_at BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        verified_token_hash CHAR(64) NULL,
+        verified_token_expires_at BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        created_at BIGINT UNSIGNED NOT NULL,
+        updated_at BIGINT UNSIGNED NOT NULL,
+        PRIMARY KEY (user_id),
+        KEY idx_user_email_change_expiry (expires_at),
+        KEY idx_user_email_change_token_expiry (verified_token_expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
 function boolField($b, $key) {
     if (!array_key_exists($key, $b)) fail('د غوښتنې معلومات نیمګړي دي');
     if (!is_bool($b[$key]) && !in_array($b[$key], [0, 1, '0', '1'], true)) fail('ناسم انتخاب شوی دی');
@@ -9118,6 +9135,130 @@ try {
         out(['submitted'=>true,'request_id'=>$requestId,'status'=>'open']);
     }
 
+    case 'sendAccountEmailChangeCode': {
+        $meId = need();
+        throttle('email-change-send:' . $meId, 3, 900);
+        throttle('email-change-send-ip:' . hash('sha256', ip()), 8, 3600);
+        ensureAccountEmailChangeCodesTable();
+
+        $user = q('SELECT email,email_verified FROM users WHERE id=? AND deactivated_at IS NULL LIMIT 1', [$meId])->fetch();
+        $currentEmail = trim((string)($user['email'] ?? ''));
+        if (!$user || $currentEmail === '' || (int)($user['email_verified'] ?? 0) !== 1) {
+            fail('د برېښنالیک بدلولو لپاره باید اوسنی برېښنالیک لومړی تایید شوی وي.', 403);
+        }
+
+        $code = (string)random_int(100000, 999999);
+        $stamp = now();
+        q('INSERT INTO user_email_change_codes
+            (user_id,current_email,code_hash,expires_at,attempts,verified_token_hash,verified_token_expires_at,created_at,updated_at)
+            VALUES (?,?,?,?,0,NULL,0,?,?)
+            ON DUPLICATE KEY UPDATE current_email=VALUES(current_email),code_hash=VALUES(code_hash),
+                expires_at=VALUES(expires_at),attempts=0,verified_token_hash=NULL,
+                verified_token_expires_at=0,created_at=VALUES(created_at),updated_at=VALUES(updated_at)',
+            [$meId,$currentEmail,password_hash($code,PASSWORD_DEFAULT),$stamp+900000,$stamp,$stamp]);
+
+        $mailResult = sendMailCode(
+            $currentEmail,
+            'نوا — د برېښنالیک بدلولو د تایید کوډ',
+            "د خپل حساب د برېښنالیک د بدلولو غوښتنې د تایید لپاره دا ۶ عددي کوډ ولیکئ: " . $code .
+            "\nدا کوډ تر ۱۵ دقیقو پورې د اعتبار وړ دی. که دا غوښتنه ستاسو نه وي، دا پیغام له پامه وغورځوئ."
+        );
+        if (empty($mailResult['ok'])) {
+            q('DELETE FROM user_email_change_codes WHERE user_id=?', [$meId]);
+            requireMailSent($mailResult);
+        }
+        out(['sent'=>true,'expires_in'=>900]);
+    }
+
+    case 'verifyAccountEmailChangeCode': {
+        $meId = need(); $b = body();
+        throttle('email-change-verify:' . $meId, 8, 900);
+        throttle('email-change-verify-ip:' . hash('sha256', ip()), 20, 3600);
+        ensureAccountEmailChangeCodesTable();
+        $code = s($b['code'] ?? '');
+        if (!preg_match('/^\d{6}$/', $code)) fail('۶ عددي کوډ سم ولیکئ');
+
+        $row = q('SELECT current_email,code_hash,expires_at,attempts FROM user_email_change_codes WHERE user_id=? LIMIT 1', [$meId])->fetch();
+        $user = q('SELECT email,email_verified FROM users WHERE id=? AND deactivated_at IS NULL LIMIT 1', [$meId])->fetch();
+        if (!$row || !$user || empty($row['code_hash']) ||
+            (int)$row['expires_at'] < now() || (int)$row['attempts'] >= 5 ||
+            (int)($user['email_verified'] ?? 0) !== 1 ||
+            !hash_equals(strtolower((string)$row['current_email']), strtolower((string)($user['email'] ?? '')))) {
+            fail('کوډ ناسم دی یا وخت یې پای ته رسېدلی دی؛ نوی کوډ وغواړئ.', 400);
+        }
+        if (!password_verify($code, (string)$row['code_hash'])) {
+            $attempts = (int)$row['attempts'] + 1;
+            q('UPDATE user_email_change_codes SET attempts=?,code_hash=IF(? >= 5,NULL,code_hash),updated_at=? WHERE user_id=?',
+                [$attempts,$attempts,now(),$meId]);
+            fail($attempts >= 5
+                ? 'د کوډ د هڅو حد پوره شو؛ نوی کوډ وغواړئ.'
+                : '۶ عددي کوډ ناسم دی.', 400);
+        }
+
+        $verificationToken = bin2hex(random_bytes(32));
+        q('UPDATE user_email_change_codes
+            SET code_hash=NULL,expires_at=0,attempts=0,verified_token_hash=?,verified_token_expires_at=?,updated_at=?
+            WHERE user_id=?',
+            [hash('sha256',$verificationToken),now()+900000,now(),$meId]);
+        out(['verified'=>true,'verification_token'=>$verificationToken,'expires_in'=>900]);
+    }
+
+    case 'changeAccountEmail': {
+        $meId = need(); $b = body();
+        throttle('email-change-save:' . $meId, 5, 3600);
+        throttle('email-change-save-ip:' . hash('sha256', ip()), 12, 3600);
+        ensureAccountEmailChangeCodesTable();
+
+        $newEmail = strtolower(trim(s($b['email'] ?? '')));
+        $verificationToken = trim((string)($b['verification_token'] ?? ''));
+        if ($newEmail === '' || strlen($newEmail) > 254 || !filter_var($newEmail,FILTER_VALIDATE_EMAIL)) {
+            fail('نوی برېښنالیک سم ولیکئ.');
+        }
+        if (!preg_match('/^[a-f0-9]{64}$/i', $verificationToken)) {
+            fail('لومړی د اوسني برېښنالیک ۶ عددي کوډ تایید کړئ.', 403);
+        }
+
+        $row = q('SELECT current_email,verified_token_hash,verified_token_expires_at FROM user_email_change_codes WHERE user_id=? LIMIT 1', [$meId])->fetch();
+        $user = q('SELECT email,email_verified FROM users WHERE id=? AND deactivated_at IS NULL LIMIT 1', [$meId])->fetch();
+        if (!$row || !$user || empty($row['verified_token_hash']) ||
+            (int)$row['verified_token_expires_at'] < now() ||
+            (int)($user['email_verified'] ?? 0) !== 1 ||
+            !hash_equals(strtolower((string)$row['current_email']),strtolower((string)($user['email'] ?? ''))) ||
+            !hash_equals((string)$row['verified_token_hash'],hash('sha256',$verificationToken))) {
+            fail('د برېښنالیک تایید پای ته رسېدلی یا ناسم دی؛ له سره یې تایید کړئ.', 403);
+        }
+        if (hash_equals(strtolower((string)$row['current_email']),$newEmail)) {
+            fail('نوی برېښنالیک باید له اوسني برېښنالیک سره توپیر ولري.');
+        }
+        if (q('SELECT 1 FROM users WHERE LOWER(email)=LOWER(?) AND id<>? LIMIT 1',[$newEmail,$meId])->fetchColumn()) {
+            fail('دا برېښنالیک له بل حساب سره تړلی دی.',409);
+        }
+
+        try {
+            q('UPDATE users SET email=?,email_verified=0,email_verify_code=NULL,email_verify_expires=NULL WHERE id=? AND email=? AND email_verified=1',
+                [$newEmail,$meId,(string)$row['current_email']]);
+            q('DELETE FROM user_email_change_codes WHERE user_id=?',[$meId]);
+        } catch (PDOException $e) {
+            if ((string)$e->getCode()==='23000') fail('دا برېښنالیک له بل حساب سره تړلی دی.',409);
+            throw $e;
+        }
+        out([
+            'changed'=>true,
+            'email'=>$newEmail,
+            'email_verified'=>0,
+            'verification_required'=>true,
+            'user'=>getUser($meId),
+        ]);
+    }
+
+    case 'updateAccountCountry': {
+        $meId = need(); $b = body();
+        throttle('account-country:' . $meId, 10, 3600);
+        $country = validText($b['country'] ?? null, 2, 80, 'د استوګنې هېواد سم ولیکئ.');
+        q('UPDATE users SET country=? WHERE id=? AND deactivated_at IS NULL', [$country,$meId]);
+        out(['saved'=>true,'country'=>$country,'user'=>getUser($meId)]);
+    }
+
     case 'accountData': {
         $meId = need(); $b = body();
         throttle('account-data:' . $meId, 5, 600);
@@ -9165,6 +9306,9 @@ try {
         if ($email !== '' && (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL))) fail('برېښنالیک سم نه دی');
         ensureOrganizationBenefitsTables(true);
         $current = q('SELECT name,handle,handle_changed,email FROM users WHERE id = ?', [$meId])->fetch();
+        if ($clearEmail || ($emailInput && strtolower($email) !== strtolower((string)($current['email'] ?? '')))) {
+            fail('د برېښنالیک بدلول یوازې د اوسني تایید شوي برېښنالیک د ۶ عددي کوډ له لارې شوني دي.', 403);
+        }
         if ($handle !== $current['handle']) {
             if ((int) $current['handle_changed'] > 0 && now() - (int) $current['handle_changed'] < 30 * 86400000) {
                 $remaining = (int) ceil((30 * 86400000 - (now() - (int) $current['handle_changed'])) / 86400000);

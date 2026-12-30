@@ -5,6 +5,7 @@ import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'account_store.dart';
@@ -21,8 +22,9 @@ class RasanayNotifications {
   static Map<String, String>? _pendingOpen;
   static const String _groupKey = 'afghan_rasanay_social';
   static const int _groupSummaryId = 0x41524653;
-  static final List<String> _groupLines = <String>[];
-  static int _groupCount = 0;
+  static const String _groupCountPrefsKey = 'nawa_push_group_count_v1';
+  static const String _groupLinesPrefsKey = 'nawa_push_group_lines_v1';
+  static const String _groupEventsPrefsKey = 'nawa_push_group_events_v1';
 
   static void setNotificationOpenHandler(
     void Function(Map<String, String> data)? handler,
@@ -135,18 +137,25 @@ class RasanayNotifications {
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
     HttpClient? client;
     try {
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
-      final request = await client.getUrl(uri).timeout(const Duration(seconds: 3));
-      request.headers.set(HttpHeaders.acceptHeader, 'image/*');
-      final response = await request.close().timeout(const Duration(seconds: 3));
-      if (response.statusCode != HttpStatus.ok) return null;
-      if (response.contentLength > maximumBytes) return null;
-      final bytes = await response.fold<List<int>>(
-        <int>[],
-        (buffer, chunk) => buffer..addAll(chunk),
-      ).timeout(const Duration(seconds: 3));
-      if (bytes.isEmpty || bytes.length > maximumBytes) return null;
-      return Uint8List.fromList(bytes);
+      client = HttpClient()..connectionTimeout = const Duration(milliseconds: 900);
+      return await (() async {
+        final request = await client!.getUrl(uri);
+        request.headers.set(HttpHeaders.acceptHeader, 'image/*');
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok || response.contentLength > maximumBytes) return null;
+        final bytes = await response.fold<List<int>>(
+          <int>[],
+          (buffer, chunk) {
+            if (buffer.length + chunk.length > maximumBytes) {
+              throw const FormatException('Notification image is too large.');
+            }
+            buffer.addAll(chunk);
+            return buffer;
+          },
+        );
+        if (bytes.isEmpty || bytes.length > maximumBytes) return null;
+        return Uint8List.fromList(bytes);
+      })().timeout(const Duration(seconds: 2));
     } catch (_) {
       return null;
     } finally {
@@ -154,31 +163,10 @@ class RasanayNotifications {
     }
   }
 
-  static String _pushTitle({
-    required String type,
-    required String sender,
-    required String actorHandle,
-  }) {
-    final name = sender.isEmpty ? tr('نوا') : sender;
-    final handle = actorHandle.replaceFirst(RegExp(r'^@'), '').trim();
-    switch (type) {
-      case 'follow':
-        final who = handle.isEmpty ? name : '@$handle';
-        return '$who ${tr('اوس تاسو تعقیبوي')}';
-      case 'like':
-        return '$name ${tr('خوښ شو')}';
-      case 'reply':
-      case 'comment':
-        return '$name ${tr('ستاسو پوسټ ته ځواب ورکړ')}';
-      case 'message':
-        return '${tr('نوی پیغام')} · $name';
-      case 'repost':
-        return '$name ${tr('ستاسو پوسټ بیا خپور کړ')}';
-      case 'quote':
-        return '$name ${tr('ستاسو پوسټ نقل قول کړ')}';
-      default:
-        return name;
-    }
+  static String _pushTitle({required String sender}) {
+    // Keep the sender identity as the compact bold title.
+    final name = sender.trim();
+    return name.isEmpty ? tr('نوا') : name;
   }
 
   static List<AndroidNotificationAction> _actionsFor(
@@ -233,14 +221,30 @@ class RasanayNotifications {
     return const <AndroidNotificationAction>[];
   }
 
-  static Future<void> _showGroupSummary(String latestTitle) async {
-    _groupCount++;
-    _groupLines.add(latestTitle);
-    if (_groupLines.length > 5) _groupLines.removeAt(0);
+  static Future<void> _showGroupSummary(String latestTitle, String eventKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final seenEvents = prefs.getStringList(_groupEventsPrefsKey) ?? <String>[];
+    var count = prefs.getInt(_groupCountPrefsKey) ?? 0;
+    final isNewEvent = !seenEvents.contains(eventKey);
+    if (isNewEvent) {
+      seenEvents.add(eventKey);
+      if (seenEvents.length > 500) {
+        seenEvents.removeRange(0, seenEvents.length - 500);
+      }
+      count++;
+      await prefs.setStringList(_groupEventsPrefsKey, seenEvents);
+      await prefs.setInt(_groupCountPrefsKey, count);
+      final lines = prefs.getStringList(_groupLinesPrefsKey) ?? <String>[];
+      lines.add(latestTitle);
+      if (lines.length > 5) lines.removeRange(0, lines.length - 5);
+      await prefs.setStringList(_groupLinesPrefsKey, lines);
+    }
+    final lines = prefs.getStringList(_groupLinesPrefsKey) ?? <String>[];
     final inbox = InboxStyleInformation(
-      List<String>.unmodifiable(_groupLines),
+      List<String>.unmodifiable(lines),
       contentTitle: tr('نوا'),
-      summaryText: '$_groupCount ${tr('خبرتیاوې')}',
+      summaryText: '$count ${tr('خبرتیاوې')}',
     );
     final details = AndroidNotificationDetails(
       'afghan_rasanay_push',
@@ -256,7 +260,7 @@ class RasanayNotifications {
     await _plugin.show(
       id: _groupSummaryId,
       title: tr('نوا'),
-      body: '$_groupCount ${tr('خبرتیاوې')}',
+      body: '$count ${tr('خبرتیاوې')}',
       notificationDetails: NotificationDetails(android: details),
     );
   }
@@ -299,19 +303,14 @@ class RasanayNotifications {
     Map<String, String>? payloadData,
   }) async {
     await initialize();
-    final actorBytes = await _downloadImageBytes(avatarUrl);
-    final postBytes = postImageUrl.trim().isEmpty
-        ? null
-        : await _downloadImageBytes(
-            postImageUrl,
-            maximumBytes: 2 * 1024 * 1024,
-          );
+    final imageBytes = await Future.wait<Uint8List?>([
+      _downloadImageBytes(avatarUrl),
+      _downloadImageBytes(postImageUrl, maximumBytes: 2 * 1024 * 1024),
+    ]);
+    final actorBytes = imageBytes[0];
+    final postBytes = imageBytes[1];
     final actorIcon = actorBytes == null ? null : ByteArrayAndroidBitmap(actorBytes);
-    final displayTitle = _pushTitle(
-      type: type,
-      sender: sender,
-      actorHandle: actorHandle,
-    );
+    final displayTitle = _pushTitle(sender: sender);
     final style = postBytes == null
         ? BigTextStyleInformation(body)
         : BigPictureStyleInformation(
@@ -330,7 +329,7 @@ class RasanayNotifications {
       ticker: 'نوا',
       subText: recipientHandle.replaceFirst(RegExp(r'^@'), '').trim().isEmpty
           ? null
-          : recipientHandle.replaceFirst(RegExp(r'^@'), '').trim(),
+          : '@${recipientHandle.replaceFirst(RegExp(r'^@'), '').trim()}',
       styleInformation: style,
       largeIcon: actorIcon,
       actions: _actionsFor(type, (payloadData?['post_id'] ?? '').trim()),
@@ -358,7 +357,7 @@ class RasanayNotifications {
       notificationDetails: NotificationDetails(android: android),
       payload: jsonEncode(payload),
     );
-    await _showGroupSummary(displayTitle);
+    await _showGroupSummary(displayTitle, '$type:$id');
   }
 }
 

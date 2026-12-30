@@ -313,10 +313,10 @@ class FirebasePushService {
     final actorHandle = _value(data['actor_handle'], _value(data['sender_handle']));
     final avatar = _value(
       data['actor_avatar_url'],
-      _value(data['sender_avatar']),
+      _value(data['sender_avatar_url'], _value(data['sender_avatar'])),
     );
     final recipientHandle = _value(data['recipient_handle']);
-    final postImage = _value(data['post_image_url']);
+    final postImage = _value(data['post_image_url'], _value(data['post_thumbnail_url']));
     final id = _value(
       data['message_id'],
       _value(data['notification_id'], message.messageId ?? DateTime.now().millisecondsSinceEpoch.toString()),

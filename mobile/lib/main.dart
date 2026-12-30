@@ -21610,6 +21610,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 emailVerified: emailVerified,
                 country: currentCountry,
                 onLogout: widget.onLogout,
+                onMeChanged: widget.onMeChanged,
               )),
             ),
             _settingsRow(
@@ -25266,7 +25267,8 @@ class _AccountLabelPickerState extends State<_AccountLabelPicker> {
   );
 }
 
-class AccountInformationPage extends StatelessWidget {
+
+class AccountInformationPage extends StatefulWidget {
   const AccountInformationPage({
     super.key,
     required this.api,
@@ -25275,257 +25277,454 @@ class AccountInformationPage extends StatelessWidget {
     required this.emailVerified,
     required this.country,
     required this.onLogout,
+    required this.onMeChanged,
   });
-
   final RasanayApi api;
   final Map<String, dynamic> user;
   final String email;
   final bool emailVerified;
   final String country;
   final Future<void> Function() onLogout;
+  final ValueChanged<Map<String, dynamic>?> onMeChanged;
+
+  @override
+  State<AccountInformationPage> createState() => _AccountInformationPageState();
+}
+
+class _AccountInformationPageState extends State<AccountInformationPage> {
+  late String _handle = txt(widget.user['h']);
+  late String _email = widget.email;
+  late bool _emailVerified = widget.emailVerified;
+  late String _country = widget.country;
+  bool _savingHandle = false;
+  bool _savingCountry = false;
 
   List<String> get _labels {
     final labels = <String>[];
-    final tier = txt(user['verified_tier']).toLowerCase();
-    if (yes(user['v']) && tier == 'blue') labels.add('آبي تایید');
-    if (yes(user['v']) && tier == 'gold') labels.add('طلایي تایید');
-    if (yes(user['v']) && tier == 'gray') labels.add('خړه تایید');
-    if (yes(user['automated_account'])) labels.add('اتومات حساب');
-    if (yes(user['parody_account'])) labels.add('طنزي / مینه‌وال حساب');
-    switch (txt(user['account_label'], 'none')) {
+    final tier = txt(widget.user['verified_tier']).toLowerCase();
+    if (yes(widget.user['v']) && tier == 'blue') labels.add('آبي تایید');
+    if (yes(widget.user['v']) && tier == 'gold') labels.add('طلایي تایید');
+    if (yes(widget.user['v']) && tier == 'gray') labels.add('خړه تایید');
+    if (yes(widget.user['automated_account'])) labels.add('اتومات حساب');
+    if (yes(widget.user['parody_account'])) labels.add('طنزي / مینه‌وال حساب');
+    switch (txt(widget.user['account_label'], 'none')) {
       case 'parody':
-        if (!yes(user['parody_account'])) labels.add(_verificationUi('طنزي حساب', 'حساب طنز', 'Parody account', 'حساب ساخر', 'پیروڈی اکاؤنٹ'));
+        if (!yes(widget.user['parody_account'])) labels.add('طنزي حساب');
         break;
-      case 'commentary': labels.add(_verificationUi('تبصره‌ییز حساب', 'حساب تفسیری', 'Commentary account', 'حساب تعليق', 'تبصرہ جاتی اکاؤنٹ')); break;
-      case 'fan': labels.add(_verificationUi('د مینه‌والو حساب', 'حساب هواداری', 'Fan account', 'حساب معجبين', 'فین اکاؤنٹ')); break;
+      case 'commentary': labels.add('تبصره‌ییز حساب'); break;
+      case 'fan': labels.add('د مینه‌والو حساب'); break;
     }
-    if (yes(user['organization_affiliated']) || yes(user['is_affiliated_brand'])) {
-      labels.add('سازماني تړاو');
-    }
-    if (txt(user['mini_badge']) == 'staff' ||
-        const {'admin', 'moderator', 'staff'}.contains(txt(user['role']))) {
-      labels.add('د نوا کارکوونکی');
-    }
-    if (yes(user['is_spokesperson'])) labels.add('ویاند');
-    if (yes(user['private']) || yes(user['private_account'])) {
-      labels.add('شخصي حساب');
-    }
-    final suppliedLabels = user['labels'];
-    if (suppliedLabels is List) {
-      labels.addAll(
-        suppliedLabels
-            .map((value) => value.toString().trim())
-            .where((value) => value.isNotEmpty),
-      );
-    }
+    if (yes(widget.user['organization_affiliated']) || yes(widget.user['is_affiliated_brand'])) labels.add('سازماني تړاو');
+    if (txt(widget.user['mini_badge']) == 'staff' ||
+        const {'admin','moderator','staff'}.contains(txt(widget.user['role']))) labels.add('د نوا کارکوونکی');
+    if (yes(widget.user['is_spokesperson'])) labels.add('ویاند');
+    if (yes(widget.user['private']) || yes(widget.user['private_account'])) labels.add('شخصي حساب');
+    final supplied = widget.user['labels'];
+    if (supplied is List) labels.addAll(supplied.map((v) => v.toString().trim()).where((v) => v.isNotEmpty));
     return labels.toSet().toList();
   }
 
-  Future<void> _changePassword(BuildContext context) async {
-    final changed = await XSettingsBottomSheet.show<bool>(
-      context,
-      heightFactor: .64,
-      child: ChangePasswordPage(
-        api: api,
-        handle: txt(user['h']),
+  void _acceptUpdatedUser(Map<String, dynamic>? updated) {
+    if (updated == null || updated.isEmpty || !mounted) return;
+    widget.onMeChanged(updated);
+    setState(() {
+      _handle = txt(updated['h'], _handle);
+      _email = txt(updated['email'], _email);
+      _emailVerified = yes(updated['email_verified']);
+      _country = txt(updated['country'], _country);
+    });
+  }
+
+  Future<void> _editUsername() async {
+    final controller = TextEditingController(text: _handle);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(children: [
+          Expanded(child: Text('د کارن نوم تازه کول',
+              style: const TextStyle(color: Color(0xFF111111), fontWeight: FontWeight.w800))),
+          IconButton(tooltip: tr('تړل'), onPressed: () => Navigator.pop(dialogContext),
+              icon: const Icon(Icons.close_rounded, color: Color(0xFF555555))),
+        ]),
+        content: Directionality(
+          textDirection: TextDirection.ltr,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 20,
+            decoration: InputDecoration(
+              prefixText: '@', hintText: 'username', counterText: '', filled: true,
+              fillColor: const Color(0xFFF7F7F7),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+            ),
+          ),
+        ),
+        actions: [
+          SizedBox(width: double.infinity, child: FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF111111),
+              foregroundColor: Colors.white, shape: const StadiumBorder(),
+              minimumSize: const Size.fromHeight(46)),
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('خوندي کول', style: TextStyle(fontWeight: FontWeight.w800)),
+          )),
+        ],
       ),
     );
-    if (changed == true && context.mounted) {
-      showAppSnackBar(context, 'پټ نوم مو بدل شو.');
+    controller.dispose();
+    if (value == null || value.trim().isEmpty || value.trim() == _handle || !mounted) return;
+    setState(() => _savingHandle = true);
+    try {
+      final result = await widget.api.updateAccount(
+        name: txt(widget.user['n'], txt(widget.user['name'], 'نوا کارن')),
+        handle: value.trim(),
+      );
+      _acceptUpdatedUser(obj(result['user']));
+      if (mounted) showAppSnackBar(context, 'کارن نوم مو تازه شو.');
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => _savingHandle = false);
     }
   }
 
-  Future<void> _confirmLogout(BuildContext context) async {
+  Future<void> _changeEmail() async {
+    if (_email.trim().isEmpty || !_emailVerified) {
+      showAppSnackBar(context, 'د ایمیل بدلولو لپاره باید اوسنی ایمیل لومړی تایید شوی وي.');
+      return;
+    }
+    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(builder: (_) => AccountEmailChangePage(api: widget.api, currentEmail: _email)),
+    );
+    if (result == null || !mounted) return;
+    _acceptUpdatedUser(obj(result['user']));
+    setState(() {
+      _email = txt(result['email'], _email);
+      _emailVerified = yes(result['email_verified']);
+    });
+    showAppSnackBar(context, 'نوی برېښنالیک خوندي شو؛ د نوي ادرس تایید هم بشپړ کړئ.');
+  }
+
+  Future<void> _selectCountry() async {
+    final controller = TextEditingController(text: _country);
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(children: [
+          Expanded(child: Text('د استوګنې هېواد انتخاب کړئ',
+            style: const TextStyle(fontWeight: FontWeight.w800))),
+          IconButton(onPressed: () => Navigator.pop(dialogContext),
+            icon: const Icon(Icons.close_rounded)),
+        ]),
+        content: TextField(
+          controller: controller, autofocus: true,
+          textDirection: AppLanguage.direction,
+          decoration: InputDecoration(
+            hintText: 'لکه افغانستان', filled: true, fillColor: const Color(0xFFF7F7F7),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          SizedBox(width: double.infinity, child: FilledButton(
+            style: FilledButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size.fromHeight(46)),
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('خوندي کول'),
+          )),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (selected == null || selected.trim().length < 2 || !mounted) return;
+    setState(() => _savingCountry = true);
+    try {
+      final result = await widget.api.updateAccountCountry(selected.trim());
+      _acceptUpdatedUser(obj(result['user']));
+      setState(() => _country = txt(result['country'], selected.trim()));
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, '$e');
+    } finally {
+      if (mounted) setState(() => _savingCountry = false);
+    }
+  }
+
+  Future<void> _openLabels() async {
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, useSafeArea: true,
+      showDragHandle: true, backgroundColor: Colors.white,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 8, 18, 24 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+        child: SingleChildScrollView(child: _AccountLabelPicker(
+          api: widget.api, initialValue: txt(widget.user['account_label'], 'none'),
+        )),
+      ),
+    );
+  }
+
+  Future<void> _confirmLogout() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
         title: Text(tr('له حسابه وتل')),
         content: Text(tr('ایا غواړئ له دې حسابه ووځئ؟')),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(tr('لغوه')),
-          ),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(tr('لغوه'))),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(tr('وتل')),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE02424)),
+            onPressed: () => Navigator.pop(dialogContext, true), child: Text(tr('وتل')),
           ),
         ],
       ),
     );
-    if (confirmed == true) await onLogout();
+    if (confirmed == true) await widget.onLogout();
   }
+
+  Widget _flatRow({
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    required VoidCallback onTap,
+    Widget? action,
+    Color iconColor = const Color(0xFF53606B),
+    Color titleColor = const Color(0xFF15191E),
+  }) => Material(
+    color: Colors.white,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        child: Row(children: [
+          Icon(icon, size: 22, color: iconColor),
+          const SizedBox(width: 14),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: titleColor)),
+              if (subtitle != null && subtitle.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF65717C))),
+              ],
+            ],
+          )),
+          const SizedBox(width: 8),
+          action ?? const Icon(Icons.chevron_left_rounded, size: 22, color: Color(0xFF98A1AA)),
+        ]),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final handle = txt(user['h']);
-    final labels = _labels;
-    final countryValue = country.trim().isEmpty
-        ? tr('معلومات نه دي ورکړل شوي')
-        : country.trim();
+    final labelSummary = _labels.isEmpty ? 'هیڅ ځانګړې نښه نشته' : _labels.map(tr).join('، ');
+    final countrySubtitle = 'د خپل استوګنځي هېواد انتخاب کړئ\n' +
+        (_country.trim().isEmpty ? 'معلومات نه دي ورکړل شوي' : _country.trim());
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        surfaceTintColor: Colors.transparent,
+        backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
+        foregroundColor: const Color(0xFF111111), elevation: 0,
         title: Text(tr('د حساب معلومات')),
       ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          14, 12, 14, 24 + MediaQuery.viewInsetsOf(context).bottom,
+      body: Directionality(
+        textDirection: AppLanguage.direction,
+        child: ListView(
+          padding: EdgeInsets.only(bottom: 24 + MediaQuery.viewInsetsOf(context).bottom),
+          children: [
+            _flatRow(
+              icon: Icons.alternate_email_rounded,
+              title: 'کارن نوم',
+              subtitle: '@$_handle',
+              onTap: _editUsername,
+              action: Icon(Icons.more_horiz_rounded, size: 23,
+                color: _savingHandle ? const Color(0xFF9AA2AA) : const Color(0xFF53606B)),
+            ),
+            const Divider(height: 1, thickness: .6, indent: 48, color: Color(0xFFE9ECEF)),
+            _flatRow(
+              icon: Icons.mail_outline_rounded, title: 'برېښنالیک',
+              subtitle: _email.isEmpty ? 'ایمیل نه دی ثبت شوی' : _email,
+              onTap: _changeEmail,
+              action: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (_emailVerified) const Icon(Icons.verified_rounded, color: Color(0xFF1D9BF0), size: 19),
+                const SizedBox(width: 5),
+                const Icon(Icons.chevron_left_rounded, size: 22, color: Color(0xFF98A1AA)),
+              ]),
+            ),
+            const Divider(height: 1, thickness: .6, indent: 48, color: Color(0xFFE9ECEF)),
+            _flatRow(
+              icon: Icons.public_rounded, title: 'هېواد',
+              subtitle: countrySubtitle,
+              onTap: _selectCountry,
+              action: _savingCountry
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : null,
+            ),
+            const Divider(height: 1, thickness: .6, indent: 48, color: Color(0xFFE9ECEF)),
+            _flatRow(icon: Icons.sell_outlined, title: 'برچسبونه / نښې',
+              subtitle: labelSummary, onTap: _openLabels),
+            const Divider(height: 1, thickness: .6, indent: 48, color: Color(0xFFE9ECEF)),
+            _flatRow(
+              icon: Icons.logout_rounded, title: 'وتل',
+              iconColor: const Color(0xFFE02424), titleColor: const Color(0xFFE02424),
+              onTap: _confirmLogout, action: const SizedBox.shrink(),
+            ),
+          ],
         ),
-        children: [
-          Card(
-            elevation: 0,
-            child: Padding(
-              padding: const EdgeInsets.all(15),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('د حساب پېژندنه'),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 23,
-                        child: Text(
-                          txt(user['n'], handle.isEmpty ? 'ر' : handle[0]),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 11),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              txt(user['n'], handle),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                            Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Text(
-                                '@$handle',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: Theme.of(context).hintColor),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 24),
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.alternate_email_rounded, size: 19),
-                    title: Text(tr('کارن نوم')),
-                    subtitle: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text('@$handle', softWrap: true),
-                    ),
-                  ),
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.mail_outline_rounded, size: 19),
-                    title: Text(tr('ثبت شوی برېښنالیک')),
-                    subtitle: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        email.trim().isEmpty
-                            ? tr('معلومات نه دي ورکړل شوي')
-                            : email.trim(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    trailing: Icon(
-                      emailVerified ? Icons.verified_rounded : Icons.info_outline_rounded,
-                      size: 18,
-                      color: emailVerified ? verifiedBlue : Theme.of(context).hintColor,
-                    ),
-                  ),
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.public_outlined, size: 19),
-                    title: Text(tr('هېواد')),
-                    subtitle: Text(countryValue, softWrap: true),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            elevation: 0,
-            child: Padding(
-              padding: const EdgeInsets.all(15),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('نښې / برچسبونه'),
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 10),
-                  if (labels.isEmpty)
-                    Text(
-                      tr('هیڅ ځانګړی برچسب نشته'),
-                      style: TextStyle(color: Theme.of(context).hintColor),
-                    )
-                  else
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 7,
-                      children: labels.map((label) => Container(
-                        constraints: const BoxConstraints(maxWidth: 260),
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Theme.of(context).dividerColor),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Text(
-                          tr(label),
-                          softWrap: true,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      )).toList(),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _AccountLabelPicker(api: api, initialValue: txt(user['account_label'], 'none')),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => _changePassword(context),
-            icon: const Icon(Icons.lock_outline_rounded, size: 19),
-            label: Text(tr('پټ نوم بدلول')),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => _confirmLogout(context),
-            icon: const Icon(Icons.logout_rounded, size: 19),
-            label: Text(tr('وتل')),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.red,
-              side: const BorderSide(color: Colors.red),
-              minimumSize: const Size.fromHeight(46),
-            ),
-          ),
-        ],
       ),
     );
   }
+}
+
+class AccountEmailChangePage extends StatefulWidget {
+  const AccountEmailChangePage({super.key, required this.api, required this.currentEmail});
+  final RasanayApi api;
+  final String currentEmail;
+  @override
+  State<AccountEmailChangePage> createState() => _AccountEmailChangePageState();
+}
+
+class _AccountEmailChangePageState extends State<AccountEmailChangePage> {
+  final _code = TextEditingController();
+  final _newEmail = TextEditingController();
+  bool _busy = false;
+  bool _codeSent = false;
+  bool _verified = false;
+  String? _error;
+  String? _verificationToken;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sendCode());
+  }
+
+  Future<void> _sendCode() async {
+    if (_busy) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      await widget.api.sendAccountEmailChangeCode();
+      if (mounted) setState(() => _codeSent = true);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verifyCode() async {
+    if (_busy) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final result = await widget.api.verifyAccountEmailChangeCode(_code.text.trim());
+      final token = txt(result['verification_token']);
+      if (token.isEmpty) throw Exception('د کوډ تایید بشپړ نه شو؛ بیا هڅه وکړئ.');
+      if (mounted) setState(() { _verificationToken = token; _verified = true; });
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveNewEmail() async {
+    if (_busy) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final result = await widget.api.changeAccountEmail(
+        email: _newEmail.text.trim(),
+        verificationToken: _verificationToken ?? '',
+      );
+      if (mounted) Navigator.pop(context, result);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _newEmail.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.white,
+    appBar: AppBar(
+      backgroundColor: Colors.white, foregroundColor: const Color(0xFF111111),
+      surfaceTintColor: Colors.transparent, elevation: 0,
+      title: const Text('برېښنالیک بدلول'),
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
+        children: [
+          const Icon(Icons.mark_email_read_outlined, size: 44, color: Color(0xFF1D9BF0)),
+          const SizedBox(height: 14),
+          Text(_verified ? 'نوی برېښنالیک ولیکئ' : 'د اوسني برېښنالیک تایید',
+            textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(
+            _verified ? 'د اوسني تایید شوي برېښنالیک کوډ مو ومنل شو. اوس نوی ایمیل ثبت کړئ.'
+              : '۶ عددي کوډ د اوسني تایید شوي برېښنالیک پته ته ولېږل شو:',
+            textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF65717C))),
+          const SizedBox(height: 6),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(widget.currentEmail, textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF111111))),
+          ),
+          const SizedBox(height: 22),
+          if (!_verified) ...[
+            TextField(
+              controller: _code, keyboardType: TextInputType.number, textAlign: TextAlign.center,
+              maxLength: 6, autofocus: true,
+              decoration: InputDecoration(labelText: '۶ عددي کوډ', counterText: '', filled: true,
+                fillColor: const Color(0xFFF7F7F7),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy || !_codeSent ? null : _verifyCode,
+              style: FilledButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size.fromHeight(48)),
+              child: _busy ? const CircularProgressIndicator() : const Text('کوډ تایید کړئ'),
+            ),
+            TextButton(onPressed: _busy ? null : _sendCode, child: const Text('کوډ بیا ولېږئ')),
+          ] else ...[
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: TextField(
+                controller: _newEmail, keyboardType: TextInputType.emailAddress, autofocus: true,
+                decoration: InputDecoration(labelText: 'نوی برېښنالیک', hintText: 'name@example.com',
+                  filled: true, fillColor: const Color(0xFFF7F7F7),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+              ),
+            ),
+            const SizedBox(height: 14),
+            FilledButton(
+              onPressed: _busy ? null : _saveNewEmail,
+              style: FilledButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size.fromHeight(48)),
+              child: _busy ? const CircularProgressIndicator() : const Text('خوندي کول'),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: Colors.red), textAlign: TextAlign.center),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 class ChangePasswordPage extends StatefulWidget {

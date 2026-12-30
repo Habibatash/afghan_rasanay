@@ -6226,7 +6226,6 @@ try {
         try {
         $meId = me();
         if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
-        try{expireSponsoredAds();}catch(Throwable $e){error_log('[afghan-rasanay] Sponsored expiry skipped during feed.');}
         $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);

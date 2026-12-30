@@ -2196,6 +2196,12 @@ function needStaff($roles = ['admin', 'moderator']) {
 function ensureAdminAuditTable(): bool {
     static $ready = false;
     if ($ready) return true;
+    try {
+        if ((string)q("SELECT v FROM app_schema_state WHERE k='admin-audit' LIMIT 1")->fetchColumn() === '1') {
+            $ready = true;
+            return true;
+        }
+    } catch (Throwable $ignored) {}
     $ready = safeCreateTable("CREATE TABLE IF NOT EXISTS admin_audit (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         actor_id BIGINT UNSIGNED NOT NULL,
@@ -2208,6 +2214,13 @@ function ensureAdminAuditTable(): bool {
         KEY idx_admin_audit_actor_created (actor_id, created),
         KEY idx_admin_audit_target (target_type, target_id)
     )");
+    if ($ready) {
+        try {
+            q("INSERT INTO app_schema_state (k,v) VALUES ('admin-audit','1') ON DUPLICATE KEY UPDATE v='1'");
+        } catch (Throwable $markerError) {
+            apiLogThrowable($markerError, 'admin-audit-schema-marker');
+        }
+    }
     return $ready;
 }
 function audit($actor, $action, $targetType, $targetId, $detail = '') {
@@ -3917,6 +3930,12 @@ function ensureDmMessageExtras($strict=false): bool {
 function ensureOrganizationAffiliationTables($strict=false): bool {
     static $state=null;
     if($state===true)return true;
+    try {
+        if ((string)q("SELECT v FROM app_schema_state WHERE k='organization-affiliation' LIMIT 1")->fetchColumn() === '1') {
+            $state=true;
+            return true;
+        }
+    } catch (Throwable $ignored) {}
     $historyTableExisted=schemaTableExists('organization_affiliation_history');
     try{
         safeCreateTable("CREATE TABLE IF NOT EXISTS organizations (
@@ -4042,6 +4061,7 @@ function ensureOrganizationAffiliationTables($strict=false): bool {
                WHERE m.status='active' AND m.user_id<>o.owner_user_id
                  AND NOT EXISTS(SELECT 1 FROM organization_affiliation_history h WHERE h.organization_id=m.organization_id AND h.member_user_id=m.user_id AND h.event_type='accepted')");
         }
+        q("INSERT INTO app_schema_state (k,v) VALUES ('organization-affiliation','1') ON DUPLICATE KEY UPDATE v='1'");
         $state=true;return true;
     }catch(Throwable $e){
         $state=false;error_log('[afghan-rasanay] Organization affiliation schema initialization failed.');
@@ -5142,7 +5162,11 @@ try {
                 q("UPDATE nawa_offline_actions SET status='done',processed_at=?,result_json=? WHERE user_id=? AND client_action_id=?",
                   [now(),json_encode($result,JSON_UNESCAPED_UNICODE),$uid,$clientId]);
                 db()->commit();$results[]=$result;
-            }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();$results[]=['client_action_id'=>$clientId,'status'=>'retry','error'=>$e->getMessage()];}
+            }catch(Throwable $e){
+                if(db()->inTransaction())db()->rollBack();
+                apiLogThrowable($e, 'offline-actions-sync');
+                $results[]=['client_action_id'=>$clientId,'status'=>'retry','error'=>'د دې عمل همغږي ناکامه شوه؛ بیا هڅه وکړئ.'];
+            }
         }
         out(['results'=>$results,'processed'=>count(array_filter($results,function($r){return ($r['status']??'')==='done';}))]);
     }
@@ -11120,8 +11144,20 @@ try {
             if (!in_array($ext, ['mp4','mov','webm','m4v'], true)) {
                 fail('د اعلان ویډیو بڼه نه منل کېږي؛ یوازې MP4، MOV، WEBM او M4V فایلونه منل کېږي.', 415);
             }
-            $mime = class_exists('finfo') ? ((new finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: 'video/mp4') : 'video/mp4';
-            if (strpos($mime, 'video/') !== 0 && $mime !== 'application/octet-stream' && $mime !== 'application/mp4') fail('د فایل ډول د ویډیو سره سمون نه لري');
+            if (!class_exists('finfo')) {
+                fail('د سرور د فایل ډول د تایید سیستم فعال نه دی؛ اپلوډ رد شو.', 503);
+            }
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $mime = $finfo->file($tmp);
+            $videoMimeMap = [
+                'mp4' => ['video/mp4', 'application/mp4'],
+                'mov' => ['video/quicktime'],
+                'webm' => ['video/webm'],
+                'm4v' => ['video/mp4', 'video/x-m4v', 'application/mp4'],
+            ];
+            if (!is_string($mime) || !isset($videoMimeMap[$ext]) || !in_array($mime, $videoMimeMap[$ext], true)) {
+                fail('د فایل ډول د ویډیو له ټاکل شوې بڼې سره سمون نه لري');
+            }
             $cloudinaryError = null;
             $cloudVid = uploadPublicMediaWithFallback($tmp, $mime, $ext, 'video', 'afghan_rasanay', $cloudinaryError);
             if ($cloudVid === null) {
@@ -11316,8 +11352,7 @@ try {
                 goto dispatch_route;
             }
             if (!$nawaChanged) {
-                $what = preg_match("/(Unknown column '[\w.]+'|Table '[\w.]+' doesn't exist)/", $sqlMsg, $m) ? preg_replace("/Table '[\w]+\./", "Table '", $m[1]) : $sqlState;
-                fail('ډېټابېس تېروتنه: ' . $what, 500);
+                fail('د سرور ستونزه ده', 500);
             }
             fail('ډیټابیس په اتومات ډول اپډېټ شو؛ مهرباني وکړئ یو ځل بیا هڅه وکړئ.', 503);
         }

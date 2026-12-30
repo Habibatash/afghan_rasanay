@@ -1,6 +1,13 @@
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
+# Block environment/repository metadata and common backup artifacts at the origin.
+RewriteRule (^|/)\.env(?:\.[^/]*)?$ - [F,L,NC]
+RewriteRule (^|/)\.(?:git|svn)(?:/|$) - [F,L,NC]
+RewriteRule \.(?:sql(?:\.gz)?|bak|old|orig|swp)$ - [F,L,NC]
+RewriteRule (^|/)(?:backup|backups|dump|dumps)(?:/|$) - [F,L,NC]
+RewriteRule (^|/)[^/]*(?:backup|dump)[^/]*\.(?:zip|7z|tar|tgz|tar\.gz)$ - [F,L,NC]
+
 # Defense in depth: never serve private data, dumps, config or readmes.
 RewriteRule (^|/)private_uploads(/|$) - [F,L,NC]
 RewriteRule (\.sql|(^|/)config[^/]*\.php|(^|/)README[^/]*\.txt)$ - [F,L,NC]

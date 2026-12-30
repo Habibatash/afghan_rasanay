@@ -905,28 +905,82 @@ function fcmB64Url($value) {
     return rtrim(strtr(base64_encode((string)$value), '+/', '-_'), '=');
 }
 function fcmServiceAccount() {
-    // Read credentials only from private config.php and outside public htdocs.
-    if (!defined('FCM_SERVICE_ACCOUNT_PATH')) return null;
-    $path = trim((string) constant('FCM_SERVICE_ACCOUNT_PATH'));
-    if ($path === '' || $path[0] !== DIRECTORY_SEPARATOR) return null;
-    $realPath = realpath($path);
-    $webRoot = realpath(__DIR__);
-    if ($realPath === false || !is_file($realPath) || !is_readable($realPath)) return null;
-    if ($webRoot !== false && ($realPath === $webRoot ||
-        strpos($realPath, rtrim($webRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) === 0)) return null;
-    $raw = @file_get_contents($realPath);
-    if (!is_string($raw) || $raw === '' || strlen($raw) > 1024 * 1024) return null;
-    $account = json_decode($raw, true);
-    if (!is_array($account)) return null;
-    foreach (['project_id', 'client_email', 'private_key'] as $key) {
-        if (!isset($account[$key]) || !is_string($account[$key]) || trim($account[$key]) === '') return null;
+    $rawCandidates = [];
+
+    // Prefer the file path when PHP can read it. InfinityFree may only allow
+    // open_basedir access inside htdocs, so permit one tightly protected folder.
+    if (defined('FCM_SERVICE_ACCOUNT_PATH')) {
+        $path = trim((string) constant('FCM_SERVICE_ACCOUNT_PATH'));
+        if ($path !== '' && $path[0] === DIRECTORY_SEPARATOR) {
+            $realPath = @realpath($path);
+            $webRoot = @realpath(__DIR__);
+            if ($realPath !== false && is_file($realPath) && is_readable($realPath)) {
+                $insideWebRoot = false;
+                if ($webRoot !== false) {
+                    $webPrefix = rtrim($webRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+                    $insideWebRoot = $realPath === $webRoot ||
+                        strpos($realPath, $webPrefix) === 0;
+                }
+
+                $pathAllowed = !$insideWebRoot;
+                if ($insideWebRoot && $webRoot !== false) {
+                    $expectedPrivateRoot = rtrim($webRoot, DIRECTORY_SEPARATOR) .
+                        DIRECTORY_SEPARATOR . 'private_uploads';
+                    $privateRoot = @realpath($expectedPrivateRoot);
+                    if ($privateRoot !== false && $privateRoot === $expectedPrivateRoot) {
+                        $privatePrefix = $privateRoot . DIRECTORY_SEPARATOR;
+                        $insidePrivateUploads = strpos($realPath, $privatePrefix) === 0;
+                        if ($insidePrivateUploads) {
+                            $htaccessPath = $privateRoot . DIRECTORY_SEPARATOR . '.htaccess';
+                            $htaccessRealPath = @realpath($htaccessPath);
+                            if ($htaccessRealPath === $htaccessPath &&
+                                is_file($htaccessRealPath) && is_readable($htaccessRealPath)) {
+                                $htaccess = @file_get_contents($htaccessRealPath);
+                                $hasApache24Deny = is_string($htaccess) &&
+                                    preg_match('/^\s*Require\s+all\s+denied\s*$/mi', $htaccess) === 1;
+                                $hasApache22Deny = is_string($htaccess) &&
+                                    preg_match('/^\s*Deny\s+from\s+all\s*$/mi', $htaccess) === 1;
+                                $pathAllowed = $hasApache24Deny && $hasApache22Deny;
+                            }
+                        }
+                    }
+                }
+
+                // Any other path inside htdocs remains forbidden.
+                if ($pathAllowed) {
+                    $raw = @file_get_contents($realPath);
+                    if (is_string($raw)) $rawCandidates[] = $raw;
+                }
+            }
+        }
     }
-    if (!filter_var($account['client_email'], FILTER_VALIDATE_EMAIL)) return null;
+
+    // Raw JSON in private config.php is a fallback for hosts that block the
+    // filesystem path with open_basedir. Never commit this value to the repo.
+    if (defined('FCM_SERVICE_ACCOUNT_JSON')) {
+        $fallbackJson = constant('FCM_SERVICE_ACCOUNT_JSON');
+        if (is_string($fallbackJson)) $rawCandidates[] = $fallbackJson;
+    }
+
     if (!function_exists('openssl_pkey_get_private')) return null;
-    $privateKey = @openssl_pkey_get_private((string)$account['private_key']);
-    if (!$privateKey) return null;
-    if (function_exists('openssl_pkey_free')) @openssl_pkey_free($privateKey);
-    return $account;
+    foreach ($rawCandidates as $raw) {
+        if ($raw === '' || strlen($raw) > 1024 * 1024) continue;
+        $account = json_decode($raw, true);
+        if (!is_array($account)) continue;
+        $validFields = true;
+        foreach (['project_id', 'client_email', 'private_key'] as $key) {
+            if (!isset($account[$key]) || !is_string($account[$key]) || trim($account[$key]) === '') {
+                $validFields = false;
+                break;
+            }
+        }
+        if (!$validFields || !filter_var($account['client_email'], FILTER_VALIDATE_EMAIL)) continue;
+        $privateKey = @openssl_pkey_get_private((string)$account['private_key']);
+        if (!$privateKey) continue;
+        if (function_exists('openssl_pkey_free')) @openssl_pkey_free($privateKey);
+        return $account;
+    }
+    return null;
 }
 function fcmPushDiagnostics($userId): array {
     $userId = (int)$userId;

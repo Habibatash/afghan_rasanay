@@ -502,6 +502,7 @@ Future<void> main() async {
     activeHandle = null;
     initialUser = null;
     await _clearStaleSessionCaches(clearAll: true);
+    await RasanayApi.clearPersistedSessionCookies();
   }
 
   final accountKey = activeHandle == null || activeHandle.isEmpty ? 'default' : activeHandle;
@@ -1010,6 +1011,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
 
   Future<void> _handleSecureStorageRecovery() async {
     await _clearStaleSessionCaches(clearAll: true);
+    await RasanayApi.clearPersistedSessionCookies();
     await api?.clearSessionCookies();
     _pendingPushOpen = null;
     _pendingDeepLink = null;

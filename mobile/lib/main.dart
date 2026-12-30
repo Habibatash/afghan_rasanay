@@ -2925,12 +2925,12 @@ class _AppShellState extends State<AppShell> {
             ? ValueListenableBuilder<bool>(
               valueListenable: _nawaOnHub,
               builder: (context, onHub, child) => onHub && safeIndex == 0 ? const SizedBox.shrink() : child!,
-              child: FloatingActionButton(
+              child: FloatingActionButton.small(
                 backgroundColor: brand,
                 foregroundColor: Colors.white,
                 onPressed: _openFabMenu,
                 tooltip: tr('نوی پوسټ'),
-                child: const Icon(Icons.add_rounded, size: 30),
+                child: const Icon(Icons.add_rounded, size: 24),
               ))
             : null,
         extendBody: true,
@@ -2945,7 +2945,7 @@ class _AppShellState extends State<AppShell> {
               child: AnimatedScale(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                scale: expanded ? 1 : .95,
+                scale: 1,
                 alignment: Alignment.bottomCenter,
                 child: child,
               ),
@@ -2953,37 +2953,28 @@ class _AppShellState extends State<AppShell> {
           ),
           child: SafeArea(
             top: false,
-            minimum: const EdgeInsets.only(bottom: 4),
+            minimum: EdgeInsets.zero,
             child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 7),
+              padding: EdgeInsets.zero,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(32),
+                borderRadius: BorderRadius.zero,
                 child: Container(
+                  width: double.infinity,
                   decoration: BoxDecoration(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.black.withOpacity(.62)
-                        : Colors.white.withOpacity(.68),
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(
-                      color: Theme.of(context).dividerColor.withOpacity(.55),
-                      width: .8,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(
-                          Theme.of(context).brightness == Brightness.dark ? .24 : .10,
-                        ),
-                        blurRadius: 22,
-                        offset: const Offset(0, 7),
+                    color: _xTimelineBackground(context),
+                    border: Border(
+                      top: BorderSide(
+                        color: _xTimelineDivider(context),
+                        width: .6,
                       ),
-                    ],
+                    ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(32),
+                    borderRadius: BorderRadius.zero,
                     child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                      filter: ui.ImageFilter.blur(sigmaX: 0, sigmaY: 0),
                       child: NavigationBar(
-                        height: 58,
+                        height: 54,
                         labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
                         backgroundColor: Colors.transparent,
                         surfaceTintColor: Colors.transparent,
@@ -4502,9 +4493,95 @@ class VideoPlaybackCoordinator {
   }
 }
 
+class _FeedVideoControllerCache {
+  _FeedVideoControllerCache._();
+
+  static const int _maxIdlePlayers = 2;
+  static final Map<String, VideoPlayerController> _ready =
+      <String, VideoPlayerController>{};
+  static final Map<String, Future<VideoPlayerController?>> _pending =
+      <String, Future<VideoPlayerController?>>{};
+
+  static Future<VideoPlayerController?> take(String url) async {
+    if (url.isEmpty) return null;
+    final cached = _ready.remove(url);
+    if (cached != null) return cached;
+    final pending = _pending[url];
+    if (pending != null) await pending;
+    return _ready.remove(url);
+  }
+
+  static Future<void> preload(
+    String url,
+    Future<VideoPlayerController> Function() create,
+  ) async {
+    if (url.isEmpty || _ready.containsKey(url) || _pending.containsKey(url)) {
+      return;
+    }
+
+    late final Future<VideoPlayerController?> task;
+    task = (() async {
+      VideoPlayerController? candidate;
+      try {
+        candidate = await create();
+        if (!candidate.value.isInitialized) {
+          await candidate.dispose();
+          candidate = null;
+          return null;
+        }
+        await candidate.setVolume(0);
+        await candidate.pause();
+        final previous = _ready.remove(url);
+        if (previous != null && !identical(previous, candidate)) {
+          unawaited(previous.dispose());
+        }
+        _ready[url] = candidate;
+        candidate = null;
+        _trim();
+        return _ready[url];
+      } catch (_) {
+        if (candidate != null) unawaited(candidate.dispose());
+        return null;
+      } finally {
+        if (identical(_pending[url], task)) _pending.remove(url);
+      }
+    })();
+    _pending[url] = task;
+    await task;
+  }
+
+  static Future<void> retain(String url, VideoPlayerController player) async {
+    if (url.isEmpty || !player.value.isInitialized) {
+      await player.dispose();
+      return;
+    }
+    try {
+      await player.pause();
+      await player.setVolume(0);
+    } catch (_) {
+      await player.dispose();
+      return;
+    }
+    final previous = _ready.remove(url);
+    if (previous != null && !identical(previous, player)) {
+      unawaited(previous.dispose());
+    }
+    _ready[url] = player;
+    _trim();
+  }
+
+  static void _trim() {
+    while (_ready.length > _maxIdlePlayers) {
+      final oldest = _ready.remove(_ready.keys.first);
+      if (oldest != null) unawaited(oldest.dispose());
+    }
+  }
+}
+
 class VideoPostPlayer extends StatefulWidget {
   const VideoPostPlayer({
-    super.key, this.api, this.url, this.posterUrl, this.filePath, this.postId = '',
+    super.key, this.api, this.url, this.posterUrl, this.preloadUrl,
+    this.filePath, this.postId = '',
     this.durationSeconds,
     this.autoPlayOnWifi = false, this.fullScreen = false,
     this.autoStart = false, this.onOpenFullscreen,
@@ -4518,6 +4595,7 @@ class VideoPostPlayer extends StatefulWidget {
   final RasanayApi? api;
   final String? url;
   final String? posterUrl;
+  final String? preloadUrl;
   final String? filePath;
   final String postId;
   final int? durationSeconds;
@@ -4694,6 +4772,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       if (!_initStarted && canPrepareVideo) {
         _ensureInitialized();
       } else {
+        _preloadNextVideo();
         _syncPlayback();
       }
     }
@@ -4757,12 +4836,53 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
+  void _preloadNextVideo() {
+    final rawUrl = widget.preloadUrl?.trim() ?? '';
+    final networkEnabled = VideoAutoplayPolicy.wifi.value ||
+        VideoAutoplayPolicy.cellular.value;
+    if (widget.fullScreen ||
+        (widget.filePath?.isNotEmpty ?? false) ||
+        rawUrl.isEmpty ||
+        !networkEnabled ||
+        VideoAutoplayPolicy.dataSaver.value) {
+      return;
+    }
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return;
+    }
+    unawaited(_FeedVideoControllerCache.preload(
+      rawUrl,
+      () => _createNetworkVideoController(uri),
+    ));
+  }
+
+  void _releaseController(
+    VideoPlayerController old, {
+    String? mediaUrl,
+    bool retainForFeed = false,
+  }) {
+    VideoPlaybackCoordinator.deactivate(old);
+    widget.onControllerChanged?.call(null);
+    if (retainForFeed &&
+        (mediaUrl?.trim().isNotEmpty ?? false) &&
+        old.value.isInitialized) {
+      unawaited(_FeedVideoControllerCache.retain(mediaUrl!.trim(), old));
+    } else {
+      unawaited(old.dispose());
+    }
+  }
+
   Future<VideoPlayerController> _createNetworkVideoController(Uri uri) async {
-    final isCloudinary = uri.scheme.toLowerCase() == 'https' &&
-        uri.host.toLowerCase() == 'res.cloudinary.com';
-    // Cloudinary is a public CDN: omit custom headers so byte-range requests
-    // can use the provider's normal edge-cache path.
-    final headers = isCloudinary
+    final host = uri.host.toLowerCase();
+    final isPublicVideoCdn = uri.scheme.toLowerCase() == 'https' &&
+        (host == 'res.cloudinary.com' ||
+            host == 'ik.imagekit.io' ||
+            host.endsWith('.imagekit.io'));
+    // Public video CDNs use their normal byte-range and edge-cache path.
+    final headers = isPublicVideoCdn
         ? const <String, String>{}
         : await widget.api?.videoHeaders(uri.toString()) ?? const <String, String>{};
     if (!mounted) throw StateError('ویډیو پلیر تړل شوی دی');
@@ -4771,12 +4891,18 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         !VideoAutoplayPolicy.wifi.value;
     final fast = widget.preferSourceVideoUrl
         ? uri
-        : cloudinaryPlayback(uri, mobileData: mobileData);
+        : optimizedNawaVideoPlayback(uri, mobileData: mobileData);
 
     final attempts = <MapEntry<Uri, Map<String, String>>>[];
     if (fast != uri) attempts.add(MapEntry(fast, headers));
-    attempts.add(MapEntry(uri, headers));
-    if (headers.isNotEmpty) attempts.add(MapEntry(uri, const <String, String>{}));
+    // Do not silently fall back to the unoptimized original on public CDNs.
+    // Retain the original/source retry only for legacy first-party media hosts.
+    if (!isPublicVideoCdn || fast == uri) {
+      attempts.add(MapEntry(uri, headers));
+      if (headers.isNotEmpty) {
+        attempts.add(MapEntry(uri, const <String, String>{}));
+      }
+    }
 
     final controllers = <VideoPlayerController>[];
     final disposed = <VideoPlayerController>{};
@@ -4849,7 +4975,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
 
       // Retain recovery for legacy hosts, but do not download a whole
       // Cloudinary video as a prerequisite for starting playback.
-      if (!isCloudinary && widget.api != null) {
+      if (!isPublicVideoCdn && widget.api != null) {
         try {
           final cached = await widget.api!
               .downloadVideoToCache(uri.toString())
@@ -4879,7 +5005,8 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
           if (mounted && version == loadVersion) setState(() => failed = true);
           return;
         }
-        source = await _createNetworkVideoController(uri);
+        source = await _FeedVideoControllerCache.take(widget.url?.trim() ?? '');
+        source ??= await _createNetworkVideoController(uri);
       }
       if (!mounted || version != loadVersion) {
         await source.dispose();
@@ -4906,6 +5033,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       }
       _retrying = false;
       widget.onControllerChanged?.call(player);
+      if (visible && !widget.fullScreen) _preloadNextVideo();
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       final appResumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
       if (_pendingPlay && appResumed) {
@@ -4971,8 +5099,12 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       _firstFrameReady = false;
       muted = widget.mutedByDefault;
       if (old != null) {
-        widget.onControllerChanged?.call(null);
-        unawaited(old.dispose());
+        _releaseController(
+          old,
+          mediaUrl: oldWidget.url,
+          retainForFeed: !oldWidget.fullScreen &&
+              !(oldWidget.filePath?.isNotEmpty ?? false),
+        );
       }
       if (widget.autoStart || visible || (widget.filePath?.isNotEmpty ?? false)) {
         _initStarted = true;
@@ -4983,6 +5115,9 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
          !oldWidget.preload && widget.preload) &&
         !_initStarted && !failed) {
       _ensureInitialized();
+    }
+    if (oldWidget.preloadUrl != widget.preloadUrl && visible) {
+      _preloadNextVideo();
     }
     if (oldWidget.autoStart != widget.autoStart ||
         oldWidget.fullScreen != widget.fullScreen) {
@@ -5013,9 +5148,12 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     final old = controller;
     controller = null;
     if (old != null) {
-      VideoPlaybackCoordinator.deactivate(old);
-      widget.onControllerChanged?.call(null);
-      old.dispose();
+      _releaseController(
+        old,
+        mediaUrl: widget.url,
+        retainForFeed: !widget.fullScreen &&
+            !(widget.filePath?.isNotEmpty ?? false),
+      );
     }
     super.dispose();
   }
@@ -5090,26 +5228,22 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Center(
-                  child: Container(
-                    width: 54,
-                    height: 54,
-                    decoration: const BoxDecoration(
-                      color: Colors.black54,
-                      shape: BoxShape.circle,
+                if (!(_pendingPlay || _retrying || _initializing))
+                  Center(
+                    child: Container(
+                      width: 54,
+                      height: 54,
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      ),
                     ),
-                    child: (_pendingPlay || _retrying || _initializing)
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
-                            ),
-                          )
-                        : const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
                   ),
-                ),
                 if ((widget.durationSeconds ?? 0) > 0)
                   Positioned(
                     top: 8,
@@ -5133,7 +5267,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         ),
       );
     }
-    final ratio = player.value.aspectRatio > 0 ? player.value.aspectRatio : 16/9;
+    final ratio = clampNawaVideoAspectRatio(player.value.aspectRatio);
     final video = GestureDetector(
       onTap: widget.fullScreen
           ? null
@@ -5156,31 +5290,29 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                 alignment: Alignment.center,
                 children: [
                   Center(child: AspectRatio(aspectRatio: ratio, child: video)),
-                  if (!_firstFrameReady)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: VideoPosterBox(
-                          url: widget.url,
-                          posterUrl: (widget.posterUrl?.trim().isNotEmpty ?? false)
-                              ? (widget.api?.imageUrl(widget.posterUrl!.trim()) ??
-                                  widget.posterUrl!.trim())
-                              : null,
-                          child: const SizedBox.expand(),
-                        ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOut,
+                        switchOutCurve: Curves.easeOut,
+                        child: _firstFrameReady
+                            ? const SizedBox.expand(
+                                key: ValueKey('video-first-frame-ready'),
+                              )
+                            : VideoPosterBox(
+                                key: const ValueKey('video-poster-overlay'),
+                                url: widget.url,
+                                posterUrl: (widget.posterUrl?.trim().isNotEmpty ?? false)
+                                    ? (widget.api?.imageUrl(widget.posterUrl!.trim()) ??
+                                        widget.posterUrl!.trim())
+                                    : null,
+                                child: const SizedBox.expand(),
+                              ),
                       ),
                     ),
-                  if (_pendingPlay || _playRequested || _initializing)
-                    const IgnorePointer(
-                      child: SizedBox(
-                        width: 25,
-                        height: 25,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.3,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
-                        ),
-                      ),
-                    )
-                  else if (_showCenterPlay(player.value))
+                  ),
+                  if (_showCenterPlay(player.value))
                     Material(
                       color: Colors.black54,
                       shape: const CircleBorder(),
@@ -5264,31 +5396,29 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               )
             : AspectRatio(aspectRatio:ratio,child:Stack(alignment:Alignment.center,children:[
                 Positioned.fill(child:video),
-                if (!_firstFrameReady)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: VideoPosterBox(
-                        url: widget.url,
-                        posterUrl: (widget.posterUrl?.trim().isNotEmpty ?? false)
-                            ? (widget.api?.imageUrl(widget.posterUrl!.trim()) ??
-                                widget.posterUrl!.trim())
-                            : null,
-                        child: const SizedBox.expand(),
-                      ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      switchInCurve: Curves.easeOut,
+                      switchOutCurve: Curves.easeOut,
+                      child: _firstFrameReady
+                          ? const SizedBox.expand(
+                              key: ValueKey('video-first-frame-ready'),
+                            )
+                          : VideoPosterBox(
+                              key: const ValueKey('video-poster-overlay'),
+                              url: widget.url,
+                              posterUrl: (widget.posterUrl?.trim().isNotEmpty ?? false)
+                                  ? (widget.api?.imageUrl(widget.posterUrl!.trim()) ??
+                                      widget.posterUrl!.trim())
+                                  : null,
+                              child: const SizedBox.expand(),
+                            ),
                     ),
                   ),
-                if (_pendingPlay || _playRequested || _initializing)
-                  const IgnorePointer(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.1,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
-                      ),
-                    ),
-                  )
-                else if(_showCenterPlay(player.value))
+                ),
+                if (_showCenterPlay(player.value))
                   Material(color:Colors.black54,shape:const CircleBorder(),child:IconButton(
                     color:Colors.white,iconSize:42,onPressed:_togglePlayback,icon:const Icon(Icons.play_arrow_rounded))),
                 Positioned(left:8,right:8,bottom:5,child:VideoProgressIndicator(player,allowScrubbing:true,
@@ -7022,6 +7152,19 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _nawaOnHub.value = featuresTab;
     });
+    final feedItems = visibleItems;
+    final nextVideoUrls = List<String?>.filled(feedItems.length, null);
+    String? nextVideoUrl;
+    for (var index = feedItems.length - 1; index >= 0; index--) {
+      nextVideoUrls[index] = nextVideoUrl;
+      final videoPath = txt(
+        feedItems[index]['video'],
+        txt(feedItems[index]['video_path']),
+      );
+      if (videoPath.isNotEmpty) {
+        nextVideoUrl = widget.api.videoUrl(videoPath);
+      }
+    }
     return Stack(
     fit: StackFit.expand,
     children: [
@@ -7041,7 +7184,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
           slivers: [
             SliverAppBar(
               floating: true,
-              snap: false,
+              snap: true,
               pinned: false,
               toolbarHeight: 44,
               collapsedHeight: widget.me != null ? 84 : 44,
@@ -7344,7 +7487,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                   ]),
                 ),
               ),
-            if (visibleItems.isEmpty)
+            if (feedItems.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: loading
@@ -7353,7 +7496,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                         ? _ErrorPanel(message: error!, retry: () => load(refresh: true))
                         : _selectedNawaTopic != 'all' && items.isEmpty
                             ? _NawaTopicEmptyPanel(onReset: () => _applyTopic('all'))
-                            : items.isNotEmpty && topicItems.isNotEmpty && visibleItems.isEmpty
+                            : items.isNotEmpty && topicItems.isNotEmpty && feedItems.isEmpty
                                 ? _EmptyPanel(_nawaUi('د خاموشو کلمو له امله پوسټونه پټ شوي دي.', 'پست‌ها به دلیل واژه‌های بی‌صدا پنهان شده‌اند.', 'Posts are hidden by muted words.'))
                                 : _offline
                                     ? _EmptyPanel(_nawaUi('خوندي پوسټونه نشته؛ د فیډ د ترلاسه کولو لپاره انټرنیټ سره وصل شئ.', 'هنوز پست ذخیره‌شده‌ای نیست. برای دریافت فید وصل شوید.', 'No saved posts yet. Connect to load your feed.'))
@@ -7363,15 +7506,16 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
               SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, i) {
-                    final post = visibleItems[i];
+                    final post = feedItems[i];
                     return RepaintBoundary(
                       child: PostCard(
                         key: ValueKey(txt(post['id'])),
                         api: widget.api, post: post, me: widget.me,
                         onLogin: widget.onLogin, onProfile: widget.onProfile,
                         onOpen: () => widget.onOpenPost(txt(post['id'])),
+                        nextVideoUrl: nextVideoUrls[i],
                         onOpenVideo: () {
-                          final videos = visibleItems.where((p) => txt(p['video'], txt(p['video_path'])).isNotEmpty).toList();
+                          final videos = feedItems.where((p) => txt(p['video'], txt(p['video_path'])).isNotEmpty).toList();
                           final start = videos.indexWhere((p) => txt(p['id']) == txt(post['id']));
                           if (start >= 0) Navigator.push(context, MaterialPageRoute(
                             builder: (_) => VideoSwipePlayerPage(api: widget.api, posts: videos, startIndex: start,
@@ -7380,21 +7524,23 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                         },
                         onUpdated: (value) {
                           if (!mounted) return;
-                          setState(() {
-                            final originalIndex = items.indexWhere(
-                              (item) => txt(item['id']) == txt(post['id']),
-                            );
-                            if (yes(value['_deleted'])) {
-                              if (originalIndex >= 0) items.removeAt(originalIndex);
-                            } else if (originalIndex >= 0) {
-                              items[originalIndex] = value;
+                          final originalIndex = items.indexWhere(
+                            (item) => txt(item['id']) == txt(post['id']),
+                          );
+                          if (yes(value['_deleted'])) {
+                            if (originalIndex >= 0) {
+                              setState(() => items.removeAt(originalIndex));
                             }
-                          });
+                          } else if (originalIndex >= 0) {
+                            // PostCard has applied the optimistic row change locally.
+                            // Keep the feed model in sync without rebuilding every row.
+                            items[originalIndex] = value;
+                          }
                         },
                       ),
                     );
                   },
-                  childCount: visibleItems.length,
+                  childCount: feedItems.length,
                 ),
               ),
             if (more)
@@ -7968,6 +8114,7 @@ class PostCard extends StatefulWidget {
     required this.onLogin, required this.onProfile, required this.onOpen,
     required this.onUpdated,
     this.onOpenVideo,
+    this.nextVideoUrl,
   });
   final RasanayApi api;
   final Map<String, dynamic> post;
@@ -7977,6 +8124,7 @@ class PostCard extends StatefulWidget {
   final VoidCallback onOpen;
   final ValueChanged<Map<String, dynamic>> onUpdated;
   final VoidCallback? onOpenVideo;
+  final String? nextVideoUrl;
   @override
   State<PostCard> createState() => _PostCardState();
 }
@@ -8529,7 +8677,7 @@ class _PostCardState extends State<PostCard> {
           )),
         ),
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('سپانسر', style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 3),
@@ -8578,6 +8726,7 @@ class _PostCardState extends State<PostCard> {
                     api: widget.api,
                     url: widget.api.videoUrl(videoPath),
                     posterUrl: videoPosterSource(post),
+                    preloadUrl: widget.nextVideoUrl,
                     postId: txt(post['id']),
                     durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                     autoPlayOnWifi: true,
@@ -8681,7 +8830,7 @@ class _PostCardState extends State<PostCard> {
         )),
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (yes(post['sponsored']))
             Text('سپانسر', style: Theme.of(context).textTheme.bodySmall),
@@ -8730,7 +8879,7 @@ class _PostCardState extends State<PostCard> {
               padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 34, height: 34),
               onPressed: _showPostOptions, icon: const Icon(Icons.more_vert, size: 20)),
           ]),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           if (yes(obj(post['content_disclosure'])['ai_generated']))
             Padding(
               padding: const EdgeInsets.only(bottom: 5),
@@ -8758,7 +8907,7 @@ class _PostCardState extends State<PostCard> {
             _QuoteCard(api: widget.api, quote: obj(post['quote']), onProfile: widget.onProfile),
           if (videoPath.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 9),
+              padding: const EdgeInsets.only(top: 7),
               child: GestureDetector(
                 onLongPress: () => unawaited(_showVideoLongPressMenu(widget.api.videoUrl(videoPath))),
                 child: VideoPostPlayer(
@@ -8766,6 +8915,7 @@ class _PostCardState extends State<PostCard> {
                   api: widget.api,
                   url: widget.api.videoUrl(videoPath),
                   posterUrl: videoPosterSource(post),
+                  preloadUrl: widget.nextVideoUrl,
                   postId: txt(post['id']),
                   durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                   autoPlayOnWifi: true,
@@ -8786,7 +8936,7 @@ class _PostCardState extends State<PostCard> {
             signedIn: widget.me != null,
             onLogin: widget.onLogin,
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 5),
           Row(children: [
             Expanded(child: _PostAction(icon: Icons.chat_bubble_outline_rounded, value: post['cm'], onTap: widget.onOpen)),
             Expanded(child: _PostAction(icon: Icons.repeat_rounded, value: post['rts'], active: yes(post['rted']), activeColor: const Color(0xFF00BA7C), onTap: showRepostMenu)),

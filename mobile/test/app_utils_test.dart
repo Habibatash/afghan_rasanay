@@ -18,7 +18,28 @@ void main() {
     AppLanguage.selectedBeforeLogin = false;
   });
 
-  test('profile media posters use explicit fields and fast Cloudinary JPEGs', () {
+  test('video aspect ratios clamp extreme and invalid dimensions', () {
+    expect(clampNawaVideoAspectRatio(16 / 9), closeTo(16 / 9, 0.0001));
+    expect(clampNawaVideoAspectRatio(0.25), 0.5);
+    expect(clampNawaVideoAspectRatio(3.5), 2.0);
+    expect(clampNawaVideoAspectRatio(double.nan), closeTo(16 / 9, 0.0001));
+  });
+
+  test('ImageKit video playback and posters are optimized for mobile', () {
+    final source = Uri.parse(
+      'https://ik.imagekit.io/demo/sample-video.mp4?token=public&tr=w-1080,q-90',
+    );
+    final mobile = optimizedNawaVideoPlayback(source, mobileData: true);
+    final wifi = optimizedNawaVideoPlayback(source);
+    expect(mobile.queryParameters['token'], 'public');
+    expect(mobile.queryParameters['tr'], 'w-480,q-50,vc-h264,f-mp4');
+    expect(wifi.queryParameters['tr'], 'w-720,q-50,vc-h264,f-mp4');
+    final poster = Uri.parse(imagekitVideoPoster(source.toString())!);
+    expect(poster.path, '/demo/sample-video.mp4/ik-thumbnail.jpg');
+    expect(poster.queryParameters['tr'], 'so-0,w-720');
+  });
+
+  test('profile media posters use explicit fields and fast Cloudinary JPEGs', {
     const video =
         'https://res.cloudinary.com/demo/video/upload/v1700000000/team/clip.mp4';
     expect(
@@ -45,6 +66,13 @@ void main() {
     expect(
       cloudinaryPlayback(Uri.parse(raw)).toString(),
       'https://res.cloudinary.com/demo/video/upload/c_limit,w_720,q_auto:eco,vc_h264,f_mp4/v1700000000/team/clip.mp4',
+    );
+
+    const unversioned =
+        'https://res.cloudinary.com/demo/video/upload/team/clip.mp4';
+    expect(
+      cloudinaryPlayback(Uri.parse(unversioned)).toString(),
+      'https://res.cloudinary.com/demo/video/upload/c_limit,w_720,q_auto:eco,vc_h264,f_mp4/team/clip.mp4',
     );
 
     const phpOptimized =

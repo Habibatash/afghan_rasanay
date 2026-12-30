@@ -3897,6 +3897,11 @@ class _TopActionToastState extends State<_TopActionToast>
   }
 }
 
+double clampNawaVideoAspectRatio(double aspectRatio) {
+  if (!aspectRatio.isFinite || aspectRatio <= 0) return 16 / 9;
+  return aspectRatio.clamp(0.5, 2.0).toDouble();
+}
+
 final _cloudVideo = RegExp(r'^(https://res\.cloudinary\.com/[^/]+/video/upload/)(.+)$');
 
 String? cloudinaryPoster(String? url) {
@@ -3922,7 +3927,10 @@ Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
     if (!segment.startsWith('v')) return false;
     return int.tryParse(segment.substring(1)) != null;
   });
-  if (versionIndex <= uploadIndex) return uri;
+  final transformEnd = versionIndex > uploadIndex
+      ? versionIndex
+      : uploadIndex + 1;
+  if (transformEnd >= segments.length) return uri;
 
   // Keep crop/effect/trim settings, replacing size/quality/format/codec
   // so the native player consistently receives a compatible MP4/H.264 URL.
@@ -3934,7 +3942,7 @@ Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
     return token.startsWith('w_') &&
         int.tryParse(token.substring(2)) != null;
   }
-  for (final component in segments.sublist(uploadIndex + 1, versionIndex)) {
+  for (final component in segments.sublist(uploadIndex + 1, transformEnd)) {
     final tokens = component
         .split(',')
         .where((token) => token.isNotEmpty && !isDeliverySetting(token))
@@ -3954,10 +3962,59 @@ Uri cloudinaryPlayback(Uri uri, {bool mobileData = false}) {
     ...segments.take(uploadIndex + 1),
     first.join(','),
     ...retained.map((tokens) => tokens.join(',')),
-    ...segments.skip(versionIndex),
+    ...segments.skip(transformEnd),
   ];
   return uri.replace(pathSegments: rebuilt);
 }
+
+/// Apply provider-native mobile delivery settings without changing non-CDN URLs.
+Uri optimizedNawaVideoPlayback(Uri uri, {bool mobileData = false}) {
+  if (uri.host.toLowerCase() == 'res.cloudinary.com') {
+    return cloudinaryPlayback(uri, mobileData: mobileData);
+  }
+  final host = uri.host.toLowerCase();
+  final isImageKit = host == 'ik.imagekit.io' || host.endsWith('.imagekit.io');
+  if (!isImageKit ||
+      !RegExp(r'\.(mp4|mov)$', caseSensitive: false).hasMatch(uri.path)) {
+    return uri;
+  }
+  final width = mobileData ? 480 : 720;
+  final query = Map<String, String>.from(uri.queryParameters);
+  final retained = (query['tr'] ?? '')
+      .split(',')
+      .where((token) => token.isNotEmpty &&
+          !RegExp(r'^(w|q|f|vc)-', caseSensitive: false).hasMatch(token))
+      .toList();
+  query['tr'] = [...retained, 'w-$width', 'q-50', 'vc-h264', 'f-mp4'].join(',');
+  return uri.replace(queryParameters: query);
+}
+
+/// ImageKit serves a video poster using the first-frame thumbnail endpoint.
+String? imagekitVideoPoster(String? value) {
+  final uri = Uri.tryParse(value?.trim() ?? '');
+  if (uri == null) return null;
+  final host = uri.host.toLowerCase();
+  final isImageKit = host == 'ik.imagekit.io' || host.endsWith('.imagekit.io');
+  if (!isImageKit ||
+      !RegExp(r'\.(mp4|mov)$', caseSensitive: false).hasMatch(uri.path)) {
+    return null;
+  }
+  final query = Map<String, String>.from(uri.queryParameters);
+  final retained = (query['tr'] ?? '')
+      .split(',')
+      .where((token) => token.isNotEmpty &&
+          !RegExp(r'^(w|q|f|vc|so)-', caseSensitive: false).hasMatch(token))
+      .toList();
+  query['tr'] = [...retained, 'so-0', 'w-720'].join(',');
+  final path = uri.path.endsWith('/')
+      ? uri.path.substring(0, uri.path.length - 1)
+      : uri.path;
+  return uri.replace(
+    path: '$path/ik-thumbnail.jpg',
+    queryParameters: query,
+  ).toString();
+}
+
 String? videoPosterSource(Map<String, dynamic> post) {
   for (final key in const [
     'poster', 'poster_url', 'thumbnail_url', 'video_thumbnail', 'thumbnail', 'img',
@@ -4004,7 +4061,7 @@ class _VideoPosterBoxState extends State<VideoPosterBox>
     final explicitPoster = widget.posterUrl?.trim();
     final poster = (explicitPoster?.isNotEmpty ?? false)
         ? explicitPoster
-        : cloudinaryPoster(widget.url);
+        : (cloudinaryPoster(widget.url) ?? imagekitVideoPoster(widget.url));
     final colors = Theme.of(context).colorScheme;
     return ColoredBox(
       color: colors.surfaceContainerHighest,

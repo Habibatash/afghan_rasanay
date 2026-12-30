@@ -526,8 +526,8 @@ Future<void> main() async {
     // A restored display profile is not proof of a live login. If the
     // account-scoped session cookie is absent, start directly at AuthPage.
     if (initialUser != null && !await initialApi.hasSessionCookie()) {
-      final staleId = txt(initialUser?['id'], txt(initialUser?['uid']));
-      final staleHandle = txt(initialUser?['h'], txt(initialUser?['handle']));
+      final staleId = txt(initialUser['id'], txt(initialUser['uid']));
+      final staleHandle = txt(initialUser['h'], txt(initialUser['handle']));
       await _clearStaleSessionCaches(
         userId: staleId.isEmpty ? null : staleId,
         handle: staleHandle.isEmpty ? null : staleHandle,

@@ -3151,21 +3151,33 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
         throw $e;
     }
     if(!$rows)return [];
+    $candidateAuthorIds=[];
+    foreach($rows as $candidateRow){
+        $candidateAuthorId=(int)($candidateRow['author_id']??$candidateRow['author']??0);
+        if($candidateAuthorId>0)$candidateAuthorIds[$candidateAuthorId]=true;
+    }
+    $candidateAuthorIds=array_keys($candidateAuthorIds);
+    $candidateAuthorMarks=$candidateAuthorIds?implode(',',array_fill(0,count($candidateAuthorIds),'?')):'';
     $followed=[];$blocked=[];$muted=[];$mutedWords=[];
     if($viewerId>0){
-        if(feedHasTableColumns('follows',['follower_id','followee_id'])){
-            try{foreach(q('SELECT followee_id FROM follows WHERE follower_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $id)$followed[(int)$id]=true;}
-            catch(Throwable $e){schemaLogThrowable('Simple feed follows lookup',$e);}
-        }
-        if(feedHasTableColumns('user_blocks',['blocker_id','blocked_id'])){
+        if($candidateAuthorIds&&feedHasTableColumns('follows',['follower_id','followee_id'])){
             try{
-                foreach(q('SELECT blocked_id FROM user_blocks WHERE blocker_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $id)$blocked[(int)$id]=true;
-                foreach(q('SELECT blocker_id FROM user_blocks WHERE blocked_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $id)$blocked[(int)$id]=true;
-            }catch(Throwable $e){schemaLogThrowable('Simple feed block lookup',$e);}
+                $followArgs=array_merge([$viewerId],$candidateAuthorIds);
+                foreach(q('SELECT followee_id FROM follows WHERE follower_id=? AND followee_id IN ('.$candidateAuthorMarks.')',$followArgs)->fetchAll(PDO::FETCH_COLUMN) as $id)$followed[(int)$id]=true;
+            }catch(Throwable $e){schemaLogThrowable('Simple feed targeted follows lookup',$e);}
         }
-        if($excludeMuted&&feedHasTableColumns('user_mutes',['muter_id','muted_id'])){
-            try{foreach(q('SELECT muted_id FROM user_mutes WHERE muter_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $id)$muted[(int)$id]=true;}
-            catch(Throwable $e){schemaLogThrowable('Simple feed mute lookup',$e);}
+        if($candidateAuthorIds&&feedHasTableColumns('user_blocks',['blocker_id','blocked_id'])){
+            try{
+                $blockArgs=array_merge([$viewerId],$candidateAuthorIds);
+                foreach(q('SELECT blocked_id FROM user_blocks WHERE blocker_id=? AND blocked_id IN ('.$candidateAuthorMarks.')',$blockArgs)->fetchAll(PDO::FETCH_COLUMN) as $id)$blocked[(int)$id]=true;
+                foreach(q('SELECT blocker_id FROM user_blocks WHERE blocked_id=? AND blocker_id IN ('.$candidateAuthorMarks.')',$blockArgs)->fetchAll(PDO::FETCH_COLUMN) as $id)$blocked[(int)$id]=true;
+            }catch(Throwable $e){schemaLogThrowable('Simple feed targeted block lookup',$e);}
+        }
+        if($excludeMuted&&$candidateAuthorIds&&feedHasTableColumns('user_mutes',['muter_id','muted_id'])){
+            try{
+                $muteArgs=array_merge([$viewerId],$candidateAuthorIds);
+                foreach(q('SELECT muted_id FROM user_mutes WHERE muter_id=? AND muted_id IN ('.$candidateAuthorMarks.')',$muteArgs)->fetchAll(PDO::FETCH_COLUMN) as $id)$muted[(int)$id]=true;
+            }catch(Throwable $e){schemaLogThrowable('Simple feed targeted mute lookup',$e);}
         }
         if(!$includeFaded&&(string)($_GET['include_muted']??'')!=='1'&&feedHasTableColumns('muted_words',['user_id','word'])){
             try{foreach(q('SELECT word FROM muted_words WHERE user_id=?',[$viewerId])->fetchAll(PDO::FETCH_COLUMN) as $word)if(is_string($word)&&trim($word)!=='')$mutedWords[]=trim($word);}
@@ -3173,18 +3185,11 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
         }
     }
     $fading=[];
-    if(!$includeFaded&&$viewerId>0&&feedHasTableColumns('nawa_fading',['user_id','hide_before','days'])){
-        $candidateAuthorIds=array_values(array_unique(array_filter(array_map(
-            static function($row){return (int)($row['author_id']??$row['author']??0);},
-            $rows
-        ),static function($id){return $id>0;})));
-        if($candidateAuthorIds){
-            $fadeMarks=implode(',',array_fill(0,count($candidateAuthorIds),'?'));
-            try{
-                foreach(q('SELECT user_id,hide_before,days FROM nawa_fading WHERE user_id IN ('.$fadeMarks.')',$candidateAuthorIds)->fetchAll() as $r)
-                    $fading[(int)$r['user_id']]=$r;
-            }catch(Throwable $e){schemaLogThrowable('Simple feed targeted fading lookup',$e);}
-        }
+    if(!$includeFaded&&$viewerId>0&&$candidateAuthorIds&&feedHasTableColumns('nawa_fading',['user_id','hide_before','days'])){
+        try{
+            foreach(q('SELECT user_id,hide_before,days FROM nawa_fading WHERE user_id IN ('.$candidateAuthorMarks.')',$candidateAuthorIds)->fetchAll() as $r)
+                $fading[(int)$r['user_id']]=$r;
+        }catch(Throwable $e){schemaLogThrowable('Simple feed targeted fading lookup',$e);}
     }
     $rawItems=[];
     foreach($rows as $row){

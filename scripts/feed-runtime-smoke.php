@@ -17,6 +17,14 @@ if(strpos($hotSource,"fetchColumn()==='3'")===false||
    strpos($hotSource,'array_slice($indexColumns,0,count($set))')===false){
  fwrite(STDERR,"Hot-index initializer must be versioned and detect existing index prefixes.\n");exit(1);
 }
+$feedStart=strpos($source,'function feedSimplePostsQuery(');
+$feedEnd=$feedStart===false?false:strpos($source,"\nfunction postsMinimalFallback",$feedStart);
+$feedSource=$feedStart!==false&&$feedEnd!==false?substr($source,$feedStart,$feedEnd-$feedStart):'';
+foreach(['followee_id IN (','blocked_id IN (','blocker_id IN (','muted_id IN (','WHERE user_id IN (')] as $boundedLookup){
+ if(strpos($feedSource,$boundedLookup)===false){
+  fwrite(STDERR,"Feed relationship lookup must be restricted to candidate authors: ".$boundedLookup."\n");exit(1);
+ }
+}
 $GLOBALS['feedSmokePdo']=new PDO('sqlite::memory:');$GLOBALS['feedSmokePdo']->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$GLOBALS['feedSmokePdo']->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE,PDO::FETCH_ASSOC);
 $GLOBALS['feedSmokeViewer']=0;$GLOBALS['feedSmokeNow']=1760000000000;$_GET=['include_muted'=>'1'];
 function db():PDO{return $GLOBALS['feedSmokePdo'];}

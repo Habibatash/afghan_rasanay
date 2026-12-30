@@ -59,6 +59,7 @@ import 'nawa_innovations.dart';
 import 'package:cross_file/cross_file.dart';
 
 const brand = Color(0xFF005A9C);
+final ValueNotifier<int> _nawaFullscreenVideoDepth = ValueNotifier<int>(0);
 
 // Keep per-account HTTP clients, cookie jars, and SWR snapshots warm on switches.
 final Map<String, RasanayApi> _nawaAccountApiCache = <String, RasanayApi>{};
@@ -2237,7 +2238,8 @@ class _AppShellState extends State<AppShell> {
     }
     BackgroundPostUploader.onCompleted = () async {
       if (!mounted) return;
-      await feedKey.currentState?.reload();
+      if (index != 0) setState(() => index = 0);
+      await feedKey.currentState?.insertNewPosts();
     };
     final done = await Navigator.push<bool>(
       context,
@@ -2923,15 +2925,55 @@ class _AppShellState extends State<AppShell> {
           ]),
         floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
             ? ValueListenableBuilder<bool>(
-              valueListenable: _nawaOnHub,
-              builder: (context, onHub, child) => onHub && safeIndex == 0 ? const SizedBox.shrink() : child!,
-              child: FloatingActionButton.small(
-                backgroundColor: brand,
-                foregroundColor: Colors.white,
-                onPressed: _openFabMenu,
-                tooltip: tr('نوی پوسټ'),
-                child: const Icon(Icons.add_rounded, size: 24),
-              ))
+                valueListenable: _nawaOnHub,
+                builder: (context, onHub, _) {
+                  if (onHub && safeIndex == 0) return const SizedBox.shrink();
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: _nawaBars,
+                    builder: (context, expanded, _) =>
+                        ValueListenableBuilder<BackgroundUploadState>(
+                      valueListenable: BackgroundPostUploader.state,
+                      builder: (context, uploadState, _) =>
+                          ValueListenableBuilder<int>(
+                        valueListenable: _nawaFullscreenVideoDepth,
+                        builder: (context, fullscreenDepth, _) =>
+                            ValueListenableBuilder<int>(
+                          valueListenable: nawaVisiblePollCardCount,
+                          builder: (context, visiblePolls, child) {
+                            final show = expanded &&
+                                !uploadState.active &&
+                                !uploadState.done &&
+                                uploadState.error == null &&
+                                fullscreenDepth == 0 &&
+                                visiblePolls == 0;
+                            return IgnorePointer(
+                              ignoring: !show,
+                              child: AnimatedOpacity(
+                                opacity: show ? 1 : 0,
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOutCubic,
+                                child: AnimatedScale(
+                                  scale: show ? 1 : .62,
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: Curves.easeOutCubic,
+                                  child: child,
+                                ),
+                              ),
+                            );
+                          },
+                          child: FloatingActionButton.small(
+                            backgroundColor: brand,
+                            foregroundColor: Colors.white,
+                            onPressed: _openFabMenu,
+                            tooltip: tr('نوی پوسټ'),
+                            child: const Icon(Icons.add_rounded, size: 24),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              )
             : null,
         extendBody: true,
         bottomNavigationBar: ValueListenableBuilder<bool>(
@@ -4580,7 +4622,7 @@ class _FeedVideoControllerCache {
 
 class VideoPostPlayer extends StatefulWidget {
   const VideoPostPlayer({
-    super.key, this.api, this.url, this.posterUrl, this.preloadUrl,
+    super.key, this.api, this.url, this.posterUrl, this.aspectRatio, this.preloadUrl,
     this.filePath, this.postId = '',
     this.durationSeconds,
     this.autoPlayOnWifi = false, this.fullScreen = false,
@@ -4595,6 +4637,7 @@ class VideoPostPlayer extends StatefulWidget {
   final RasanayApi? api;
   final String? url;
   final String? posterUrl;
+  final double? aspectRatio;
   final String? preloadUrl;
   final String? filePath;
   final String postId;
@@ -4719,6 +4762,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _nawaFullscreenVideoDepth.addListener(_fullscreenVideoRouteChanged);
     muted = widget.mutedByDefault;
     VideoAutoplayPolicy.wifi.addListener(_networkChanged);
     VideoAutoplayPolicy.cellular.addListener(_networkChanged);
@@ -4741,6 +4785,11 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     _initializing = true;
     unawaited(_initialize());
     if (mounted) setState(() {});
+  }
+
+  void _fullscreenVideoRouteChanged() {
+    if (!mounted) return;
+    _syncPlayback();
   }
 
   void _networkChanged() {
@@ -4791,7 +4840,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       }
       return;
     }
-    final active = visible && resumed;
+    final active = visible && resumed && _nawaFullscreenVideoDepth.value == 0;
     final manualRequest = manualPlay && !userPaused && resumed;
     if (!active && !manualRequest) {
       if (player.value.isPlaying || _playRequested) _requestPause(player);
@@ -5142,6 +5191,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     VideoAutoplayPolicy.cellular.removeListener(_networkChanged);
     VideoAutoplayPolicy.cellularAllowed.removeListener(_networkChanged);
     VideoAutoplayPolicy.dataSaver.removeListener(_networkChanged);
+    _nawaFullscreenVideoDepth.removeListener(_fullscreenVideoRouteChanged);
     loadVersion++;
     _listenedController?.removeListener(_handlePlayerValueChanged);
     _listenedController = null;
@@ -5164,7 +5214,9 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     if (failed) {
       final errorColor = widget.errorForegroundColor;
       return AspectRatio(
-        aspectRatio: widget.fullScreen ? 9 / 16 : 16 / 9,
+        aspectRatio: widget.fullScreen
+            ? 9 / 16
+            : nawaFeedVideoAspectRatio(widget.aspectRatio ?? 16 / 9),
         child: Container(
           width: double.infinity,
           color: errorColor == null ? null : const Color(0xFF0B0E14),
@@ -5219,7 +5271,9 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
           child: ClipRRect(
             borderRadius: BorderRadius.circular(widget.fullScreen ? 0 : 12),
             child: AspectRatio(
-              aspectRatio: widget.fullScreen ? 9/16 : 16/9,
+              aspectRatio: widget.fullScreen
+                  ? 9 / 16
+                  : nawaFeedVideoAspectRatio(widget.aspectRatio ?? 16 / 9),
               child: VideoPosterBox(
             url: widget.url,
             posterUrl: (widget.posterUrl?.trim().isNotEmpty ?? false)
@@ -5228,7 +5282,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (!(_pendingPlay || _retrying || _initializing))
+                if (!widget.fullScreen && !(_pendingPlay || _retrying || _initializing))
                   Center(
                     child: Container(
                       width: 54,
@@ -5267,7 +5321,16 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
         ),
       );
     }
-    final ratio = clampNawaVideoAspectRatio(player.value.aspectRatio);
+    final sourceRatio = widget.aspectRatio ?? player.value.aspectRatio;
+    final ratio = widget.fullScreen
+        ? clampNawaVideoAspectRatio(sourceRatio)
+        : nawaFeedVideoAspectRatio(sourceRatio);
+    final sourceWidth = player.value.size.width > 0
+        ? player.value.size.width
+        : 1920.0;
+    final sourceHeight = player.value.size.height > 0
+        ? player.value.size.height
+        : sourceWidth / sourceRatio;
     final video = GestureDetector(
       onTap: widget.fullScreen
           ? null
@@ -5279,6 +5342,17 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
               }
             },
       child: VideoPlayer(player),
+    );
+    final feedVideoSurface = ClipRect(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: sourceWidth,
+          height: sourceHeight,
+          child: video,
+        ),
+      ),
     );
     return VisibilityDetector(
       key: ValueKey('video-${identityHashCode(this)}-${widget.postId}'),
@@ -5312,17 +5386,6 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                       ),
                     ),
                   ),
-                  if (_showCenterPlay(player.value))
-                    Material(
-                      color: Colors.black54,
-                      shape: const CircleBorder(),
-                      child: IconButton(
-                        color: Colors.white,
-                        iconSize: 56,
-                        onPressed: _togglePlayback,
-                        icon: const Icon(Icons.play_arrow),
-                      ),
-                    ),
                   if (widget.showFullScreenControls) ...[
                     Positioned(
                       left: 12,
@@ -5395,7 +5458,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                 ],
               )
             : AspectRatio(aspectRatio:ratio,child:Stack(alignment:Alignment.center,children:[
-                Positioned.fill(child:video),
+                Positioned.fill(child:feedVideoSurface),
                 Positioned.fill(
                   child: IgnorePointer(
                     child: AnimatedSwitcher(
@@ -5443,13 +5506,11 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
                   builder:(context,val,_){
                     final total=_effectiveDuration(val);
                     if(total<=Duration.zero) return const SizedBox.shrink();
-                    final rem=total-val.position;
-                    final show=val.isPlaying&&rem>Duration.zero?rem:total;
                     return DecoratedBox(
                       decoration:const BoxDecoration(color:Colors.black54,borderRadius:BorderRadius.all(Radius.circular(20))),
                       child:Padding(
                         padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),
-                        child:Text(_videoClock(show),
+                        child:Text(_videoClock(total),
                           style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w700)),
                       ),
                     );
@@ -5501,6 +5562,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   bool autoAdvance = true;
   bool _holdingFor2x = false;
   bool _holdSpeedLocked = false;
+  bool _closing = false;
   double speed = 1;
   VideoPlayerController? _autoAdvancePlayer;
   int _lastAutoAdvanceIndex = -1;
@@ -5508,6 +5570,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   @override
   void initState() {
     super.initState();
+    _nawaFullscreenVideoDepth.value++;
     items = widget.posts.map((post) => Map<String, dynamic>.from(post)).toList();
     index = widget.startIndex.clamp(0, items.length - 1).toInt();
     pages = PageController(initialPage: index);
@@ -5889,7 +5952,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
       await comment();
     } else if (action == 'not_interested') {
       showAppSnackBar(context, 'دا ویډیو به ستاسې په وړاندیزونو کې کمه ښودل شي.');
-      if (mounted && Navigator.canPop(context)) Navigator.pop(context);
+      if (mounted && Navigator.canPop(context)) unawaited(_closeFullscreen());
     } else if (action == 'report') {
       try {
         await widget.api.report('post', txt(currentPost['id']), 'other', 'د ویډیو راپور');
@@ -5985,6 +6048,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
         PageView.builder(
           controller: pages,
           scrollDirection: Axis.vertical,
+          physics: const PageScrollPhysics(parent: BouncingScrollPhysics()),
           allowImplicitScrolling: true,
           itemCount: items.length,
           onPageChanged: (value) {
@@ -6068,7 +6132,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
             child: IconButton(
               tooltip: tr('بېرته'),
               color: Colors.white,
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => unawaited(_closeFullscreen()),
               icon: const Icon(Icons.arrow_back_rounded),
             ),
           ),
@@ -6343,9 +6407,34 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     ),
   );
 
+  Future<void> _closeFullscreen() async {
+    if (_closing) return;
+    _closing = true;
+    final player = _activePlayer;
+    if (player != null) {
+      try {
+        await player.pause();
+      } catch (_) {}
+      VideoPlaybackCoordinator.deactivate(player);
+    }
+    try {
+      await SystemChrome.setPreferredOrientations(
+        const [DeviceOrientation.portraitUp],
+      );
+    } catch (_) {}
+    if (mounted && Navigator.canPop(context)) Navigator.pop(context);
+  }
+
   @override
   void dispose() {
     _autoAdvancePlayer?.removeListener(_handleAutoAdvance);
+    final depth = _nawaFullscreenVideoDepth.value;
+    if (depth > 0) _nawaFullscreenVideoDepth.value = depth - 1;
+    final player = _activePlayer;
+    if (player != null) {
+      VideoPlaybackCoordinator.deactivate(player);
+      unawaited(player.pause());
+    }
     pages.dispose();
     unawaited(SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]));
     super.dispose();
@@ -10401,6 +10490,7 @@ class _ComposePageState extends State<ComposePage> {
   Map<String, dynamic>? quote;
   XFile? videoFile;
   Duration? videoDuration;
+  double? videoAspectRatio;
   bool _videoPreparing = false;
   bool _videoCompressionInFlight = false;
   double _videoPrepProgress = 0;
@@ -10958,6 +11048,7 @@ class _ComposePageState extends State<ComposePage> {
     _videoPreparationGeneration++;
     videoFile = null;
     videoDuration = null;
+    videoAspectRatio = null;
     _videoPrepFuture = null;
     _videoPreparing = false;
     _videoPrepProgress = 0;
@@ -11375,8 +11466,7 @@ class _ComposePageState extends State<ComposePage> {
     }
     StreamSubscription<double>? progSub;
     try {
-      const maxTrimMs = 140000; // 2:20
-      const maxVideoBytes = 50 * 1024 * 1024; // 50 MB direct original quality
+      const maxVideoBytes = 50 * 1024 * 1024; // Keep below the current 50 MB host/API upload ceiling.
       final picked = await picker.pickVideo(source: source);
       if (picked == null) return;
       final lower = picked.path.toLowerCase();
@@ -11390,24 +11480,33 @@ class _ComposePageState extends State<ComposePage> {
       final probe = VideoPlayerController.file(file);
       await probe.initialize();
       final duration = probe.value.duration;
+      final sourceAspectRatio = probe.value.aspectRatio;
       await probe.dispose();
       if (duration <= Duration.zero) {
         throw ApiException('د ویډیو موده ونه لوستل شوه.');
       }
 
-      final needsTrim = duration.inMilliseconds > maxTrimMs;
+      final maxVideoSeconds = AppEntitlements.fromUser(widget.user).maxVideoSeconds;
+      if (!nawaVideoDurationWithinLimit(duration, maxVideoSeconds)) {
+        final limitMessage = maxVideoSeconds >= VERIFIED_MAX_VIDEO_SECONDS
+            ? 'د ویډیو اعظمي موده ۱۰ دقیقې ده.'
+            : 'د ویډیو اعظمي موده ۶۰ ثانیې ده.';
+        throw ApiException(tr(limitMessage));
+      }
+
       final needsCompress = length > maxVideoBytes;
       final preparationGeneration = ++_videoPreparationGeneration;
       if (mounted) {
         setState(() {
           videoFile = picked;
-          videoDuration = needsTrim ? const Duration(milliseconds: maxTrimMs) : duration;
-          _videoPreparing = needsTrim || needsCompress;
+          videoDuration = duration;
+          videoAspectRatio = sourceAspectRatio;
+          _videoPreparing = needsCompress;
           _videoPrepProgress = 0;
           error = null;
         });
       }
-      if (!needsTrim && !needsCompress) {
+      if (!needsCompress) {
         _videoPrepFuture = null;
         return;
       }
@@ -11421,7 +11520,8 @@ class _ComposePageState extends State<ComposePage> {
         }
       });
 
-      final quality = length > 85 * 1024 * 1024 ? VideoQuality.medium : VideoQuality.high;
+      // Preserve 720p detail; only re-encode when the source exceeds the host limit.
+      const quality = VideoQuality.high;
       final prepFuture = () async {
         try {
           final Result res = await compressor.compressVideo(
@@ -11430,13 +11530,10 @@ class _ComposePageState extends State<ComposePage> {
             isMinBitrateCheckEnabled: false,
             video: Video(
               videoName: 'nawa_${DateTime.now().millisecondsSinceEpoch}.mp4',
-              targetSizeMb: needsCompress ? 46 : null,
+              targetSizeMb: needsCompress ? 48 : null,
               twoPass: false,
               faststart: true,
             ),
-            edit: needsTrim
-                ? const VideoEdit(trimStartMs: 0, trimEndMs: maxTrimMs)
-                : null,
             android: AndroidConfig(isSharedStorage: false),
             ios: IOSConfig(saveInGallery: false),
           );
@@ -12420,7 +12517,7 @@ class _ComposePageState extends State<ComposePage> {
               ? (AppLanguage.current == 'en' ? 'Post scheduled' : 'پوسټ مهال‌وېش شو')
               : (AppLanguage.current == 'en' ? 'Your post was sent' : 'ستا پوسټ خپور شو'),
           actionLabel: snapScheduledAt == null && publishedPostId?.isNotEmpty == true
-              ? (AppLanguage.current == 'en' ? 'View post' : 'پوسټ وګورئ')
+              ? (AppLanguage.current == 'en' ? 'View' : 'کتل')
               : null,
           onAction: snapScheduledAt == null && publishedPostId?.isNotEmpty == true
               ? openPublishedPost
@@ -12534,7 +12631,7 @@ class _ComposePageState extends State<ComposePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${tr('ویډیو د ۲:۲۰ او ۵۰ MB معیار ته چمتو کېږي... ')}${(_videoPrepProgress * 100).round()}٪',
+                    '${tr('ویډیو چمتو کېږي...')} ${(_videoPrepProgress * 100).round()}٪',
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
@@ -12780,7 +12877,11 @@ class _ComposePageState extends State<ComposePage> {
                 children: [
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 260),
-                    child: VideoPostPlayer(filePath: videoFile!.path),
+                    child: VideoPostPlayer(
+                      filePath: videoFile!.path,
+                      aspectRatio: videoAspectRatio,
+                      durationSeconds: videoDuration?.inSeconds,
+                    ),
                   ),
                   Positioned(
                     top: 8,
@@ -12799,27 +12900,12 @@ class _ComposePageState extends State<ComposePage> {
                         _videoPrepProgress = 0;
                         videoFile = null;
                         videoDuration = null;
+                        videoAspectRatio = null;
                         error = null;
                       }),
                       icon: const Icon(Icons.close_rounded, size: 18),
                     ),
                   ),
-                  if (videoDuration != null)
-                    Positioned(
-                      bottom: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(.78),
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Text(
-                          '${videoDuration!.inMinutes}:${(videoDuration!.inSeconds % 60).toString().padLeft(2, '0')}',
-                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),

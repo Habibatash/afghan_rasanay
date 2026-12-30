@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 
 import 'disk_image_cache.dart';
 
+final ValueNotifier<int> nawaVisiblePollCardCount = ValueNotifier<int>(0);
+
 class AppCalendar {
   AppCalendar._();
   static final ValueNotifier<String> notifier =
@@ -1623,6 +1625,7 @@ const Map<String, Map<String, String>> _extraTranslations = {
   'د ویډیو لپاره لومړی انځورونه لرې کړئ.': {'fa': 'برای انتخاب ویدیو ابتدا تصویرها را حذف کنید.', 'en': 'Remove images before choosing a video.'},
   'ویډیو باید تر ۵۰ مېګابایټ کوچنۍ وي.': {'fa': 'حجم ویدیو باید کمتر از ۵۰ مگابایت باشد.', 'en': 'The video must be smaller than 50 MB.'},
   'د ویډیو اعظمي موده ۶۰ ثانیې ده.': {'fa': 'حداکثر مدت ویدیو ۶۰ ثانیه است.', 'en': 'The maximum video length is 60 seconds.'},
+  'د ویډیو اعظمي موده ۱۰ دقیقې ده.': {'fa': 'حداکثر مدت ویدیو ۱۰ دقیقه است.', 'en': 'The maximum video length is 10 minutes.', 'ar': 'الحد الأقصى لمدة الفيديو 10 دقائق.', 'ur': 'ویڈیو کی زیادہ سے زیادہ مدت 10 منٹ ہے۔'},
   'د پوسټ متن له ټاکلي حد څخه اوږد دی.': {'fa': 'متن پست از حد مجاز بیشتر است.', 'en': 'The post text exceeds the allowed limit.'},
   'ویډیو زیاتول': {'fa': 'افزودن ویدیو', 'en': 'Add video'},
   'ویډیو لرې کول': {'fa': 'حذف ویدیو', 'en': 'Remove video'},
@@ -3901,6 +3904,21 @@ double clampNawaVideoAspectRatio(double aspectRatio) {
   if (!aspectRatio.isFinite || aspectRatio <= 0) return 16 / 9;
   return aspectRatio.clamp(0.5, 2.0).toDouble();
 }
+
+/// Feed tiles cap portrait videos at 3:4–4:5 and normalize landscape to 16:9.
+double nawaFeedVideoAspectRatio(double sourceAspectRatio) {
+  if (!sourceAspectRatio.isFinite || sourceAspectRatio <= 0) return 16 / 9;
+  if (sourceAspectRatio < 0.95) {
+    return sourceAspectRatio.clamp(0.75, 0.8).toDouble();
+  }
+  if (sourceAspectRatio <= 1.08) return 1.0;
+  return 16 / 9;
+}
+
+bool nawaVideoDurationWithinLimit(Duration duration, int maxSeconds) =>
+    duration > Duration.zero &&
+    maxSeconds > 0 &&
+    duration.inMilliseconds <= maxSeconds * Duration.millisecondsPerSecond;
 
 final _cloudVideo = RegExp(r'^(https://res\.cloudinary\.com/[^/]+/video/upload/)(.+)$');
 

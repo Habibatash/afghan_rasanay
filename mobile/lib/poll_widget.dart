@@ -1,7 +1,8 @@
-import 'app_utils.dart' show Text, showAppSnackBar, AppLanguage, localizeDigits;
+import 'app_utils.dart' show Text, showAppSnackBar, AppLanguage, localizeDigits, nawaVisiblePollCardCount;
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
+import 'package:visibility_detector/visibility_detector.dart';
 import 'api_client.dart';
 import 'disk_image_cache.dart';
 
@@ -41,6 +42,17 @@ class _PollWidgetState extends State<PollWidget> {
   Timer? refreshTimer;
   Timer? countdownTimer;
   bool refreshing = false;
+  bool _countedVisible = false;
+
+  void _setPollVisibility(bool visible) {
+    if (_countedVisible == visible) return;
+    _countedVisible = visible;
+    if (visible) {
+      nawaVisiblePollCardCount.value++;
+    } else if (nawaVisiblePollCardCount.value > 0) {
+      nawaVisiblePollCardCount.value--;
+    }
+  }
 
   @override
   void initState() {
@@ -77,9 +89,7 @@ class _PollWidgetState extends State<PollWidget> {
 
   String get _remainingLabel {
     final remaining = _remainingMs;
-    if (remaining <= 0) {
-      return _pollUi('پای ته رسېدلې', 'پایان یافته', 'Closed', 'انتهى', 'ختم ہو گیا');
-    }
+    if (remaining <= 0) return '';
     final duration = Duration(milliseconds: remaining);
     final left = _pollUi('پاتې', 'باقی', 'left', 'متبقية', 'باقی');
     if (duration.inDays > 0) {
@@ -163,6 +173,9 @@ class _PollWidgetState extends State<PollWidget> {
   void dispose() {
     refreshTimer?.cancel();
     countdownTimer?.cancel();
+    if (_countedVisible && nawaVisiblePollCardCount.value > 0) {
+      nawaVisiblePollCardCount.value--;
+    }
     super.dispose();
   }
 
@@ -172,7 +185,11 @@ class _PollWidgetState extends State<PollWidget> {
     final total = RasanayApi.integer(poll['total_votes']);
     final voted = _myVoteId != null;
     final closed = poll['closed'] == true || _remainingMs <= 0;
-    return Container(
+    return VisibilityDetector(
+      key: ValueKey('nawa-poll-${widget.postId}'),
+      onVisibilityChanged: (info) =>
+          _setPollVisibility(info.visibleFraction >= 0.12),
+      child: Container(
       margin: const EdgeInsets.only(top: 10, bottom: 5),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -268,17 +285,20 @@ class _PollWidgetState extends State<PollWidget> {
               style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
             )),
           ]),
-          const SizedBox(height: 4),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(_remainingLabel,
-              style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
-          ),
+          if (_remainingLabel.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(_remainingLabel,
+                style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
+            ),
+          ],
           if (busy) const Padding(
             padding: EdgeInsets.only(top: 8),
             child: LinearProgressIndicator(minHeight: 2),
           ),
         ],
+      ),
       ),
     );
   }

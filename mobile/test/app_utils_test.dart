@@ -25,6 +25,21 @@ void main() {
     expect(clampNawaVideoAspectRatio(double.nan), closeTo(16 / 9, 0.0001));
   });
 
+  test('feed video tiles cap portrait height and normalize landscape', () {
+    expect(nawaFeedVideoAspectRatio(9 / 16), 0.75);
+    expect(nawaFeedVideoAspectRatio(4 / 5), closeTo(0.8, 0.0001));
+    expect(nawaFeedVideoAspectRatio(1), 1.0);
+    expect(nawaFeedVideoAspectRatio(16 / 9), closeTo(16 / 9, 0.0001));
+    expect(nawaFeedVideoAspectRatio(double.nan), closeTo(16 / 9, 0.0001));
+  });
+
+  test('video duration validation preserves source duration without a 2:20 cap', () {
+    const duration = Duration(minutes: 3, seconds: 5);
+    expect(nawaVideoDurationWithinLimit(duration, 600), isTrue);
+    expect(nawaVideoDurationWithinLimit(duration, 180), isFalse);
+    expect(nawaVideoDurationWithinLimit(Duration.zero, 600), isFalse);
+  });
+
   test('ImageKit video playback and posters are optimized for mobile', () {
     final source = Uri.parse(
       'https://ik.imagekit.io/demo/sample-video.mp4?token=public&tr=w-1080,q-90',

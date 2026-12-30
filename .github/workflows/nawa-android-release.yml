@@ -535,6 +535,16 @@ jobs:
           if "https://storage.googleapis.com/download.flutter.io" not in settings_source:
               raise SystemExit("Flutter engine Maven repository is missing from Android settings.")
           PY
+          # Restore the tracked edge-to-edge Android styles and MainActivity after flutter create.
+          mkdir -p android/app/src/main/kotlin/com/afghanrasanay/app
+          mkdir -p android/app/src/main/res/values-v29 android/app/src/main/res/values-night-v29
+          cp ../mobile/android/app/src/main/kotlin/com/afghanrasanay/app/MainActivity.kt android/app/src/main/kotlin/com/afghanrasanay/app/MainActivity.kt
+          cp ../mobile/android/app/src/main/res/values/styles.xml android/app/src/main/res/values/styles.xml
+          cp ../mobile/android/app/src/main/res/values-night/styles.xml android/app/src/main/res/values-night/styles.xml
+          cp ../mobile/android/app/src/main/res/values-v29/styles.xml android/app/src/main/res/values-v29/styles.xml
+          cp ../mobile/android/app/src/main/res/values-night-v29/styles.xml android/app/src/main/res/values-night-v29/styles.xml
+          grep -q 'enforceNavigationBarContrast' android/app/src/main/res/values-v29/styles.xml
+          grep -q 'isNavigationBarContrastEnforced = false' android/app/src/main/kotlin/com/afghanrasanay/app/MainActivity.kt
 
       - name: Prepare generated-build icons without changing repository launcher assets
         working-directory: mobile-build

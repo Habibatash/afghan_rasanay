@@ -61,6 +61,31 @@ import 'package:cross_file/cross_file.dart';
 const brand = Color(0xFF005A9C);
 final ValueNotifier<int> _nawaFullscreenVideoDepth = ValueNotifier<int>(0);
 
+class _NawaOptimisticToggleQueue {
+  int pendingToggles = 0;
+  bool running = false;
+  Map<String, dynamic>? confirmed;
+}
+
+void _toggleNawaReaction(Map<String, dynamic> value, String kind) {
+  if (kind == 'like') {
+    final next = !yes(value['liked']);
+    value['liked'] = next;
+    value['likes'] = (numOf(value['likes']) + (next ? 1 : -1)).clamp(0, 999999999);
+  } else if (kind == 'rt') {
+    final next = !yes(value['rted']);
+    value['rted'] = next;
+    value['rts'] = (numOf(value['rts']) + (next ? 1 : -1)).clamp(0, 999999999);
+  } else if (kind == 'bm') {
+    value['bm'] = !yes(value['bm']);
+  }
+}
+
+void _copyNawaReaction(Map<String, dynamic> target, Map<String, dynamic> source, String kind) {
+  final keys = kind == 'like' ? const ['liked', 'likes'] : kind == 'rt' ? const ['rted', 'rts'] : const ['bm'];
+  for (final key in keys) { if (source.containsKey(key)) target[key] = source[key]; }
+}
+
 // Keep per-account HTTP clients, cookie jars, and SWR snapshots warm on switches.
 final Map<String, RasanayApi> _nawaAccountApiCache = <String, RasanayApi>{};
 
@@ -1465,10 +1490,13 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
                 ),
                 child: SafeArea(
                   top: false,
-                  bottom: true,
+                  bottom: false,
                   child: Directionality(
                     textDirection: AppLanguage.direction,
-                    child: child ?? const SizedBox.shrink(),
+                    child: ColoredBox(
+                      color: Theme.of(context).scaffoldBackgroundColor,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               );
@@ -2915,7 +2943,7 @@ class _AppShellState extends State<AppShell> {
               return Positioned(
                 left: 14,
                 right: 14,
-                bottom: 76,
+                bottom: upState.active ? 76 : 132,
                 child: Align(
                   alignment: Alignment.bottomCenter,
                   child: ConstrainedBox(
@@ -3008,35 +3036,37 @@ class _AppShellState extends State<AppShell> {
             },
           ),
           ]),
-        floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
+        floatingActionButton: safeIndex == 0 || safeIndex == 1 || safeIndex == 3
             ? ValueListenableBuilder<BackgroundUploadState>(
                 valueListenable: BackgroundPostUploader.state,
-                builder: (context, uploadState, _) =>
-                    ValueListenableBuilder<int>(
+                builder: (context, uploadState, _) => ValueListenableBuilder<int>(
                   valueListenable: _nawaFullscreenVideoDepth,
-                  builder: (context, fullscreenDepth, child) {
-                    final show = fullscreenDepth == 0 &&
-                        !uploadState.active &&
-                        !uploadState.done &&
-                        uploadState.error == null;
-                    return IgnorePointer(
-                      ignoring: !show,
-                      child: AnimatedOpacity(
-                        opacity: show ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        child: AnimatedScale(
-                          scale: show ? 1 : .8,
-                          duration: const Duration(milliseconds: 180),
+                  builder: (context, fullscreenDepth, child) => ValueListenableBuilder<bool>(
+                    valueListenable: _nawaBars,
+                    builder: (context, expanded, _) {
+                      final show = fullscreenDepth == 0 && !uploadState.active && expanded;
+                      return IgnorePointer(
+                        ignoring: !show,
+                        child: AnimatedSlide(
+                          offset: show ? Offset.zero : const Offset(0, 2.0),
+                          duration: const Duration(milliseconds: 220),
                           curve: Curves.easeOutCubic,
-                          child: child,
+                          child: AnimatedOpacity(
+                            opacity: show ? 1 : 0,
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            child: child,
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                    child: child,
+                  ),
                   child: FloatingActionButton(
                     backgroundColor: brand,
                     foregroundColor: Colors.white,
+                    shape: const CircleBorder(),
+                    constraints: const BoxConstraints.tightFor(width: 56, height: 56),
                     onPressed: _openFabMenu,
                     tooltip: tr('نوی پوسټ'),
                     child: const Icon(Icons.add_rounded, size: 27),
@@ -3047,21 +3077,26 @@ class _AppShellState extends State<AppShell> {
         extendBody: true,
         bottomNavigationBar: ValueListenableBuilder<bool>(
           valueListenable: _nawaBars,
-          builder: (context, expanded, child) => ColoredBox(
-            color: Colors.transparent,
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              opacity: expanded ? 1 : .9,
-              child: AnimatedScale(
+          builder: (context, expanded, child) {
+            final bottomInset = MediaQuery.paddingOf(context).bottom;
+            return ClipRect(
+              child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                scale: 1,
-                alignment: Alignment.bottomCenter,
-                child: child,
+                height: expanded ? 54 + bottomInset : 0,
+                child: AnimatedSlide(
+                  offset: expanded ? Offset.zero : const Offset(0, 1.2),
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: expanded ? 1 : 0,
+                    duration: const Duration(milliseconds: 160),
+                    child: IgnorePointer(ignoring: !expanded, child: child),
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          },
           child: SafeArea(
             top: false,
             minimum: EdgeInsets.zero,
@@ -5629,12 +5664,13 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   late final PageController pages;
   late List<Map<String, dynamic>> items;
   final Set<String> followedAuthors = <String>{};
+  final Set<String> _followInFlightAuthors = <String>{};
+  final Map<String, _NawaOptimisticToggleQueue> _reactionQueues = {};
   final Map<int, VideoPlayerController> _players = <int, VideoPlayerController>{};
   final Set<int> _recordedHistoryPages = <int>{};
   VideoPlayerController? _activePlayer;
   int index = 0;
   bool busy = false;
-  bool followBusy = false;
   bool muted = true;
   bool landscape = false;
   bool autoAdvance = true;
@@ -5736,100 +5772,65 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   }
 
   Future<void> react(String kind) async {
-    if (widget.me == null) {
-      await widget.onLogin();
-      return;
-    }
+    if (widget.me == null) { await widget.onLogin(); return; }
     if (items.isEmpty) return;
     final postId = txt(currentPost['id']);
-    final at = index;
-    final before = Map<String, dynamic>.from(items[at]);
-    final wasBookmarked = yes(before['bm']);
-    final wasReposted = yes(before['rted']);
+    if (postId.isEmpty) return;
+    final at = items.indexWhere((item) => txt(item['id']) == postId);
+    if (at < 0) return;
     unawaited(HapticFeedback.selectionClick());
-    setState(() {
-      if (kind == 'like') {
-        items[at]['liked'] = !yes(items[at]['liked']);
-        items[at]['likes'] = numOf(items[at]['likes']) + (yes(items[at]['liked']) ? 1 : -1);
-      } else if (kind == 'rt') {
-        items[at]['rted'] = !yes(items[at]['rted']);
-        items[at]['rts'] = numOf(items[at]['rts']) + (yes(items[at]['rted']) ? 1 : -1);
-      } else {
-        items[at]['bm'] = !yes(items[at]['bm']);
-      }
-    });
+    final queueKey = postId + ':' + kind;
+    final queue = _reactionQueues.putIfAbsent(queueKey, _NawaOptimisticToggleQueue.new);
+    final startWorker = !queue.running;
+    if (startWorker) { queue.running = true; queue.confirmed = Map<String, dynamic>.from(items[at]); }
+    queue.pendingToggles++;
+    setState(() => _toggleNawaReaction(items[at], kind));
+    if (!startWorker) return;
     try {
-      final value = await widget.api.react(postId, kind);
-      if (kind == 'like') {
-        if (yes(value['liked'])) {
-          unawaited(LocalHistoryStore.record(widget.me, 'likes', value));
-        } else {
-          unawaited(LocalHistoryStore.remove(widget.me, 'likes', postId));
+      while (queue.pendingToggles > 0) {
+        queue.pendingToggles--;
+        try {
+          final response = await widget.api.react(postId, kind);
+          final confirmed = Map<String, dynamic>.from(queue.confirmed ?? items[at]);
+          _copyNawaReaction(confirmed, response, kind);
+          queue.confirmed = confirmed;
+          if (kind == 'like') {
+            if (yes(confirmed['liked'])) unawaited(LocalHistoryStore.record(widget.me, 'likes', response));
+            else unawaited(LocalHistoryStore.remove(widget.me, 'likes', postId));
+          }
+          final currentIndex = items.indexWhere((item) => txt(item['id']) == postId);
+          if (mounted && currentIndex >= 0) {
+            final next = Map<String, dynamic>.from(items[currentIndex]);
+            _copyNawaReaction(next, confirmed, kind);
+            for (var i = 0; i < queue.pendingToggles; i++) { _toggleNawaReaction(next, kind); }
+            setState(() => items[currentIndex] = next);
+          }
+        } catch (_) {
+          queue.pendingToggles = 0;
+          final currentIndex = items.indexWhere((item) => txt(item['id']) == postId);
+          final confirmed = queue.confirmed;
+          if (mounted && currentIndex >= 0 && confirmed != null) {
+            final rollback = Map<String, dynamic>.from(items[currentIndex]);
+            _copyNawaReaction(rollback, confirmed, kind);
+            setState(() => items[currentIndex] = rollback);
+          }
+          return;
         }
       }
-      if (mounted && at < items.length && txt(items[at]['id']) == postId) {
-        setState(() => items[at] = value);
-      }
-      if (mounted && kind == 'bm') {
-        _showBookmarkToast(context, widget.api, postId, !wasBookmarked);
-      } else if (mounted && kind == 'rt') {
-        showAppSnackBar(
-          context,
-          AppLanguage.current == 'en'
-              ? (wasReposted ? 'Repost removed' : 'Reposted')
-              : (wasReposted ? 'بیاپوسټ بېرته واخیستل شو' : 'پوسټ بیا خپور شو'),
-        );
-      }
-    } catch (e) {
-      if (kind == 'like' && nawaIsNetworkFailure(e)) {
-        try {
-          await NawaOfflineQueue.enqueue({
-            'client_action_id': 'nawa_${DateTime.now().microsecondsSinceEpoch}_${postId}',
-            'type': 'like',
-            'target_id': postId,
-            'desired_liked': yes(items[at]['liked']),
-          });
-          if (mounted) showAppSnackBar(context, AppLanguage.current == 'en'
-              ? 'Like saved offline; it will sync when connected'
-              : 'خوښونه آفلاین خوندي شوه؛ د انټرنېټ له وصلېدو سره لېږل کېږي');
-          return;
-        } catch (_) {}
-      }
-      if (mounted && at < items.length && txt(items[at]['id']) == postId) {
-        setState(() => items[at] = before);
-        showAppSnackBar(context, '$e');
-      }
-    }
+    } finally { queue.running = false; }
   }
 
   Future<void> followCurrent() async {
-    if (widget.me == null) {
-      await widget.onLogin();
-      return;
-    }
+    if (widget.me == null) { await widget.onLogin(); return; }
     final authorId = txt(currentUser['id']);
-    if (authorId.isEmpty || authorId == txt(widget.me?['id']) || followBusy) return;
+    if (authorId.isEmpty || authorId == txt(widget.me?['id']) || followedAuthors.contains(authorId) ||
+        !_followInFlightAuthors.add(authorId)) return;
     unawaited(HapticFeedback.selectionClick());
-    setState(() {
-      followBusy = true;
-      followedAuthors.add(authorId);
-    });
-    try {
-      final result = await widget.api.follow(authorId);
-      if (!mounted) return;
-      if (txt(obj(result)['status']) == 'requested') {
-        showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => followedAuthors.remove(authorId));
-        showAppSnackBar(context, '$e');
-      }
-    } finally {
-      if (mounted) setState(() => followBusy = false);
-    }
+    setState(() => followedAuthors.add(authorId));
+    try { await widget.api.follow(authorId); }
+    catch (_) { if (mounted) setState(() => followedAuthors.remove(authorId)); }
+    finally { _followInFlightAuthors.remove(authorId); }
   }
-
   Future<void> comment() async {
     if (items.isEmpty) return;
     final item = currentPost;
@@ -6154,7 +6155,6 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
               _holdingFor2x = false;
               _holdSpeedLocked = false;
               speed = 1;
-              followBusy = false;
             });
             _bindAutoAdvancePlayer(_players[value]);
             final player = _players[value];
@@ -6301,8 +6301,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                   ),
                   if (txt(currentUser['id']) != txt(widget.me?['id']))
                     OutlinedButton(
-                      onPressed: followBusy ||
-                              followedAuthors.contains(txt(currentUser['id']))
+                      onPressed: followedAuthors.contains(txt(currentUser['id']))
                           ? null
                           : followCurrent,
                       style: OutlinedButton.styleFrom(
@@ -6315,11 +6314,9 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                         shape: const StadiumBorder(),
                       ),
                       child: Text(
-                        followBusy
-                            ? '...'
-                            : followedAuthors.contains(txt(currentUser['id']))
-                                ? 'غوښتنه شوې'
-                                : 'تعقیب',
+                        followedAuthors.contains(txt(currentUser['id']))
+                            ? 'غوښتنه شوې'
+                            : 'تعقیب',
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                       ),
                     ),
@@ -7397,6 +7394,56 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
               elevation: 0,
               automaticallyImplyLeading: false,
               titleSpacing: 0,
+              bottom: widget.me == null ? null : PreferredSize(
+                preferredSize: const Size.fromHeight(40),
+                child: Material(
+                  color: _xTimelineBackground(context),
+                  child: SizedBox(height: 40, child: Row(children: [
+                    Expanded(child: _FeedTab(
+                      label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'),
+                      active: !followingTab && !featuresTab,
+                      onTap: () {
+                        if (!followingTab && !featuresTab) return;
+                        unawaited(scrollToTop());
+                        setState(() {
+                          featuresTab = false;
+                          followingTab = false;
+                        });
+                        unawaited(_restoreCachedFeed());
+                        unawaited(loadFollowedLiveSessions());
+                        load(refresh: true);
+                      },
+                    )),
+                    Expanded(child: _FeedTab(
+                      label: _nawaUi('تعقیب', 'دنبال‌شده‌ها', 'Following'),
+                      active: followingTab && !featuresTab,
+                      onTap: () {
+                        if (followingTab && !featuresTab) return;
+                        unawaited(scrollToTop());
+                        setState(() {
+                          featuresTab = false;
+                          followingTab = true;
+                        });
+                        poll?.cancel();
+                        unawaited(_restoreCachedFeed());
+                        unawaited(loadFollowedLiveSessions());
+                        load(refresh: true);
+                      },
+                    )),
+                    Expanded(child: _FeedTab(
+                      label: _nawaUi('نوا', 'نوا', 'Nawa'),
+                      active: featuresTab,
+                      onTap: () {
+                        if (featuresTab) return;
+                        unawaited(scrollToTop());
+                        setState(() => featuresTab = true);
+                        poll?.cancel();
+                        liveSpacePoll?.cancel();
+                      },
+                    )),
+                  ])),
+                ),
+              ),
               flexibleSpace: ClipRect(
                 child: BackdropFilter(
                   filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
@@ -7479,59 +7526,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
               ],
             ),
           ),
-          if (widget.me != null)
-            SliverToBoxAdapter(
-              child: Material(
-                color: _xTimelineBackground(context),
-                child: SizedBox(
-                  height: 40,
-                  child: Row(children: [
-                    Expanded(child: _FeedTab(
-                      label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'),
-                      active: !followingTab && !featuresTab,
-                      onTap: () {
-                        if (!followingTab && !featuresTab) return;
-                        unawaited(scrollToTop());
-                        setState(() {
-                          featuresTab = false;
-                          followingTab = false;
-                        });
-                        unawaited(_restoreCachedFeed());
-                        unawaited(loadFollowedLiveSessions());
-                        load(refresh: true);
-                      },
-                    )),
-                    Expanded(child: _FeedTab(
-                      label: _nawaUi('تعقیب', 'دنبال‌شده‌ها', 'Following'),
-                      active: followingTab && !featuresTab,
-                      onTap: () {
-                        if (followingTab && !featuresTab) return;
-                        unawaited(scrollToTop());
-                        setState(() {
-                          featuresTab = false;
-                          followingTab = true;
-                        });
-                        poll?.cancel();
-                        unawaited(_restoreCachedFeed());
-                        unawaited(loadFollowedLiveSessions());
-                        load(refresh: true);
-                      },
-                    )),
-                    Expanded(child: _FeedTab(
-                      label: _nawaUi('نوا', 'نوا', 'Nawa'),
-                      active: featuresTab,
-                      onTap: () {
-                        if (featuresTab) return;
-                        unawaited(scrollToTop());
-                        setState(() => featuresTab = true);
-                        poll?.cancel();
-                        liveSpacePoll?.cancel();
-                      },
-                    )),
-                  ]),
-                ),
-              ),
-            ),
+
         ],
         body: Builder(
           builder: (nestedContext) {
@@ -8364,8 +8359,8 @@ class PostCard extends StatefulWidget {
 class _PostCardState extends State<PostCard> {
   late Map<String, dynamic> post;
   bool busy = false;
-  bool reacting = false;
   bool relationBusy = false;
+  final Map<String, _NawaOptimisticToggleQueue> _reactionQueues = {};
   bool expandedText = false;
   static final Map<String, Map<String, dynamic>?> _linkPreviewCache = {};
   Timer? _homeImpressionTimer;
@@ -8469,7 +8464,6 @@ class _PostCardState extends State<PostCard> {
   String? _previewUrl;
   Map<String, dynamic>? _linkPreview;
   bool _pressed = false;
-  int _reactSeq = 0;
   bool _translating = false;
   bool _showTranslated = false;
   _InlineTranslationResult? _translationResult;
@@ -8721,55 +8715,45 @@ class _PostCardState extends State<PostCard> {
 
   Future<void> react(String kind) async {
     if (widget.me == null) { await widget.onLogin(); return; }
-    if (reacting) return;
+    final postId = txt(post['id']);
+    if (postId.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
-    final before = Map<String, dynamic>.from(post);
-    final wasBookmarked = yes(before['bm']);
-    final wasReposted = yes(before['rted']);
-    setState(() {
-      reacting = true;
-      if (kind == 'like') {
-        post['liked'] = !yes(post['liked']);
-        post['likes'] = (numOf(post['likes']) + (yes(post['liked']) ? 1 : -1)).clamp(0, 999999999);
-      } else if (kind == 'rt') {
-        post['rted'] = !yes(post['rted']);
-        post['rts'] = (numOf(post['rts']) + (yes(post['rted']) ? 1 : -1)).clamp(0, 999999999);
-      } else {
-        post['bm'] = !yes(post['bm']);
-      }
-    });
+    final queue = _reactionQueues.putIfAbsent(kind, _NawaOptimisticToggleQueue.new);
+    final startWorker = !queue.running;
+    if (startWorker) { queue.running = true; queue.confirmed = Map<String, dynamic>.from(post); }
+    queue.pendingToggles++;
+    setState(() => _toggleNawaReaction(post, kind));
     widget.onUpdated(Map<String, dynamic>.from(post));
-    final seq = ++_reactSeq;
+    if (!startWorker) return;
     try {
-      final updated = await widget.api.react(txt(post['id']), kind);
-      if (kind == 'like') {
-        if (yes(updated['liked'])) {
-          unawaited(LocalHistoryStore.record(widget.me, 'likes', updated));
-        } else {
-          unawaited(LocalHistoryStore.remove(widget.me, 'likes', txt(updated['id'])));
+      while (queue.pendingToggles > 0) {
+        queue.pendingToggles--;
+        try {
+          final response = await widget.api.react(postId, kind);
+          final confirmed = Map<String, dynamic>.from(queue.confirmed ?? post);
+          _copyNawaReaction(confirmed, response, kind);
+          queue.confirmed = confirmed;
+          if (kind == 'like') {
+            if (yes(confirmed['liked'])) unawaited(LocalHistoryStore.record(widget.me, 'likes', response));
+            else unawaited(LocalHistoryStore.remove(widget.me, 'likes', postId));
+          }
+          final next = Map<String, dynamic>.from(post);
+          _copyNawaReaction(next, confirmed, kind);
+          for (var i = 0; i < queue.pendingToggles; i++) { _toggleNawaReaction(next, kind); }
+          if (mounted) { setState(() => post = next); widget.onUpdated(Map<String, dynamic>.from(next)); }
+        } catch (_) {
+          queue.pendingToggles = 0;
+          final confirmed = queue.confirmed;
+          if (mounted && confirmed != null) {
+            final rollback = Map<String, dynamic>.from(post);
+            _copyNawaReaction(rollback, confirmed, kind);
+            setState(() => post = rollback);
+            widget.onUpdated(Map<String, dynamic>.from(rollback));
+          }
+          return;
         }
       }
-      if (mounted && seq == _reactSeq) setState(() => post = updated);
-      if (seq == _reactSeq) widget.onUpdated(updated);
-      if (mounted && seq == _reactSeq && kind == 'bm') {
-        _showBookmarkToast(context, widget.api, txt(post['id']), !wasBookmarked);
-      } else if (mounted && seq == _reactSeq && kind == 'rt') {
-        showAppSnackBar(
-          context,
-          AppLanguage.current == 'en'
-              ? (wasReposted ? 'Repost removed' : 'Reposted')
-              : (wasReposted ? 'بیاپوسټ بېرته واخیستل شو' : 'پوسټ بیا خپور شو'),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => post = before);
-        widget.onUpdated(Map<String, dynamic>.from(before));
-        showAppSnackBar(context, '$e');
-      }
-    } finally {
-      if (mounted) setState(() => reacting = false);
-    }
+    } finally { queue.running = false; }
   }
 
   Map<String, dynamic> _normalizedPoll(dynamic raw) {
@@ -13472,6 +13456,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
   String sponsorFollowLabel = 'تعقیب کړئ';
   bool sponsorFollowBusy = false;
   bool sponsorFollowAvailable = false;
+  final Map<String, _NawaOptimisticToggleQueue> _commentReactionQueues = {};
 
   @override
   void initState() {
@@ -13904,45 +13889,46 @@ class _PostDetailPageState extends State<PostDetailPage> {
   }
 
   Future<void> _reactComment(String id, String kind) async {
-    if (widget.me == null) {
-      await widget.onLogin();
-      return;
-    }
-    final idx = comments.indexWhere((c) => txt(c['id']) == id);
-    if (idx == -1) return;
+    if (widget.me == null) { await widget.onLogin(); return; }
+    final idx = comments.indexWhere((comment) => txt(comment['id']) == id);
+    if (idx < 0 || (kind != 'like' && kind != 'rt')) return;
     unawaited(HapticFeedback.selectionClick());
-    final before = Map<String, dynamic>.from(comments[idx]);
-    final next = Map<String, dynamic>.from(before);
-    if (kind == 'rt') {
-      final was = yes(next['rted']);
-      next['rted'] = !was;
-      next['rts'] = (numOf(next['rts']) + (was ? -1 : 1)).clamp(0, 999999999);
-    } else {
-      final was = yes(next['liked']);
-      next['liked'] = !was;
-      next['likes'] = (numOf(next['likes']) + (was ? -1 : 1)).clamp(0, 999999999);
-    }
-    setState(() => comments[idx] = next);
+    final queueKey = id + ':' + kind;
+    final queue = _commentReactionQueues.putIfAbsent(queueKey, _NawaOptimisticToggleQueue.new);
+    final startWorker = !queue.running;
+    if (startWorker) { queue.running = true; queue.confirmed = Map<String, dynamic>.from(comments[idx]); }
+    queue.pendingToggles++;
+    setState(() => _toggleNawaReaction(comments[idx], kind));
+    if (!startWorker) return;
     try {
-      final res = await widget.api.reactComment(id, kind);
-      if (!mounted) return;
-      final curIdx = comments.indexWhere((c) => txt(c['id']) == id);
-      if (curIdx != -1) {
-        final merged = Map<String, dynamic>.from(comments[curIdx]);
-        merged['likes'] = res['likes'] ?? merged['likes'];
-        merged['liked'] = res['liked'] ?? merged['liked'];
-        merged['rts'] = res['rts'] ?? merged['rts'];
-        merged['rted'] = res['rted'] ?? merged['rted'];
-        setState(() => comments[curIdx] = merged);
+      while (queue.pendingToggles > 0) {
+        queue.pendingToggles--;
+        try {
+          final response = await widget.api.reactComment(id, kind);
+          final confirmed = Map<String, dynamic>.from(queue.confirmed ?? comments[idx]);
+          _copyNawaReaction(confirmed, response, kind);
+          queue.confirmed = confirmed;
+          final currentIndex = comments.indexWhere((comment) => txt(comment['id']) == id);
+          if (mounted && currentIndex >= 0) {
+            final next = Map<String, dynamic>.from(comments[currentIndex]);
+            _copyNawaReaction(next, confirmed, kind);
+            for (var i = 0; i < queue.pendingToggles; i++) { _toggleNawaReaction(next, kind); }
+            setState(() => comments[currentIndex] = next);
+          }
+        } catch (_) {
+          queue.pendingToggles = 0;
+          final currentIndex = comments.indexWhere((comment) => txt(comment['id']) == id);
+          final confirmed = queue.confirmed;
+          if (mounted && currentIndex >= 0 && confirmed != null) {
+            final rollback = Map<String, dynamic>.from(comments[currentIndex]);
+            _copyNawaReaction(rollback, confirmed, kind);
+            setState(() => comments[currentIndex] = rollback);
+          }
+          return;
+        }
       }
-    } catch (e) {
-      if (!mounted) return;
-      final curIdx = comments.indexWhere((c) => txt(c['id']) == id);
-      if (curIdx != -1) setState(() => comments[curIdx] = before);
-      showAppSnackBar(context, '$e');
-    }
+    } finally { queue.running = false; }
   }
-
   Future<void> _reportComment(String id) async {
     const reasons = {
       'spam': 'سپم',
@@ -15846,7 +15832,7 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final ScrollController _profileScroll = ScrollController();
   bool _profileCollapsed = false;
-  bool _followBusy = false;
+  final Map<String, _NawaOptimisticToggleQueue> _followQueues = {};
   Map<String, dynamic>? data;
   List<dynamic> posts = [];
   String tab = 'posts';
@@ -16093,63 +16079,72 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> follow() async {
     if (widget.me == null) { await widget.onLogin(); return; }
-    if (_followBusy) return;
     final profile = data;
-    final u = profile?['user'];
-    if (profile == null || u is! Map) return;
-    final uid = txt(u['id']);
+    final rawUser = profile?['user'];
+    if (profile == null || rawUser is! Map) return;
+    final user = Map<String, dynamic>.from(rawUser);
+    final uid = txt(user['id']);
     if (uid.isEmpty) return;
     unawaited(HapticFeedback.selectionClick());
-    final wasFollowing = yes(profile['following']) || yes(u['following']) || yes(u['followed_by_me']);
-    final wasRequested = yes(profile['requested']);
-    final countsMap = profile['counts'] is Map
-        ? Map<String, dynamic>.from(profile['counts'] as Map)
-        : <String, dynamic>{};
-    final prevFollowers = numOf(countsMap['followers'] ?? u['followers']);
-    final nextFollowing = !wasFollowing;
-    setState(() {
-      _followBusy = true;
-      profile['following'] = nextFollowing;
-      profile['requested'] = false;
-      u['following'] = nextFollowing;
-      u['followed_by_me'] = nextFollowing;
-      countsMap['followers'] = nextFollowing
-          ? prevFollowers + 1
-          : (prevFollowers > 0 ? prevFollowers - 1 : 0);
-      profile['counts'] = countsMap;
-    });
-    try {
-      final result = await widget.api.follow(uid);
-      final status = txt(obj(result)['status']);
-      if (mounted && status == 'requested') {
-        setState(() {
-          profile['following'] = false;
-          profile['requested'] = true;
-          u['following'] = false;
-          u['followed_by_me'] = false;
-          u['follow_requested'] = true;
-          countsMap['followers'] = prevFollowers;
-          profile['counts'] = countsMap;
-        });
-        showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          profile['following'] = wasFollowing;
-          profile['requested'] = wasRequested;
-          u['following'] = wasFollowing;
-          u['followed_by_me'] = wasFollowing;
-          countsMap['followers'] = prevFollowers;
-          profile['counts'] = countsMap;
-        });
-        showAppSnackBar(context, '$e');
-      }
-    } finally {
-      if (mounted) setState(() => _followBusy = false);
+    final queue = _followQueues.putIfAbsent(uid, _NawaOptimisticToggleQueue.new);
+    final startWorker = !queue.running;
+    Map<String, dynamic> snapshot() {
+      final counts = profile['counts'] is Map ? obj(profile['counts']) : <String, dynamic>{};
+      return <String, dynamic>{
+        'following': yes(profile['following']) || yes(user['following']) || yes(user['followed_by_me']),
+        'requested': yes(profile['requested']),
+        'user_following': yes(user['following']),
+        'user_followed_by_me': yes(user['followed_by_me']),
+        'follow_requested': yes(user['follow_requested']),
+        'followers': numOf(counts['followers'] ?? user['followers']),
+      };
     }
+    Map<String, dynamic> toggle(Map<String, dynamic> current) {
+      final next = Map<String, dynamic>.from(current);
+      if (yes(next['requested']) || yes(next['follow_requested'])) {
+        next['requested'] = false; next['follow_requested'] = false;
+      } else {
+        final following = !yes(next['following']);
+        next['following'] = following; next['user_following'] = following; next['user_followed_by_me'] = following;
+        next['followers'] = (numOf(next['followers']) + (following ? 1 : -1)).clamp(0, 999999999);
+      }
+      return next;
+    }
+    void apply(Map<String, dynamic> value) {
+      profile['following'] = value['following']; profile['requested'] = value['requested'];
+      user['following'] = value['user_following']; user['followed_by_me'] = value['user_followed_by_me'];
+      user['follow_requested'] = value['follow_requested']; user['followers'] = value['followers'];
+      final counts = profile['counts'] is Map ? Map<String, dynamic>.from(profile['counts'] as Map) : <String, dynamic>{};
+      counts['followers'] = value['followers']; profile['counts'] = counts; profile['user'] = user;
+    }
+    if (startWorker) { queue.running = true; queue.confirmed = snapshot(); }
+    queue.pendingToggles++;
+    setState(() => apply(toggle(snapshot())));
+    if (!startWorker) return;
+    try {
+      while (queue.pendingToggles > 0) {
+        queue.pendingToggles--;
+        final confirmed = Map<String, dynamic>.from(queue.confirmed ?? snapshot());
+        final desired = toggle(confirmed);
+        try {
+          final result = await widget.api.follow(uid);
+          if (txt(obj(result)['status']) == 'requested') {
+            desired['following'] = false; desired['requested'] = true;
+            desired['user_following'] = false; desired['user_followed_by_me'] = false; desired['follow_requested'] = true;
+            desired['followers'] = confirmed['followers'];
+          }
+          queue.confirmed = desired;
+          var visible = Map<String, dynamic>.from(desired);
+          for (var i = 0; i < queue.pendingToggles; i++) { visible = toggle(visible); }
+          if (mounted) setState(() => apply(visible));
+        } catch (_) {
+          queue.pendingToggles = 0;
+          if (mounted && queue.confirmed != null) setState(() => apply(queue.confirmed!));
+          return;
+        }
+      }
+    } finally { queue.running = false; }
   }
-
   Future<void> profileMenu(String action, Map<String, dynamic> user, bool own) async {
     final id = txt(user['id']);
     final link = nawaProfileShareUrl(user['h']);
@@ -18378,7 +18373,8 @@ class _FollowListPageState extends State<FollowListPage> {
   };
   late String selectedTab;
   List<dynamic> users = [];
-  bool loading = true, busy = false;
+  bool loading = true;
+  final Map<String, _NawaOptimisticToggleQueue> _followQueues = {};
   String? error;
 
   @override
@@ -18413,35 +18409,53 @@ class _FollowListPageState extends State<FollowListPage> {
   }
 
   Future<void> toggleFollow(Map<String, dynamic> user) async {
-    if (busy) return;
     if (widget.me == null) { await widget.onLogin(); return; }
     final uid = txt(user['id']);
-    if (txt(widget.me?['id'], txt(widget.me?['uid'])) == uid) return;
+    if (uid.isEmpty || txt(widget.me?['id'], txt(widget.me?['uid'])) == uid) return;
     unawaited(HapticFeedback.selectionClick());
-    final wasFollowing = yes(user['followed_by_me']);
-    setState(() {
-      user['followed_by_me'] = !wasFollowing;
-    });
-    try {
-      final result = await widget.api.follow(uid);
-      if (!mounted) return;
-      if (txt(obj(result)['status']) == 'requested') {
-        setState(() => user['followed_by_me'] = false);
-        showAppSnackBar(context, 'د تعقیب غوښتنه واستول شوه.');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => user['followed_by_me'] = wasFollowing);
-        showAppSnackBar(context, '$e');
-      }
+    final queue = _followQueues.putIfAbsent(uid, _NawaOptimisticToggleQueue.new);
+    final startWorker = !queue.running;
+    Map<String, dynamic> toggle(Map<String, dynamic> current) {
+      final next = Map<String, dynamic>.from(current);
+      if (yes(next['follow_requested'])) { next['follow_requested'] = false; next['followed_by_me'] = false; }
+      else { next['followed_by_me'] = !yes(next['followed_by_me']); }
+      return next;
     }
+    if (startWorker) { queue.running = true; queue.confirmed = Map<String, dynamic>.from(user); }
+    queue.pendingToggles++;
+    final optimistic = toggle(user);
+    setState(() { user..clear()..addAll(optimistic); });
+    if (!startWorker) return;
+    try {
+      while (queue.pendingToggles > 0) {
+        queue.pendingToggles--;
+        final confirmed = Map<String, dynamic>.from(queue.confirmed ?? user);
+        final desired = toggle(confirmed);
+        try {
+          final result = obj(await widget.api.follow(uid));
+          if (txt(result['status']) == 'requested') { desired['followed_by_me'] = false; desired['follow_requested'] = true; }
+          else { desired['follow_requested'] = false; }
+          queue.confirmed = desired;
+          var visible = Map<String, dynamic>.from(desired);
+          for (var i = 0; i < queue.pendingToggles; i++) { visible = toggle(visible); }
+          if (mounted) setState(() { user..clear()..addAll(visible); });
+        } catch (_) {
+          queue.pendingToggles = 0;
+          if (mounted && queue.confirmed != null) {
+            final rollback = Map<String, dynamic>.from(queue.confirmed!);
+            setState(() { user..clear()..addAll(rollback); });
+          }
+          return;
+        }
+      }
+    } finally { queue.running = false; }
   }
-
   Widget _userRow(Map<String, dynamic> user) {
     final followsMe = yes(user['follows_me']);
     final followedByMe = yes(user['followed_by_me']);
     final own = txt(widget.me?['id'], txt(widget.me?['uid'])) == txt(user['id']);
-    final label = followedByMe ? 'تعقیبوئ' : followsMe ? 'بېرته تعقیب' : 'تعقیب';
+    final requested = yes(user['follow_requested']);
+    final label = requested ? 'غوښتنه لېږل شوې' : followedByMe ? 'تعقیبوئ' : followsMe ? 'بېرته تعقیب' : 'تعقیب';
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -18480,7 +18494,7 @@ class _FollowListPageState extends State<FollowListPage> {
         if (!own) Padding(
           padding: const EdgeInsetsDirectional.only(start: 6),
           child: OutlinedButton(
-            onPressed: busy ? null : () => toggleFollow(user),
+            onPressed: () => toggleFollow(user),
             style: OutlinedButton.styleFrom(
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
@@ -18803,6 +18817,7 @@ class NotificationsPage extends StatefulWidget {
 }
 class _NotificationsPageState extends State<NotificationsPage> {
   int _epoch = 0;
+  int _loadRequestId = 0;
   bool _markReadInFlight = false;
   bool _markAllBusy = false;
   List<dynamic> items = [];
@@ -18830,9 +18845,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
   void initState() {
     super.initState();
     _epoch = widget.api.swrEpoch;
-    final c = widget.api.swr['notifications'];
-    if (c != null) {
-      items = _groupPostActivityNotifications(_freshSparkleNotifications(RasanayApi.list(c)));
+    final cachedAll = widget.api.swr['notifications:all'] ?? widget.api.swr['notifications'];
+    if (cachedAll is List) {
+      items = _groupPostActivityNotifications(_freshSparkleNotifications(RasanayApi.list(cachedAll)));
       loading = false;
     }
 
@@ -18846,47 +18861,46 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<void> load({bool refresh = false}) async {
+    final requestId = ++_loadRequestId;
+    final requestedTab = tab;
     if (refresh) cursor = null;
-    if (mounted) setState(() {
-      loading = items.isEmpty;
-      refreshing = refresh && items.isNotEmpty;
-      error = null;
-    });
+    if (mounted) setState(() { loading = items.isEmpty; refreshing = items.isNotEmpty; error = null; });
     try {
       if (widget.isActive) unawaited(_markVisibleRead());
-      final data = await widget.api.notifications(
-        cursor: refresh ? null : cursor,
-        tab: tab,
-      );
+      final data = await widget.api.notifications(cursor: refresh ? null : cursor, tab: requestedTab);
       final fetchedValues = _freshSparkleNotifications(RasanayApi.list(data['items']));
-      final values = fetchedValues;
-      final readValues = values.map((value) {
+      final readValues = fetchedValues.map((value) {
         final item = Map<String, dynamic>.from(obj(value));
         item['read'] = widget.isActive || yes(item['read']);
         return item;
       }).toList();
-      if (!mounted) return;
+      widget.api.swr['notifications:' + requestedTab] = readValues;
+      if (requestedTab == 'all') widget.api.swr['notifications'] = readValues;
+      if (!mounted || requestId != _loadRequestId || requestedTab != tab) return;
       setState(() {
-        if (refresh || cursor == null) {
-          items = _groupPostActivityNotifications(_freshSparkleNotifications(readValues));
-        } else {
-          items = _groupPostActivityNotifications(
-            _freshSparkleNotifications([...items, ...readValues]),
-          );
-        }
+        if (refresh || cursor == null) items = _groupPostActivityNotifications(readValues);
+        else items = _groupPostActivityNotifications([...items, ...readValues]);
         cursor = data['next_cursor']?.toString();
-        more = yes(data['has_more']);
-        loading = false;
-        refreshing = false;
-        error = null;
+        more = yes(data['has_more']); loading = false; refreshing = false; error = null;
       });
     } catch (e) {
-      if (mounted) setState(() {
-        loading = false;
-        refreshing = false;
-        error = e.toString();
+      if (mounted && requestId == _loadRequestId && requestedTab == tab) setState(() {
+        loading = false; refreshing = false; error = e.toString();
       });
     }
+  }
+
+  void _selectNotificationTab(String value) {
+    if (tab == value) return;
+    final cached = widget.api.swr['notifications:' + value];
+    setState(() {
+      tab = value; cursor = null; more = false;
+      if (cached is List && cached.isNotEmpty) {
+        items = _groupPostActivityNotifications(_freshSparkleNotifications(RasanayApi.list(cached)));
+      }
+      loading = items.isEmpty; refreshing = items.isNotEmpty; error = null;
+    });
+    unawaited(load(refresh: true));
   }
 
   Future<void> _markVisibleRead() async {
@@ -19197,7 +19211,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   @override
   void dispose() {
-    if (_epoch == widget.api.swrEpoch) { if (tab == 'all' && items.isNotEmpty) widget.api.swr['notifications'] = _freshSparkleNotifications(items); }
+    if (_epoch == widget.api.swrEpoch && items.isNotEmpty) {
+      widget.api.swr['notifications:' + tab] = _freshSparkleNotifications(items);
+      if (tab == 'all') widget.api.swr['notifications'] = _freshSparkleNotifications(items);
+    }
     super.dispose();
   }
 
@@ -19223,8 +19240,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       active: tab == item.key,
                       onTap: () {
                         if (tab == item.key) return;
-                        setState(() => tab = item.key);
-                        load(refresh: true);
+                        _selectNotificationTab(item.key);
                       },
                     ),
                   ),
@@ -19277,7 +19293,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           child: ListView.separated(
                             padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 128),
                             itemCount: items.length + (more ? 1 : 0),
-                            separatorBuilder: (_, __) => const Divider(height: 1),
+                            separatorBuilder: (_, __) => Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: _xTimelineDivider(context).withOpacity(.7),
+                            ),
                             itemBuilder: (context, index) {
                               if (index >= items.length) {
                                 return TextButton(
@@ -19409,12 +19429,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                   }
                                 },
                                 child: Container(
-                                  decoration: BoxDecoration(
-                                    color: isUnread ? brand.withOpacity(0.10) : null,
-                                    border: isUnread
-                                        ? const BorderDirectional(start: BorderSide(color: brand, width: 3))
-                                        : null,
-                                  ),
+                                  decoration: null,
                                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                   child: Row(
                                     crossAxisAlignment: CrossAxisAlignment.start,

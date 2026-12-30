@@ -3174,8 +3174,17 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
     }
     $fading=[];
     if(!$includeFaded&&$viewerId>0&&feedHasTableColumns('nawa_fading',['user_id','hide_before','days'])){
-        try{foreach(q('SELECT user_id,hide_before,days FROM nawa_fading')->fetchAll() as $r)$fading[(int)$r['user_id']]=$r;}
-        catch(Throwable $e){schemaLogThrowable('Simple feed fading lookup',$e);}
+        $candidateAuthorIds=array_values(array_unique(array_filter(array_map(
+            static function($row){return (int)($row['author_id']??$row['author']??0);},
+            $rows
+        ),static function($id){return $id>0;})));
+        if($candidateAuthorIds){
+            $fadeMarks=implode(',',array_fill(0,count($candidateAuthorIds),'?'));
+            try{
+                foreach(q('SELECT user_id,hide_before,days FROM nawa_fading WHERE user_id IN ('.$fadeMarks.')',$candidateAuthorIds)->fetchAll() as $r)
+                    $fading[(int)$r['user_id']]=$r;
+            }catch(Throwable $e){schemaLogThrowable('Simple feed targeted fading lookup',$e);}
+        }
     }
     $rawItems=[];
     foreach($rows as $row){
@@ -3205,11 +3214,16 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
     if(feedHasTableColumns('reports',['target_type','target_id','status','reporter_id'])){
         try{
             $reportArgs=array_merge(['post','open'],$ids);
-            foreach(q('SELECT target_id,reporter_id FROM reports WHERE target_type=? AND status=? AND target_id IN ('.$marks.')',$reportArgs)->fetchAll() as $r)
-                $reportCounts[(int)$r['target_id']][(int)$r['reporter_id']]=true;
+            foreach(q(
+                'SELECT target_id,COUNT(DISTINCT reporter_id) AS reporter_count FROM reports '.
+                'WHERE target_type=? AND status=? AND target_id IN ('.$marks.') '.
+                'GROUP BY target_id HAVING COUNT(DISTINCT reporter_id)>=3',
+                $reportArgs
+            )->fetchAll() as $r)
+                $reportCounts[(int)$r['target_id']]=(int)$r['reporter_count'];
         }catch(Throwable $e){schemaLogThrowable('Simple feed report filter',$e);}
     }
-    $rawItems=array_values(array_filter($rawItems,static function($r)use($reportCounts){return count($reportCounts[(int)$r['id']]??[])<3;}));
+    $rawItems=array_values(array_filter($rawItems,static function($r)use($reportCounts){return ($reportCounts[(int)$r['id']]??0)<3;}));
     if(!$rawItems)return [];
     $ids=array_values(array_unique(array_map(static function($r){return (int)$r['id'];},$rawItems)));
     $marks=implode(',',array_fill(0,count($ids),'?'));
@@ -3226,16 +3240,25 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
     $counts=['likes'=>[],'reposts'=>[],'comments'=>[],'quotes'=>[]];$viewerFlags=['likes'=>[],'reposts'=>[],'bookmarks'=>[]];
     foreach(['likes'=>'likes','reposts'=>'reposts','comments'=>'comments'] as $kind=>$table){
         if(!feedHasTableColumns($table,['post_id']))continue;
-        $columns=['post_id'];if(schemaColumnExists($table,'user_id'))$columns[]='user_id';
+        $hasUserId=schemaColumnExists($table,'user_id');
         try{
-            foreach(q('SELECT '.implode(',',$columns).' FROM '.$table.' WHERE post_id IN ('.$marks.')',$ids)->fetchAll() as $r){
-                $pid=(int)$r['post_id'];$counts[$kind][$pid]=($counts[$kind][$pid]??0)+1;
-                if($viewerId>0&&(int)($r['user_id']??0)===$viewerId){
+            $statsSql='SELECT post_id,COUNT(*) AS row_count';
+            $statsArgs=[];
+            if($viewerId>0&&$hasUserId&&in_array($kind,['likes','reposts'],true)){
+                $statsSql.=',SUM(CASE WHEN user_id=? THEN 1 ELSE 0 END) AS viewer_has';
+                $statsArgs[]=$viewerId;
+            }
+            $statsSql.=' FROM '.$table.' WHERE post_id IN ('.$marks.') GROUP BY post_id';
+            $statsArgs=array_merge($statsArgs,$ids);
+            foreach(q($statsSql,$statsArgs)->fetchAll() as $r){
+                $pid=(int)$r['post_id'];
+                $counts[$kind][$pid]=(int)$r['row_count'];
+                if(!empty($r['viewer_has'])){
                     if($kind==='likes')$viewerFlags['likes'][$pid]=true;
                     if($kind==='reposts')$viewerFlags['reposts'][$pid]=true;
                 }
             }
-        }catch(Throwable $e){schemaLogThrowable('Simple feed '.$table.' stats',$e);}
+        }catch(Throwable $e){schemaLogThrowable('Simple feed '.$table.' aggregated stats',$e);}
     }
     if($viewerId>0&&feedHasTableColumns('bookmarks',['post_id','user_id'])){
         try{
@@ -3244,8 +3267,13 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
         }catch(Throwable $e){schemaLogThrowable('Simple feed bookmark state',$e);}
     }
     if(schemaColumnExists('posts','quote_post_id')){
-        try{foreach(q('SELECT quote_post_id FROM posts WHERE quote_post_id IN ('.$marks.')',$ids)->fetchAll(PDO::FETCH_COLUMN) as $qid)$counts['quotes'][(int)$qid]=($counts['quotes'][(int)$qid]??0)+1;}
-        catch(Throwable $e){schemaLogThrowable('Simple feed quote counts',$e);}
+        try{
+            foreach(q(
+                'SELECT quote_post_id,COUNT(*) AS row_count FROM posts WHERE quote_post_id IN ('.$marks.') GROUP BY quote_post_id',
+                $ids
+            )->fetchAll() as $r)
+                $counts['quotes'][(int)$r['quote_post_id']]=(int)$r['row_count'];
+        }catch(Throwable $e){schemaLogThrowable('Simple feed aggregated quote counts',$e);}
     }
     $quoteMap=[];
     if($quoteIds){
@@ -4915,11 +4943,13 @@ $POSTS = ['fadeSet','exCreate','exEdit','exStatus','exReport','exDelete',
 
 function ensureHotQueryIndexes(): void {
     static $done=false; if($done)return; $done=true;
-    try { if (q("SELECT v FROM app_schema_state WHERE k='hot-indexes' LIMIT 1")->fetchColumn()==='1') return; } catch(Throwable $ignored) {}
+    try { if (q("SELECT v FROM app_schema_state WHERE k='hot-indexes' LIMIT 1")->fetchColumn()==='2') return; } catch(Throwable $ignored) {}
     $candidates=[
-        'posts'=>[['user_id','created'],['created','id']],
+        'posts'=>[['user_id','created'],['created','id'],['quote_post_id']],
         'likes'=>[['post_id','created'],['user_id','post_id']],
+        'reposts'=>[['post_id','user_id']],
         'comments'=>[['post_id','created'],['user_id','created']],
+        'reports'=>[['target_type','status','target_id','reporter_id']],
         'follows'=>[['follower_id','followee_id'],['followee_id','follower_id']],
         'notifications'=>[['to_id','created'],['to_id','is_read','created']],
         'messages'=>[['conversation_id','created'],['sender_id','created']],
@@ -4938,7 +4968,7 @@ function ensureHotQueryIndexes(): void {
             }
         }catch(Throwable $e){error_log('hot index '.$table.': '.$e->getMessage());}
     }
-    try { q("INSERT INTO app_schema_state (k,v) VALUES ('hot-indexes','1') ON DUPLICATE KEY UPDATE v='1'"); } catch(Throwable $e) { error_log('hot index marker: '.$e->getMessage()); }
+    try { q("INSERT INTO app_schema_state (k,v) VALUES ('hot-indexes','2') ON DUPLICATE KEY UPDATE v='2'"); } catch(Throwable $e) { error_log('hot index marker: '.$e->getMessage()); }
 }
 
 try { ensureCoreSchema(); } catch (Throwable $schemaGateError) { apiLogThrowable($schemaGateError, 'schema-gate'); }

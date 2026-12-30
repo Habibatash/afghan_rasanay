@@ -4511,7 +4511,7 @@ class VideoPostPlayer extends StatefulWidget {
     this.showFullScreenControls = true, this.onControllerChanged,
     this.preload = false,
     this.autoplayRegardlessOfNetwork = false,
-    this.mutedByDefault = false,
+    this.mutedByDefault = true,
     this.preferSourceVideoUrl = false,
     this.errorForegroundColor,
   });
@@ -4592,14 +4592,20 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     _playRequested = true;
     VideoPlaybackCoordinator.activate(player);
     if (mounted) setState(() {});
-    unawaited(player.play().catchError((_) {
-      if (mounted) {
-        setState(() {
-          _playRequested = false;
-          _pendingPlay = false;
-        });
+    unawaited(() async {
+      try {
+        // Re-apply the selected audio state immediately before every start/resume.
+        await player.setVolume(muted ? 0.0 : 1.0);
+        await player.play();
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _playRequested = false;
+            _pendingPlay = false;
+          });
+        }
       }
-    }));
+    }());
   }
 
   void _requestPause(VideoPlayerController player) {
@@ -4671,7 +4677,7 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   }
 
   void _visibilityChanged(VisibilityInfo info) {
-    final next = info.visibleFraction >= .25;
+    final next = info.visibleFraction >= .58;
     if (visible == next) return;
     visible = next;
     if (!visible) {
@@ -4752,8 +4758,13 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
   }
 
   Future<VideoPlayerController> _createNetworkVideoController(Uri uri) async {
-    final headers = await widget.api?.videoHeaders(uri.toString()) ??
-        const <String, String>{};
+    final isCloudinary = uri.scheme.toLowerCase() == 'https' &&
+        uri.host.toLowerCase() == 'res.cloudinary.com';
+    // Cloudinary is a public CDN: omit custom headers so byte-range requests
+    // can use the provider's normal edge-cache path.
+    final headers = isCloudinary
+        ? const <String, String>{}
+        : await widget.api?.videoHeaders(uri.toString()) ?? const <String, String>{};
     if (!mounted) throw StateError('ویډیو پلیر تړل شوی دی');
 
     final mobileData = VideoAutoplayPolicy.cellular.value &&
@@ -4761,63 +4772,99 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     final fast = widget.preferSourceVideoUrl
         ? uri
         : cloudinaryPlayback(uri, mobileData: mobileData);
+
+    final attempts = <MapEntry<Uri, Map<String, String>>>[];
+    if (fast != uri) attempts.add(MapEntry(fast, headers));
+    attempts.add(MapEntry(uri, headers));
+    if (headers.isNotEmpty) attempts.add(MapEntry(uri, const <String, String>{}));
+
+    final controllers = <VideoPlayerController>[];
+    final disposed = <VideoPlayerController>{};
+    final ready = Completer<VideoPlayerController>();
+    var started = 0;
+    var failedAttempts = 0;
     Object? lastError;
 
-    if (fast != uri) {
-      final fastController = VideoPlayerController.networkUrl(
-        fast,
-        httpHeaders: headers,
+    void disposeCandidate(VideoPlayerController candidate) {
+      if (disposed.add(candidate)) {
+        unawaited(candidate.dispose().catchError((_) {}));
+      }
+    }
+
+    void startAttempt(MapEntry<Uri, Map<String, String>> attempt) {
+      final candidate = VideoPlayerController.networkUrl(
+        attempt.key,
+        httpHeaders: attempt.value,
       );
-      try {
-        // A slow Cloudinary transcode must not hold the original URL hostage.
-        await fastController.initialize().timeout(
-          const Duration(milliseconds: 1300),
-        );
-        if (fastController.value.isInitialized) return fastController;
-        lastError = StateError('د چټکې ویډیو بڼه چمتو نه شوه');
-      } catch (error) {
-        lastError = error;
+      controllers.add(candidate);
+      started++;
+      unawaited(
+        candidate.initialize().timeout(const Duration(seconds: 7)).then<void>((_) {
+          if (!candidate.value.isInitialized) {
+            throw StateError('د ویډیو Player چمتو نه شو');
+          }
+          if (!ready.isCompleted) {
+            ready.complete(candidate);
+          } else {
+            disposeCandidate(candidate);
+          }
+        }).catchError((Object error) {
+          lastError = error;
+          failedAttempts++;
+          if (!ready.isCompleted &&
+              started >= attempts.length &&
+              failedAttempts >= started) {
+            ready.completeError(
+              StateError('د ویډیو شبکيزې هڅې ناکامې شوې: $lastError'),
+            );
+          }
+        }),
+      );
+    }
+
+    try {
+      for (var i = 0; i < attempts.length; i++) {
+        startAttempt(attempts[i]);
+        if (ready.isCompleted) break;
+        if (i + 1 < attempts.length) {
+          // Give the optimized rendition a short head start; if its transform
+          // is cold/slow, start the original source before the first one times out.
+          await Future.any<void>([
+            ready.future.then<void>((_) {}, onError: (_) {}),
+            Future<void>.delayed(const Duration(milliseconds: 650)),
+          ]);
+          if (ready.isCompleted) break;
+        }
+      }
+
+      final winner = await ready.future.timeout(const Duration(seconds: 9));
+      for (final candidate in controllers) {
+        if (!identical(candidate, winner)) disposeCandidate(candidate);
+      }
+      return winner;
+    } catch (error) {
+      for (final candidate in controllers) {
+        disposeCandidate(candidate);
+      }
+
+      // Retain recovery for legacy hosts, but do not download a whole
+      // Cloudinary video as a prerequisite for starting playback.
+      if (!isCloudinary && widget.api != null) {
         try {
-          await fastController.dispose();
+          final cached = await widget.api!
+              .downloadVideoToCache(uri.toString())
+              .timeout(const Duration(seconds: 8));
+          final fileController = VideoPlayerController.file(cached);
+          try {
+            await fileController.initialize().timeout(const Duration(seconds: 6));
+            if (fileController.value.isInitialized) return fileController;
+          } catch (_) {}
+          await fileController.dispose();
         } catch (_) {}
       }
+      throw StateError('د ویډیو جریان پرانیستل نه شو: $error');
     }
-
-    final attempts = <Map<String, String>>[
-      headers,
-      if (headers.isNotEmpty) const <String, String>{},
-    ];
-    for (final requestHeaders in attempts) {
-      final candidate = VideoPlayerController.networkUrl(
-        uri,
-        httpHeaders: requestHeaders,
-      );
-      try {
-        await candidate.initialize();
-        if (candidate.value.isInitialized) return candidate;
-        lastError = StateError('ویډیو چمتو نه شوه');
-      } catch (error) {
-        lastError = error;
-      }
-      try {
-        await candidate.dispose();
-      } catch (_) {}
-    }
-
-    if (widget.api != null) {
-      try {
-        final cached = await widget.api!.downloadVideoToCache(uri.toString());
-        final fileCtrl = VideoPlayerController.file(cached);
-        await fileCtrl.initialize();
-        if (fileCtrl.value.isInitialized) return fileCtrl;
-        await fileCtrl.dispose();
-      } catch (error) {
-        lastError = error;
-      }
-    }
-    throw StateError('د ویډیو جریان پرانیستل نه شو: $lastError');
   }
-
   Future<void> _initialize() async {
     _initializing = true;
     final version = ++loadVersion;

@@ -2,8 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:afghan_rasanay_app/app_utils.dart';
 import 'package:afghan_rasanay_app/api_client.dart';
+import 'package:afghan_rasanay_app/main.dart' show VideoPostPlayer;
 
 void main() {
+  test('feed video players are muted by default', () {
+    const player = VideoPostPlayer(
+      url: 'https://res.cloudinary.com/demo/video/upload/v1/clip.mp4',
+    );
+    expect(player.mutedByDefault, isTrue);
+  });
+
   tearDown(() {
     AppLanguage.set('ps');
     AppCalendar.set('gregorian');

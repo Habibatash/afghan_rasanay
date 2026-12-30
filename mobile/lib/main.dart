@@ -448,7 +448,7 @@ Future<void> _clearStaleSessionCaches({
     for (final key in prefs.getKeys()) {
       final lower = key.toLowerCase();
       final accountFeedCache = lower.startsWith('feed_cache_') &&
-          (clearAll || userId == null || lower.contains(userId.toLowerCase()));
+          (clearAll || (userId != null && lower.contains(userId.toLowerCase())));
       final staleIdentity = lower == 'nawa_recent_profiles' ||
           lower.contains('cached_user') ||
           lower.contains('current_user') ||
@@ -464,6 +464,7 @@ Future<void> _clearStaleSessionCaches({
   try {
     await AccountStore.clearCachedSessionState(
       userId: clearAll ? null : userId,
+      handle: clearAll ? null : handle,
     );
   } catch (_) {}
   try {
@@ -991,7 +992,13 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     // A stale account snapshot must never keep the app looking logged in
     // when its account-scoped session cookie is missing.
     if (!await activeClient.hasSessionCookie()) {
-      await _handleSessionExpired(activeClient);
+      final savedActive = await SavedAccountStore.activeHandle();
+      final cachedId = await AccountStore.activeAccountId();
+      if (me != null ||
+          (savedActive != null && savedActive.trim().isNotEmpty) ||
+          (cachedId != null && cachedId.trim().isNotEmpty)) {
+        await _handleSessionExpired(activeClient);
+      }
       return;
     }
 
@@ -1024,12 +1031,20 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       if (userId.isEmpty) {
         userId = (await AccountStore.activeAccountId()) ?? '';
       }
+      final savedActive = await SavedAccountStore.activeHandle();
       var handle = txt(staleUser?['h'], txt(staleUser?['handle']));
       if (handle.isEmpty && userId.isNotEmpty) {
         handle = (await AccountStore.handleFor(userId)) ?? '';
       }
+      if (handle.isEmpty && savedActive != null && savedActive.trim().isNotEmpty) {
+        handle = savedActive;
+      }
       if (handle.isEmpty && client.accountKey != 'default') {
         handle = client.accountKey;
+      }
+      if (staleUser == null && userId.isEmpty && handle.isEmpty) {
+        await client.clearSessionCookies();
+        return;
       }
 
       await SavedAccountStore.clearActive();

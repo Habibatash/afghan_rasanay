@@ -3593,7 +3593,24 @@ function applyAuthorDiversityCap($items, $maxConsecutive = 2) {
 /* For You: ranks one chronological batch, so cursor paging never skips or repeats posts. */
 function rankForYou($items, $meId, $topics = []) {
     $followed=[];
-    if($meId){try{if(schemaTableExists('follows')&&schemaColumnExists('follows','follower_id')&&schemaColumnExists('follows','followee_id'))$followed=array_flip(q('SELECT followee_id FROM follows WHERE follower_id=?',[$meId])->fetchAll(PDO::FETCH_COLUMN));}catch(Throwable $e){$followed=[];}}
+    if($meId&&$items&&schemaTableExists('follows')&&schemaColumnExists('follows','follower_id')&&schemaColumnExists('follows','followee_id')){
+        $candidateAuthorIds=[];
+        foreach($items as $candidateItem){
+            $candidateAuthorId=(int)($candidateItem['user']['id']??0);
+            if($candidateAuthorId>0)$candidateAuthorIds[$candidateAuthorId]=true;
+        }
+        $candidateAuthorIds=array_keys($candidateAuthorIds);
+        if($candidateAuthorIds){
+            $followMarks=implode(',',array_fill(0,count($candidateAuthorIds),'?'));
+            $followArgs=array_merge([(int)$meId,$candidateAuthorIds]);
+            try{
+                $followed=array_flip(q(
+                    'SELECT followee_id FROM follows WHERE follower_id=? AND followee_id IN ('.$followMarks.')',
+                    $followArgs
+                )->fetchAll(PDO::FETCH_COLUMN));
+            }catch(Throwable $e){$followed=[];}
+        }
+    }
     $engagedTags = [];
     $prefLangs = [];
     if ($meId) {
@@ -4924,12 +4941,15 @@ $POSTS = ['fadeSet','exCreate','exEdit','exStatus','exReport','exDelete',
 
 function ensureHotQueryIndexes(): void {
     static $done=false; if($done)return; $done=true;
-    try { if (q("SELECT v FROM app_schema_state WHERE k='hot-indexes' LIMIT 1")->fetchColumn()==='2') return; } catch(Throwable $ignored) {}
+    try { if ((string)q("SELECT v FROM app_schema_state WHERE k='hot-indexes' LIMIT 1")->fetchColumn()==='3') return; } catch(Throwable $ignored) {}
+
+    // Keep indexes that serve real feed paths; skip candidates already covered
+    // by the leading columns of a longer primary/secondary index.
     $candidates=[
         'posts'=>[['user_id','created'],['created','id'],['quote_post_id']],
-        'likes'=>[['post_id','created'],['user_id','post_id']],
+        'likes'=>[['post_id','user_id'],['user_id','post_id']],
         'reposts'=>[['post_id','user_id']],
-        'comments'=>[['post_id','created'],['user_id','created']],
+        'comments'=>[['post_id','user_id'],['user_id','created']],
         'reports'=>[['target_type','status','target_id','reporter_id']],
         'follows'=>[['follower_id','followee_id'],['followee_id','follower_id']],
         'notifications'=>[['to_id','created'],['to_id','is_read','created']],
@@ -4937,21 +4957,55 @@ function ensureHotQueryIndexes(): void {
     ];
     foreach($candidates as $table=>$sets){
         try{
-            $cols=array_column(q('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',[$table])->fetchAll(PDO::FETCH_ASSOC),'COLUMN_NAME');
+            try{
+                $cols=array_column(q(
+                    'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',
+                    [$table]
+                )->fetchAll(PDO::FETCH_ASSOC),'COLUMN_NAME');
+            }catch(Throwable $infoSchemaColumnsError){
+                $cols=array_column(q('SHOW COLUMNS FROM `'.$table.'`')->fetchAll(PDO::FETCH_ASSOC),'Field');
+            }
             if(!$cols)continue;
-            $indexes=q('SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',[$table])->fetchAll(PDO::FETCH_COLUMN);
+
+            try{
+                $indexRows=q(
+                    'SELECT INDEX_NAME,SEQ_IN_INDEX,COLUMN_NAME FROM information_schema.STATISTICS '.
+                    'WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY INDEX_NAME,SEQ_IN_INDEX',
+                    [$table]
+                )->fetchAll(PDO::FETCH_ASSOC);
+                if(!$indexRows)$indexRows=q('SHOW INDEX FROM `'.$table.'`')->fetchAll(PDO::FETCH_ASSOC);
+            }catch(Throwable $infoSchemaIndexesError){
+                $indexRows=q('SHOW INDEX FROM `'.$table.'`')->fetchAll(PDO::FETCH_ASSOC);
+            }
+
+            $existingIndexes=[];
+            foreach($indexRows as $indexRow){
+                $indexName=(string)($indexRow['INDEX_NAME']??$indexRow['Key_name']??'');
+                $columnName=(string)($indexRow['COLUMN_NAME']??$indexRow['Column_name']??'');
+                $sequence=(int)($indexRow['SEQ_IN_INDEX']??$indexRow['Seq_in_index']??0);
+                if($indexName!==''&&$columnName!==''&&$sequence>0)$existingIndexes[$indexName][$sequence]=$columnName;
+            }
+            foreach($existingIndexes as &$indexColumns){ksort($indexColumns);$indexColumns=array_values($indexColumns);}unset($indexColumns);
+
             foreach($sets as $set){
                 if(array_diff($set,$cols))continue;
+                $covered=false;
+                foreach($existingIndexes as $indexColumns){
+                    if(count($indexColumns)<count($set))continue;
+                    $prefix=array_slice($indexColumns,0,count($set));
+                    if(array_map('strtolower',$prefix)===array_map('strtolower',$set)){$covered=true;break;}
+                }
+                if($covered)continue;
                 $name='idx_nawa_hot_'.substr(sha1($table.'_'.implode('_',$set)),0,10);
-                if(in_array($name,$indexes,true))continue;
+                if(isset($existingIndexes[$name]))continue;
                 $quoted=implode(',',array_map(static function($v){return '`'.$v.'`';},$set));
-                q('CREATE INDEX `'.$name.'` ON `'.$table.'` ('.$quoted.')'); $indexes[]=$name;
+                q('CREATE INDEX `'.$name.'` ON `'.$table.'` ('.$quoted.')');
+                $existingIndexes[$name]=$set;
             }
         }catch(Throwable $e){error_log('hot index '.$table.': '.$e->getMessage());}
     }
-    try { q("INSERT INTO app_schema_state (k,v) VALUES ('hot-indexes','2') ON DUPLICATE KEY UPDATE v='2'"); } catch(Throwable $e) { error_log('hot index marker: '.$e->getMessage()); }
+    try { q("INSERT INTO app_schema_state (k,v) VALUES ('hot-indexes','3') ON DUPLICATE KEY UPDATE v='3'"); } catch(Throwable $e) { error_log('hot index marker: '.$e->getMessage()); }
 }
-
 try { ensureCoreSchema(); } catch (Throwable $schemaGateError) { apiLogThrowable($schemaGateError, 'schema-gate'); }
 try { ensureHotQueryIndexes(); } catch (Throwable $hotIndexError) { apiLogThrowable($hotIndexError, 'hot-indexes'); }
 try { ensureOrganizationAffiliationTables(false); } catch (Throwable $organizationSchemaError) { apiLogThrowable($organizationSchemaError, 'organization-schema'); }

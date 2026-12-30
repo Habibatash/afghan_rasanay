@@ -3,6 +3,20 @@ declare(strict_types=1);
 if(!in_array('sqlite',PDO::getAvailableDrivers(),true)){fwrite(STDERR,"pdo_sqlite is required\n");exit(2);}
 $mode=$argv[1]??'full';if(!in_array($mode,['full','legacy','poll'],true)){fwrite(STDERR,"Bad mode\n");exit(2);}
 $source=@file_get_contents(dirname(__DIR__).'/api.php');if(!is_string($source)){fwrite(STDERR,"Missing api.php\n");exit(1);}
+$rankStart=strpos($source,'function rankForYou(');
+$rankEnd=$rankStart===false?false:strpos($source,"\nfunction ",$rankStart+10);
+$rankSource=$rankStart!==false&&$rankEnd!==false?substr($source,$rankStart,$rankEnd-$rankStart):'';
+if(strpos($rankSource,'$candidateAuthorIds')===false||strpos($rankSource,'followee_id IN (')===false){
+ fwrite(STDERR,"For You ranking must limit follows to authors in the current feed batch.\n");exit(1);
+}
+$hotStart=strpos($source,'function ensureHotQueryIndexes(): void {');
+$hotEnd=$hotStart===false?false:strpos($source,"\ntry { ensureCoreSchema(); }",$hotStart);
+$hotSource=$hotStart!==false&&$hotEnd!==false?substr($source,$hotStart,$hotEnd-$hotStart):'';
+if(strpos($hotSource,"fetchColumn()==='3'")===false||
+   strpos($hotSource,'SHOW INDEX FROM')===false||
+   strpos($hotSource,'array_slice($indexColumns,0,count($set))')===false){
+ fwrite(STDERR,"Hot-index initializer must be versioned and detect existing index prefixes.\n");exit(1);
+}
 $GLOBALS['feedSmokePdo']=new PDO('sqlite::memory:');$GLOBALS['feedSmokePdo']->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$GLOBALS['feedSmokePdo']->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE,PDO::FETCH_ASSOC);
 $GLOBALS['feedSmokeViewer']=0;$GLOBALS['feedSmokeNow']=1760000000000;$_GET=['include_muted'=>'1'];
 function db():PDO{return $GLOBALS['feedSmokePdo'];}

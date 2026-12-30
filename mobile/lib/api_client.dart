@@ -134,25 +134,6 @@ class RasanayApi {
         text.contains('not authenticated');
   }
 
-  static bool _isAuthenticationRoute(String route) => const {
-    'login',
-    'logout',
-    'google_auth',
-    'signup',
-    'sendsignupcode',
-    'verifysignupcode',
-    'forgotpassword',
-    'resetpassword',
-    'csrf',
-  }.contains(route.trim().toLowerCase());
-
-  void _notifySessionExpired(String route, {int? statusCode, dynamic body}) {
-    if (_isAuthenticationRoute(route)) return;
-    if (statusCode != 401 && !isUnauthenticatedResponse(body)) return;
-    final callback = onSessionExpired;
-    if (callback != null) unawaited(callback(this));
-  }
-
   static Map<String, String> appClientHeaders(String buildNumber) => {
         'X-Nawa-Client': 'android',
         'X-Nawa-App-Version': buildNumber,
@@ -310,10 +291,22 @@ class RasanayApi {
     return future;
   }
 
+  void _notifySessionExpired(String route, {int? statusCode, dynamic body}) {
+    const authRoutes = {
+      'login', 'logout', 'google_auth', 'signup', 'sendsignupcode',
+      'verifysignupcode', 'forgotpassword', 'resetpassword', 'csrf',
+    };
+    if (authRoutes.contains(route.trim().toLowerCase())) return;
+    if (statusCode != 401 && !isUnauthenticatedResponse(body)) return;
+    final callback = onSessionExpired;
+    if (callback != null) unawaited(callback(this));
+  }
+
   Future<dynamic> _getUnshared(String route, Uri uri) async {
     try {
       final response = await _dio.getUri<dynamic>(uri);
       final result = decodeResponse(response.data);
+      _notifySessionExpired(route, statusCode: response.statusCode, body: result);
       if (route == 'session') {
         final id = result is Map ? '${result['id']}' : '';
         if (_owner != null && _owner != id) clearSwr();
@@ -322,6 +315,11 @@ class RasanayApi {
       _seed(result);
       return result;
     } on DioException catch (error) {
+      _notifySessionExpired(
+        route,
+        statusCode: error.response?.statusCode,
+        body: error.response?.data,
+      );
       throw _error(error);
     }
   }
@@ -371,9 +369,16 @@ class RasanayApi {
             if (body is! FormData) 'Content-Type': 'application/json',
           }),
         );
-        return decodeResponse(response.data);
+        final result = decodeResponse(response.data);
+        _notifySessionExpired(route, statusCode: response.statusCode, body: result);
+        return result;
       } on DioException catch (error) {
         final responseBody = decodeResponse(error.response?.data);
+        _notifySessionExpired(
+          route,
+          statusCode: error.response?.statusCode,
+          body: responseBody,
+        );
         final serverMessage = responseBody is Map
             ? responseBody['error']?.toString() ?? ''
             : '';
@@ -430,6 +435,29 @@ class RasanayApi {
     throw ApiException(
       'د امنیت لاره JSON نقشه نه راګرځوي؛ د ځواب ډول: $kind',
     );
+  }
+
+  /// Whether an account-scoped app session cookie is present locally.
+  /// Cloudflare challenge-only cookies do not count as a login.
+  Future<bool> hasSessionCookie() async {
+    try {
+      final cookies = await _cookies.loadForRequest(_url('session'));
+      return cookies.any((cookie) {
+        final name = cookie.name.toLowerCase();
+        return cookie.value.trim().isNotEmpty &&
+            name != '__test' && name != 'cf_clearance' && name != 'cf_bm';
+      });
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> clearSessionCookies() async {
+    _csrf = null;
+    try {
+      await _cookies.deleteAll();
+    } catch (_) {}
+    clearSwr();
   }
 
   Future<dynamic> session() => get('session');
@@ -523,8 +551,7 @@ class RasanayApi {
     try {
       await send('logout');
     } finally {
-      _csrf = null;
-      await _cookies.deleteAll();
+      await clearSessionCookies();
     }
   }
 

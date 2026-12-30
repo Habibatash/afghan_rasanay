@@ -115,4 +115,30 @@ class OfflineCacheStore {
         data['version'] = 1;
         await _writeUnlocked(data);
       });
+
+  /// Clear stale offline identity/profile snapshots without touching other
+  /// local app preferences or media files.
+  static Future<void> clearUserContent({
+    String? userId,
+    String? handle,
+    bool clearAll = false,
+  }) => _serialized(() async {
+    final data = await _readUnlocked();
+    if (clearAll || (userId == null && handle == null)) {
+      data.remove('feeds');
+      data.remove('profiles');
+    } else {
+      if (userId != null && userId.trim().isNotEmpty && data['feeds'] is Map) {
+        final feeds = Map<String, dynamic>.from(data['feeds'] as Map);
+        feeds.remove(_key(userId));
+        data['feeds'] = feeds;
+      }
+      if (handle != null && handle.trim().isNotEmpty && data['profiles'] is Map) {
+        final profiles = Map<String, dynamic>.from(data['profiles'] as Map);
+        profiles.remove(_key(handle));
+        data['profiles'] = profiles;
+      }
+    }
+    await _writeUnlocked(data);
+  });
 }

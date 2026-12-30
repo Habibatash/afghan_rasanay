@@ -164,6 +164,26 @@ class RasanayApi {
   String? _csrf;
   final Map<String, int> _imageVersions = <String, int>{};
 
+  /// Remove every account-scoped persisted cookie jar after Android Keystore
+  /// decryption failure. A restored/corrupt jar must not resurrect a session.
+  static Future<void> clearPersistedSessionCookies() async {
+    try {
+      final directory = await getApplicationSupportDirectory();
+      if (!await directory.exists()) return;
+      await for (final entry in directory.list(followLinks: false)) {
+        final segments = entry.uri.pathSegments.where((value) => value.isNotEmpty).toList();
+        if (segments.isEmpty) continue;
+        final name = segments.last;
+        if (name == 'rasanay-session-cookies' ||
+            name.startsWith('rasanay-session-cookies-')) {
+          try {
+            await entry.delete(recursive: true);
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
   static Future<RasanayApi> create({String accountKey = 'default'}) async {
     final packageInfo = await PackageInfo.fromPlatform();
     final dir = await getApplicationSupportDirectory();

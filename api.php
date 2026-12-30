@@ -3214,16 +3214,11 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
     if(feedHasTableColumns('reports',['target_type','target_id','status','reporter_id'])){
         try{
             $reportArgs=array_merge(['post','open'],$ids);
-            foreach(q(
-                'SELECT target_id,COUNT(DISTINCT reporter_id) AS reporter_count FROM reports '.
-                'WHERE target_type=? AND status=? AND target_id IN ('.$marks.') '.
-                'GROUP BY target_id HAVING COUNT(DISTINCT reporter_id)>=3',
-                $reportArgs
-            )->fetchAll() as $r)
-                $reportCounts[(int)$r['target_id']]=(int)$r['reporter_count'];
+            foreach(q('SELECT target_id,reporter_id FROM reports WHERE target_type=? AND status=? AND target_id IN ('.$marks.')',$reportArgs)->fetchAll() as $r)
+                $reportCounts[(int)$r['target_id']][(int)$r['reporter_id']]=true;
         }catch(Throwable $e){schemaLogThrowable('Simple feed report filter',$e);}
     }
-    $rawItems=array_values(array_filter($rawItems,static function($r)use($reportCounts){return ($reportCounts[(int)$r['id']]??0)<3;}));
+    $rawItems=array_values(array_filter($rawItems,static function($r)use($reportCounts){return count($reportCounts[(int)$r['id']]??[])<3;}));
     if(!$rawItems)return [];
     $ids=array_values(array_unique(array_map(static function($r){return (int)$r['id'];},$rawItems)));
     $marks=implode(',',array_fill(0,count($ids),'?'));
@@ -3240,25 +3235,16 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
     $counts=['likes'=>[],'reposts'=>[],'comments'=>[],'quotes'=>[]];$viewerFlags=['likes'=>[],'reposts'=>[],'bookmarks'=>[]];
     foreach(['likes'=>'likes','reposts'=>'reposts','comments'=>'comments'] as $kind=>$table){
         if(!feedHasTableColumns($table,['post_id']))continue;
-        $hasUserId=schemaColumnExists($table,'user_id');
+        $columns=['post_id'];if(schemaColumnExists($table,'user_id'))$columns[]='user_id';
         try{
-            $statsSql='SELECT post_id,COUNT(*) AS row_count';
-            $statsArgs=[];
-            if($viewerId>0&&$hasUserId&&in_array($kind,['likes','reposts'],true)){
-                $statsSql.=',SUM(CASE WHEN user_id=? THEN 1 ELSE 0 END) AS viewer_has';
-                $statsArgs[]=$viewerId;
-            }
-            $statsSql.=' FROM '.$table.' WHERE post_id IN ('.$marks.') GROUP BY post_id';
-            $statsArgs=array_merge($statsArgs,$ids);
-            foreach(q($statsSql,$statsArgs)->fetchAll() as $r){
-                $pid=(int)$r['post_id'];
-                $counts[$kind][$pid]=(int)$r['row_count'];
-                if(!empty($r['viewer_has'])){
+            foreach(q('SELECT '.implode(',',$columns).' FROM '.$table.' WHERE post_id IN ('.$marks.')',$ids)->fetchAll() as $r){
+                $pid=(int)$r['post_id'];$counts[$kind][$pid]=($counts[$kind][$pid]??0)+1;
+                if($viewerId>0&&(int)($r['user_id']??0)===$viewerId){
                     if($kind==='likes')$viewerFlags['likes'][$pid]=true;
                     if($kind==='reposts')$viewerFlags['reposts'][$pid]=true;
                 }
             }
-        }catch(Throwable $e){schemaLogThrowable('Simple feed '.$table.' aggregated stats',$e);}
+        }catch(Throwable $e){schemaLogThrowable('Simple feed '.$table.' stats',$e);}
     }
     if($viewerId>0&&feedHasTableColumns('bookmarks',['post_id','user_id'])){
         try{
@@ -3267,13 +3253,8 @@ function feedSimplePostsQuery($where,$args,$limit,$excludeMuted,$pinnedFirst,$in
         }catch(Throwable $e){schemaLogThrowable('Simple feed bookmark state',$e);}
     }
     if(schemaColumnExists('posts','quote_post_id')){
-        try{
-            foreach(q(
-                'SELECT quote_post_id,COUNT(*) AS row_count FROM posts WHERE quote_post_id IN ('.$marks.') GROUP BY quote_post_id',
-                $ids
-            )->fetchAll() as $r)
-                $counts['quotes'][(int)$r['quote_post_id']]=(int)$r['row_count'];
-        }catch(Throwable $e){schemaLogThrowable('Simple feed aggregated quote counts',$e);}
+        try{foreach(q('SELECT quote_post_id FROM posts WHERE quote_post_id IN ('.$marks.')',$ids)->fetchAll(PDO::FETCH_COLUMN) as $qid)$counts['quotes'][(int)$qid]=($counts['quotes'][(int)$qid]??0)+1;}
+        catch(Throwable $e){schemaLogThrowable('Simple feed quote counts',$e);}
     }
     $quoteMap=[];
     if($quoteIds){

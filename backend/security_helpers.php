@@ -7,7 +7,8 @@ function apiSendSecurityHeaders(): void {
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=(), usb=()');
     // HSTS is sent only when this request arrived over HTTPS.
-    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    if ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ||
+        strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
         header('Strict-Transport-Security: max-age=31536000');
     }
 }

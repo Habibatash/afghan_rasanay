@@ -96,6 +96,14 @@ function fcmDrainPushQueue(int $limit = 2): void {
     $limit = max(1, min(2, $limit));
     $deadline = microtime(true) + 8.0;
     $processed = 0;
+    // Occasionally remove exhausted jobs that survived a previous worker failure.
+    if (mt_rand(1, 100) === 1) {
+        try {
+            q('DELETE FROM fcm_push_queue WHERE attempts >= 4 AND created_at < ? LIMIT 500', [now() - 7 * 86400000]);
+        } catch (Throwable $e) {
+            // Best-effort maintenance must never interrupt push delivery.
+        }
+    }
     while ($processed < $limit && microtime(true) < $deadline) {
         try {
             $stamp = now();

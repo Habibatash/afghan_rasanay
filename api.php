@@ -97,7 +97,7 @@ if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'OPTIONS') {
 }
 ini_set('display_errors', '0');
 
-$https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+$https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
 session_set_cookie_params([
     'lifetime' => 0,
     'path' => '/',
@@ -5729,6 +5729,7 @@ try {
 
     case 'pushDiagnostics': {
         $uid = need();
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
         throttle('push-diagnostics:' . $uid, 40, 3600);
         out(fcmPushDiagnostics($uid));
     }
@@ -6178,6 +6179,7 @@ try {
 
     case 'feed': {
         $meId = me();
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
         $page = feedUnionPage($meId, $tab, null, 50);
@@ -6187,8 +6189,9 @@ try {
 
     case 'feedPage': {
         try {
-        try{expireSponsoredAds();}catch(Throwable $e){error_log('[afghan-rasanay] Sponsored expiry skipped during feed.');}
         $meId = me();
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        try{expireSponsoredAds();}catch(Throwable $e){error_log('[afghan-rasanay] Sponsored expiry skipped during feed.');}
         $cursor = isset($_GET['cursor']) ? s($_GET['cursor']) : null;
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         if ($tab === 'fl' && !$meId) fail('لومړی ننوځئ', 401);
@@ -6331,8 +6334,9 @@ try {
     }
 
     case 'feed_new': {
-        publishDueScheduledPosts();
         $meId = need(true);
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        publishDueScheduledPosts();
         $tab = isset($_GET['tab']) && $_GET['tab'] === 'fl' ? 'fl' : 'fy';
         $since = isset($_GET['since']) ? filter_var($_GET['since'], FILTER_VALIDATE_INT) : 0;
         if ($since === false || $since < 0) fail('د وخت نښه ناسمه ده');
@@ -7429,6 +7433,7 @@ try {
             schemaLogThrowable('profile optional schema setup', $e);
         }
         $meId = me();
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
         $h = strtolower(ltrim(trim(isset($_GET['h']) ? (string) $_GET['h'] : ''), '@'));
         $userInactiveFilter = schemaColumnExists('users', 'deactivated_at') ? ' AND deactivated_at IS NULL' : '';
         $r = q('SELECT * FROM users WHERE handle = ?' . $userInactiveFilter, [$h])->fetch();
@@ -7562,6 +7567,7 @@ try {
 
     case 'profileTab': {
         $meId = me();
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
         $h = strtolower(isset($_GET['h']) ? (string) $_GET['h'] : '');
         $tab = isset($_GET['tab']) ? (string) $_GET['tab'] : 'posts';
         if (!in_array($tab, ['posts', 'replies', 'reposts', 'media', 'likes', 'jobs'], true)) fail('د پروفایل برخه ناسمه ده');
@@ -7786,6 +7792,7 @@ try {
     case 'notifs':
     case 'notifsPage': {
         $meId = need(true);
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
         cleanupExpiredAccountPostNotifications();
         $accountPostCutoff = now()-86400000;
         $isPage = ($route === 'notifsPage');
@@ -7931,6 +7938,7 @@ try {
 
     case 'unreadCounts': {
         $meId=need();
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
         cleanupExpiredAccountPostNotifications();
         $accountPostCutoff=now()-86400000;
         $prefs=q('SELECT notif_likes,notif_reposts,notif_replies,notif_follows,notif_mentions FROM users WHERE id=?',[$meId])->fetch()?:[];
@@ -7957,6 +7965,7 @@ try {
 
     case 'notificationPoll': {
         $meId = need(true);
+        if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET' && session_status() === PHP_SESSION_ACTIVE) session_write_close();
         cleanupExpiredAccountPostNotifications();
         $accountPostCutoff = now()-86400000;
         $afterNotification = filter_var($_GET['after_notification_id'] ?? 0, FILTER_VALIDATE_INT);

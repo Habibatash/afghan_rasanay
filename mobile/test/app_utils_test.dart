@@ -39,7 +39,7 @@ void main() {
     expect(poster.queryParameters['tr'], 'so-0,w-720');
   });
 
-  test('profile media posters use explicit fields and fast Cloudinary JPEGs', {
+  test('profile media posters use explicit fields and fast Cloudinary JPEGs', () {
     const video =
         'https://res.cloudinary.com/demo/video/upload/v1700000000/team/clip.mp4';
     expect(

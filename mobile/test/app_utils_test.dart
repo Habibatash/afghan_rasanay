@@ -31,6 +31,25 @@ void main() {
     expect(videoPosterSource({'video': 'https://cdn.example.test/video.mp4'}), isNull);
   });
 
+  test('Cloudinary playback normalizes transformed URLs for the native video player', () {
+    const raw =
+        'https://res.cloudinary.com/demo/video/upload/v1700000000/team/clip.mp4';
+    expect(
+      cloudinaryPlayback(Uri.parse(raw)).toString(),
+      'https://res.cloudinary.com/demo/video/upload/c_limit,w_720,q_auto:eco,vc_h264,f_mp4/v1700000000/team/clip.mp4',
+    );
+
+    const phpOptimized =
+        'https://res.cloudinary.com/demo/video/upload/c_limit,w_720,q_auto:eco,f_auto/v1700000000/team/clip.mp4?source=feed';
+    expect(
+      cloudinaryPlayback(Uri.parse(phpOptimized), mobileData: true).toString(),
+      'https://res.cloudinary.com/demo/video/upload/c_limit,w_480,q_auto:eco,vc_h264,f_mp4/v1700000000/team/clip.mp4?source=feed',
+    );
+
+    const external = 'https://cdn.example.test/videos/clip.mp4';
+    expect(cloudinaryPlayback(Uri.parse(external)).toString(), external);
+  });
+
   test('video paths resolve to the complete website URL', () {
     expect(
       RasanayApi.resolveVideoUrl('uploads/videos/clip.mp4'),

@@ -4661,8 +4661,10 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
 
   void _networkChanged() {
     if (!mounted) return;
-    if (!widget.fullScreen && visible && !_initStarted &&
-        (widget.autoplayRegardlessOfNetwork || VideoAutoplayPolicy.canAutoplay)) {
+    final canPrepareVideo = widget.autoplayRegardlessOfNetwork ||
+        (!VideoAutoplayPolicy.dataSaver.value &&
+            (VideoAutoplayPolicy.wifi.value || VideoAutoplayPolicy.cellular.value));
+    if (!widget.fullScreen && visible && !_initStarted && canPrepareVideo) {
       _ensureInitialized();
     }
     _syncPlayback();
@@ -4678,10 +4680,12 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
       final player = controller;
       if (player != null && (player.value.isPlaying || _playRequested)) _requestPause(player);
     } else {
-      // Prepare only the video actually entering the viewport. This warms the
-      // decoder before a manual tap but never overrides autoplay/data-saver policy.
-      if (!_initStarted &&
-          (widget.autoplayRegardlessOfNetwork || VideoAutoplayPolicy.canAutoplay)) {
+      // Prepare only the visible video before a manual tap. Initialization
+      // warms the native player but _syncPlayback still enforces autoplay policy.
+      final canPrepareVideo = widget.autoplayRegardlessOfNetwork ||
+          (!VideoAutoplayPolicy.dataSaver.value &&
+              (VideoAutoplayPolicy.wifi.value || VideoAutoplayPolicy.cellular.value));
+      if (!_initStarted && canPrepareVideo) {
         _ensureInitialized();
       } else {
         _syncPlayback();
@@ -5847,7 +5851,9 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
                   postId: txt(post['id']),
                   durationSeconds: numOf(post['video_duration'] ?? post['duration']),
                   autoStart: pageIndex == index,
-                  preload: pageIndex > index && pageIndex <= index + 2,
+                  preload: pageIndex == index + 1 &&
+                      !VideoAutoplayPolicy.dataSaver.value &&
+                      (VideoAutoplayPolicy.wifi.value || VideoAutoplayPolicy.cellular.value),
                   mutedByDefault: true,
                   fullScreen: true,
                   showFullScreenControls: false,

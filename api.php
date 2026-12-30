@@ -1190,6 +1190,7 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                 'sender_name' => $senderName,
                 'sender_handle' => $senderHandle,
                 'sender_avatar' => $senderAvatar,
+                'sender_avatar_url' => $senderAvatar,
                 'body' => $bodyText,
                 'notification_type' => (string)$type,
                 'actor_id' => (string)($sender['id'] ?? $senderId ?? ''),
@@ -1199,26 +1200,22 @@ function fcmSendToUser($recipientId, $type, $senderId, $detail = '', $postId = n
                 'recipient_handle' => $recipientHandle,
                 'post_id' => $postId ? (string)$postId : '',
                 'post_image_url' => $postImageUrl,
+                'post_thumbnail_url' => $postImageUrl,
                 'message_id' => $messageId ? (string)$messageId : '',
                 'notification_id' => $notificationId ? (string)$notificationId : '',
                 'sent_at' => (string)now(),
                 'delivery_priority' => strtolower($pushPriority),
             ];
+            // Data-only delivery lets the Flutter Android background handler
+            // render the compact title/subText, LargeIcon and grouped summary.
+            // Keep FCM v1, the sequential curl_exec path, TTL and tier priority.
             $message = [
                 'message' => [
                     'token' => $deviceToken,
-                    'notification' => [
-                        'title' => $senderName,
-                        'body' => $bodyText,
-                    ],
                     'data' => $data,
                     'android' => [
                         'priority' => $pushPriority,
                         'ttl' => '3600s',
-                        'notification' => [
-                            'channel_id' => 'afghan_rasanay_push',
-                            'sound' => 'default',
-                        ],
                     ],
                 ],
             ];

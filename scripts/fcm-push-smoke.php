@@ -95,6 +95,32 @@ check(strpos($main, 'widget.api.sendTestPush()') !== false &&
     'The mobile settings screen must expose a real test-push action.');
 check(strpos($main, 'PermissionManagementCard(api: widget.api)') !== false,
     'The permissions card must receive the authenticated API client.');
+check(strpos($api, "'sender_avatar_url' => $senderAvatar") !== false &&
+    strpos($api, "'post_thumbnail_url' => $postImageUrl") !== false,
+    'FCM data payload must include sender avatar and optional post thumbnail URLs.');
+$pushFunctionStart = strpos($api, 'function fcmSendToUser(');
+$pushPayloadStart = strpos($api, '$message = [', $pushFunctionStart);
+$pushCurlStart = strpos($api, '$ch = @curl_init($endpoint)', $pushPayloadStart);
+$pushPayloadBlock = ($pushFunctionStart !== false && $pushPayloadStart !== false && $pushCurlStart !== false)
+    ? substr($api, $pushPayloadStart, $pushCurlStart - $pushPayloadStart)
+    : '';
+check($pushPayloadBlock !== '' &&
+    strpos($pushPayloadBlock, "'data' => $data") !== false &&
+    strpos($pushPayloadBlock, "'notification' => [") === false,
+    'Android FCM must be data-only so the custom background notification handler runs.');
+check(strpos($pushPayloadBlock, "'priority' => $pushPriority") !== false &&
+    strpos($pushPayloadBlock, "'ttl' => '3600s'") !== false,
+    'Existing FCM v1 tier priority and TTL must remain in the data-only payload.');
+check(strpos($notifications, "_pushTitle({required String sender})") !== false &&
+    strpos($notifications, "subText:") !== false &&
+    strpos($notifications, "largeIcon: actorIcon") !== false &&
+    strpos($notifications, "setAsGroupSummary: true") !== false &&
+    strpos($notifications, "groupKey: _groupKey") !== false,
+    'Compact social notification, LargeIcon and Android group summary are missing.');
+check(strpos($notifications, "SharedPreferences.getInstance()") !== false &&
+    strpos($notifications, "Duration(seconds: 2)") !== false &&
+    strpos($notifications, "Future.wait<Uint8List?>") !== false,
+    'Android push grouping must persist and avatar/thumbnail downloads must be fast and concurrent.');
 check(is_file($googleServicesPath), 'Firebase Android client configuration must remain in source for native FCM bootstrap.');
 if ($failures) {
     foreach ($failures as $failure) fwrite(STDERR, "FAIL: {$failure}\n");

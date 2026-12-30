@@ -466,7 +466,7 @@ class RasanayApi {
       return cookies.any((cookie) {
         final name = cookie.name.toLowerCase();
         return cookie.value.trim().isNotEmpty &&
-            name != '__test' && name != 'cf_clearance' && name != 'cf_bm';
+            (name == 'phpsessid' || name.contains('session'));
       });
     } catch (_) {
       return false;

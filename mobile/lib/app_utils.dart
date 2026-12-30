@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' hide Text;
@@ -3905,6 +3906,193 @@ double clampNawaVideoAspectRatio(double aspectRatio) {
   return aspectRatio.clamp(0.5, 2.0).toDouble();
 }
 
+SystemUiOverlayStyle nawaSystemUiOverlayStyle(Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+    statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+    systemNavigationBarColor: dark
+        ? const Color(0xE60B0E11)
+        : const Color(0xE6FFFFFF),
+    systemNavigationBarIconBrightness:
+        dark ? Brightness.light : Brightness.dark,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
+    systemStatusBarContrastEnforced: false,
+  );
+}
+
+/// Ranks short-form videos using private, device-local interaction history.
+/// Missing history never prevents a recency/engagement-based fallback order.
+List<Map<String, dynamic>> rankNawaReels(
+  List<Map<String, dynamic>> posts, {
+  List<Map<String, dynamic>> watchedEntries = const <Map<String, dynamic>>[],
+  List<Map<String, dynamic>> likedEntries = const <Map<String, dynamic>>[],
+  List<Map<String, dynamic>> readEntries = const <Map<String, dynamic>>[],
+  DateTime? now,
+}) {
+  if (posts.length < 2) return List<Map<String, dynamic>>.from(posts);
+
+  final authorAffinity = <String, double>{};
+  final topicAffinity = <String, double>{};
+  final hashtagAffinity = <String, double>{};
+
+  String normalize(dynamic value) =>
+      (value ?? '').toString().trim().toLowerCase().replaceFirst(RegExp(r'^#+'), '');
+
+  void addHistory(List<Map<String, dynamic>> entries, double weight) {
+    for (final entry in entries) {
+      final rawPost = entry['post'];
+      final post = rawPost is Map
+          ? Map<String, dynamic>.from(rawPost)
+          : entry;
+      final user = post['user'] is Map
+          ? Map<String, dynamic>.from(post['user'] as Map)
+          : <String, dynamic>{};
+      final author = normalize(
+        post['user_id'] ?? post['author_id'] ?? user['id'] ?? user['uid'] ?? user['h'],
+      );
+      if (author.isNotEmpty) {
+        authorAffinity.update(author, (value) => value + weight,
+            ifAbsent: () => weight);
+      }
+
+      final rawTopic = post['topic'] ?? post['topic_id'] ?? post['topic_slug'];
+      final topic = rawTopic is Map
+          ? normalize(rawTopic['slug'] ?? rawTopic['id'] ?? rawTopic['name'])
+          : normalize(rawTopic);
+      if (topic.isNotEmpty) {
+        topicAffinity.update(topic, (value) => value + weight,
+            ifAbsent: () => weight);
+      }
+
+      final tags = <String>{};
+      for (final field in ['hashtags', 'tags']) {
+        final rawTags = post[field];
+        if (rawTags is List) {
+          for (final rawTag in rawTags) {
+            final tag = normalize(rawTag is Map
+                ? rawTag['tag'] ?? rawTag['name'] ?? rawTag['text']
+                : rawTag);
+            if (tag.isNotEmpty) tags.add(tag);
+          }
+        } else if (rawTags is String && rawTags.isNotEmpty) {
+          for (final match in RegExp(r'#([A-Za-z0-9_\u0600-\u06FF]+)')
+              .allMatches(rawTags)) {
+            final tag = normalize(match.group(1));
+            if (tag.isNotEmpty) tags.add(tag);
+          }
+        }
+      }
+      final body = normalize(post['text'] ?? post['body'] ?? post['caption']);
+      for (final match in RegExp(r'#([A-Za-z0-9_\u0600-\u06FF]+)')
+          .allMatches(body)) {
+        final tag = normalize(match.group(1));
+        if (tag.isNotEmpty) tags.add(tag);
+      }
+      for (final tag in tags) {
+        hashtagAffinity.update(tag, (value) => value + weight,
+            ifAbsent: () => weight);
+      }
+    }
+  }
+
+  addHistory(watchedEntries, 3.0);
+  addHistory(likedEntries, 4.0);
+  addHistory(readEntries, 1.25);
+
+  double metric(dynamic value) {
+    if (value is num) return value.toDouble().clamp(0, 1e12).toDouble();
+    return (double.tryParse((value ?? '').toString()) ?? 0)
+        .clamp(0, 1e12)
+        .toDouble();
+  }
+
+  int timestampMs(Map<String, dynamic> post) {
+    final raw = post['activity_at'] ?? post['created_at'] ?? post['t'];
+    if (raw is DateTime) return raw.millisecondsSinceEpoch;
+    final number = int.tryParse((raw ?? '').toString());
+    if (number != null) {
+      return number > 0 && number < 10000000000 ? number * 1000 : number;
+    }
+    return DateTime.tryParse((raw ?? '').toString())
+            ?.millisecondsSinceEpoch ??
+        0;
+  }
+
+  final currentMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
+  final ranked = <({int index, double score, int stamp})>[];
+  for (var index = 0; index < posts.length; index++) {
+    final post = posts[index];
+    final user = post['user'] is Map
+        ? Map<String, dynamic>.from(post['user'] as Map)
+        : <String, dynamic>{};
+    final author = normalize(
+      post['user_id'] ?? post['author_id'] ?? user['id'] ?? user['uid'] ?? user['h'],
+    );
+    final rawTopic = post['topic'] ?? post['topic_id'] ?? post['topic_slug'];
+    final topic = rawTopic is Map
+        ? normalize(rawTopic['slug'] ?? rawTopic['id'] ?? rawTopic['name'])
+        : normalize(rawTopic);
+    final tags = <String>{};
+    for (final field in ['hashtags', 'tags']) {
+      final rawTags = post[field];
+      if (rawTags is List) {
+        for (final rawTag in rawTags) {
+          final tag = normalize(rawTag is Map
+              ? rawTag['tag'] ?? rawTag['name'] ?? rawTag['text']
+              : rawTag);
+          if (tag.isNotEmpty) tags.add(tag);
+        }
+      } else if (rawTags is String && rawTags.isNotEmpty) {
+        for (final match in RegExp(r'#([A-Za-z0-9_\u0600-\u06FF]+)')
+            .allMatches(rawTags)) {
+          final tag = normalize(match.group(1));
+          if (tag.isNotEmpty) tags.add(tag);
+        }
+      }
+    }
+    final body = normalize(post['text'] ?? post['body'] ?? post['caption']);
+    for (final match in RegExp(r'#([A-Za-z0-9_\u0600-\u06FF]+)')
+        .allMatches(body)) {
+      final tag = normalize(match.group(1));
+      if (tag.isNotEmpty) tags.add(tag);
+    }
+
+    final authorScore = authorAffinity[author] ?? 0;
+    final topicScore = topicAffinity[topic] ?? 0;
+    var tagScore = 0.0;
+    for (final tag in tags) {
+      tagScore += hashtagAffinity[tag] ?? 0;
+    }
+    final likes = metric(post['likes'] ?? post['like_count']);
+    final reposts = metric(post['rts'] ?? post['reposts']);
+    final views = metric(post['views'] ?? post['view_count']);
+    final engagement = math.log(1 + likes) * .55 +
+        math.log(1 + reposts) * .85 +
+        math.log(1 + views) * .18;
+    final stamp = timestampMs(post);
+    final ageDays = stamp <= 0
+        ? 30.0
+        : math.max(0.0, (currentMs - stamp) / 86400000.0).toDouble();
+    final recency = 3.0 / (1.0 + ageDays / 4.0);
+    final affinity = authorScore * 5.5 + topicScore * 3.2 + tagScore * 2.1;
+    ranked.add((
+      index: index,
+      score: affinity + recency + engagement,
+      stamp: stamp,
+    ));
+  }
+  ranked.sort((a, b) {
+    final scoreOrder = b.score.compareTo(a.score);
+    if (scoreOrder != 0) return scoreOrder;
+    final dateOrder = b.stamp.compareTo(a.stamp);
+    return dateOrder != 0 ? dateOrder : a.index.compareTo(b.index);
+  });
+  return ranked.map((entry) => posts[entry.index]).toList(growable: false);
+}
+
 /// Feed tiles cap portrait videos at 3:4–4:5 and normalize landscape to 16:9.
 double nawaFeedVideoAspectRatio(double sourceAspectRatio) {
   if (!sourceAspectRatio.isFinite || sourceAspectRatio <= 0) return 16 / 9;
@@ -4035,7 +4223,9 @@ String? imagekitVideoPoster(String? value) {
 
 String? videoPosterSource(Map<String, dynamic> post) {
   for (final key in const [
-    'poster', 'poster_url', 'thumbnail_url', 'video_thumbnail', 'thumbnail', 'img',
+    'poster', 'poster_url', 'video_poster', 'video_poster_url',
+    'poster_path', 'first_frame_url', 'preview_image', 'thumbnail_url',
+    'thumbnail_path', 'video_thumbnail', 'thumbnail', 'img', 'cover_image',
   ]) {
     final value = post[key];
     if (value is String && value.trim().isNotEmpty) return value.trim();
@@ -4080,9 +4270,15 @@ class _VideoPosterBoxState extends State<VideoPosterBox>
     final poster = (explicitPoster?.isNotEmpty ?? false)
         ? explicitPoster
         : (cloudinaryPoster(widget.url) ?? imagekitVideoPoster(widget.url));
-    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final posterBase = dark
+        ? const Color(0xFF151B22)
+        : const Color(0xFFE8EDF2);
+    final posterHighlight = dark
+        ? const Color(0xFF202A35)
+        : const Color(0xFFF3F6F8);
     return ColoredBox(
-      color: colors.surfaceContainerHighest,
+      color: posterBase,
       child: Stack(fit: StackFit.expand, children: [
         AnimatedBuilder(
           animation: _shimmer,
@@ -4094,9 +4290,9 @@ class _VideoPosterBoxState extends State<VideoPosterBox>
                   begin: Alignment(-1.5 + offset, -0.15),
                   end: Alignment(1.5 + offset, 0.15),
                   colors: [
-                    colors.surfaceContainerHighest,
-                    colors.surfaceContainerHigh,
-                    colors.surfaceContainerHighest,
+                    posterBase,
+                    posterHighlight,
+                    posterBase,
                   ],
                   stops: const [0.25, 0.5, 0.75],
                 ),
@@ -4108,6 +4304,9 @@ class _VideoPosterBoxState extends State<VideoPosterBox>
           Image(
             image: diskCachedImageProvider(poster),
             fit: BoxFit.cover,
+            filterQuality: FilterQuality.high,
+            gaplessPlayback: true,
+            cacheWidth: 1280,
             errorBuilder: (_, __, ___) => const SizedBox.shrink(),
           ),
         widget.child,

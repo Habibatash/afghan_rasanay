@@ -657,6 +657,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
     super.initState();
     SavedAccountStore.onStorageRecovery = _handleSecureStorageRecovery;
     RasanayApi.onSessionExpired = _handleSessionExpired;
+    if (!kIsWeb && Platform.isAndroid) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
     api = widget.initialApi;
     me = widget.initialUser;
     language = widget.initialLanguage;
@@ -1445,7 +1448,9 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
       ],
       builder: (context, child) {
         AccessibilityPrefs.ensureLoaded();
-        return ValueListenableBuilder<double>(
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: nawaSystemUiOverlayStyle(Theme.of(context).brightness),
+          child: ValueListenableBuilder<double>(
           valueListenable: AccessibilityPrefs.textScale,
           builder: (context, textScale, _) => ValueListenableBuilder<bool>(
             valueListenable: AccessibilityPrefs.reduceMotion,
@@ -1468,6 +1473,7 @@ class _RasanayAppState extends State<RasanayApp> with WidgetsBindingObserver {
                 ),
               );
             },
+          ),
           ),
         );
       },
@@ -2227,6 +2233,84 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  Future<void> _openReelsFullscreen() async {
+    if (_openingReels) return;
+    _openingReels = true;
+    final returnIndex = index;
+    try {
+      final data = await widget.api.reels();
+      final videos = RasanayApi.list(data['items'])
+          .map(obj)
+          .where((post) => txt(
+                post['video'],
+                txt(post['video_path'], txt(post['video_url'])),
+              ).isNotEmpty)
+          .toList(growable: false);
+      if (!mounted) return;
+      if (videos.isEmpty) {
+        setState(() {
+          index = 2;
+          _showTopBar = false;
+        });
+        return;
+      }
+
+      var watched = <Map<String, dynamic>>[];
+      var liked = <Map<String, dynamic>>[];
+      var read = <Map<String, dynamic>>[];
+      if (widget.me != null) {
+        final histories = await Future.wait<List<Map<String, dynamic>>>([
+          LocalHistoryStore.entries(widget.me, 'watched'),
+          LocalHistoryStore.entries(widget.me, 'likes'),
+          LocalHistoryStore.entries(widget.me, 'read'),
+        ]);
+        watched = histories[0];
+        liked = histories[1];
+        read = histories[2];
+      }
+      if (!mounted) return;
+      final ranked = rankNawaReels(
+        videos,
+        watchedEntries: watched,
+        likedEntries: liked,
+        readEntries: read,
+      );
+      setState(() {
+        index = 2;
+        _showTopBar = false;
+      });
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => VideoSwipePlayerPage(
+            api: widget.api,
+            posts: ranked,
+            startIndex: 0,
+            me: widget.me,
+            onLogin: widget.onLogin,
+            onProfile: openProfile,
+          ),
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          index = returnIndex;
+          _showTopBar = returnIndex != 0;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnackBar(context, '$e');
+        setState(() {
+          index = returnIndex;
+          _showTopBar = returnIndex != 0;
+        });
+      }
+    } finally {
+      _openingReels = false;
+    }
+  }
+
   Future<void> openCompose() async {
     if (widget.me == null) {
       await widget.onLogin();
@@ -2351,6 +2435,7 @@ class _AppShellState extends State<AppShell> {
 
   DateTime? _lastBack;
   bool _showTopBar = true;
+  bool _openingReels = false;
 
   void _openSettings(Map<String, dynamic> user) {
     _pushDrawerPage(SettingsPage(
@@ -2924,55 +3009,39 @@ class _AppShellState extends State<AppShell> {
           ),
           ]),
         floatingActionButton: safeIndex == 0 || pages[safeIndex] is NotificationsPage
-            ? ValueListenableBuilder<bool>(
-                valueListenable: _nawaOnHub,
-                builder: (context, onHub, _) {
-                  if (onHub && safeIndex == 0) return const SizedBox.shrink();
-                  return ValueListenableBuilder<bool>(
-                    valueListenable: _nawaBars,
-                    builder: (context, expanded, _) =>
-                        ValueListenableBuilder<BackgroundUploadState>(
-                      valueListenable: BackgroundPostUploader.state,
-                      builder: (context, uploadState, _) =>
-                          ValueListenableBuilder<int>(
-                        valueListenable: _nawaFullscreenVideoDepth,
-                        builder: (context, fullscreenDepth, _) =>
-                            ValueListenableBuilder<int>(
-                          valueListenable: nawaVisiblePollCardCount,
-                          builder: (context, visiblePolls, child) {
-                            final show = expanded &&
-                                !uploadState.active &&
-                                !uploadState.done &&
-                                uploadState.error == null &&
-                                fullscreenDepth == 0 &&
-                                visiblePolls == 0;
-                            return IgnorePointer(
-                              ignoring: !show,
-                              child: AnimatedOpacity(
-                                opacity: show ? 1 : 0,
-                                duration: const Duration(milliseconds: 180),
-                                curve: Curves.easeOutCubic,
-                                child: AnimatedScale(
-                                  scale: show ? 1 : .62,
-                                  duration: const Duration(milliseconds: 180),
-                                  curve: Curves.easeOutCubic,
-                                  child: child,
-                                ),
-                              ),
-                            );
-                          },
-                          child: FloatingActionButton.small(
-                            backgroundColor: brand,
-                            foregroundColor: Colors.white,
-                            onPressed: _openFabMenu,
-                            tooltip: tr('نوی پوسټ'),
-                            child: const Icon(Icons.add_rounded, size: 24),
-                          ),
+            ? ValueListenableBuilder<BackgroundUploadState>(
+                valueListenable: BackgroundPostUploader.state,
+                builder: (context, uploadState, _) =>
+                    ValueListenableBuilder<int>(
+                  valueListenable: _nawaFullscreenVideoDepth,
+                  builder: (context, fullscreenDepth, child) {
+                    final show = fullscreenDepth == 0 &&
+                        !uploadState.active &&
+                        !uploadState.done &&
+                        uploadState.error == null;
+                    return IgnorePointer(
+                      ignoring: !show,
+                      child: AnimatedOpacity(
+                        opacity: show ? 1 : 0,
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        child: AnimatedScale(
+                          scale: show ? 1 : .8,
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          child: child,
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                  child: FloatingActionButton(
+                    backgroundColor: brand,
+                    foregroundColor: Colors.white,
+                    onPressed: _openFabMenu,
+                    tooltip: tr('نوی پوسټ'),
+                    child: const Icon(Icons.add_rounded, size: 27),
+                  ),
+                ),
               )
             : null,
         extendBody: true,
@@ -3024,6 +3093,10 @@ class _AppShellState extends State<AppShell> {
                         elevation: 0,
                         selectedIndex: safeIndex,
                         onDestinationSelected: (value) {
+                          if (value == 2) {
+                            unawaited(_openReelsFullscreen());
+                            return;
+                          }
                           if (value == 0) {
                             if (index != 0) {
                               setState(() => index = 0);
@@ -4687,7 +4760,11 @@ class _VideoPostPlayerState extends State<VideoPostPlayer> with WidgetsBindingOb
     if (!mounted || player == null) return;
     final value = player.value;
     final wasRequested = _playRequested;
-    final firstFrameChanged = !_firstFrameReady && value.isPlaying && value.position > Duration.zero;
+    final firstFrameChanged = !_firstFrameReady &&
+        value.isPlaying &&
+        value.position >= const Duration(milliseconds: 200) &&
+        value.size.width > 0 &&
+        value.size.height > 0;
     if (firstFrameChanged) _firstFrameReady = true;
     if (value.isPlaying) {
       if (!_lastPlaying && widget.postId.isNotEmpty) {
@@ -5553,6 +5630,7 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
   late List<Map<String, dynamic>> items;
   final Set<String> followedAuthors = <String>{};
   final Map<int, VideoPlayerController> _players = <int, VideoPlayerController>{};
+  final Set<int> _recordedHistoryPages = <int>{};
   VideoPlayerController? _activePlayer;
   int index = 0;
   bool busy = false;
@@ -5617,6 +5695,19 @@ class _VideoSwipePlayerPageState extends State<VideoSwipePlayerPage> {
     }
     if (mounted && pageIndex == index) {
       _bindAutoAdvancePlayer(player);
+      if (player != null &&
+          _recordedHistoryPages.add(pageIndex) &&
+          pageIndex < items.length) {
+        final post = items[pageIndex];
+        unawaited(LocalHistoryStore.record(
+          widget.me,
+          'watched',
+          post,
+          videoUrl: widget.api.videoUrl(
+            txt(post['video'], txt(post['video_path'])),
+          ),
+        ));
+      }
       setState(() {
         _activePlayer = player;
         muted = true;
@@ -6469,7 +6560,16 @@ class FeedPage extends StatefulWidget {
 }
 
 class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerProviderStateMixin {
-  final ScrollController scroll = ScrollController();
+  final GlobalKey<NestedScrollViewState> _nestedScrollKey =
+      GlobalKey<NestedScrollViewState>();
+  ScrollController? _innerScrollController;
+
+  void _attachInnerScrollController(ScrollController controller) {
+    if (identical(_innerScrollController, controller)) return;
+    _innerScrollController?.removeListener(_scrollListen);
+    _innerScrollController = controller;
+    _innerScrollController?.addListener(_scrollListen);
+  }
   List<Map<String, dynamic>> items = [];
   List<Map<String, dynamic>> followedLiveSessions = [];
   String? cursor;
@@ -6840,7 +6940,6 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
       duration: const Duration(milliseconds: 950),
     );
     WidgetsBinding.instance.addObserver(this);
-    scroll.addListener(_scrollListen);
     MutedWordsStore.words.addListener(_mutedWordsChanged);
     final bootstrapUserId = txt(widget.me?['id'], txt(widget.me?['uid'], 'guest'));
     final bootstrapFeed = widget.api.swr['bootstrap_feed_${bootstrapUserId}_fy'];
@@ -6866,22 +6965,45 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   }
 
   void _scrollListen() {
-    if (!scroll.hasClients || !scroll.position.hasContentDimensions) return;
-    if (scroll.position.pixels > scroll.position.maxScrollExtent - 450) loadMore();
+    final controller = _innerScrollController;
+    if (controller == null ||
+        !controller.hasClients ||
+        !controller.position.hasContentDimensions) return;
+    if (controller.position.pixels >
+        controller.position.maxScrollExtent - 450) {
+      loadMore();
+    }
   }
 
   Future<void> reload() => load(refresh: true);
 
-  bool get isAtTop => !scroll.hasClients || scroll.offset <= 2.0;
+  bool get isAtTop {
+    final inner = _innerScrollController;
+    final outer = _nestedScrollKey.currentState?.outerController;
+    return (inner == null || !inner.hasClients || inner.offset <= 2.0) &&
+        (outer == null || !outer.hasClients || outer.offset <= 2.0);
+  }
 
   Future<void> scrollToTop() async {
-    if (!mounted || !scroll.hasClients) return;
+    if (!mounted) return;
+    const duration = Duration(milliseconds: 360);
     try {
-      await scroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
-      );
+      final outer = _nestedScrollKey.currentState?.outerController;
+      if (outer != null && outer.hasClients && outer.offset > 0) {
+        await outer.animateTo(
+          0,
+          duration: duration,
+          curve: Curves.easeOutCubic,
+        );
+      }
+      final inner = _innerScrollController;
+      if (inner != null && inner.hasClients && inner.offset > 0) {
+        await inner.animateTo(
+          0,
+          duration: duration,
+          curve: Curves.easeOutCubic,
+        );
+      }
     } catch (_) {}
   }
 
@@ -7181,11 +7303,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   }
 
   Future<void> insertNewPosts() async {
-    if (scroll.hasClients) {
-      await scroll.animateTo(
-        0, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic,
-      );
-    }
+    await scrollToTop();
     if (!mounted) return;
     await load(refresh: true);
     if (mounted) setState(() { newCount = 0; newAuthors = []; });
@@ -7258,25 +7376,18 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     fit: StackFit.expand,
     children: [
       Positioned.fill(child: ColoredBox(color: _xTimelineBackground(context))),
-      RefreshIndicator(
-        edgeOffset: MediaQuery.paddingOf(context).top + (widget.me != null ? 84 : 44),
-        displacement: 24,
-        color: brand,
-        backgroundColor: _xTimelineBackground(context),
-        onRefresh: () => load(refresh: true),
-        child: CustomScrollView(
-          primary: false,
-          controller: scroll,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          physics: const _XBalancedScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-          cacheExtent: 700,
-          slivers: [
-            SliverAppBar(
+      NestedScrollView(
+        key: _nestedScrollKey,
+        floatHeaderSlivers: true,
+        headerSliverBuilder: (outerContext, innerBoxIsScrolled) => [
+          SliverOverlapAbsorber(
+            handle: NestedScrollView.sliverOverlapAbsorberHandleFor(outerContext),
+            sliver: SliverAppBar(
               floating: true,
               snap: true,
               pinned: false,
+              forceElevated: innerBoxIsScrolled,
               toolbarHeight: 44,
-              collapsedHeight: widget.me != null ? 84 : 44,
               centerTitle: true,
               backgroundColor: Colors.transparent,
               foregroundColor: Theme.of(context).brightness == Brightness.dark
@@ -7366,58 +7477,86 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                   icon: const Icon(Icons.search_rounded, size: 22)),
                 const SizedBox(width: 4),
               ],
-              bottom: widget.me == null
-                  ? null
-                  : PreferredSize(
-                      preferredSize: const Size.fromHeight(40),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: Row(children: [
-                          Expanded(child: _FeedTab(
-                            label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'),
-                            active: !followingTab && !featuresTab,
-                            onTap: () {
-                              if (!followingTab && !featuresTab) return;
-                              setState(() {
-                                featuresTab = false;
-                                followingTab = false;
-                                items.clear();
-                              });
-                              unawaited(_restoreCachedFeed());
-                              unawaited(loadFollowedLiveSessions());
-                              load(refresh: true);
-                            },
-                          )),
-                          Expanded(child: _FeedTab(
-                            label: _nawaUi('تعقیب', 'دنبال‌شده‌ها', 'Following'),
-                            active: followingTab && !featuresTab,
-                            onTap: () {
-                              if (followingTab && !featuresTab) return;
-                              setState(() {
-                                featuresTab = false;
-                                followingTab = true;
-                                items.clear();
-                              });
-                              poll?.cancel();
-                              unawaited(_restoreCachedFeed());
-                              unawaited(loadFollowedLiveSessions());
-                              load(refresh: true);
-                            },
-                          )),
-                          Expanded(child: _FeedTab(
-                            label: _nawaUi('نوا', 'نوا', 'Nawa'),
-                            active: featuresTab,
-                            onTap: () {
-                              if (featuresTab) return;
-                              setState(() => featuresTab = true);
-                              poll?.cancel();
-                              liveSpacePoll?.cancel();
-                            },
-                          )),
-                        ]),
-                      ),
-                    ),
             ),
+          ),
+          if (widget.me != null)
+            SliverToBoxAdapter(
+              child: Material(
+                color: _xTimelineBackground(context),
+                child: SizedBox(
+                  height: 40,
+                  child: Row(children: [
+                    Expanded(child: _FeedTab(
+                      label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'),
+                      active: !followingTab && !featuresTab,
+                      onTap: () {
+                        if (!followingTab && !featuresTab) return;
+                        unawaited(scrollToTop());
+                        setState(() {
+                          featuresTab = false;
+                          followingTab = false;
+                        });
+                        unawaited(_restoreCachedFeed());
+                        unawaited(loadFollowedLiveSessions());
+                        load(refresh: true);
+                      },
+                    )),
+                    Expanded(child: _FeedTab(
+                      label: _nawaUi('تعقیب', 'دنبال‌شده‌ها', 'Following'),
+                      active: followingTab && !featuresTab,
+                      onTap: () {
+                        if (followingTab && !featuresTab) return;
+                        unawaited(scrollToTop());
+                        setState(() {
+                          featuresTab = false;
+                          followingTab = true;
+                        });
+                        poll?.cancel();
+                        unawaited(_restoreCachedFeed());
+                        unawaited(loadFollowedLiveSessions());
+                        load(refresh: true);
+                      },
+                    )),
+                    Expanded(child: _FeedTab(
+                      label: _nawaUi('نوا', 'نوا', 'Nawa'),
+                      active: featuresTab,
+                      onTap: () {
+                        if (featuresTab) return;
+                        unawaited(scrollToTop());
+                        setState(() => featuresTab = true);
+                        poll?.cancel();
+                        liveSpacePoll?.cancel();
+                      },
+                    )),
+                  ]),
+                ),
+              ),
+            ),
+        ],
+        body: Builder(
+          builder: (nestedContext) {
+            _attachInnerScrollController(
+              PrimaryScrollController.of(nestedContext),
+            );
+            return RefreshIndicator(
+              edgeOffset: 0,
+              displacement: 24,
+              color: brand,
+              backgroundColor: _xTimelineBackground(context),
+              onRefresh: () => load(refresh: true),
+              child: CustomScrollView(
+                primary: true,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const _XBalancedScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                cacheExtent: 700,
+                slivers: [
+                  SliverOverlapInjector(
+                    handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                      nestedContext,
+                    ),
+                  ),
             if (featuresTab)
               SliverFillRemaining(
                 hasScrollBody: true,
@@ -7639,7 +7778,11 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
               ),
             SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 80)),
             ],
-          ],
+
+                ],
+              ),
+            );
+          },
         ),
       ),
       if (newCount > 0 && !followingTab && !featuresTab)
@@ -7716,9 +7859,9 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
     _offlineRetryTimer?.cancel();
     poll?.cancel();
     liveSpacePoll?.cancel();
-    scroll.removeListener(_scrollListen);
+    _innerScrollController?.removeListener(_scrollListen);
+    _innerScrollController = null;
     MutedWordsStore.words.removeListener(_mutedWordsChanged);
-    scroll.dispose();
     super.dispose();
   }
 }
@@ -22019,13 +22162,25 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _openAccount() => openSection(
         'ستاسو حساب',
         (_) {
-          final currentEmail = txt(
+          final currentEmail = <dynamic>[
             settings['email'],
-            txt(settings['verified_email'], txt(widget.me['email'])),
-          );
-          final emailVerified = yes(
-            settings['email_verified'] ?? widget.me['email_verified'],
-          );
+            settings['verified_email'],
+            settings['email_address'],
+            widget.me['email'],
+            widget.me['email_address'],
+            widget.me['mail'],
+          ].map((value) => txt(value).trim()).firstWhere(
+                (value) => value.isNotEmpty,
+                orElse: () => '',
+              );
+          final emailVerified = [
+            settings['email_verified'],
+            settings['emailVerified'],
+            widget.me['email_verified'],
+            widget.me['emailVerified'],
+          ].any(yes) ||
+              txt(settings['email_verified_at']).isNotEmpty ||
+              txt(widget.me['email_verified_at']).isNotEmpty;
           final currentCountry = txt(settings['country'], txt(widget.me['country'], 'افغانستان'));
           return [
             _settingsRow(
@@ -25730,6 +25885,72 @@ class _AccountInformationPageState extends State<AccountInformationPage> {
   late String _country = widget.country;
   bool _savingHandle = false;
   bool _savingCountry = false;
+  bool _loadingAccountEmail = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_email.isEmpty || !_emailVerified) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_refreshAuthenticatedAccount());
+      });
+    }
+  }
+
+  Future<void> _refreshAuthenticatedAccount() async {
+    if (_loadingAccountEmail || !mounted) return;
+    _loadingAccountEmail = true;
+    try {
+      Map<String, dynamic> freshUser = <String, dynamic>{};
+      Map<String, dynamic> freshSettings = <String, dynamic>{};
+      try {
+        freshUser = extractUser(await widget.api.session()) ?? <String, dynamic>{};
+      } catch (_) {}
+      try {
+        freshSettings = await widget.api.settings();
+      } catch (_) {}
+
+      final merged = <String, dynamic>{...widget.user, ...freshUser};
+      final email = <dynamic>[
+        freshUser['email'],
+        freshUser['email_address'],
+        freshUser['mail'],
+        freshSettings['email'],
+        freshSettings['verified_email'],
+        freshSettings['email_address'],
+        merged['email'],
+        merged['email_address'],
+        merged['mail'],
+      ].map((value) => txt(value).trim()).firstWhere(
+            (value) => value.isNotEmpty,
+            orElse: () => '',
+          );
+      final verified = [
+        freshUser['email_verified'],
+        freshUser['emailVerified'],
+        freshSettings['email_verified'],
+        freshSettings['emailVerified'],
+        merged['email_verified'],
+        merged['emailVerified'],
+      ].any(yes) ||
+          txt(freshUser['email_verified_at']).isNotEmpty ||
+          txt(freshSettings['email_verified_at']).isNotEmpty ||
+          txt(merged['email_verified_at']).isNotEmpty;
+      if (email.isNotEmpty) merged['email'] = email;
+      merged['email_verified'] = verified;
+      merged['country'] = txt(freshSettings['country'],
+          txt(freshUser['country'], _country));
+      if (!mounted) return;
+      widget.onMeChanged(merged);
+      setState(() {
+        _email = email.isNotEmpty ? email : _email;
+        _emailVerified = verified || _emailVerified;
+        _country = txt(merged['country'], _country);
+      });
+    } finally {
+      _loadingAccountEmail = false;
+    }
+  }
 
   List<String> get _labels {
     final labels = <String>[];
@@ -25758,12 +25979,22 @@ class _AccountInformationPageState extends State<AccountInformationPage> {
 
   void _acceptUpdatedUser(Map<String, dynamic>? updated) {
     if (updated == null || updated.isEmpty || !mounted) return;
-    widget.onMeChanged(updated);
+    final merged = <String, dynamic>{...widget.user, ...updated};
+    final email = <dynamic>[
+      merged['email'], merged['email_address'], merged['mail'],
+    ].map((value) => txt(value).trim()).firstWhere(
+          (value) => value.isNotEmpty,
+          orElse: () => '',
+        );
+    widget.onMeChanged(merged);
     setState(() {
-      _handle = txt(updated['h'], _handle);
-      _email = txt(updated['email'], _email);
-      _emailVerified = yes(updated['email_verified']);
-      _country = txt(updated['country'], _country);
+      _handle = txt(merged['h'], _handle);
+      if (email.isNotEmpty) _email = email;
+      _emailVerified = yes(merged['email_verified']) ||
+          yes(merged['emailVerified']) ||
+          txt(merged['email_verified_at']).isNotEmpty ||
+          _emailVerified;
+      _country = txt(merged['country'], _country);
     });
   }
 
@@ -25825,6 +26056,10 @@ class _AccountInformationPageState extends State<AccountInformationPage> {
   }
 
   Future<void> _changeEmail() async {
+    if (_email.trim().isEmpty || !_emailVerified) {
+      await _refreshAuthenticatedAccount();
+    }
+    if (!mounted) return;
     if (_email.trim().isEmpty || !_emailVerified) {
       showAppSnackBar(context, 'د ایمیل بدلولو لپاره باید اوسنی ایمیل لومړی تایید شوی وي.');
       return;

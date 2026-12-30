@@ -25,6 +25,84 @@ void main() {
     expect(clampNawaVideoAspectRatio(double.nan), closeTo(16 / 9, 0.0001));
   });
 
+  test('Android 3-button navigation bar style uses translucent theme-aware colors', () {
+    final light = nawaSystemUiOverlayStyle(Brightness.light);
+    final dark = nawaSystemUiOverlayStyle(Brightness.dark);
+    expect(light.systemNavigationBarColor, const Color(0xE6FFFFFF));
+    expect(light.systemNavigationBarIconBrightness, Brightness.dark);
+    expect(dark.systemNavigationBarColor, const Color(0xE60B0E11));
+    expect(dark.systemNavigationBarIconBrightness, Brightness.light);
+    expect(light.systemNavigationBarContrastEnforced, isFalse);
+    expect(dark.systemNavigationBarContrastEnforced, isFalse);
+  });
+
+  test('personalized Reels rank watched authors and topics above generic recency', () {
+    final now = DateTime(2026, 3, 21, 12);
+    final ranked = rankNawaReels(
+      <Map<String, dynamic>>[
+        {
+          'id': 'recent-generic',
+          'user': {'id': 'other'},
+          'topic': 'news',
+          'text': 'New story',
+          't': now.subtract(const Duration(hours: 1)).millisecondsSinceEpoch,
+          'views': 50000,
+          'likes': 200,
+        },
+        {
+          'id': 'favorite-affinity',
+          'user': {'id': 'fav-author'},
+          'topic': 'cricket',
+          'text': 'Highlights #cricket',
+          't': now.subtract(const Duration(days: 5)).millisecondsSinceEpoch,
+          'views': 20,
+        },
+      ],
+      watchedEntries: [
+        {
+          'id': 'watched-one',
+          'post': {
+            'user': {'id': 'fav-author'},
+            'topic': 'cricket',
+            'text': 'I watch #cricket',
+          },
+        },
+      ],
+      likedEntries: [
+        {
+          'id': 'liked-one',
+          'post': {
+            'user': {'id': 'fav-author'},
+            'topic': 'cricket',
+            'text': 'More #cricket',
+          },
+        },
+      ],
+      now: now,
+    );
+    expect(ranked.first['id'], 'favorite-affinity');
+  });
+
+  test('Reels fallback ranks by recency and engagement with no history', () {
+    final now = DateTime(2026, 3, 21, 12);
+    final ranked = rankNawaReels(
+      [
+        {
+          'id': 'older',
+          't': now.subtract(const Duration(days: 3)).millisecondsSinceEpoch,
+          'views': 2,
+        },
+        {
+          'id': 'newer',
+          't': now.subtract(const Duration(hours: 1)).millisecondsSinceEpoch,
+          'views': 50,
+        },
+      ],
+      now: now,
+    );
+    expect(ranked.first['id'], 'newer');
+  });
+
   test('feed video tiles cap portrait height and normalize landscape', () {
     expect(nawaFeedVideoAspectRatio(9 / 16), 0.75);
     expect(nawaFeedVideoAspectRatio(4 / 5), closeTo(0.8, 0.0001));
@@ -71,6 +149,10 @@ void main() {
     expect(
       videoPosterSource({'thumbnail_url': 'https://cdn.example.test/thumb.jpg'}),
       'https://cdn.example.test/thumb.jpg',
+    );
+    expect(
+      videoPosterSource({'video_poster_url': 'https://cdn.example.test/frame.jpg'}),
+      'https://cdn.example.test/frame.jpg',
     );
     expect(videoPosterSource({'video': 'https://cdn.example.test/video.mp4'}), isNull);
   });

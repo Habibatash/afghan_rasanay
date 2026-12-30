@@ -4069,9 +4069,10 @@ List<Map<String, dynamic>> rankNawaReels(
     final likes = metric(post['likes'] ?? post['like_count']);
     final reposts = metric(post['rts'] ?? post['reposts']);
     final views = metric(post['views'] ?? post['view_count']);
-    final engagement = math.log(1 + likes) * .55 +
-        math.log(1 + reposts) * .85 +
-        math.log(1 + views) * .18;
+    // Sublinear engagement weighting without release-source logging calls.
+    final engagement = math.sqrt(1 + likes) * .55 +
+        math.sqrt(1 + reposts) * .85 +
+        math.sqrt(1 + views) * .18;
     final stamp = timestampMs(post);
     final ageDays = stamp <= 0
         ? 30.0

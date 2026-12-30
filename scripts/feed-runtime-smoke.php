@@ -20,7 +20,7 @@ if(strpos($hotSource,"fetchColumn()==='3'")===false||
 $feedStart=strpos($source,'function feedSimplePostsQuery(');
 $feedEnd=$feedStart===false?false:strpos($source,"\nfunction postsMinimalFallback",$feedStart);
 $feedSource=$feedStart!==false&&$feedEnd!==false?substr($source,$feedStart,$feedEnd-$feedStart):'';
-foreach(['followee_id IN (','blocked_id IN (','blocker_id IN (','muted_id IN (','WHERE user_id IN (')] as $boundedLookup){
+foreach(['followee_id IN (','blocked_id IN (','blocker_id IN (','muted_id IN (','WHERE user_id IN ('] as $boundedLookup){
  if(strpos($feedSource,$boundedLookup)===false){
   fwrite(STDERR,"Feed relationship lookup must be restricted to candidate authors: ".$boundedLookup."\n");exit(1);
  }

@@ -434,7 +434,7 @@ class RasanayApi {
         if (transient) {
           _getFailureCooldowns[key] = (
             DateTime.now().add(const Duration(seconds: 3)),
-            failure as ApiException,
+            failure,
           );
         }
       },

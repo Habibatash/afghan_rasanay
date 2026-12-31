@@ -318,7 +318,7 @@ class RasanayApi {
   final Map<String, _ShortGetCacheEntry> _shortGetCache = <String, _ShortGetCacheEntry>{};
   // Prevent repeated UI refreshes from immediately re-hitting a rate-limited
   // shared host after the single automatic retry has already failed.
-  final Map<String, DateTime> _getFailureCooldowns = <String, DateTime>{};
+  final Map<String, (DateTime, ApiException)> _getFailureCooldowns = <String, (DateTime, ApiException)>{};
 
   Duration _cooldownForRoute(String route) {
     switch (route.trim().toLowerCase()) {
@@ -396,13 +396,10 @@ class RasanayApi {
     if (pending != null) return pending;
 
     final now = DateTime.now();
-    final blockedUntil = _getFailureCooldowns[key];
-    if (blockedUntil != null) {
-      if (blockedUntil.isAfter(now)) {
-        return Future<dynamic>.error(
-          const ApiException(nawaRateLimitedMessage, statusCode: 429),
-          StackTrace.current,
-        );
+    final blocked = _getFailureCooldowns[key];
+    if (blocked != null) {
+      if (blocked.$1.isAfter(now)) {
+        return Future<dynamic>.error(blocked.$2, StackTrace.current);
       }
       _getFailureCooldowns.remove(key);
     }
@@ -435,8 +432,9 @@ class RasanayApi {
              failure.statusCode == 503 ||
              failure.statusCode == 504);
         if (transient) {
-          _getFailureCooldowns[key] = DateTime.now().add(
-            const Duration(seconds: 3),
+          _getFailureCooldowns[key] = (
+            DateTime.now().add(const Duration(seconds: 3)),
+            failure as ApiException,
           );
         }
       },

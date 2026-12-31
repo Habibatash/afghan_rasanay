@@ -70,6 +70,14 @@ void main() {
     expect(RasanayApi.forcedUpdatePayload(200, {'ok': true}), isNull);
   });
 
+  test('HTTP 429 and Cloudflare HTML map to a short Pashto message', () {
+    expect(nawaIsRateLimitedResponse(statusCode: 429), isTrue);
+    const cloudflare = '<html><body>You are being rate-limited</body></html>';
+    expect(nawaIsRateLimitedResponse(statusCode: 403, body: cloudflare), isTrue);
+    expect(nawaIsRateLimitedResponse(body: 'normal API response'), isFalse);
+    expect(nawaIsRateLimitedResponse(body: 'HTTP 429 Too Many Requests'), isTrue);
+    expect(nawaRateLimitedMessage, 'غوښتنې ډېرې شوې، مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.');
+  });
   test('API response helpers safely handle JSON values', () {
     expect(RasanayApi.map(null), isEmpty);
     expect(RasanayApi.map({'name': 'افغان رسنۍ'})['name'], 'افغان رسنۍ');

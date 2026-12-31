@@ -8867,6 +8867,30 @@ try {
         $meId=need();$b=body();$id=filter_var($b['id']??null,FILTER_VALIDATE_INT);if(!$id)fail('پیغام ونه موندل شو',404);$r=q('SELECT from_id FROM messages WHERE id=?',[$id])->fetch();if(!$r)fail('پیغام ونه موندل شو',404);if((int)$r['from_id']!==$meId)fail('یوازې خپل لېږل شوی پیغام حذفولی شئ',403);q("UPDATE messages SET is_deleted=1,text='' WHERE id=? AND from_id=?",[$id,$meId]);try{ensureDmMessageExtras(false);q('UPDATE dm_thread_preferences SET pinned_message_id=NULL,updated=? WHERE pinned_message_id=?',[now(),$id]);}catch(Throwable $ignored){}out(['deleted'=>true]);
     }
 
+    case 'postTaggedUsers': {
+        $viewerId = me();
+        $postId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$postId || (int)$postId < 1) fail('د پوسټ شمېره ناسمه ده.', 400);
+        $post = postOne((int)$postId);
+        if (!$post) fail('پوسټ ونه موندل شو.', 404);
+        $rawIds = $post['tagged_user_ids'] ?? [];
+        if (!is_array($rawIds) || !$rawIds) out(['items' => []]);
+        $taggedIds = array_values(array_unique(array_filter(array_map('intval', $rawIds), static function($id) { return $id > 0; })));
+        if (!$taggedIds) out(['items' => []]);
+        $marks = implode(',', array_fill(0, count($taggedIds), '?'));
+        $rows = q('SELECT * FROM users WHERE id IN (' . $marks . ')', $taggedIds)->fetchAll();
+        $items = [];
+        foreach ($rows as $row) {
+            $taggedId = (int)($row['id'] ?? 0);
+            if ($taggedId < 1 || !empty($row['deactivated_at'])) continue;
+            $status = strtolower(trim((string)($row['account_status'] ?? 'active')));
+            if ($status !== '' && $status !== 'active') continue;
+            if ($viewerId > 0 && $viewerId !== $taggedId && isBlockedPair((int)$viewerId, $taggedId)) continue;
+            $items[] = userJ($row);
+        }
+        out(['items' => $items]);
+    }
+
     case 'getPost': {
         ensureCommentEngagementTables();
         ensureBatchBSchema();

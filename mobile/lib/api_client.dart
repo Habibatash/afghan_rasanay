@@ -88,6 +88,51 @@ class _GuardedActionRequest {
   _GuardedActionRequest(this.future);
   final Future<dynamic> future;
 }
+
+class _ShortGetCacheEntry {
+  const _ShortGetCacheEntry(this.value, this.expiresAt);
+  final dynamic value;
+  final DateTime expiresAt;
+}
+
+const String nawaRateLimitedMessage =
+    'غوښتنې ډېرې شوې، مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.';
+const String nawaTemporaryServerMessage =
+    'سرور لنډمهاله ځواب ورنه کړ؛ مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.';
+
+bool nawaIsRateLimitedResponse({int? statusCode, dynamic body}) {
+  if (statusCode == 429) return true;
+  final text = body is String ? body : body == null ? '' : body.toString();
+  final lower = text.toLowerCase();
+  return lower.contains('you are being rate-limited') ||
+      lower.contains('you are being rate limited') ||
+      lower.contains('error 1015') ||
+      lower.contains('http 429') ||
+      lower.contains('status code 429') ||
+      lower.contains('too many requests');
+}
+
+bool _nawaIsHtmlResponse(dynamic body) {
+  if (body is! String) return false;
+  final lower = body.trimLeft().toLowerCase();
+  return lower.startsWith('<!doctype html') ||
+      lower.startsWith('<html') ||
+      lower.startsWith('<head') ||
+      lower.startsWith('<body');
+}
+
+bool _nawaIsTransientGetError(DioException error) {
+  final status = error.response?.statusCode;
+  return status == 429 ||
+      status == 502 ||
+      status == 503 ||
+      status == 504 ||
+      _nawaIsHtmlResponse(error.response?.data) ||
+      error.type == DioExceptionType.connectionTimeout ||
+      error.type == DioExceptionType.connectionError ||
+      error.type == DioExceptionType.sendTimeout ||
+      error.type == DioExceptionType.receiveTimeout;
+}
 final Map<String, _GuardedActionRequest> _guardedActionRequests = <String, _GuardedActionRequest>{};
 
 String? _guardedActionKey(String route, dynamic body) {
@@ -270,8 +315,40 @@ class RasanayApi {
   int swrEpoch = 0;
   String? _owner;
   final Map<String, Future<dynamic>> _inflightGets = <String, Future<dynamic>>{};
+  final Map<String, _ShortGetCacheEntry> _shortGetCache = <String, _ShortGetCacheEntry>{};
+
+  Duration _cooldownForRoute(String route) {
+    switch (route.trim().toLowerCase()) {
+      case 'feedpage':
+      case 'feed_new':
+      case 'notifspage':
+      case 'notificationpoll':
+      case 'profile':
+      case 'profiletab':
+      case 'searchpage':
+      case 'suggest':
+      case 'followlist':
+      case 'getpost':
+      case 'linkpreview':
+      case 'article':
+      case 'articles':
+      case 'articlelist':
+      case 'articleget':
+      case 'posttaggedusers':
+      case 'newsarticle':
+      case 'newsarticles':
+        return const Duration(milliseconds: 1100);
+      case 'trendingtags':
+      case 'stories':
+        return const Duration(milliseconds: 1800);
+      default:
+        return Duration.zero;
+    }
+  }
+
   void clearSwr() {
     swr.clear();
+    _shortGetCache.clear();
     swrEpoch++;
   }
 
@@ -291,7 +368,17 @@ class RasanayApi {
     }
   }
 
-  Future<dynamic> get(String route, [Map<String, dynamic>? query]) {
+  Future<dynamic> get(String route, [Map<String, dynamic>? query]) =>
+      _getWithCooldown(route, query, bypassCooldown: false);
+
+  Future<dynamic> getFresh(String route, [Map<String, dynamic>? query]) =>
+      _getWithCooldown(route, query, bypassCooldown: true);
+
+  Future<dynamic> _getWithCooldown(
+    String route,
+    Map<String, dynamic>? query, {
+    required bool bypassCooldown,
+  }) {
     final ordered = <String, dynamic>{};
     if (query != null) {
       final keys = query.keys.toList()..sort();
@@ -303,11 +390,31 @@ class RasanayApi {
     final key = '$accountKey|$uri';
     final pending = _inflightGets[key];
     if (pending != null) return pending;
+
+    final now = DateTime.now();
+    if (!bypassCooldown) {
+      final cached = _shortGetCache[key];
+      if (cached != null) {
+        if (cached.expiresAt.isAfter(now)) return Future<dynamic>.value(cached.value);
+        _shortGetCache.remove(key);
+      }
+    }
+
+    final epoch = swrEpoch;
+    final ttl = _cooldownForRoute(route);
     final future = _getUnshared(route, uri);
     _inflightGets[key] = future;
     future.then<void>(
-      (_) { if (identical(_inflightGets[key], future)) _inflightGets.remove(key); },
-      onError: (Object _) { if (identical(_inflightGets[key], future)) _inflightGets.remove(key); },
+      (value) {
+        if (identical(_inflightGets[key], future)) _inflightGets.remove(key);
+        if (ttl > Duration.zero && epoch == swrEpoch) {
+          _shortGetCache[key] = _ShortGetCacheEntry(value, DateTime.now().add(ttl));
+        }
+      },
+      onError: (Object _) {
+        if (identical(_inflightGets[key], future)) _inflightGets.remove(key);
+        _shortGetCache.remove(key);
+      },
     );
     return future;
   }
@@ -324,25 +431,55 @@ class RasanayApi {
   }
 
   Future<dynamic> _getUnshared(String route, Uri uri) async {
-    try {
-      final response = await _dio.getUri<dynamic>(uri);
-      final result = decodeResponse(response.data);
-      _notifySessionExpired(route, statusCode: response.statusCode, body: result);
-      if (route == 'session') {
-        final id = result is Map ? '${result['id']}' : '';
-        if (_owner != null && _owner != id) clearSwr();
-        _owner = id;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final response = await _dio.getUri<dynamic>(uri);
+        if (nawaIsRateLimitedResponse(
+          statusCode: response.statusCode,
+          body: response.data,
+        )) {
+          if (attempt == 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 1000));
+            continue;
+          }
+          throw ApiException(nawaRateLimitedMessage, statusCode: 429);
+        }
+        if (_nawaIsHtmlResponse(response.data)) {
+          if (attempt == 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 500));
+            continue;
+          }
+          throw ApiException(
+            nawaTemporaryServerMessage,
+            statusCode: response.statusCode ?? 503,
+          );
+        }
+        final result = decodeResponse(response.data);
+        _notifySessionExpired(route, statusCode: response.statusCode, body: result);
+        if (route == 'session') {
+          final id = result is Map ? '${result['id']}' : '';
+          if (_owner != null && _owner != id) clearSwr();
+          _owner = id;
+        }
+        _seed(result);
+        return result;
+      } on DioException catch (error) {
+        if (attempt == 0 && _nawaIsTransientGetError(error)) {
+          final wait = error.response?.statusCode == 429
+              ? const Duration(milliseconds: 1000)
+              : const Duration(milliseconds: 450);
+          await Future<void>.delayed(wait);
+          continue;
+        }
+        _notifySessionExpired(
+          route,
+          statusCode: error.response?.statusCode,
+          body: error.response?.data,
+        );
+        throw _error(error);
       }
-      _seed(result);
-      return result;
-    } on DioException catch (error) {
-      _notifySessionExpired(
-        route,
-        statusCode: error.response?.statusCode,
-        body: error.response?.data,
-      );
-      throw _error(error);
     }
+    throw const ApiException(nawaTemporaryServerMessage, statusCode: 503);
   }
 
   Future<Map<String, dynamic>> _post(String route, [Map<String, dynamic>? body]) async =>
@@ -390,6 +527,18 @@ class RasanayApi {
             if (body is! FormData) 'Content-Type': 'application/json',
           }),
         );
+        if (nawaIsRateLimitedResponse(
+          statusCode: response.statusCode,
+          body: response.data,
+        )) {
+          throw ApiException(nawaRateLimitedMessage, statusCode: 429);
+        }
+        if (_nawaIsHtmlResponse(response.data)) {
+          throw ApiException(
+            nawaTemporaryServerMessage,
+            statusCode: response.statusCode ?? 503,
+          );
+        }
         final result = decodeResponse(response.data);
         _notifySessionExpired(route, statusCode: response.statusCode, body: result);
         return result;
@@ -582,14 +731,17 @@ class RasanayApi {
     List<String>? topics,
     String? topic,
     bool includeMuted = false,
-  }) async =>
-      map(await get('feedPage', {
-        'tab': tab,
-        'cursor': cursor,
-        if (topic != null) 'topic': topic,
-        if (includeMuted) 'include_muted': '1',
-        if (topics != null && topics.isNotEmpty) 'topics': topics.join(','),
-      }));
+    bool refresh = false,
+  }) async {
+    final query = <String, dynamic>{
+      'tab': tab,
+      'cursor': cursor,
+      if (topic != null) 'topic': topic,
+      if (includeMuted) 'include_muted': '1',
+      if (topics != null && topics.isNotEmpty) 'topics': topics.join(','),
+    };
+    return map(await (refresh ? getFresh('feedPage', query) : get('feedPage', query)));
+  }
 
   Future<Map<String, dynamic>> feedNew({
     required String tab,
@@ -989,19 +1141,25 @@ class RasanayApi {
     await send('deleteComment', {'id': id});
   }
 
-  Future<Map<String, dynamic>> profile(String handle) async =>
-      map(await get('profile', {'h': handle}));
+  Future<Map<String, dynamic>> profile(String handle, {bool refresh = false}) async =>
+      map(await (refresh ? getFresh('profile', {'h': handle}) : get('profile', {'h': handle})));
+
+  Future<List<dynamic>> postTaggedUsers(String postId) async =>
+      list(await get('postTaggedUsers', {'id': postId}));
 
   Future<Map<String, dynamic>> profileTab(
     String handle,
     String tab, {
     String? cursor,
-  }) async =>
-      map(await get('profileTab', {
-        'h': handle,
-        'tab': tab,
-        if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
-      }));
+    bool refresh = false,
+  }) async {
+    final query = <String, dynamic>{
+      'h': handle,
+      'tab': tab,
+      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+    };
+    return map(await (refresh ? getFresh('profileTab', query) : get('profileTab', query)));
+  }
 
 
   Future<Map<String, dynamic>> mutedWords() async =>
@@ -1078,8 +1236,11 @@ class RasanayApi {
   Future<Map<String, dynamic>> notifications({
     String? cursor,
     String tab = 'all',
-  }) async =>
-      map(await get('notifsPage', {'cursor': cursor, 'tab': tab}));
+    bool refresh = false,
+  }) async {
+    final query = {'cursor': cursor, 'tab': tab};
+    return map(await (refresh ? getFresh('notifsPage', query) : get('notifsPage', query)));
+  }
 
   Future<void> markNotificationsRead([List<String>? ids]) async {
     await send('markNotifsRead', {
@@ -2357,6 +2518,8 @@ class RasanayApi {
 
   String? _serverErrorMessage(dynamic value, [int depth = 0]) {
     if (value == null || depth > 4) return null;
+    if (nawaIsRateLimitedResponse(body: value)) return nawaRateLimitedMessage;
+    if (_nawaIsHtmlResponse(value)) return nawaTemporaryServerMessage;
     final decoded = decodeResponse(value);
     if (decoded is String) {
       final message = decoded.trim();
@@ -2395,7 +2558,15 @@ class RasanayApi {
 
   ApiException _error(DioException error) {
     final status = error.response?.statusCode;
-    final body = decodeResponse(error.response?.data);
+    final responseBody = error.response?.data;
+    final body = decodeResponse(responseBody);
+    if (nawaIsRateLimitedResponse(statusCode: status, body: responseBody) ||
+        nawaIsRateLimitedResponse(statusCode: status, body: body)) {
+      return ApiException(nawaRateLimitedMessage, statusCode: status ?? 429);
+    }
+    if (_nawaIsHtmlResponse(responseBody)) {
+      return ApiException(nawaTemporaryServerMessage, statusCode: status ?? 503);
+    }
     final serverMessage = _serverErrorMessage(body);
     if (serverMessage != null) {
       return ApiException(serverMessage, statusCode: status);

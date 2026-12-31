@@ -6559,6 +6559,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   bool revealMutedWords = false;
   int since = 0, newCount = 0;
   List<Map<String, dynamic>> newAuthors = [];
+  int _feedLoadRequestId = 0;
   Timer? poll;
   Timer? liveSpacePoll;
   late final AnimationController _refreshSpin;
@@ -7188,6 +7189,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
   Future<void> load({bool refresh = false}) async {
     if (featuresTab || loadingMore) return;
     if (!mounted) return;
+    final requestId = ++_feedLoadRequestId;
     if (refresh) {
       cursor = null;
       since = 0;
@@ -7204,12 +7206,13 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
       final topicGen = _topicGen;
       final data = await widget.api.feed(
         tab: tab,
+        refresh: refresh,
         cursor: refresh ? null : cursor,
         topics: tab == 'fy' ? _onboardingTopics : null,
         topic: _topicParam,
         includeMuted: revealMutedWords,
-      ).timeout(const Duration(seconds: 15));
-      if (topicGen != _topicGen) return;
+      ).timeout(const Duration(seconds: 65));
+      if (topicGen != _topicGen || requestId != _feedLoadRequestId) return;
       final values = RasanayApi.list(data['items']).map(obj).toList();
       if (!mounted) return;
       setState(() {
@@ -7234,11 +7237,12 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
       _setOffline(false);
       startPolling();
     } catch (e) {
-      if (mounted) setState(() {
+      if (mounted && requestId == _feedLoadRequestId) setState(() {
         loading = false;
         refreshing = false;
         _refreshSpin.stop();
-        if (items.isEmpty && !_isNetworkFailure(e)) error = '$e';
+        if (items.isEmpty && !_isNetworkFailure(e)) error = localizeErrorMessage('$e');
+        else if (items.isNotEmpty && refresh) error = localizeErrorMessage('$e');
       });
       if (_isNetworkFailure(e)) _setOffline(true);
     }
@@ -7378,10 +7382,21 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
               automaticallyImplyLeading: false,
               titleSpacing: 0,
               bottom: widget.me == null ? null : PreferredSize(
-                preferredSize: const Size.fromHeight(40),
-                child: Material(
-                  color: _xTimelineBackground(context),
-                  child: SizedBox(height: 40, child: Row(children: [
+                preferredSize: const Size.fromHeight(48),
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xBF0B0E11)
+                            : const Color(0xBFFFFFFF),
+                        border: Border(bottom: BorderSide(
+                          color: _xTimelineDivider(context).withOpacity(.55),
+                          width: .6,
+                        )),
+                      ),
+                      child: SizedBox(height: 48, child: Row(children: [
                     Expanded(child: _FeedTab(
                       label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'),
                       active: !followingTab && !featuresTab,
@@ -7425,6 +7440,8 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                       },
                     )),
                   ])),
+                    ),
+                  ),
                 ),
               ),
               flexibleSpace: ClipRect(
@@ -8298,12 +8315,12 @@ class _FeedTab extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     child: SizedBox(
-      height: 39,
+      height: 47,
       child: Center(
         child: IntrinsicWidth(
           child: Column(children: [
             Expanded(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(label), maxLines: 1, softWrap: false, style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 15.5,
               fontWeight: active ? FontWeight.w800 : FontWeight.w500,
               color: active ? null : const Color(0xFF71767B),
             ))))),
@@ -9127,7 +9144,13 @@ class _PostCardState extends State<PostCard> {
           if (pics.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 9),
-              child: _PhotoGrid(api: widget.api, paths: pics.take(4).toList(), postId: txt(post['id'])),
+              child: _PhotoGrid(
+                api: widget.api,
+                paths: pics.take(4).toList(),
+                postId: txt(post['id']),
+                taggedUserIds: RasanayApi.list(post['tagged_user_ids']).map((value) => txt(value)).toList(),
+                onProfile: widget.onProfile,
+              ),
             ),
           if (poll.isNotEmpty) PollWidget(
             api: widget.api,
@@ -10186,10 +10209,18 @@ class _QuoteCard extends StatelessWidget {
 }
 
 class _PhotoGrid extends StatefulWidget {
-  const _PhotoGrid({required this.api, required this.paths, this.postId});
+  const _PhotoGrid({
+    required this.api,
+    required this.paths,
+    this.postId,
+    this.taggedUserIds = const <String>[],
+    this.onProfile,
+  });
   final RasanayApi api;
   final List<String> paths;
   final String? postId;
+  final List<String> taggedUserIds;
+  final ValueChanged<String>? onProfile;
 
   @override
   State<_PhotoGrid> createState() => _PhotoGridState();
@@ -10198,6 +10229,94 @@ class _PhotoGrid extends StatefulWidget {
 class _PhotoGridState extends State<_PhotoGrid> {
   late final PageController _pageController = PageController();
   int _index = 0;
+  bool _loadingTaggedPeople = false;
+
+  Future<void> _showTaggedPeople() async {
+    final postId = (widget.postId ?? '').trim();
+    if (postId.isEmpty || widget.taggedUserIds.isEmpty || _loadingTaggedPeople) return;
+    final cacheKey = 'post-tagged-users:$postId';
+    final cached = widget.api.swr[cacheKey];
+    List<dynamic> people;
+    if (cached is List) {
+      people = cached;
+    } else {
+      setState(() => _loadingTaggedPeople = true);
+      try {
+        people = await widget.api.postTaggedUsers(postId);
+        widget.api.swr[cacheKey] = people;
+      } catch (error) {
+        if (mounted) setState(() => _loadingTaggedPeople = false);
+        if (mounted) showAppSnackBar(context, localizeErrorMessage('$error'));
+        return;
+      }
+      if (mounted) setState(() => _loadingTaggedPeople = false);
+    }
+    if (!mounted) return;
+    final profiles = people.map(obj).where((value) => value.isNotEmpty).toList();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: _xTimelineBackground(context),
+      builder: (sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * .65,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+                child: Row(children: [
+                  const Icon(Icons.people_alt_outlined, color: brand),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text(
+                    '${tr('ټګ شوي کسان')} (${fa(profiles.length.toString())})',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  )),
+                ]),
+              ),
+              Divider(height: 1, color: _xTimelineDivider(sheetContext)),
+              if (profiles.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Text(tr('ټګ شوي کسان ونه موندل شول.')),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: profiles.length,
+                    separatorBuilder: (_, __) => Divider(
+                      height: 1,
+                      indent: 62,
+                      color: _xTimelineDivider(sheetContext).withOpacity(.6),
+                    ),
+                    itemBuilder: (_, index) {
+                      final person = profiles[index];
+                      final handle = txt(person['h'], txt(person['handle']));
+                      return ListTile(
+                        leading: _Avatar(api: widget.api, user: person, size: 40),
+                        title: VerifiedName.fromUser(person, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('@$handle', textDirection: TextDirection.ltr),
+                        onTap: handle.isEmpty || widget.onProfile == null
+                            ? null
+                            : () {
+                                Navigator.pop(sheetContext);
+                                widget.onProfile!(handle);
+                              },
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void didUpdateWidget(covariant _PhotoGrid oldWidget) {
@@ -10258,6 +10377,37 @@ class _PhotoGridState extends State<_PhotoGrid> {
               itemBuilder: _photo,
             ),
           ),
+          if (widget.taggedUserIds.isNotEmpty)
+            PositionedDirectional(
+              top: 8,
+              start: 8,
+              child: Material(
+                color: Colors.black.withOpacity(.70),
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  onTap: _loadingTaggedPeople ? null : _showTaggedPeople,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (_loadingTaggedPeople)
+                        const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 1.7, color: Colors.white),
+                        )
+                      else
+                        const Icon(Icons.people_alt_outlined, size: 15, color: Colors.white),
+                      const SizedBox(width: 5),
+                      Text(
+                        fa(widget.taggedUserIds.length.toString()),
+                        style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
           if (total > 1)
             Positioned(
               bottom: 9,
@@ -12158,26 +12308,40 @@ class _ComposePageState extends State<ComposePage> {
     final selected = List<Map<String, dynamic>>.from(taggedPeople);
     List<dynamic> found = [];
     bool searching = false;
+    String? searchError;
+    int searchGeneration = 0;
+    bool tagSheetOpen = true;
     Timer? tagDebounce;
 
     Future<void> doSearch(String raw, StateSetter setSheet) async {
+      if (!mounted || !tagSheetOpen) return;
+      final requestId = ++searchGeneration;
       final q = raw.trim().replaceFirst(RegExp(r'^@+'), '');
       if (q.isEmpty) {
         setSheet(() {
           found = [];
           searching = false;
+          searchError = null;
         });
         return;
       }
-      setSheet(() => searching = true);
+      setSheet(() {
+        searching = true;
+        searchError = null;
+      });
       try {
         final data = await widget.api.search(q, 'people');
+        if (!mounted || !tagSheetOpen || requestId != searchGeneration) return;
         setSheet(() {
           found = RasanayApi.list(data['items']);
           searching = false;
         });
-      } catch (_) {
-        setSheet(() => searching = false);
+      } catch (error) {
+        if (!mounted || !tagSheetOpen || requestId != searchGeneration) return;
+        setSheet(() {
+          searching = false;
+          searchError = localizeErrorMessage('$error');
+        });
       }
     }
 
@@ -12238,6 +12402,7 @@ class _ComposePageState extends State<ComposePage> {
                             isDense: true,
                           ),
                           onChanged: (v) {
+                            searchGeneration++;
                             tagDebounce?.cancel();
                             tagDebounce = Timer(const Duration(milliseconds: 280), () => doSearch(v, setSheet));
                           },
@@ -12249,6 +12414,14 @@ class _ComposePageState extends State<ComposePage> {
                 ),
                 Divider(height: 1, color: _xTimelineDivider(ctx)),
                 if (searching) const LinearProgressIndicator(minHeight: 2),
+                if (searchError != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Text(
+                      searchError!,
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error, fontSize: 13),
+                    ),
+                  ),
                 Expanded(
                   child: found.isEmpty
                       ? Center(
@@ -12296,6 +12469,8 @@ class _ComposePageState extends State<ComposePage> {
         ),
       ),
     );
+    tagSheetOpen = false;
+    searchGeneration++;
     tagDebounce?.cancel();
     searchCtrl.dispose();
     if (confirmed == true && mounted) {
@@ -12348,6 +12523,44 @@ class _ComposePageState extends State<ComposePage> {
               icon: const Icon(Icons.close_rounded, size: 18),
             ),
           ),
+          if (index == 0)
+            PositionedDirectional(
+              bottom: 6,
+              start: 6,
+              child: FilledButton.tonalIcon(
+                onPressed: busy ? null : _tagPeople,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.black.withOpacity(.76),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  minimumSize: const Size(0, 30),
+                ),
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                label: Text(taggedPeople.isEmpty
+                    ? tr('کسان ټګ کړئ')
+                    : '${fa(taggedPeople.length.toString())} ${tr('ټګ شوي کسان')}'),
+              ),
+            ),
+          if (taggedPeople.isNotEmpty && index == 0)
+            PositionedDirectional(
+              top: 7,
+              end: 42,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(.76),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.people_alt_outlined, color: Colors.white, size: 14),
+                    const SizedBox(width: 4),
+                    Text('${fa(taggedPeople.length.toString())} ${tr('کسان')}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11)),
+                  ]),
+                ),
+              ),
+            ),
           PositionedDirectional(
             bottom: 6,
             end: 6,
@@ -15939,7 +16152,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (!mounted || requestId != _profileTabRequestId) return;
     _tabLoadError = null;
     try {
-      final profile = await widget.api.profile(cleanHandle);
+      final profile = await widget.api.profile(cleanHandle, refresh: refresh);
       if (!mounted || requestId != _profileTabRequestId) return;
       if (txt(obj(profile['user'])['h']).isEmpty) {
         throw ApiException('پروفایل ونه موندل شو');
@@ -15962,7 +16175,11 @@ class _ProfilePageState extends State<ProfilePage> {
         } else {
           try {
             final serverTab = requestedTab == 'videos' ? 'media' : requestedTab;
-            final result = await widget.api.profileTab(cleanHandle, serverTab);
+            final result = await widget.api.profileTab(
+              cleanHandle,
+              serverTab,
+              refresh: refresh,
+            );
             if (!mounted || requestId != _profileTabRequestId) return;
             final tabItems = RasanayApi.list(result['items']);
             if (requestedTab == 'videos') {
@@ -15984,7 +16201,7 @@ class _ProfilePageState extends State<ProfilePage> {
           } catch (e) {
             if (!mounted || requestId != _profileTabRequestId) return;
             values = [];
-            _tabLoadError = e.toString();
+            _tabLoadError = localizeErrorMessage(e.toString());
           }
         }
       }
@@ -16008,11 +16225,11 @@ class _ProfilePageState extends State<ProfilePage> {
         final hasUsableProfile = txt(obj(data?['user'])['h']).isNotEmpty;
         setState(() {
           if (!hasUsableProfile) {
-            error = '$e';
+            error = localizeErrorMessage('$e');
           } else if (requestedTab != 'posts') {
-            _tabLoadError = e.toString();
+            _tabLoadError = localizeErrorMessage(e.toString());
           }
-          if (requestedTab == 'posts' && nawaIsNetworkFailure(e)) _postsNetworkError = e.toString();
+          if (requestedTab == 'posts' && nawaIsNetworkFailure(e)) _postsNetworkError = localizeErrorMessage(e.toString());
           loading = false;
         });
         if (refresh && hasUsableProfile) {
@@ -18859,7 +19076,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (mounted) setState(() { loading = items.isEmpty; refreshing = items.isNotEmpty; error = null; });
     try {
       if (widget.isActive) unawaited(_markVisibleRead());
-      final data = await widget.api.notifications(cursor: refresh ? null : cursor, tab: requestedTab);
+      final data = await widget.api.notifications(
+        cursor: refresh ? null : cursor,
+        tab: requestedTab,
+        refresh: refresh,
+      );
       final fetchedValues = _freshSparkleNotifications(RasanayApi.list(data['items']));
       final readValues = fetchedValues.map((value) {
         final item = Map<String, dynamic>.from(obj(value));
@@ -18877,7 +19098,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       });
     } catch (e) {
       if (mounted && requestId == _loadRequestId && requestedTab == tab) setState(() {
-        loading = false; refreshing = false; error = e.toString();
+        loading = false; refreshing = false; error = localizeErrorMessage(e.toString());
       });
     }
   }
@@ -18913,7 +19134,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     } catch (e) {
       if (mounted && before.isNotEmpty) {
         setState(() => items = before);
-        showAppSnackBar(context, '$e');
+        showAppSnackBar(context, localizeErrorMessage('$e'));
       }
     } finally {
       _markReadInFlight = false;
@@ -18938,7 +19159,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     } catch (e) {
       if (mounted) {
         setState(() => items = before);
-        showAppSnackBar(context, '$e');
+        showAppSnackBar(context, localizeErrorMessage('$e'));
       }
     } finally {
       _markAllBusy = false;

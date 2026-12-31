@@ -46,6 +46,9 @@ const Map<String, Map<String, String>> _translations = {
   'Lights Out': {'ps': 'بشپړ تور (OLED)', 'fa': 'سیاه کامل (OLED)', 'en': 'Lights Out (OLED)', 'ar': 'أسود كامل (OLED)', 'ur': 'مکمل سیاہ (OLED)'},
   'Auto (system)': {'ps': 'د وسیلې له مخې', 'fa': 'بر اساس دستگاه', 'en': 'Auto (system)', 'ar': 'حسب الجهاز', 'ur': 'سسٹم کے مطابق'},
   'Community Notes': {'ps': 'د ټولنې یادونې', 'fa': 'یادداشت‌های جامعه', 'en': 'Community Notes', 'ar': 'ملاحظات المجتمع', 'ur': 'کمیونٹی نوٹس'},
+  'کسان ټګ کړئ': {'ps': 'کسان ټګ کړئ', 'fa': 'افراد را برچسب بزنید', 'en': 'Tag people', 'ar': 'وضع علامة على الأشخاص', 'ur': 'لوگوں کو ٹیگ کریں'},
+  'ټګ شوي کسان': {'ps': 'ټګ شوي کسان', 'fa': 'افراد برچسب‌خورده', 'en': 'Tagged people', 'ar': 'الأشخاص المشار إليهم', 'ur': 'ٹیگ کیے گئے لوگ'},
+
   'Readers added context': {'ps': 'لوستونکو اضافي معلومات ورزیات کړي', 'fa': 'خوانندگان اطلاعات تکمیلی افزوده‌اند', 'en': 'Readers added context', 'ar': 'أضاف القراء سياقاً إضافياً', 'ur': 'قارئین نے اضافی سیاق و سباق شامل کیا'},
   'Community notes help add context to a post. Include links or sources in your note.': {'ps': 'یادونې د پوسټ په اړه نور وضاحت برابروي؛ په خپل متن کې سرچینې او لینکونه هم ولیکئ.', 'fa': 'یادداشت‌ها به روشن‌شدن زمینهٔ پست کمک می‌کنند؛ منابع و پیوندها را نیز ذکر کنید.', 'en': 'Community notes add context to a post. Include sources and links in your note.', 'ar': 'تضيف الملاحظات سياقاً للمنشور؛ أدرج المصادر والروابط في ملاحظتك.', 'ur': 'کمیونٹی نوٹس پوسٹ کا سیاق واضح کرتے ہیں؛ اپنے نوٹ میں ذرائع اور روابط شامل کریں۔'},
   'No notes yet.': {'ps': 'تر اوسه یادونه نشته.', 'fa': 'هنوز یادداشتی ثبت نشده است.', 'en': 'No notes yet.', 'ar': 'لا توجد ملاحظات بعد.', 'ur': 'ابھی کوئی نوٹ موجود نہیں۔'},
@@ -3592,6 +3595,15 @@ OverlayEntry? _appToast;
 /// Light, non-blocking notice at the top of the screen.
 String localizeErrorMessage(String message) {
   final value = message.trim();
+  final lower = value.toLowerCase();
+  if (lower.contains('you are being rate-limited') ||
+      lower.contains('you are being rate limited') ||
+      lower.contains('too many requests') ||
+      lower.contains('error 1015') ||
+      lower.contains('http 429') ||
+      lower.contains('cloudflare')) {
+    return 'غوښتنې ډېرې شوې، مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.';
+  }
   final translated = tr(value);
   if (translated != value) return translated;
   final hasRtl = RegExp(r'[\u0600-\u06FF]').hasMatch(value);

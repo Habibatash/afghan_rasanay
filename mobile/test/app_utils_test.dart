@@ -18,6 +18,17 @@ void main() {
     AppLanguage.selectedBeforeLogin = false;
   });
 
+  test('Cloudflare rate-limit text is never shown raw in Pashto', () {
+    AppLanguage.set('ps');
+    expect(
+      localizeErrorMessage('You are being rate-limited'),
+      'غوښتنې ډېرې شوې، مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.',
+    );
+    expect(
+      localizeErrorMessage('HTTP 429 Too Many Requests'),
+      'غوښتنې ډېرې شوې، مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.',
+    );
+  });
   test('video aspect ratios clamp extreme and invalid dimensions', () {
     expect(clampNawaVideoAspectRatio(16 / 9), closeTo(16 / 9, 0.0001));
     expect(clampNawaVideoAspectRatio(0.25), 0.5);

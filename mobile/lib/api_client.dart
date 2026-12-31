@@ -131,7 +131,8 @@ bool _nawaIsTransientGetError(DioException error) {
       error.type == DioExceptionType.connectionTimeout ||
       error.type == DioExceptionType.connectionError ||
       error.type == DioExceptionType.sendTimeout ||
-      error.type == DioExceptionType.receiveTimeout;
+      error.type == DioExceptionType.receiveTimeout ||
+      error.error is SocketException;
 }
 final Map<String, _GuardedActionRequest> _guardedActionRequests = <String, _GuardedActionRequest>{};
 
@@ -324,6 +325,8 @@ class RasanayApi {
     switch (route.trim().toLowerCase()) {
       case 'feedpage':
       case 'feed_new':
+      case 'feednew':
+      case 'unreadcounts':
       case 'notifspage':
       case 'notificationpoll':
       case 'profile':
@@ -488,7 +491,11 @@ class RasanayApi {
         return result;
       } on DioException catch (error) {
         if (attempt == 0 && _nawaIsTransientGetError(error)) {
-          final wait = error.response?.statusCode == 429
+          final rateLimited = nawaIsRateLimitedResponse(
+            statusCode: error.response?.statusCode,
+            body: error.response?.data,
+          );
+          final wait = rateLimited
               ? const Duration(milliseconds: 1000)
               : const Duration(milliseconds: 450);
           await Future<void>.delayed(wait);

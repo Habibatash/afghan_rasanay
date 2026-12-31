@@ -3925,8 +3925,8 @@ SystemUiOverlayStyle nawaSystemUiOverlayStyle(Brightness brightness) {
     statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
     statusBarBrightness: dark ? Brightness.dark : Brightness.light,
     systemNavigationBarColor: dark
-        ? const Color(0xE60B0E11)
-        : const Color(0xE6FFFFFF),
+        ? const Color(0xBF0B0E11)
+        : const Color(0xBFFFFFFF),
     systemNavigationBarIconBrightness:
         dark ? Brightness.light : Brightness.dark,
     systemNavigationBarDividerColor: Colors.transparent,

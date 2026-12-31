@@ -28,6 +28,10 @@ void main() {
       localizeErrorMessage('HTTP 429 Too Many Requests'),
       'غوښتنې ډېرې شوې، مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.',
     );
+    expect(
+      localizeErrorMessage('<html><body>You are being rate-limited</body></html>'),
+      'غوښتنې ډېرې شوې، مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.',
+    );
   });
   test('video aspect ratios clamp extreme and invalid dimensions', () {
     expect(clampNawaVideoAspectRatio(16 / 9), closeTo(16 / 9, 0.0001));
@@ -39,9 +43,9 @@ void main() {
   test('Android 3-button navigation bar style uses translucent theme-aware colors', () {
     final light = nawaSystemUiOverlayStyle(Brightness.light);
     final dark = nawaSystemUiOverlayStyle(Brightness.dark);
-    expect(light.systemNavigationBarColor, const Color(0xE6FFFFFF));
+    expect(light.systemNavigationBarColor, const Color(0xBFFFFFFF));
     expect(light.systemNavigationBarIconBrightness, Brightness.dark);
-    expect(dark.systemNavigationBarColor, const Color(0xE60B0E11));
+    expect(dark.systemNavigationBarColor, const Color(0xBF0B0E11));
     expect(dark.systemNavigationBarIconBrightness, Brightness.light);
     expect(light.systemNavigationBarContrastEnforced, isFalse);
     expect(dark.systemNavigationBarContrastEnforced, isFalse);

@@ -316,6 +316,9 @@ class RasanayApi {
   String? _owner;
   final Map<String, Future<dynamic>> _inflightGets = <String, Future<dynamic>>{};
   final Map<String, _ShortGetCacheEntry> _shortGetCache = <String, _ShortGetCacheEntry>{};
+  // Prevent repeated UI refreshes from immediately re-hitting a rate-limited
+  // shared host after the single automatic retry has already failed.
+  final Map<String, DateTime> _getFailureCooldowns = <String, DateTime>{};
 
   Duration _cooldownForRoute(String route) {
     switch (route.trim().toLowerCase()) {
@@ -349,6 +352,7 @@ class RasanayApi {
   void clearSwr() {
     swr.clear();
     _shortGetCache.clear();
+    _getFailureCooldowns.clear();
     swrEpoch++;
   }
 
@@ -392,6 +396,16 @@ class RasanayApi {
     if (pending != null) return pending;
 
     final now = DateTime.now();
+    final blockedUntil = _getFailureCooldowns[key];
+    if (blockedUntil != null) {
+      if (blockedUntil.isAfter(now)) {
+        return Future<dynamic>.error(
+          const ApiException(nawaRateLimitedMessage, statusCode: 429),
+          StackTrace.current,
+        );
+      }
+      _getFailureCooldowns.remove(key);
+    }
     if (!bypassCooldown) {
       final cached = _shortGetCache[key];
       if (cached != null) {
@@ -407,13 +421,24 @@ class RasanayApi {
     future.then<void>(
       (value) {
         if (identical(_inflightGets[key], future)) _inflightGets.remove(key);
+        _getFailureCooldowns.remove(key);
         if (ttl > Duration.zero && epoch == swrEpoch) {
           _shortGetCache[key] = _ShortGetCacheEntry(value, DateTime.now().add(ttl));
         }
       },
-      onError: (Object _) {
+      onError: (Object failure) {
         if (identical(_inflightGets[key], future)) _inflightGets.remove(key);
         _shortGetCache.remove(key);
+        final transient = failure is ApiException &&
+            (failure.statusCode == 429 ||
+             failure.statusCode == 502 ||
+             failure.statusCode == 503 ||
+             failure.statusCode == 504);
+        if (transient) {
+          _getFailureCooldowns[key] = DateTime.now().add(
+            const Duration(seconds: 3),
+          );
+        }
       },
     );
     return future;
@@ -2574,11 +2599,17 @@ class RasanayApi {
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.sendTimeout) {
-      return const ApiException('د سرور ځواب ځنډېږي؛ بیا هڅه وکړئ.');
+      return const ApiException(
+        'د سرور ځواب ځنډېږي؛ مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.',
+        statusCode: 504,
+      );
     }
     if (error.type == DioExceptionType.connectionError ||
         error.error is SocketException) {
-      return const ApiException('انټرنېټ یا د سرور اړیکه وګورئ.');
+      return const ApiException(
+        'انټرنېټ یا د سرور اړیکه وګورئ.',
+        statusCode: 503,
+      );
     }
     return ApiException('د سرور ستونزه ده. (HTTP ${status ?? '—'})',
         statusCode: status);

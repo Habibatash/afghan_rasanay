@@ -77,6 +77,20 @@ void main() {
     expect(nawaIsRateLimitedResponse(body: 'normal API response'), isFalse);
     expect(nawaIsRateLimitedResponse(body: 'HTTP 429 Too Many Requests'), isTrue);
     expect(nawaRateLimitedMessage, 'غوښتنې ډېرې شوې، مهرباني وکړئ څو ثانیې وروسته بیا هڅه وکړئ.');
+    expect(
+      nawaIsRateLimitedResponse(
+        statusCode: 403,
+        body: '<html><body>You are being rate-limited</body></html>',
+      ),
+      isTrue,
+    );
+    expect(
+      nawaIsRateLimitedResponse(
+        statusCode: 503,
+        body: '<html><body>Service temporarily unavailable</body></html>',
+      ),
+      isFalse,
+    );
   });
   test('API response helpers safely handle JSON values', () {
     expect(RasanayApi.map(null), isEmpty);

@@ -7382,7 +7382,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
               automaticallyImplyLeading: false,
               titleSpacing: 0,
               bottom: widget.me == null ? null : PreferredSize(
-                preferredSize: const Size.fromHeight(48),
+                preferredSize: const Size.fromHeight(54),
                 child: ClipRect(
                   child: BackdropFilter(
                     filter: ui.ImageFilter.blur(sigmaX: 9, sigmaY: 9),
@@ -7396,7 +7396,7 @@ class FeedPageState extends State<FeedPage> with WidgetsBindingObserver, TickerP
                           width: .6,
                         )),
                       ),
-                      child: SizedBox(height: 48, child: Row(children: [
+                      child: SizedBox(height: 54, child: Row(children: [
                     Expanded(child: _FeedTab(
                       label: _nawaUi('ستاسو لپاره', 'برای شما', 'For You'),
                       active: !followingTab && !featuresTab,
@@ -8315,12 +8315,12 @@ class _FeedTab extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     child: SizedBox(
-      height: 47,
+      height: 53,
       child: Center(
         child: IntrinsicWidth(
           child: Column(children: [
             Expanded(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(label), maxLines: 1, softWrap: false, style: TextStyle(
-              fontSize: 15.5,
+              fontSize: 16.5,
               fontWeight: active ? FontWeight.w800 : FontWeight.w500,
               color: active ? null : const Color(0xFF71767B),
             ))))),
